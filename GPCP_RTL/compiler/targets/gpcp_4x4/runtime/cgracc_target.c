@@ -21,7 +21,7 @@
  *
  * 编译时需要：
  *   - 本目录之外生成的 cgracc_target.h（cgracc --emit-host 的产物）；
- *   - GPCP/sw/include 在头文件搜索路径里。
+ *   - GPCP_RTL/sw/include 在头文件搜索路径里。
  */
 #include "cgracc_target.h"
 

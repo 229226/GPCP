@@ -1,5 +1,5 @@
 /* Viterbi ACS 的 A/B：C 参考 vs CGRA 常驻微码。
- * 复用 GPCP/build/op_bm/viterbi_dec_asg_bm.c 的调度（pm 常驻 + 单 bank 整步 run）。
+ * 复用 GPCP_RTL/build/op_bm/viterbi_dec_asg_bm.c 的调度（pm 常驻 + 单 bank 整步 run）。
  * 在 QEMU-RV64 上跑：C 侧用 rdcycle，CGRA 侧用 gpcp_vp_cycles()。
  */
 #include <stdio.h>

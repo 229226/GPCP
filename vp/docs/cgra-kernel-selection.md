@@ -29,7 +29,7 @@
 
 ```bash
 PYTHONPATH=cgracc python -m cgracc compile-c --auto --arch gpcp_4x4 \
-    --target-path GPCP/compiler/targets -I wlbench/include -I wlbench/core \
+    --target-path GPCP_RTL/compiler/targets -I wlbench/include -I wlbench/core \
     --src wlbench/core/wl_phy.c \
     --partition vp/build/cgra-gen/probe/wl_phy/auto/partition.json
 ```

@@ -25,7 +25,7 @@ python -m cgracc compile-c --arch gpcp_4x4 \
 
 `--emit-host` 会同时写出 `host_stubs.c`、`kernels.h`、`cgracc_target.h` 和
 `manifest.json`。把 `runtime/cgracc_target.c` 与 `host_stubs.c` 一起加入裸机
-构建，并让 `GPCP/sw/include` 在头文件搜索路径里。
+构建，并让 `GPCP_RTL/sw/include` 在头文件搜索路径里。
 
 ## 主机桩与 HAL 的配合
 

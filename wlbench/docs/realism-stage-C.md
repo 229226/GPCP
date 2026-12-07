@@ -1,7 +1,7 @@
 # 阶段 C 收尾总结（benchmark 真实化 · 端到端 C1/C2/C3）
 
 > 阶段 A/B/加厚见 `realism-stage-A.md`、`realism-stage-B.md`；阶段 C 补齐"端到端上层/前传"三维，均主版+变体两仓落地，默认零回归。
-> 遵循 `README.md`（R1/R3）；总路线 `GPCP/docs/master-roadmap.md`。
+> 遵循 `README.md`（R1/R3）；总路线 `GPCP_RTL/docs/master-roadmap.md`。
 
 ## 1. 三个子维度（已落地，两仓）
 

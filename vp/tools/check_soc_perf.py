@@ -3,7 +3,7 @@
 
 SoC bench 把 64 个 perf 计数器写在结果区 32-bit 字 [236 .. 299]：
   [232] marker "WLBC"  [233] slots  [234] seed  [235] exit 0x600D
-  [236 + i] = PERF[i]   （见 GPCP/sw/soc/bench/wlbench_bm.c）
+  [236 + i] = PERF[i]   （见 GPCP_RTL/sw/soc/bench/wlbench_bm.c）
 tb_soc 以 64-bit 字 dump，32-bit 字 i 落在 word[i//2] 的低/高半。
 
 用法：

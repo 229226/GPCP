@@ -174,7 +174,7 @@ grep 模式：`GPCP|CGRA|SoC|0x80320000|\b232\b|\b216\b|\b56\b`
 | `Makefile`、`README.md`、`.gitignore` | **0 命中** |
 | `docs/` | 仅 `architecture.md`、`prd.md` 命中（历史沿革/迁移说明，按任务要求排除）；其余 7 篇（`api/cli/result-contract/scenarios-and-scoring/correctness/phy-variants/heavy-kernels`）**0 命中** |
 
-- 外部历史仓 `GPCP/`、`cgracc/`、`vp/` 各有独立 `.git` 且被 `.gitignore` 排除，不属于本次交付范围，未计入。
+- 外部历史仓 `GPCP_RTL/`、`cgracc/`、`vp/` 各有独立 `.git` 且被 `.gitignore` 排除，不属于本次交付范围，未计入。
 - `README.md` = **104 行**，落在 100–130 行要求内 ✓。
 
 ---

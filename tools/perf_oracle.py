@@ -28,7 +28,7 @@ KERNEL_SRC = {
 }
 INCLUDES = ["wlbench_cgra/include", "wlbench_cgra/core",
             "vp/build/t53-hwloop/compact"]
-MODEL_YAML = "GPCP/compiler/targets/gpcp_4x4/model.yaml"
+MODEL_YAML = "GPCP_RTL/compiler/targets/gpcp_4x4/model.yaml"
 
 WASTE_NOTE = "T−L_cpsat 是软件浪费上界（L_cpsat ≤ L*）"
 

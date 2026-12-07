@@ -80,10 +80,10 @@
 - 数值口径：指令统计仅计"有 C 源行归属的 in-manifest 指令"（与 R1/R2 同口径，已用 CRC 上界=实测自洽）。
 
 ## 6. 文档索引
-- 流程：`README.md`（R1–R5）、`GPCP/docs/master-roadmap.md`
+- 流程：`README.md`（R1–R5）、`GPCP_RTL/docs/master-roadmap.md`
 - 真实化：`wlbench/docs/realism-stage-A.md`、`-B.md`、`-C.md`、`wlbench/docs/spec/result-extension-v5.md`、`wlbench/docs/representativeness-roadmap.md`
 - 架构研究：`vp/build/cgra-baseline-combo-s.md`（+m/l）、`vp/build/cgra-bottleneck-r2.md`、`vp/build/r2/audit/`、`vp/build/ldpc-layer-probe.md`、`vp/build/cc-c/T47-summary.md`、`vp/build/ldpc-cgra-arch-change-design.md`（T48）
-- 其他：`GPCP/docs/p3-cgra-feasibility.md`、`vp/docs/phy-cgra-status.md`、`GPCP/docs/rework-session-log.md`
+- 其他：`GPCP_RTL/docs/p3-cgra-feasibility.md`、`vp/docs/phy-cgra-status.md`、`GPCP_RTL/docs/rework-session-log.md`
 
 ## 7. 复现要点
 - benchmark：`make -C wlbench check|gate|meta`；`--preset combo-s/m/l` 报告含 V5 段。

@@ -40,8 +40,8 @@ KERNEL_SRC = {
 }
 INCLUDES = ["wlbench_cgra/include", "wlbench_cgra/core",
             "vp/build/t53-hwloop/compact"]
-MODEL_YAML = "GPCP/compiler/targets/gpcp_4x4/model.yaml"
-MODEL_YAML_8X8 = "GPCP/compiler/targets/gpcp_8x8/model.yaml"
+MODEL_YAML = "GPCP_RTL/compiler/targets/gpcp_4x4/model.yaml"
+MODEL_YAML_8X8 = "GPCP_RTL/compiler/targets/gpcp_8x8/model.yaml"
 
 # 生产基线（R=8）应复现的拍数；用于偏差标注
 EXPECTED_BASELINE = {

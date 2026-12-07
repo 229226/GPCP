@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """40-bit 端到端对账：把 cgracc 生成的 crc24_step 40-bit 微码装进
-Verilator 台架（GPCP/sim/cgra/build/Vcgra_axi_lite），跑完读回 spad[2]，
+Verilator 台架（GPCP_RTL/sim/cgra/build/Vcgra_axi_lite），跑完读回 spad[2]，
 与 CPU 参考（crc24_step 的 A/B 矩阵位串行实现）逐位对账。
 
 用法（WSL）：
@@ -15,7 +15,7 @@ import sys
 
 ROOT = "/mnt/d/Data/GPCP"
 WB = os.path.join(ROOT, "cgracc/build/tc_crc40")          # 40-bit 生成头
-SIM = os.path.join(ROOT, "GPCP/sim/cgra/build/Vcgra_axi_lite")
+SIM = os.path.join(ROOT, "GPCP_RTL/sim/cgra/build/Vcgra_axi_lite")
 OUT = os.path.join(ROOT, "vp/build/crc40")
 KERNEL = "crc24_step"
 CYCLES = 98                                                # = segments[0]

@@ -4,7 +4,7 @@
  *   1. 主机侧（wlbench 的 C 代码）在本机执行，通过 HAL 与模型交互；
  *   2. CGRA 阵列按 RTL 语义逐拍执行微码，可逐位对账；
  *   3. DMA / AXI-Lite / D$ 维护用事务级周期记账，参数与 GPCP 台架拟合一致；
- *   4. 输出与 GPCP/sw/include/perf.h 相同的 64 个计数器，供 cgra_util.py 消费。
+ *   4. 输出与 GPCP_RTL/sw/include/perf.h 相同的 64 个计数器，供 cgra_util.py 消费。
  *
  * 不是 SystemC：没有外部依赖，C++17 即可编译； philosophical TLM——
  *   功能在事务边界上推进，时间由 advance() 记账。
@@ -36,7 +36,7 @@ constexpr uint32_t kSpadWordsPerBank = VP_SPAD_WORDS_PER_BANK;
 constexpr uint32_t kMaxRunCycles = VP_MAX_RUN_CYCLES;
 constexpr uint32_t kPerfN = VP_PERF_N;
 
-/* 与 GPCP/sw/include/perf.h 一一对应；PE 计数与 state 段随 VP_NPES 平移。 */
+/* 与 GPCP_RTL/sw/include/perf.h 一一对应；PE 计数与 state 段随 VP_NPES 平移。 */
 enum PerfIdx : uint32_t {
     P_CYCLES = 0, P_ARRAY_BUSY = 1, P_ARRAY_RUNS = 2, P_INST_ISSUED = 3,
     P_INST_NOP = 4, P_INST_MAC = 5, P_INST_MUL = 6, P_INST_LD = 7,

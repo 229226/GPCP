@@ -64,7 +64,7 @@ KINDS = {
 }
 
 # 规则块只在 AGENTS.md 维护（不再复制到各 AI 工具入口），由 check 机械校验。
-# 2026-11-26 起 AGENTS.md 放在工作区总目录（GPCP/ 的上一级），不在本仓库内。
+# 2026-11-26 起 AGENTS.md 放在工作区总目录（GPCP_RTL/ 的上一级），不在本仓库内。
 ENTRY_DOCS = ["../AGENTS.md"]
 BLOCK_BEGIN = "<!-- devlog-rule:v1 -->"
 BLOCK_END = "<!-- /devlog-rule -->"

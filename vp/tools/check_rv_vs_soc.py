@@ -2,7 +2,7 @@
 """把虚拟原型的结果字与 Verilator SoC dump 逐字对账。
 
 **字数自适应**（本次 AM 重构后）：结果字布局为 244 字 / schema 4 / 16 字自描述头，
-而 `GPCP/sim/soc/build/wlbench_dump.txt` 是旧布局（232 字）的 dump。脚本不再硬编码
+而 `GPCP_RTL/sim/soc/build/wlbench_dump.txt` 是旧布局（232 字）的 dump。脚本不再硬编码
 字数，而是：
 
   1. 从 VP 结果文件自推字数（`max(index) + 1`）；

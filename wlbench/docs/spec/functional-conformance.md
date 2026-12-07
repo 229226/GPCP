@@ -159,7 +159,7 @@
 5. [P3] 门禁矩阵加"变体 + 制式"维度，CVA6-only 与 +CGRA 两版都过账。
 ## 附录 C：实现状态（2026-11-30，T1–T8 后）
 
-> 本附录反映代码现实，覆盖附录 A / B 中对应条目。详见 `GPCP/docs/rework-session-log.md`。
+> 本附录反映代码现实，覆盖附录 A / B 中对应条目。详见 `GPCP_RTL/docs/rework-session-log.md`。
 
 - **F3 字段治理**：✅ `perf_work` 域已迁移（5 个 PHY 工作量字段），契约重生成（T1）。
 - **F8 统一 `conformance/1` 报告**：⏳ 未做；`check.py` / `check_wlbench.py` 仍各自输出。

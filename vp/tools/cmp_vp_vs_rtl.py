@@ -2,7 +2,7 @@
 """VP 与 Verilator 纯 CGRA 台架逐字对拍（小规模、精确数值）。
 
 同一份微码、同一份 spad 初值，分别喂给：
-  - GPCP/sim/cgra/build/Vcgra_axi_lite （真 RTL，经 WSL）
+  - GPCP_RTL/sim/cgra/build/Vcgra_axi_lite （真 RTL，经 WSL）
   - vp/build/libgpcp_vp.so            （虚拟原型，经 ctypes）
 
 输出全部发生变化的 spad 字的精确数值、逐字差异与周期口径。
@@ -147,7 +147,7 @@ def main() -> int:
     ap.add_argument("--ir", default=str(ROOT / "cgracc/build/probe/phy_new.ll"))
     ap.add_argument("--header", default=str(ROOT / "cgracc/build/blk/kernels.h"))
     ap.add_argument("--sim", default=str(ROOT /
-                    "GPCP/sim/cgra/build/Vcgra_axi_lite"))
+                    "GPCP_RTL/sim/cgra/build/Vcgra_axi_lite"))
     ap.add_argument("--lib", default=str(ROOT / "vp/build/libgpcp_vp.so"))
     ap.add_argument("--show", type=int, default=24, help="最多打印多少个变化字")
     args = ap.parse_args()

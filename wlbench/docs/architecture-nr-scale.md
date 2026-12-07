@@ -2,7 +2,7 @@
 
 > 架构师：高见远（Gao）｜输入：`docs/prd-nr-scale.md`（142 行增量 PRD）、`docs/architecture.md`（基线）、`include/wl_phy.h`、`include/wl_heavy.h`、`include/wlbench.h` 及 34 个跟踪文件的逐文件读码核查。
 > **文档性质**：增量。基线为 `docs/prd.md` + `docs/architecture.md`（提交 `e67ce28`）。本文只描述相对基线的 **delta**，基线已讲透的分层、目录树、CLI 分组、契约机制、评分公式 **不再重复**，需要时直接引用。
-> **路径基准（重要）**：基线 §2.1 曾规划"把 `wlbench/` 提升到仓库根 `<repo>/`"，但实际仓库 `e67ce28` 的文件**仍全部位于 `<repo>/wlbench/` 子目录**。按 team-lead 已定约束「子目录保持不变、不提升、外部目录 GPCP/cgracc/vp 不碰」，**本文所有路径均以 `wlbench/` 为前缀**，不执行基线 §2.1 的提升动作。
+> **路径基准（重要）**：基线 §2.1 曾规划"把 `wlbench/` 提升到仓库根 `<repo>/`"，但实际仓库 `e67ce28` 的文件**仍全部位于 `<repo>/wlbench/` 子目录**。按 team-lead 已定约束「子目录保持不变、不提升、外部目录 GPCP_RTL/cgracc/vp 不碰」，**本文所有路径均以 `wlbench/` 为前缀**，不执行基线 §2.1 的提升动作。
 
 ---
 
@@ -110,7 +110,7 @@
 | 36 | `docs/{api,cli,correctness,phy-variants,heavy-kernels,scenarios-and-scoring}.md`、`README.md` | 同步 NR 工作点、FEC=LDPC、CB 上限声明、新 preset、perf-baseline 导航 | **修改** |
 | 37 | `docs/architecture.md`、`docs/prd.md` | 加一段"NR 规模化后以本文为准"的指针，不改基线正文 | **修改（指针）** |
 
-**明确不新增/不删除**：不提升目录、不删 `wlbench/` 任何跟踪文件（`wl_heavy.c` 只搬走 LDPC 段，MMSE/FFT 保留）、不新增第三方依赖、不改外部 GPCP/cgracc/vp。
+**明确不新增/不删除**：不提升目录、不删 `wlbench/` 任何跟踪文件（`wl_heavy.c` 只搬走 LDPC 段，MMSE/FFT 保留）、不新增第三方依赖、不改外部 GPCP_RTL/cgracc/vp。
 
 ---
 
@@ -746,7 +746,7 @@ graph LR
 12. **结果字边界**：`wl_result_pack` 写满 244 字并清零保留区；`flags` bit0=PHY、bit1=Q16、bit2=heavy 不变。
 13. **Python 解析**：统一 `parse_words()`（跳过 `#`，`int(x,0)&0xFFFFFFFF`）；结论 JSON 含 `correct/verdict/schema`；退出码 0=PASS/1=FAIL。
 14. **评分口径**：`correct` 未提供 → score=`n/a`、verdict=`UNVERIFIED`（沿用基线）；cycles/bit、energy/bit 按新 slots 与 new ops 口径重算。
-15. **外部依赖**：`GPCP/ cgracc/ vp/` 不引用、不修改；目录不提升。
+15. **外部依赖**：`GPCP_RTL/ cgracc/ vp/` 不引用、不修改；目录不提升。
 
 ---
 

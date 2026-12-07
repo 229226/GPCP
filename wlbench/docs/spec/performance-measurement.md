@@ -39,13 +39,13 @@
 T = cycles_sim / fmax_syn
 ```
 - `cycles_sim`：仿真计时区周期（`rdcycle` / CGRA perf counter / perf.h 计数器）。
-- `fmax_syn`：来自 `GPCP/syn/*_sta`（`cpu_top_sta` / `cgra_top_sta`），单位 Hz，**须声明工艺角/电压/温度**。
+- `fmax_syn`：来自 `GPCP_RTL/syn/*_sta`（`cpu_top_sta` / `cgra_top_sta`），单位 Hz，**须声明工艺角/电压/温度**。
 
 ### P2.2 功耗与能量
 ```
 E = P × T           pJ/bit = E / delivered_bits × 1e12 ... （统一单位后）
 ```
-- `P`：来自综合 + 功耗工具（`GPCP/syn/`：Yosys+slang → Nangate45 / sky130 HD → iEDA/OpenSTA power），含动态 + 泄漏。
+- `P`：来自综合 + 功耗工具（`GPCP_RTL/syn/`：Yosys+slang → Nangate45 / sky130 HD → iEDA/OpenSTA power），含动态 + 泄漏。
 - **活动因子 α**：来自仿真统计（CGRA perf counter 的 toggle/事件、`perf.h` 计数），不得用拍脑袋常数；α 的来源必须写入报告。
 - 能耗边界：默认**整芯基带**（CPU + CGRA + DSP + 片上存储）；同时报**分解值**（CGRA 阵列占比、CPU 占比）以展示加速器贡献。
 
@@ -146,7 +146,7 @@ E = P × T           pJ/bit = E / delivered_bits × 1e12 ... （统一单位后�
 |---|---|---|
 | P0/P1 自参照 | `sim/soc` 可跑 CVA6-only 或 +CGRA；`wlbench_bm.c` 混合 | ⚠️ 需构造"纯 CPU 镜像"（P3） |
 | P1 计时边界 | `bench_rdcycle`、prepare 外置 | ✅ 设计在 |
-| P2 仿真/PPA 换算 | `GPCP/syn/*_syn`、`*_sta`、`area_report.py`、perf counters | ⚠️ 需统一换算链与功耗流程（P2） |
+| P2 仿真/PPA 换算 | `GPCP_RTL/syn/*_syn`、`*_sta`、`area_report.py`、perf counters | ⚠️ 需统一换算链与功耗流程（P2） |
 | P3 归一化 | `eval/score.py`（cycles/bit、RE） | ⚠️ 需补 pJ/bit、energy_ratio、分母论证 |
 | P4 统计 | `eval/multiseed.py`（门限硬编码） | ⚠️ 需补中位数/几何均值/CI/离群 |
 | P5 防过拟合 | 无 held-out | ❌ 需新增（P2/P4） |
@@ -163,7 +163,7 @@ E = P × T           pJ/bit = E / delivered_bits × 1e12 ... （统一单位后�
 6. [P2] 功耗流程：确认 `syn/` 有可复现的 power 报告（活动因子来自仿真计数）。
 ## 附录 C：实现状态（2026-11-30，T1–T8 后）
 
-> 本附录反映代码现实，覆盖附录 A / B 中对应条目。详见 `GPCP/docs/rework-session-log.md`。
+> 本附录反映代码现实，覆盖附录 A / B 中对应条目。详见 `GPCP_RTL/docs/rework-session-log.md`。
 
 - **P0 / P1 自参照**：✅ 纯 CPU 镜像 `wlbench_bm_cpu` vs CGRA 镜像 `wlbench_bm` 已建并可自参照（T7）；真实加速点当前为 **CRC24A**（T8，CRC24B 超 512 拍留 CPU）。
 - **P2 换算 / 报告**：◐ `eval/perf_report.py` 已建（T2），产 `wlbench-perf/1`（speedup + 可选 PPA 能效）；但 **`syn/` 无现成 fmax/power 报告**（P2 数据缺口），能效字段暂空。
@@ -174,6 +174,6 @@ E = P × T           pJ/bit = E / delivered_bits × 1e12 ... （统一单位后�
 
 **关键实现口径（已落地）**：
 - 计时点 = profile `word[12]`（`wl_run` 周期，prepare/init 在计时区外）。
-- `run-wlbench-perf`（`GPCP/sim/soc/Makefile`）已接入 base（CPU）/ dut（CGRA-CRC）双镜像。
+- `run-wlbench-perf`（`GPCP_RTL/sim/soc/Makefile`）已接入 base（CPU）/ dut（CGRA-CRC）双镜像。
 
-**仍 TODO**：跑 `syn/*_syn.tcl`/`*_sta.tcl` 产出 fmax/power（填能效）；`tests/perf/heldout/` 与统计；重算子接入（P3，见 `GPCP/docs/p3-cgra-feasibility.md`）。
+**仍 TODO**：跑 `syn/*_syn.tcl`/`*_sta.tcl` 产出 fmax/power（填能效）；`tests/perf/heldout/` 与统计；重算子接入（P3，见 `GPCP_RTL/docs/p3-cgra-feasibility.md`）。

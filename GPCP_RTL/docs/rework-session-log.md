@@ -1,7 +1,7 @@
 # wlbench / GPCP 重构会话记录（2026-11-30）
 
 > 本文件记录本轮"规范建立 + 重构 + 首次性能闭环"的**已做项、关键发现与待办**，便于提交/复盘/接手。
-> 关联：`wlbench/docs/spec/`（Spec-F / Spec-P / 总纲）、`GPCP/docs/p3-cgra-feasibility.md`（P3 评估）。
+> 关联：`wlbench/docs/spec/`（Spec-F / Spec-P / 总纲）、`GPCP_RTL/docs/p3-cgra-feasibility.md`（P3 评估）。
 
 ## 1. 已完成（T1–T8）
 
@@ -33,7 +33,7 @@
 ## 4. 待办
 
 - **[仿真]** 等 `run-wlbench-perf` 出 `wl_perf.json`，得到首份 CRC24A 自参照 speedup。判据：若 base 超 ~150M 仍未退，需查异常。
-- **[PPA 缺口]** `GPCP/syn` 仅有 `area_report.py` 脚本，**无现成面积/fmax/功耗报告**；能效口径（pJ/bit、energy_ratio）需先跑综合/STA/功耗才能填。命令参考 `syn/*_syn.tcl`、`*_sta.tcl`。
+- **[PPA 缺口]** `GPCP_RTL/syn` 仅有 `area_report.py` 脚本，**无现成面积/fmax/功耗报告**；能效口径（pJ/bit、energy_ratio）需先跑综合/STA/功耗才能填。命令参考 `syn/*_syn.tcl`、`*_sta.tcl`。
 - **[P3]** 见 `p3-cgra-feasibility.md`：重算子需分块微核 + spad 中转；先挑一个算子（小 MMSE / 单级蝶形）端到端实测，再决定扩软件还是扩硬件（IMEM>512 拍/spad）。CRC24B 若要上 CGRA 需拆成 ≤512 拍小段。
 - **[规范回写]** Spec-F/Spec-P 的"资产映射/TODO"状态需按 T1–T8 实际结果更新（多为已完成）。
 - **[提交]** 本轮跨 `wlbench` 与 `GPCP` 两仓、多文件改动，建议分主题提交（契约/构建/内存/自参照/分区）。

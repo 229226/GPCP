@@ -1,7 +1,7 @@
 # 性能瓶颈判定方法：硬件天花板 vs 编译器到顶
 
 > 适用范围：GPCP 工作区所有以"加速比 / CGRA 周期"为目标的优化（T53 自主加速、人工调优、架构迭代）。
-> 硬件参数以 `GPCP/compiler/targets/gpcp_4x4/model.yaml` 为准；加速比口径以 `.codeartsdoer/plans/autonomous-speedup.md` §1 为准。
+> 硬件参数以 `GPCP_RTL/compiler/targets/gpcp_4x4/model.yaml` 为准；加速比口径以 `.codeartsdoer/plans/autonomous-speedup.md` §1 为准。
 > 目的：把"改不动了，是因为硬件到顶，还是因为编译器/映射没优化好"变成**可量化、可复现**的判定流程，而不是凭"这一轮又没收益"下结论。
 
 ## 0. 一句话总纲
@@ -101,8 +101,8 @@ L_ideal_body = max(L_cmp, L_spad, L_cp)
   - 加资源后 `T` 几乎不变 ⇒ 关键路径/延迟受限（接近 A 类，纯硬件延迟）。
 - **实验 B｜提频**：改 RTL 关键路径后重综合 STA：
   ```bash
-  make -C GPCP/syn sta DESIGN=cgra_top PDK_NAME=nangate45 CLK_FREQ_MHZ=500
-  # PATH 加 GPCP/third_party/eda/bin；env -u LD_LIBRARY_PATH
+  make -C GPCP_RTL/syn sta DESIGN=cgra_top PDK_NAME=nangate45 CLK_FREQ_MHZ=500
+  # PATH 加 GPCP_RTL/third_party/eda/bin；env -u LD_LIBRARY_PATH
   # 读 cgra_top.rpt 的 Freq(MHz) 最小值 = 新 f_cgra
   ```
   - 关键路径 slack 很小、怎么也提不上 ⇒ 主频到工艺极限（A 类坐实）。
@@ -172,11 +172,11 @@ L_ideal_body = max(L_cmp, L_spad, L_cp)
 |---|---|
 | 测拍数 | `bash vp/build/t53-hwloop/measure_cycles.sh` |
 | 利用率 / 周期账本 | `util.txt`（`vp/tools/report_cgra_util.py`）、C-LEDGER `vp_cycles.txt` |
-| 硬件参数（四面墙） | `GPCP/compiler/targets/gpcp_4x4/model.yaml` |
+| 硬件参数（四面墙） | `GPCP_RTL/compiler/targets/gpcp_4x4/model.yaml` |
 | 编译单核 | 见 `.codeartsdoer/plans/autonomous-speedup.md` §5 |
 | 灵敏度/区分度 | `python3 wlbench_cgra/eval/sensitivity.py` |
-| STA 提频 | `make -C GPCP/syn sta DESIGN=cgra_top PDK_NAME=nangate45 CLK_FREQ_MHZ=500` |
-| RTL 回归（改 RTL 时必跑） | `make -C GPCP/sim/cgra && rot_test.py && bank_smoke.py && loop_smoke.py` |
+| STA 提频 | `make -C GPCP_RTL/syn sta DESIGN=cgra_top PDK_NAME=nangate45 CLK_FREQ_MHZ=500` |
+| RTL 回归（改 RTL 时必跑） | `make -C GPCP_RTL/sim/cgra && rot_test.py && bank_smoke.py && loop_smoke.py` |
 | 建议新增工具 | `tools/oracle_bounds.py`（CP-SAT 求 `L*`）、`tools/cutpoint_enumerate.py`（切点穷举） |
 
 ---

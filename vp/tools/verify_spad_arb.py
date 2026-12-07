@@ -36,7 +36,7 @@ def main():
                    (SPAD_MMIO + 1 * 4, 0x11111111,
                     SPAD_MMIO + 47 * 4, 0x22222222), encoding="utf-8")
 
-    sim = ROOT / "GPCP/sim/cgra/build/Vcgra_axi_lite"
+    sim = ROOT / "GPCP_RTL/sim/cgra/build/Vcgra_axi_lite"
     cmd = [str(sim), "--prog", str(pp), "--cycles", "2",
            "--preload", str(pre), "--spad-dump", hex(SPAD_MMIO), "2048"]
     if os.name == "nt":

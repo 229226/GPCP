@@ -563,7 +563,7 @@ def render(kernels: list[dict], header: str = "kernels.h",
         place, dyn = None, set()
 
     # 流式批处理桩依赖 HAL 的异步原语（upload_async / run_row_page / dma_wait）。
-    # 真实 SoC 运行时（GPCP/.../cgracc_target.c）目前没有这几个函数，默认不生成，
+    # 真实 SoC 运行时（GPCP_RTL/.../cgracc_target.c）目前没有这几个函数，默认不生成，
     # 否则固件链接失败。需要时显式打开：CGRACC_EMIT_STREAM=1。
     emit_stream = os.environ.get("CGRACC_EMIT_STREAM") == "1"
 

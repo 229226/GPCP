@@ -19,7 +19,7 @@
 - 按 `cgra_pe.sv` 语义逐拍执行 16 PE 微码：link 读上一拍、sx16 截断、
   ld 组合读 / st 下一拍可见
 - spad 按 `transposed_hash` 物理映射，统计 bank/word 冲突；IMEM 双 bank、多段常驻
-- 输出与 `GPCP/sw/include/perf.h` 兼容的 64 个计数器 + 每次 run 的起止周期
+- 输出与 `GPCP_RTL/sw/include/perf.h` 兼容的 64 个计数器 + 每次 run 的起止周期
 - 周期按事务记账：AXI-Lite 写/读、DMA 启动+0.70 拍/字、D$ 失效、阵列 run 固定开销
 
 ## 构建与运行
@@ -75,8 +75,8 @@ vp/build/gpcp-vp
 
 | 参数 | 默认值 | 出处 |
 |---|---:|---|
-| AXI-Lite 写/读 | 4 拍/字 | `GPCP/sw/include/gpcp_cgra.h:283` 注释 |
-| DMA 固定开销 | 32 拍 | `GPCP/docs/performance/README.md:43`，`T(c)=32+1.0045c` 拟合 |
+| AXI-Lite 写/读 | 4 拍/字 | `GPCP_RTL/sw/include/gpcp_cgra.h:283` 注释 |
+| DMA 固定开销 | 32 拍 | `GPCP_RTL/docs/performance/README.md:43`，`T(c)=32+1.0045c` 拟合 |
 | DMA 传输 | 0.70 拍/字 | 同上，1024 字线性 DMA 实测 |
 | 阵列 run 固定开销 | 32 拍 | 同上 |
 | D$ 全片失效 | 4096 拍 | `cgracc_target.c:11-17`，32 KiB / ~4k 拍 |
@@ -84,7 +84,7 @@ vp/build/gpcp-vp
 
 状态账本遵循 RTL 优先级：`array_busy + state_dma + state_cpu == cycles`，
 `state_dma_wait`（计数器 55）是 `state_dma`（54）的子集，
-与 `GPCP/rtl/cgra/cgra_top.sv:1280-1296` 一致。
+与 `GPCP_RTL/rtl/cgra/cgra_top.sv:1280-1296` 一致。
 
 ## 对 wlbench 的路径依赖（仓库独立性声明）
 
@@ -111,7 +111,7 @@ IMEM 行/段/双 bank。
 
 **事务级估算的部分**：DMA 拍数、AXI-Lite 延迟、D$ 失效。这些用拟合参数记账，
 **不是** RTL 逐信号周期精确；需要与真实硬件对齐时用 `gpcp_vp_set_*()` 调整参数，
-并以 `GPCP/sim/cgra` / `sim/soc` 的实测值校准。
+并以 `GPCP_RTL/sim/cgra` / `sim/soc` 的实测值校准。
 
 **CPU 侧执行时间**（两条路线）：
 1. `--host-cpr C`：按 C 周期/run 记账（`0` = 不建模，默认）。只改时间账本、不改数值。
@@ -159,7 +159,7 @@ IMEM 行/段/双 bank。
 
 `tools/check_rv_vs_soc.py` 已改为**字数自适应**：从结果文件自推字数
 （`max(index)+1`）并用自描述头校验，两边字数不同会明确报 FAIL 而不是越界假通过。
-现有 `GPCP/sim/soc/build/wlbench_dump.txt` 仍是旧 232 字布局，需要重新 dump
+现有 `GPCP_RTL/sim/soc/build/wlbench_dump.txt` 仍是旧 232 字布局，需要重新 dump
 才能做全量对账；只看公共前缀可用 `--allow-short`。
 
 ## 验证入口

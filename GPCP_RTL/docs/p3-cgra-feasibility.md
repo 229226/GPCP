@@ -1,12 +1,12 @@
 # P3 可行性评估：重算子接入 CGRA 的指令容量与路径
 
 > 只读评估 + 设计建议。日期：2026-11-30。依据：`cgracc/tools/check_stub_contract.py` 硬件契约、
-> `cgracc/build/wb_mixed` 实测微码规模、`GPCP/cgra/kernels/` 微核清单。**未改动任何代码/构建产物。**
+> `cgracc/build/wb_mixed` 实测微码规模、`GPCP_RTL/cgra/kernels/` 微核清单。**未改动任何代码/构建产物。**
 
 ## 1. 结论先行
 
 - **单个"完整重算子"（整段 4096-FFT / 全迭代 LDPC / 整块 MMSE）不可能塞进当前 CGRA**：它的微码是"拍"级展开，量级远超 512 拍。
-- **可行的唯一路径是"把算子拆成小块微核"**（蝶形 / 校验节点 CN / 小矩阵 MMSE …），每块 ≤512 拍，**多次 run + spad 数据中转 + host 编排**。`GPCP/cgra/kernels/` 里已经有一整批这样的微核（`fft_butterfly`、`cplx_mul`、`cn/cn4/cn10/cn20`、`mmse_2x1/dual/full`、`matmul` …），说明设计本来就朝"分块内核"走。
+- **可行的唯一路径是"把算子拆成小块微核"**（蝶形 / 校验节点 CN / 小矩阵 MMSE …），每块 ≤512 拍，**多次 run + spad 数据中转 + host 编排**。`GPCP_RTL/cgra/kernels/` 里已经有一整批这样的微核（`fft_butterfly`、`cplx_mul`、`cn/cn4/cn10/cn20`、`mmse_2x1/dual/full`、`matmul` …），说明设计本来就朝"分块内核"走。
 - **但"分块加速"的收益高度不确定**：受 **spad 仅 2048 字** + **只能用 bank0** + **多段合并 run 未验证** 三重限制，每次 run 前后的 DMA/装载开销可能吃掉计算收益。这需要先做**一个算子的端到端实测**才能定论——这正是 P3 的第一步。
 
 ## 2. 硬件容量事实（硬约束）
@@ -70,7 +70,7 @@
 ## 6. 风险与待确认
 
 - 上表拍数为**估算量级**，需逐微核取 `kernels.h` 的实际 `seg_cycles` 校准。
-- `GPCP/cgra/kernels/*.yaml` 的微核是否都能 ≤512 拍、spad 访问是否都 ≤2048，需逐核跑 `check_stub_contract.py` 确认。
+- `GPCP_RTL/cgra/kernels/*.yaml` 的微核是否都能 ≤512 拍、spad 访问是否都 ≤2048，需逐核跑 `check_stub_contract.py` 确认。
 - `wlbench_cgra` 的块核（`wl_fft_blk.c`/`wl_scalar_blk.c`）走的是 C-BLK 路径，与 cgracc 微码路径不同，接入 SoC 时需统一编排层。
 
 ## 7. 一句话总结

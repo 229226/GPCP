@@ -274,4 +274,4 @@ docs/                   targets / architecture / porting
 - `cgracc_target.c`：实现 `cgracc_target.h` 的三个 HAL 函数。
 
 不需要改编译器核心。GPCP 的实现见硬件仓库
-`GPCP/compiler/targets/gpcp_4x4/`。
+`GPCP_RTL/compiler/targets/gpcp_4x4/`。

@@ -62,7 +62,7 @@
 **决策**：`wlbench/` 下的全部内容上移到 `<repo>/`，仓库根即 wlbench 本身。
 **理由**：① PRD US1 要求"clone 下来就能用"，当前根是 GPCP 门面，违背独立定位；
 ② 根 `AGENTS.md`(33KB)/`README.md`(8KB) 描述的是 RISC-V+CGRA 项目，会误导使用者；
-③ 外部仓 `GPCP/ cgracc/ vp/` 已由 `.gitignore` 排除且明确不做兼容，保留 `wlbench/` 嵌套层没有意义；
+③ 外部仓 `GPCP_RTL/ cgracc/ vp/` 已由 `.gitignore` 排除且明确不做兼容，保留 `wlbench/` 嵌套层没有意义；
 ④ 提升后所有路径少一层，`make test`、文档链接、CI 配置更简洁。
 **落地位置**：本设计文档写于 `<repo>/docs/architecture.md`；`prd.md` 一并上移到 `docs/prd.md`。
 
@@ -70,7 +70,7 @@
 
 ```
 <repo>/
-├── .gitignore                        # 重写：通用 C/Python 构建忽略，删 GPCP/cgracc/vp/.archive 段
+├── .gitignore                        # 重写：通用 C/Python 构建忽略，删 GPCP_RTL/cgracc/vp/.archive 段
 ├── README.md                         # 重写：wlbench 精简版 100–130 行（定位/快开始/导航/契约入口/回归入口）
 ├── Makefile                          # 迁移+重写：all/test/gate/contract-check/names/score/heavy-golden/clean
 │
@@ -116,7 +116,7 @@
 │
 ├── tools/                            # 契约生成与数据生成（Python）
 │   ├── gen_contract.py               # 【新】解析 wlbench.h enum+元数据 → contract.gen.py + docs/result-contract.md；--check 模式
-│   ├── gen_ldpc_bg2.py               # 重写：从仓库内置 3GPP 表生成，不依赖 GPCP/tools/ldpc5g.py
+│   ├── gen_ldpc_bg2.py               # 重写：从仓库内置 3GPP 表生成，不依赖 GPCP_RTL/tools/ldpc5g.py
 │   └── ldpc_bg2_table.py             # 【新】内置 TS 38.212 BG2(i_LS=2) 42×52 移位系数（标准公开数据）
 │
 └── docs/                             # 文档（README 只导航，此处展开）
@@ -450,7 +450,7 @@ wlbench.h enum + 行尾注释 /* @unit:ppm @cat:ppm @sign:u */
 
 | # | 旧路径（提交 `ca64054`） | 新路径 | 动作 | 说明 |
 |---|---|---|---|---|
-| 1 | `.gitignore` | `.gitignore` | **重写** | 删除 `GPCP/ cgracc/ vp/ .archive/`、`wlbench/build/` 段；保留通用 C/Python 忽略 + `build/` |
+| 1 | `.gitignore` | `.gitignore` | **重写** | 删除 `GPCP_RTL/ cgracc/ vp/ .archive/`、`wlbench/build/` 段；保留通用 C/Python 忽略 + `build/` |
 | 2 | `AGENTS.md` | — | **删除** | 33KB GPCP 接手手册，新项目不需要；由精简 README + docs 取代 |
 | 3 | `README.md`（根） | `README.md` | **重写** | 由 GPCP 门面 8KB → wlbench 100–130 行精简版 |
 | 4 | `wlbench/.gitignore` | — | **合并删除** | 规则并入根 `.gitignore`（含 `testbench/diag*` 等本地产物） |
@@ -463,7 +463,7 @@ wlbench.h enum + 行尾注释 /* @unit:ppm @cat:ppm @sign:u */
 | 11 | `wlbench/include/wl_fft_cgra.h` | — | **删除** | FFT-CGRA 变体随 GPCP 解耦移除 |
 | 12 | `wlbench/include/wl_heavy.h` | `include/wl_heavy.h` | **重写** | 删地址/周期注释；新增 §4.2 常量与 enum |
 | 13 | `wlbench/include/wl_ldpc_bg2.h` | `include/wl_ldpc_bg2.h` | **保留** | 生成物，内容不变 |
-| 14 | `wlbench/include/wl_ldpc_golden.h` | `include/wl_ldpc_golden.h` | **重写注释** | 去"GPCP/tools/ldpc5g.py"来源字样，改为"由 tools/gen_ldpc_bg2.py 生成" |
+| 14 | `wlbench/include/wl_ldpc_golden.h` | `include/wl_ldpc_golden.h` | **重写注释** | 去"GPCP_RTL/tools/ldpc5g.py"来源字样，改为"由 tools/gen_ldpc_bg2.py 生成" |
 | 15 | `wlbench/include/wl_phy.h` | `include/wl_phy.h` | **保留+注释清理** | 去 `232 字`措辞，改"自描述结果字" |
 | 16 | `wlbench/include/wl_phy_fixed.h` | `include/wl_phy_fixed.h` | **重写注释/命名** | 删"与 CGRA 对接"；`wl_phy_link_fx` → `wl_q16_link` |
 | 17 | `wlbench/include/wlbench.h` | `include/wlbench.h` | **重写（权威）** | 新 API、自描述结果字 enum + 元数据注释、`WL_PHY_Q16` |
@@ -685,7 +685,7 @@ sequenceDiagram
    **新增** `contract-check`、`repeat` 变量；`test` 第一步为 `contract-check`。
 4. 写精简 README（100–130 行）+ 7 篇 docs 骨架（正文由 T02–T05 填充）。
 **验收**：`make clean && make` 在根目录下可编译（此时可暂用旧源码，后续任务替换）；
-仓库根不再出现 GPCP/CGRA/SoC 字样。
+仓库根不再出现 GPCP_RTL/CGRA/SoC 字样。
 
 ### T02 — 契约层与单一来源生成（P0，依赖：T01）
 
@@ -735,14 +735,14 @@ sequenceDiagram
 2. 填充 4 篇 docs 专题，与 `--help`、`result-contract.md` 交叉核对，无重复大段内容。
 3. 验证 `make test`、`make gate`、`make contract-check`、`make names` 全绿；
    `--repeat 2` 逐值一致；跨 seed/场景 golden 稳定。
-**验收**：全部门禁 PASS，README 行数 100–130，无 GPCP/SoC/CGRA/0x80320000 残留字样。
+**验收**：全部门禁 PASS，README 行数 100–130，无 GPCP_RTL/SoC/CGRA/0x80320000 残留字样。
 
 ### 8.1 任务依赖图（Mermaid）
 
 ```mermaid
 graph LR
     T01[T01 仓库提升与基础设施<br/>P0] --> T02[T02 契约层与单一来源生成<br/>P0]
-    T02 --> T03[T03 C核心拆分/去GPCP/后端入口<br/>P0]
+    T02 --> T03[T03 C核心拆分/去GPCP_RTL/后端入口<br/>P0]
     T02 --> T04[T04 Python验证与评分工具链<br/>P0]
     T03 --> T05[T05 自检/文档收口/门禁验证<br/>P0]
     T04 --> T05
@@ -775,7 +775,7 @@ graph LR
     公式只写在 `eval/score.py` 与 `docs/scenarios-and-scoring.md`，README 只链接。
 11. **文档分工**：README 只导航（100–130 行）；一个主题只在一处讲透；`docs/result-contract.md`
     由生成器产出，其余专题人工维护但与生成物交叉引用。
-12. **外部依赖**：`GPCP/ cgracc/ vp/` 已被 `.gitignore` 排除，代码与工具链**不得**引用其路径或符号。
+12. **外部依赖**：`GPCP_RTL/ cgracc/ vp/` 已被 `.gitignore` 排除，代码与工具链**不得**引用其路径或符号。
 
 ---
 

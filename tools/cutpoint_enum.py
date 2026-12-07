@@ -36,7 +36,7 @@ KERNEL_SRC = {
     "wl_demap_qam64_blk":"wlbench_cgra/core/wl_scalar_blk.c",
 }
 INCLUDES = ["wlbench_cgra/include", "wlbench_cgra/core", "vp/build/t53-hwloop/compact"]
-MODEL_YAML = "GPCP/compiler/targets/gpcp_4x4/model.yaml"
+MODEL_YAML = "GPCP_RTL/compiler/targets/gpcp_4x4/model.yaml"
 
 # 枚举空间（每核笛卡尔积 5×4×3×2=120）
 GAPS = [None, 4, 5, 6, 8]

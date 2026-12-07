@@ -53,7 +53,7 @@ def main(path, slots):
           f"DMA {dma / denom:5.1%}  CPU {cpu / denom:5.1%}")
     print(f"SPAD 冲突          bank={perf.get(12, 0)} word={perf.get(13, 0)}")
 
-    # 与 GPCP/tools/checks/cgra_util.py 完全相同的口径
+    # 与 GPCP_RTL/tools/checks/cgra_util.py 完全相同的口径
     pe_active = [perf.get(22 + i, 0) for i in range(npes)]
     pe_mac = [perf.get(22 + npes + i, 0) for i in range(npes)]
     issued, nop = perf.get(3, 0), perf.get(4, 0)

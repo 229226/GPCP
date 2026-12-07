@@ -75,7 +75,7 @@ move:
       targets: [spad, imem]
       sync: descriptor_ring      # 描述符环 + 进度字 + 中断
 
-# PE 互连（硬件真相见 GPCP/cgra/target.yaml 与 cgra/arch/gpcp-8x8-mesh.xml）：
+# PE 互连（硬件真相见 GPCP_RTL/cgra/target.yaml 与 cgra/arch/gpcp-8x8-mesh.xml）：
 # 4x4 mesh，每个 PE 只有 N/E/S/W 四个邻域输入；跨 PE 读的是对方**寄存器输出**
 # （1 拍），不允许组合直通 —— 否则映射器会给出真机做不出来的调度。
 interconnect:

@@ -5,8 +5,8 @@
 子仓 README 只是"怎么跑"的细节，**若与本文件冲突，以本文件为准**。
 
 > 规范/细则：`wlbench/docs/spec/`（Spec-F 功能一致性 / Spec-P 性能测量）、
-> `vp/docs/phy-cgra-status.md`（算子下沉现状）、`GPCP/docs/p3-cgra-feasibility.md`（容量评估）、
-> `GPCP/docs/rework-session-log.md`（重构与发现复盘）。
+> `vp/docs/phy-cgra-status.md`（算子下沉现状）、`GPCP_RTL/docs/p3-cgra-feasibility.md`（容量评估）、
+> `GPCP_RTL/docs/rework-session-log.md`（重构与发现复盘）。
 
 ## 0. 一句话总纲
 **用 benchmark 探索体系结构优劣；体系结构研究只用 VP 跑 benchmark；SoC 只用关键算子保正确性；benchmark 及其变体编译产物的正确性由 VP 对账保证。**
@@ -19,8 +19,8 @@
 | **wlbench_cgra**（变体） | `wlbench_cgra/` | wlbench 的 CGRA 友好变体（C-BLK 块核），**便于编译到 CGRA 并在 CGRA SoC 上运行** |
 | **cgracc**（编译器） | `cgracc/` | C → 微码/桩；含 `probe`（`tools/probe_cgra.sh`）秒级判定可下沉性 |
 | **VP**（体系结构模型） | `vp/` | SoC 的体系结构级模型（`src/gpcp_vp.cpp`），**快**；体系结构探索 + 编译产物对账 |
-| **SoC**（RTL 仿真） | `GPCP/sim/soc`（Verilator）、`GPCP/sw/soc`（裸机） | CVA6+CGRA 真实 RTL，**准但极慢**；用于系统正确性 |
-| **PPA** | `GPCP/syn` | 综合/STA/功耗 → 面积/频率/能耗，用于能效与可行性 |
+| **SoC**（RTL 仿真） | `GPCP_RTL/sim/soc`（Verilator）、`GPCP_RTL/sw/soc`（裸机） | CVA6+CGRA 真实 RTL，**准但极慢**；用于系统正确性 |
+| **PPA** | `GPCP_RTL/syn` | 综合/STA/功耗 → 面积/频率/能耗，用于能效与可行性 |
 
 ## 2. 平台职责铁律（HARD RULES，必须遵守）
 
@@ -39,8 +39,8 @@
 2. **probe 可下沉性**：`bash wlbench_cgra/tools/probe_cgra.sh` → 看每个目标 `compilable / emit_incomplete / blockers`（秒级）。
 3. **VP 跑基准（性能/体系结构）**：`bash wlbench_cgra/tools/run_vp_cgra.sh [slots seed]`（用当前 `selected_kernels.json` 选型）→ 周期、CGRA 利用率、加速比。
 4. **VP 对账（编译产物正确性）**：`mixed_check`（int 逐字 / float 容差）判定编译产物数值是否正确；不一致即 FAIL，必须先修内核/量化。
-5. **SoC RTL 关键算子抽样**：在 `GPCP/sim/soc` 上只跑关键算子/关键路径，确认 SoC 系统级正确性（不全量）。
-6. **PPA**：`GPCP/syn/*_syn.tcl` / `*_sta.tcl` → fmax/面积/功耗 → 能效(pJ/bit)/加速比。
+5. **SoC RTL 关键算子抽样**：在 `GPCP_RTL/sim/soc` 上只跑关键算子/关键路径，确认 SoC 系统级正确性（不全量）。
+6. **PPA**：`GPCP_RTL/syn/*_syn.tcl` / `*_sta.tcl` → fmax/面积/功耗 → 能效(pJ/bit)/加速比。
 7. **回流**：据 2–6 的实测（覆盖率↑、加速比↑、能效、编不出清单）**改架构或改编译器**，收敛迭代。
 
 ## 4. 判定口径（结论从哪里来）
@@ -76,7 +76,7 @@
 - VP 混合运行+对账+利用率：`wlbench_cgra/tools/run_vp_cgra.sh [slots seed]`（或 `python3 vp/tools/verify_phy_cgra.py`）
 - 混合构建：`wlbench_cgra/tools/cgra_build.sh`（含 `WB_DEFS=-DWL_CGRA_LEAF=1`）
 - 对账：`vp/tools/mixed_check.py`；利用率：`vp/tools/report_cgra_util.py`
-- SoC RTL：`GPCP/sim/soc`（`tb_soc`，Verilator）；契约：`wlbench/tools/gen_contract.py`
+- SoC RTL：`GPCP_RTL/sim/soc`（`tb_soc`，Verilator）；契约：`wlbench/tools/gen_contract.py`
 
 ## 7. 当前能力基线（随架构演进更新，非永久结论）
 
@@ -129,8 +129,8 @@ CONFIG_MK=/mnt/d/Data/GPCP/tmp/imem32768.mk FFT_SINK=2 bash wlbench_cgra/tools/r
 
 - 原结构：`root + 4 个 gitlink 子仓（GPCP / cgracc / vp / wlbench；无 .gitmodules 的“伪子模块”）`。
 - 已合并为**单一 git 仓库**：删除各嵌套 `.git` 与 `.gitmodules`（**子仓历史不再保留**；操作前已整根备份，见下）。
-- **子目录 `GPCP/` 改名 `GPCP_RTL/`**（含 rtl/compiler/sim/sw/syn 等）。
-- **全仓路径引用 `GPCP/`→`GPCP_RTL/`**：只改“指向子目录的引用”（`.../GPCP/GPCP`、`$ROOT/GPCP`、`<ROOT>/GPCP`、`../GPCP`），共 19 个文件；**root 路径 `<repo>/...`、项目名“GPCP”、以及 `cgracc/vp/wlbench` 等其它目录均未改**；幂等复跑 = 0 残留。
+- **子目录 `GPCP`（旧名）改名 `GPCP_RTL/`**（含 rtl/compiler/sim/sw/syn 等）。
+- **全仓路径引用 `GPCP/`→`GPCP_RTL/`**：只改“指向子目录的引用”（`.../GPCP/GPCP`、`$ROOT/GPCP`、`<ROOT>/GPCP`、`../GPCP`，以及裸相对 `GPCP/xxx`），共 **59** 个文件（首轮 19 + 本轮裸路径 40）；**root 路径 `<repo>/...`、项目名“GPCP”、以及 `cgracc/vp/wlbench` 等其它目录均未改**；幂等复跑 = 0 残留。
 - **提交**：`510a653`（init 单仓，1230 文件）、`b4431cc`（路径修正 19 文件）。
 - **验收**：`git ls-files` = 1231；`git status` 干净（untracked=0）；`.gitignore` 忽略 139 项 build 产物。顶层：`GPCP_RTL/`、`cgracc/`、`vp/`、`wlbench/`、`wlbench_cgra/`、`docs/`、`tools/`、`tmp/`。
 - 备份：整根备份目录 `<repo>_backup_20261207`（可回滚）。

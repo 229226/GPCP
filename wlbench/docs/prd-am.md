@@ -34,7 +34,7 @@
 | B1 | 依赖已删除的源文件 | `vp/Makefile` L57、L121 编 `$(WB)/src/wlbench.c` | 文件**不存在**（已确认 `ls` 报 No such file），构建第一步即失败 |
 | B2 | 依赖已删除的源文件（定点支路） | `vp/Makefile` L153 编 `$(WB)/src/wl_fft_cgra.c` | 文件**不存在**，`WL_PHY_FIXED=1 WL_PHY_FFT_CGRA=1` 支路必失败 |
 | B3 | 旧 API 名 | `vp_main.cpp` L31 `wl_default_config`、L58 `wl_init`、L59 `wl_run`、L60 `wl_result`、L65 `WL_SCHEMA` | 现头文件只有 `wl_config_default`/`wl_state_init`/`wl_run_to_end`/`wl_result_pack`/`WL_RESULT_VERSION`，**无任何旧名别名**，编译即失败 |
-| B4 | 旧结果布局假设 | 对账链 `vp/tools/check_rv_vs_soc.py` + `GPCP/sim/soc/build/wlbench_dump.txt` | 按旧 232 字图比对；现结果字为 **244 字 / schema 4 / 16 字自描述头**，索引错位 |
+| B4 | 旧结果布局假设 | 对账链 `vp/tools/check_rv_vs_soc.py` + `GPCP_RTL/sim/soc/build/wlbench_dump.txt` | 按旧 232 字图比对；现结果字为 **244 字 / schema 4 / 16 字自描述头**，索引错位 |
 | B5 | C++17 编译失败 | `include/wl_phy.h` L56–62 | `_Static_assert` 是 C11 关键字，C++ 需 `static_assert`，**5 处全部报错** |
 | B6 | main 冲突 + 弱符号补丁 | `vp/Makefile` L88–91 链接 `vp_main.o` + 弱化后的 `wlbench.vp.o` | 靠符号改写维持，非接口契约 |
 

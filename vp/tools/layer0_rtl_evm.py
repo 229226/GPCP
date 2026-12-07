@@ -3,7 +3,7 @@
 
 把 cgracc 生成的 wl_ldpc_layer_0_compact 微码（data_words=1536，stride=96
 紧凑布局，msg 视图跨 page0/page1）装进按 11 位 spad 地址重建的 Verilator 台架
-（GPCP/sim/cgra/build/Vcgra_axi_lite），用硬件循环（start=0,end=359,
+（GPCP_RTL/sim/cgra/build/Vcgra_axi_lite），用硬件循环（start=0,end=359,
 count=79）跑 80 轮，读回 spad[0..1535] 与 host 宏版 wl_ldpc_layer_0_cgra
 黄金逐位比较。
 

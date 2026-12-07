@@ -75,9 +75,9 @@
 | host | `wlbench/` | **功能 oracle**（软件参考实现） | `am/host/` adapter |
 | vp | `vp/`、`wlbench/am/vp/` | 快速体系结构预演（可选） | `am/vp/` adapter |
 | cgra | `wlbench_cgra/` | **性能 DUT 的加速器侧** | 专用内核（mmse/fft/ldpc/demap/scalar）收编为 **backend** |
-| soc 整机（**性能基线 + DUT**）| `GPCP/sw/soc/bench/wlbench_bm.c` + `sim/soc` | **自参照的主战场**：CVA6-only（基线）与 CVA6+CGRA（DUT）两版镜像 | 裸机入口 + 链接脚本，复用 core |
+| soc 整机（**性能基线 + DUT**）| `GPCP_RTL/sw/soc/bench/wlbench_bm.c` + `sim/soc` | **自参照的主战场**：CVA6-only（基线）与 CVA6+CGRA（DUT）两版镜像 | 裸机入口 + 链接脚本，复用 core |
 | vp 微基准 | `vp/kernels/bench_*.c` | 微基准子集 | 独立 micro 规范 |
-| 综合/PPA | `GPCP/syn/`（`cpu_top_syn` / `cgra_top_syn` / `*_sta` / `area_report`） | **能效换算的 PPA 来源** | 统一 PPA 报告格式 |
+| 综合/PPA | `GPCP_RTL/syn/`（`cpu_top_syn` / `cgra_top_syn` / `*_sta` / `area_report`） | **能效换算的 PPA 来源** | 统一 PPA 报告格式 |
 
 **共享契约强制力**：所有 adapter/backend 共用同一份 `include/wlbench.h` + `tools/gen_contract.py`，并过同一套对账 golden；谁漂移谁 FAIL。
 
