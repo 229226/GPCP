@@ -1,0 +1,78 @@
+classDiagram
+    class wl_phy_ctx {
+        +wl_ph_c tx[4096]
+        +wl_ph_c rx[4096]
+        +wl_ph_c td[4160]
+        +wl_ph_c grid[14][3276]
+        +wl_ph_c h_fft[4096]
+        +uint8_t info[64000]
+        +uint8_t enc[332800]
+        +uint8_t coded[320000]
+        +uint8_t rx_info[64016]
+        +int16_t llr[320000]
+        +uint64_t dec[64016]
+        +cb_meta_t cb_meta[80]
+        +wl_phy_stats st
+    }
+    class wl_phy_stats {
+        +int64_t fft_ops
+        +int64_t ldpc_ops
+        +int64_t ldpc_iters
+        +int64_t cb_clamp_cnt
+        +int64_t tb_ok
+        +int64_t tb_fail
+    }
+    class wl_stim {
+        +wl_ph_c grid[14][3276]
+        +uint8_t info[64000]
+        +uint8_t coded[320000]
+        +uint8_t scr[320000]
+        +int n_fft
+        +int n_cb
+    }
+    class wl_ldpc_core {
+        <<唯一实现 src/wl_ldpc.c>>
+        +build(Zc) void
+        +encode(Zc, info, cw) void
+        +decode(Zc, llr, iter, layered, cw) int
+        +syndrome_ok(Zc, cw) int
+        +channel(Zc, cw, snr, seed, llr) void
+        -g_edge_var[40976] int16
+        -g_v2c[40976] int32
+        -g_c2v[40976] int32
+    }
+    class wl_phy {
+        <<修改 src/wl_phy.c>>
+        +phy_run() int
+        +cb_split() int
+        +cb_decode() int
+        -ph_crc24a() uint32
+        -crc24b_step() uint32
+    }
+    class wl_heavy {
+        <<修改 src/wl_heavy.c>>
+        +wl_heavy_run() int
+        +fft_any(8192) void
+        +mimo_trial(4x4) int
+    }
+    class ResultContract {
+        <<include/wlbench.h enum>>
+        +WL_RESULT_VERSION = 4
+        +WL_R_PHY_LDPC_OPS
+        +WL_R_PHY_LDPC_ITERS
+        +WL_RESULT_WORDS = 244
+    }
+    class ContractGenerator {
+        <<tools/gen_contract.py>>
+        +parse_header(path) Layout
+        +emit_python(layout) str
+        +check(generated) bool
+    }
+
+    wl_phy_ctx *-- wl_phy_stats : 统计
+    wl_phy_ctx ..> wl_stim : prepare 生成
+    wl_phy --> wl_ldpc_core : 调用(80, 真LLR)
+    wl_heavy --> wl_ldpc_core : 调用(208, AWGN LLR)
+    wl_phy --> wl_phy_ctx : 读写缓冲
+    ResultContract ..> wl_phy : 读取 st 打包
+    ContractGenerator ..> ResultContract : 解析 enum 生成

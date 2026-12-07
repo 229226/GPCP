@@ -1,0 +1,56 @@
+# wlbench heavy golden v3（由 heavy_check.py --write 生成）
+schema heavy-v3
+version 2
+length 32
+
+case base
+fft_n 8192
+ldpc_blocks 2
+ldpc_iter 6
+mimo_nrx 4
+mimo_ntx 4
+mimo_trials 8
+seed 1
+ldpc_schedule layered
+fft 0x8694f1ba
+ldpc 0x03f3969f
+mimo 0x908b19f3
+
+case fft1536
+fft_n 1536
+ldpc_blocks 2
+ldpc_iter 6
+mimo_nrx 4
+mimo_ntx 4
+mimo_trials 8
+seed 1
+ldpc_schedule layered
+fft 0xc6c44dac
+ldpc 0x03f3969f
+mimo 0x908b19f3
+
+case flooding
+fft_n 8192
+ldpc_blocks 2
+ldpc_iter 2
+mimo_nrx 4
+mimo_ntx 4
+mimo_trials 8
+seed 1
+ldpc_schedule flooding
+fft 0x8694f1ba
+ldpc 0x7647b57b
+mimo 0x908b19f3
+
+case mimo2x2
+fft_n 8192
+ldpc_blocks 2
+ldpc_iter 6
+mimo_nrx 2
+mimo_ntx 2
+mimo_trials 8
+seed 1
+ldpc_schedule layered
+fft 0x8694f1ba
+ldpc 0x03f3969f
+mimo 0x873596bb

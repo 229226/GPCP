@@ -1,0 +1,74 @@
+sequenceDiagram
+    participant U as 使用者/CI
+    participant M as Makefile
+    participant H as host_main.c
+    participant C as wl_config.c
+    participant P as wl_phy.c
+    participant L as wl_ldpc.c
+    participant K as wl_crc.c
+    participant F as wl_heavy.c
+    participant R as wl_result.c
+    participant G as gen_contract.py
+    participant T as testbench
+
+    Note over U,M: 阶段 0 —— 契约门禁（make test 第一步）
+    U->>M: make test
+    M->>G: gen_contract.py --check
+    G->>G: 解析 wlbench.h(v4)/wl_heavy.h(v2) enum + 元数据
+    G->>G: 重新生成 contract.gen.py / result-contract.md 并 diff
+    alt 漂移
+        G-->>M: exit 1 (CONTRACT DRIFT)
+        M-->>U: FAIL
+    end
+
+    Note over H,C: 阶段 1 —— 初始化与校验
+    U->>H: wlbench_host --preset nr-full --seed 1 --slots S
+    H->>C: wl_config_default(&c)
+    H->>C: apply_preset("nr-full")
+    H->>C: wl_config_validate(&c, err, cap)
+    C->>C: 检查 TB info ≤ 62056 / C ≤ 80（禁止静默截断）
+    alt 超限
+        C-->>H: -1 + "tb exceeds CB cap"
+        H-->>U: stderr + exit 1
+    end
+
+    Note over P,L,K: 阶段 2 —— 单链路（每 slot）
+    loop slot = 0 .. S-1
+        H->>P: wl_phy_link(ctx, cfg, snr, qm=2, rate=0.19, seed)
+        P->>P: CB 分割 C=ceil(info/(K-24))
+        loop 每个 CB
+            P->>K: crc24b_step/tail(cb_info) → 800 bits
+            P->>L: wl_ldpc_encode(80, cb_info800, cw4160)
+            L-->>P: p->enc[cb*4160 ..]
+        end
+        P->>P: 打孔 160 + 速率匹配 → p->coded[] → Gold 加扰
+        P->>P: QAM → 资源映射 → IFFT(4096) → 信道+AWGN → FFT(4096)
+        P->>P: DMRS LS/DFT 信道估计 → MMSE 均衡 → demap → LLR
+        P->>P: 解扰 → 解速率匹配 → 按 cb_meta 切 LLR
+        loop 每个 CB
+            P->>L: wl_ldpc_decode(80, llr_cb, iter, layered, cw)
+            L-->>P: cw + 迭代数
+            P->>K: CRC24B 校验 → cb_meta[cb].ok
+        end
+        P->>K: CRC24A(TB) 校验 → ACK/NACK
+        P->>P: st.ldpc_ops += iters*E ; st.ldpc_iters += iters
+        P-->>H: ack + stats
+    end
+
+    Note over R: 阶段 3 —— 结果打包（v4）
+    H->>R: wl_result_pack(&s, words, 244)
+    R->>R: 头部 magic/version=4/length=244/分区表
+    R->>R: KPI → UE → PHY(ldpc_ops/ldpc_iters)
+    R-->>H: 244 words
+
+    Note over F: 阶段 4 —— 重负载（可选 --heavy）
+    H->>F: wl_heavy_default_config + wl_heavy_run
+    F->>F: fft_any(8192) → wl_ldpc(208, Z_HEAVY) → mimo_trial(4x4)
+    F-->>H: heavy stats (v2)
+    H->>U: --result r.txt / --heavy-result h.txt
+
+    Note over T: 阶段 5 —— 正确性与评分
+    M->>T: check.py / ref_model.py / multiseed.py --gate
+    T->>T: 校验 version=4 / 字段名 / golden / 9 变异 / LDPC 不变量
+    T-->>M: PASS/FAIL + JSON
+    M-->>U: 退出码

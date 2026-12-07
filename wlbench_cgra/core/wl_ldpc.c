@@ -1,0 +1,383 @@
+/* wl_ldpc —— 3GPP NR LDPC 唯一内核（BG2，Zc 参数化），纯 C11
+ *
+ * 基矩阵来自 TS 38.212 BG2（i_LS=2），见生成物 include/wl_ldpc_bg2.h。
+ * 每个非零块 V_ij 展开成 Zc 条边：校验行 i 连接变量 v = j*Zc + (i+V_ij)%Zc。
+ * 编码直接按 BG2 的 4×4 核心 + 对角校验结构求解，无需高斯消元。
+ * 译码为归一化 min-sum（3/4 因子），支持 flooding 与 layered 两种调度。
+ *
+ * 约束：只用 <stdint.h> 与 wl_math.h；工作区全部文件级 static（.bss），
+ * 无动态内存、无 libc/libm。
+ */
+#include "wl_ldpc.h"
+#include "wl_ldpc_bg2.h"
+#include "wl_math.h"
+
+#if WL_CGRA_LEAF
+#include "wl_ldpc_cgra.h"
+#endif
+
+/* 基矩阵与常量必须自洽，防止生成物漂移后静默算错。 */
+WL_STATIC_ASSERT(WL_BG2_ROWS == WL_LDPC_MB, "BG2 行数不一致");
+WL_STATIC_ASSERT(WL_BG2_COLS == WL_LDPC_NB, "BG2 列数不一致");
+WL_STATIC_ASSERT(WL_BG2_KB == WL_LDPC_KB, "BG2 信息列数不一致");
+WL_STATIC_ASSERT(WL_BG2_NONZERO == WL_LDPC_NONZERO, "BG2 非零块数不一致");
+WL_STATIC_ASSERT(WL_LDPC_NONZERO * WL_LDPC_Z_MAX == WL_LDPC_E_MAX,
+                 "工作区边数上限与基矩阵不一致");
+WL_STATIC_ASSERT(WL_LDPC_NB * WL_LDPC_Z_MAX == WL_LDPC_N_MAX,
+                 "工作区变量上限与基矩阵不一致");
+WL_STATIC_ASSERT(WL_LDPC_MB * WL_LDPC_Z_MAX == WL_LDPC_M_MAX,
+                 "工作区校验上限与基矩阵不一致");
+
+/* ---------------------------------------------------------------- 工作区
+ * 按 Zc=208（大工作点）定容，主链路 Zc=80 只用到前段。
+ * 单线程 benchmark，故用文件级 static；主链路与重负载共享唯一一份。
+ */
+static int16_t g_edge_var[WL_LDPC_E_MAX];
+static int32_t g_chk_start[WL_LDPC_M_MAX + 1];
+static int32_t g_var_start[WL_LDPC_N_MAX + 1];
+static int32_t g_var_edge[WL_LDPC_E_MAX];
+static int32_t g_llr[WL_LDPC_N_MAX];
+static int32_t g_vsum[WL_LDPC_N_MAX];
+static int32_t g_v2c[WL_LDPC_E_MAX];
+static int32_t g_c2v[WL_LDPC_E_MAX];
+
+/* 当前图是按哪个 Zc 建的；0 表示尚未构建。 */
+static int g_built_zc;
+
+/* ---------------------------------------------------------------- 确定性 RNG */
+void wl_hrng_seed(wl_hrng *r, uint32_t seed)
+{
+    r->s = seed ? seed : 0x9E3779B9u;
+}
+
+uint32_t wl_hrng_u32(wl_hrng *r)
+{
+    r->s = r->s * 1664525u + 1013904223u;
+    return r->s;
+}
+
+double wl_hrng_uni(wl_hrng *r)
+{
+    return ((double)(wl_hrng_u32(r) >> 8) + 0.5) / 16777216.0;
+}
+
+/* Box-Muller，确定性；不依赖 libm。 */
+double wl_hrng_gauss(wl_hrng *r)
+{
+    double u1 = wl_hrng_uni(r);
+    double u2 = wl_hrng_uni(r);
+    return wl_sqrt(-2.0 * wl_log(u1)) * wl_cos(2.0 * WL_PI * u2);
+}
+
+uint32_t wl_fnv_bits(const uint8_t *p, int n)
+{
+    uint32_t h = 2166136261u;
+    int i;
+    for (i = 0; i < n; i++)
+        h = (h ^ p[i]) * 16777619u;
+    return h;
+}
+
+/* ---------------------------------------------------------------- 长度查询 */
+int wl_ldpc_k(int zc)     { return WL_LDPC_KB * zc; }
+int wl_ldpc_n(int zc)     { return WL_LDPC_NB * zc; }
+int wl_ldpc_m(int zc)     { return WL_LDPC_MB * zc; }
+int wl_ldpc_e(int zc)     { return WL_LDPC_NONZERO * zc; }
+int wl_ldpc_punct(int zc) { return 2 * zc; }
+
+/* zc 合法性：必须为正，且扩展后不超工作区上限。 */
+static int zc_ok(int zc)
+{
+    return zc > 0 && zc <= WL_LDPC_Z_MAX &&
+           WL_LDPC_NB * zc <= WL_LDPC_N_MAX &&
+           WL_LDPC_NONZERO * zc <= WL_LDPC_E_MAX;
+}
+
+/* ---------------------------------------------------------------- 图构建 */
+int wl_ldpc_build(int zc)
+{
+    /* 变量度远小于 65535，用 uint16 省一半临时 bss */
+    static uint16_t cnt[WL_LDPC_N_MAX];
+    static uint16_t fill[WL_LDPC_N_MAX];
+    int rb, r, cb, e = 0, v;
+    const int n = WL_LDPC_NB * zc;
+    const int m = WL_LDPC_MB * zc;
+    const int e_max = WL_LDPC_NONZERO * zc;
+
+    if (!zc_ok(zc))
+        return -1;
+    if (g_built_zc == zc)
+        return 0;
+
+    for (rb = 0; rb < WL_LDPC_MB; rb++) {
+        for (r = 0; r < zc; r++) {
+            int c = rb * zc + r;
+            g_chk_start[c] = e;
+            for (cb = 0; cb < WL_LDPC_NB; cb++) {
+                int sh = wl_bg2_shift[rb][cb];
+                if (sh < 0)
+                    continue;
+                sh %= zc;
+                g_edge_var[e++] = (int16_t)(cb * zc + ((r + sh) % zc));
+            }
+        }
+    }
+    g_chk_start[m] = e;
+
+    for (v = 0; v < n; v++) cnt[v] = 0;
+    for (e = 0; e < e_max; e++) cnt[g_edge_var[e]]++;
+    g_var_start[0] = 0;
+    for (v = 0; v < n; v++) {
+        g_var_start[v + 1] = g_var_start[v] + cnt[v];
+        fill[v] = 0;
+    }
+    for (e = 0; e < e_max; e++) {
+        int var = g_edge_var[e];
+        g_var_edge[g_var_start[var] + fill[var]++] = e;
+    }
+    g_built_zc = zc;
+    return 0;
+}
+
+/* acc[i] ^= cw[blk*Zc + (i+sh)%Zc] */
+static void xor_shifted(uint8_t *acc, const uint8_t *cw, int blk, int sh, int zc)
+{
+    int i;
+    const uint8_t *src = cw + blk * zc;
+    sh %= zc;
+    for (i = 0; i < zc; i++) {
+        int j = i + sh;
+        if (j >= zc)
+            j -= zc;
+        acc[i] ^= src[j];
+    }
+}
+
+/* ---------------------------------------------------------------- 编码
+ * BG2 前 4 行构成双对角核心，其余每行只有一个未知校验块（对角结构），
+ * 因此可顺序求解：只需 4×Zc 的临时空间。
+ */
+void wl_ldpc_encode(int zc, const uint8_t *info, uint8_t *cw)
+{
+    uint8_t t[4][WL_LDPC_Z_MAX];
+    uint8_t acc[WL_LDPC_Z_MAX];
+    const int kb = WL_LDPC_KB;
+    const int k = kb * zc;
+    const int n = WL_LDPC_NB * zc;
+    int r, c, i;
+
+    if (wl_ldpc_build(zc) != 0)
+        return;
+
+    for (i = 0; i < k; i++)
+        cw[i] = info[i];
+    for (i = k; i < n; i++)
+        cw[i] = 0;
+
+    /* 4×4 核心：先求 t[r] = A_r · s（仅信息列），再解 p0..p3 */
+    for (r = 0; r < 4; r++) {
+        for (i = 0; i < zc; i++)
+            t[r][i] = 0;
+        for (c = 0; c < kb; c++) {
+            int sh = wl_bg2_shift[r][c];
+            if (sh >= 0)
+                xor_shifted(t[r], cw, c, sh, zc);
+        }
+    }
+    /* 第 0 个校验块：u[(i-1) mod Zc]，u = t0^t1^t2^t3（唯一移位 1 的项） */
+    for (i = 0; i < zc; i++) {
+        int q = (i + zc - 1) % zc;
+        cw[(kb + 0) * zc + i] =
+            (uint8_t)(t[0][q] ^ t[1][q] ^ t[2][q] ^ t[3][q]);
+    }
+    for (i = 0; i < zc; i++)    /* p1 = t0 ^ p0 */
+        cw[(kb + 1) * zc + i] = (uint8_t)(t[0][i] ^ cw[(kb + 0) * zc + i]);
+    for (i = 0; i < zc; i++)    /* p2 = t1 ^ p1 */
+        cw[(kb + 2) * zc + i] = (uint8_t)(t[1][i] ^ cw[(kb + 1) * zc + i]);
+    for (i = 0; i < zc; i++)    /* p3 = t3 ^ p0 */
+        cw[(kb + 3) * zc + i] = (uint8_t)(t[3][i] ^ cw[(kb + 0) * zc + i]);
+
+    /* 其余校验行：每条行只有一个未知校验块（对角），其余块已知 */
+    for (r = 4; r < WL_LDPC_MB; r++) {
+        int out = r + kb;
+        for (i = 0; i < zc; i++)
+            acc[i] = 0;
+        for (c = 0; c < kb; c++) {
+            int sh = wl_bg2_shift[r][c];
+            if (sh >= 0)
+                xor_shifted(acc, cw, c, sh, zc);
+        }
+        for (c = kb; c < out; c++) {
+            int sh = wl_bg2_shift[r][c];
+            if (sh >= 0)
+                xor_shifted(acc, cw, c, sh, zc);
+        }
+        for (i = 0; i < zc; i++)
+            cw[out * zc + i] = acc[i];
+    }
+}
+
+/* ---------------------------------------------------------------- 信道模型 */
+void wl_ldpc_channel(int zc, const uint8_t *cw, double snr_db,
+                     uint32_t seed, int32_t *llr)
+{
+    double snr = wl_pow10(snr_db / 10.0);
+    double sigma2 = 1.0 / snr;
+    double sigma = wl_sqrt(sigma2);
+    double scale = 2.0 / sigma2;
+    const int n = WL_LDPC_NB * zc;
+    const int punct = 2 * zc;
+    wl_hrng rng;
+    int v;
+
+    wl_hrng_seed(&rng, seed);
+    /* 前 2*Zc 个系统比特按标准打孔：不给信道观测（LLR=0 即擦除） */
+    for (v = 0; v < punct; v++)
+        llr[v] = 0;
+    for (; v < n; v++) {
+        double x = cw[v] ? -1.0 : 1.0;     /* bit 0 -> +1 */
+        double y = x + sigma * wl_hrng_gauss(&rng);
+        double l = y * scale;
+        if (l > 32000.0) l = 32000.0;
+        if (l < -32000.0) l = -32000.0;
+        llr[v] = (int32_t)wl_round_i(l);
+    }
+}
+
+/* ---------------------------------------------------------------- 校验 */
+int wl_ldpc_syndrome_ok(int zc, const uint8_t *cw)
+{
+    int c;
+    const int m = WL_LDPC_MB * zc;
+
+    if (wl_ldpc_build(zc) != 0)
+        return 0;
+    for (c = 0; c < m; c++) {
+        int par = 0, e;
+        for (e = g_chk_start[c]; e < g_chk_start[c + 1]; e++)
+            par ^= cw[g_edge_var[e]];
+        if (par)
+            return 0;
+    }
+    return 1;
+}
+
+/* ---------------------------------------------------------------- 译码
+ * 归一化 min-sum，flooding 调度。返回实际迭代次数。
+ */
+static int decode_flooding(int zc, const int32_t *llr, int max_iter, uint8_t *cw)
+{
+    const int n = WL_LDPC_NB * zc;
+    const int m = WL_LDPC_MB * zc;
+    const int e_max = WL_LDPC_NONZERO * zc;
+    int iter, v, e, c, ok = 0;
+
+    for (v = 0; v < n; v++)
+        g_llr[v] = llr[v];
+    for (e = 0; e < e_max; e++)
+        g_c2v[e] = 0;
+
+    for (iter = 0; iter < max_iter; iter++) {
+        for (v = 0; v < n; v++) {
+            int32_t t = g_llr[v];
+            for (e = g_var_start[v]; e < g_var_start[v + 1]; e++)
+                t += g_c2v[g_var_edge[e]];
+            g_vsum[v] = t;
+        }
+        for (v = 0; v < n; v++) {
+            for (e = g_var_start[v]; e < g_var_start[v + 1]; e++) {
+                int32_t x = g_vsum[v] - g_c2v[g_var_edge[e]];
+                if (x > 32000) x = 32000;
+                if (x < -32000) x = -32000;
+                g_v2c[g_var_edge[e]] = x;
+            }
+        }
+        for (c = 0; c < m; c++) {
+            int32_t min1 = 0x7fffffff, min2 = 0x7fffffff;
+            int idx1 = -1, sign = 1;
+            for (e = g_chk_start[c]; e < g_chk_start[c + 1]; e++) {
+                int32_t x = g_v2c[e];
+                int32_t a = x < 0 ? -x : x;
+                if (x < 0) sign = -sign;
+                if (a < min1) { min2 = min1; min1 = a; idx1 = e; }
+                else if (a < min2) { min2 = a; }
+            }
+            for (e = g_chk_start[c]; e < g_chk_start[c + 1]; e++) {
+                int32_t a = (e == idx1) ? min2 : min1;
+                int sg = (g_v2c[e] < 0) ? -1 : 1;
+                g_c2v[e] = (sign * sg) * ((a * 3) / 4);
+            }
+        }
+        for (v = 0; v < n; v++) {
+            int32_t t = g_llr[v];
+            for (e = g_var_start[v]; e < g_var_start[v + 1]; e++)
+                t += g_c2v[g_var_edge[e]];
+            cw[v] = (uint8_t)(t < 0);
+        }
+        if (wl_ldpc_syndrome_ok(zc, cw)) { ok = 1; iter++; break; }
+    }
+    return ok ? iter : max_iter;
+}
+
+/* 分层（layered）归一化 min-sum：每校验行更新后立刻把差值写回变量和，
+ * 收敛比 flooding 快，也更接近实际译码器的一次扫描。 */
+static int decode_layered(int zc, const int32_t *llr, int max_iter, uint8_t *cw)
+{
+    const int n = WL_LDPC_NB * zc;
+    const int m = WL_LDPC_MB * zc;
+    const int e_max = WL_LDPC_NONZERO * zc;
+    int iter, v, e, c, ok = 0;
+
+    for (v = 0; v < n; v++)
+        g_vsum[v] = llr[v];
+    for (e = 0; e < e_max; e++)
+        g_c2v[e] = 0;
+
+    for (iter = 0; iter < max_iter; iter++) {
+        for (c = 0; c < m; c++) {
+            int32_t min1 = 0x7fffffff, min2 = 0x7fffffff;
+            int idx1 = -1, sign = 1;
+            for (e = g_chk_start[c]; e < g_chk_start[c + 1]; e++) {
+                int32_t x = g_vsum[g_edge_var[e]] - g_c2v[e];
+                int32_t a;
+                if (x > 32000) x = 32000;
+                if (x < -32000) x = -32000;
+                g_v2c[e] = x;
+                a = x < 0 ? -x : x;
+                if (x < 0) sign = -sign;
+                if (a < min1) { min2 = min1; min1 = a; idx1 = e; }
+                else if (a < min2) { min2 = a; }
+            }
+            for (e = g_chk_start[c]; e < g_chk_start[c + 1]; e++) {
+                int32_t a = (e == idx1) ? min2 : min1;
+                int sg = (g_v2c[e] < 0) ? -1 : 1;
+                int32_t msg = (int32_t)((sign * sg) * ((a * 3) / 4));
+                int var = g_edge_var[e];
+                g_vsum[var] += msg - g_c2v[e];
+                g_c2v[e] = msg;
+            }
+        }
+        for (v = 0; v < n; v++)
+            cw[v] = (uint8_t)(g_vsum[v] < 0);
+        if (wl_ldpc_syndrome_ok(zc, cw)) { ok = 1; iter++; break; }
+    }
+    return ok ? iter : max_iter;
+}
+
+int wl_ldpc_decode(int zc, const int32_t *llr, int max_iter, int layered,
+                   uint8_t *cw)
+{
+    if (wl_ldpc_build(zc) != 0)
+        return 0;
+    if (max_iter < 1)
+        max_iter = 1;
+#if WL_CGRA_LEAF
+    /* 主链路 Zc=80 + layered 正好是叶核的固定形状（C-LDPC@1）；
+     * 其它工作点（Zc=208 重负载、flooding）保留参考实现。 */
+    if (zc == WL_LDPC_CGRA_ZC && layered)
+        return wl_ldpc_decode_cgra(llr, max_iter, cw);
+#endif
+    if (layered)
+        return decode_layered(zc, llr, max_iter, cw);
+    return decode_flooding(zc, llr, max_iter, cw);
+}

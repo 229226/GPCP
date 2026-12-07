@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cgracc"
+version = "0.15.0"
+description = "Architecture-agnostic compiler for statically scheduled CGRA accelerators"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["PyYAML>=6"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Software Development :: Compilers",
+]
+
+[project.scripts]
+cgracc = "cgracc.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["cgracc*"]

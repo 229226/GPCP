@@ -1,0 +1,65 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.venv/
+venv/
+
+# Build output
+build/
+dist/
+out/
+obj/
+*.o
+*.a
+*.so
+*.dylib
+*.dll
+*.exe
+
+# AM 分层构建：变体目录与外部平台仓库产出（build/ 整体已忽略，此处显式列出便于检索）
+build/q16/
+build/vp/
+
+# Local simulator / EDA artifacts
+*.vcd
+*.fst
+*.vpd
+*.wlf
+obj_dir/
+
+# Local test binaries and scratch data
+testbench/diag_phy
+testbench/fft_fixed_test
+testbench/phy_fixed_test
+testbench/tq
+*.gcda
+*.gcno
+
+# Logs and temporary files
+*.log
+*.tmp
+*.bak
+*~
+.cache/
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Screenshots
+.screenshots/
+
+# Accidental shell redirection files
+1.965
+236,845
+
+# Editor/tool scratch
+.security/

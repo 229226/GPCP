@@ -1,0 +1,9 @@
+# GPCP kernel: LDPC 编码（BG1 / Zc=20）——与 BG2 共用 cgra/tools/ldpc_enc_sched.py
+#
+# BG1 是 46×68 基图、kb=22；核心 4 行的列度 19，长行会拆到 2 个 PE 再合并。
+name: ldpc_enc_bg1_zc20
+kind: ldpc_enc
+desc: "38.212 LDPC 编码 BG1/Zc=20：核心解 + 42 行并行回代 + syndrome"
+bg: 1
+zc: 20
+out: sw/soc/gen/ldpc_enc_bg1_zc20_prog.h

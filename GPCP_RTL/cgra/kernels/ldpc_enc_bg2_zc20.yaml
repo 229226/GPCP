@@ -1,0 +1,14 @@
+# GPCP kernel: LDPC 编码（BG2 / Zc=20）——A 类协议算法下沉第 1 批
+#
+# 整条 38.212 编码在一张镜像里跑完：t0..t3 → 核心解 p0..p3 → 其余 38 行
+# 并行回代 → H·c syndrome。码字按「1 块 = 1 个 32-bit 字、第 i 位 = 第 i 位」
+# 打包，循环移位用定值移位 + mask 完成，不需要索引寻址或旋转表。
+#
+# 微码由 cgra/tools/ldpc_enc_sched.py 生成并用 ldpc_nr.encode 逐位自检；
+# C 侧只负责 DMA 进/出与解包（sw/soc/stages/pdsch_stages.inc 的 qs_encode）。
+name: ldpc_enc_bg2_zc20
+kind: ldpc_enc
+desc: "38.212 LDPC 编码 BG2/Zc=20：核心解 + 42 行并行回代 + syndrome"
+bg: 2
+zc: 20
+out: sw/soc/gen/ldpc_enc_bg2_zc20_prog.h

@@ -1,0 +1,102 @@
+/* wlbench —— CRC24A kernel（供 PHY 与自检共用）
+ * 由原 wlbench.c 按职责拆分；纯 C11，无 libc/libm。
+ */
+#include "wl_internal.h"
+
+/* ---------------------------------------------------------------- CRC24A 内核
+ * 矩阵形式实现，黄金参考是位串行 LFSR。ph_crc24（wl_phy.c）逐字调用，
+ * 自检程序也直接复用这两个符号。
+ */
+uint32_t crc24_parity(uint32_t x)
+{
+    x ^= x >> 16;
+    x ^= x >> 8;
+    x ^= x >> 4;
+    x ^= x >> 2;
+    x ^= x >> 1;
+    return x & 1u;
+}
+
+/* A[j]: 输出位 j = parity(A[j] & crc) ^ parity(B[j] & word) */
+const uint32_t crc24_A[24] = {
+    0x0048ff44u, 0x00d901ccu, 0x00b20398u, 0x002cf875u,
+    0x00110faeu, 0x006ae018u, 0x009d3f75u, 0x007281aeu,
+    0x00e5035du, 0x00ca06bbu, 0x00dcf233u, 0x00f11b23u,
+    0x00e23646u, 0x00c46c8cu, 0x00c0265cu, 0x00804cb9u,
+    0x00009972u, 0x0049cda1u, 0x00db6407u, 0x00b6c80eu,
+    0x006d901cu, 0x00db2039u, 0x00b64073u, 0x00247fa2u,
+};
+const uint32_t crc24_B[24] = {
+    0xfc22ff12u, 0x8233809bu, 0x4119c04du, 0xdcae1f34u,
+    0x9275f088u, 0xb5180756u, 0xa6aefcb9u, 0xaf75814eu,
+    0x57bac0a7u, 0x2bdd6053u, 0xe9cc4f3bu, 0x88c4d88fu,
+    0x44626c47u, 0x22313623u, 0xed3a6403u, 0x769d3201u,
+    0x3b4e9900u, 0xe185b392u, 0x8ce026dbu, 0x4670136du,
+    0x233809b6u, 0x119c04dbu, 0x08ce026du, 0xf845fe24u,
+};
+/* 尾部 24 个 0 位的独立映射（不是 32 步 A） */
+const uint32_t crc24_Atail[24] = {
+    0x00ff443fu, 0x0001cc41u, 0x00039882u, 0x00f8753bu,
+    0x000fae49u, 0x00e018adu, 0x003f7565u, 0x0081aef5u,
+    0x00035deau, 0x0006bbd4u, 0x00f23397u, 0x001b2311u,
+    0x00364622u, 0x006c8c44u, 0x00265cb7u, 0x004cb96eu,
+    0x009972dcu, 0x00cda187u, 0x00640731u, 0x00c80e62u,
+    0x00901cc4u, 0x00203988u, 0x00407310u, 0x007fa21fu,
+};
+
+/* 单字 32 步 LFSR：crc = A·crc ⊕ B·word */
+uint32_t crc24_step(uint32_t crc, uint32_t word)
+{
+    uint32_t nxt = 0;
+    int j;
+    for (j = 0; j < 24; j++) {
+        nxt |= (crc24_parity(crc24_A[j] & crc) ^
+                crc24_parity(crc24_B[j] & word)) << j;
+    }
+    return nxt;
+}
+
+/* 尾部 24 个 0 位：crc = Atail·crc */
+uint32_t crc24_tail(uint32_t crc)
+{
+    uint32_t nxt = 0;
+    int j;
+    for (j = 0; j < 24; j++) {
+        nxt |= crc24_parity(crc24_Atail[j] & crc) << j;
+    }
+    return nxt;
+}
+
+/* ---------------------------------------------------------------- CRC24B
+ * CB 级 CRC（TS 38.212 §5.1，gCRC24B = D^24+D^23+D^6+D^5+D+1 = 0x1800063）。
+ * 位串行 LFSR：24 位寄存器里 bit23 是最高次项；反馈位 = 最高位 ^ 输入位，
+ * 移出后按生成多项式低 24 位（0x800063）异或。
+ *
+ * 与 CRC24A 保持同样的调用口径（crc24b_step 处理 32 比特字、crc24b_tail
+ * 处理尾部 24 个 0），因此 wl_phy.c 的两级校验写法与 TB 层完全对称。
+ */
+static uint32_t crc24b_bit(uint32_t crc, uint32_t in)
+{
+    uint32_t fb = ((crc >> 23) & 1u) ^ (in & 1u);
+    crc = (crc << 1) & 0xFFFFFFu;
+    if (fb)
+        crc ^= 0x800063u;
+    return crc;
+}
+
+uint32_t crc24b_step(uint32_t crc, uint32_t word)
+{
+    int i;
+    for (i = 0; i < 32; i++)
+        crc = crc24b_bit(crc, (word >> i) & 1u);
+    return crc;
+}
+
+uint32_t crc24b_tail(uint32_t crc)
+{
+    int i;
+    for (i = 0; i < 24; i++)
+        crc = crc24b_bit(crc, 0u);
+    return crc;
+}
+

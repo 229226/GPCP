@@ -1,0 +1,17 @@
+# 构建产物
+build/
+build.log
+
+# Python
+__pycache__/
+*.pyc
+
+# 目标文件与固件产物（kernels/ 下的试验性编译产物）
+*.o
+*.rv
+
+# gcov / 标定中间产物
+*.gcda
+*.gcno
+*.gcov
+calib-work/

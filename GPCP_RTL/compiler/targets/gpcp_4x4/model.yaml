@@ -1,0 +1,92 @@
+# 架构 0：GPCP 4x4（对应 GPCP 仓库 cgra/target.yaml + rtl/cgra）
+# 五段契约见 docs/porting.md。字段要么被生成器查询，要么被检查器验证。
+api_version: 1
+name: gpcp-4x4
+
+time_model:
+  kind: synchronous_static       # 全局同步拍；一次 run 是一条静态微码，无分支
+  max_run_cycles: 2048           # IMEM 32768 槽/bank（64-bit）/ 16 PE
+  run_overhead_cycles: 32        # GPCP T0 台架实测：纯阵列 run 的固定开销（32 + 1.0045c）
+
+compute:
+  units: 16                      # 4x4 阵列
+  issue_per_unit_per_cycle: 1
+  registers: 16                  # r0..r15
+  acc: true                      # 隐式累加器（MAC/LACC 写，不能做 dst）
+  link: true                     # 跨 PE 1 拍管道寄存器
+  private_registers: true        # 每个 PE 有私有 rf/acc/link：寄存器依赖必须同 PE
+  ops:
+    nop:   {inputs: 0, latency: 1, writes: []}
+    mov:   {inputs: 1, latency: 1, writes: [dst]}
+    add:   {inputs: 2, latency: 1, writes: [dst]}
+    sub:   {inputs: 2, latency: 1, writes: [dst]}
+    mul:   {inputs: 2, latency: 1, writes: [dst]}
+    mac:   {inputs: 2, latency: 1, writes: [acc]}
+    lacc:  {inputs: 1, latency: 1, writes: [acc]}
+    shr:   {inputs: 1, latency: 1, writes: [dst]}
+    shl:   {inputs: 1, latency: 1, writes: [dst]}
+    and:   {inputs: 2, latency: 1, writes: [dst]}
+    xor:   {inputs: 2, latency: 1, writes: [dst]}
+    max:   {inputs: 2, latency: 1, writes: [dst]}
+    min:   {inputs: 2, latency: 1, writes: [dst]}
+    macl:  {inputs: 2, latency: 1, writes: [acc, link]}
+    ld:    {inputs: 0, latency: 1, writes: [dst], reads: [mem]}   # 存储组合读，写回寄存器在下一拍可见
+    st:    {inputs: 1, latency: 1, writes: [mem]}   # 同步写：下一拍可见
+
+store:
+  spaces:
+    spad:
+      banks: 64                  # 物理 bank = 2 页 x 32 = 2048 字；页由逻辑地址 bit10 选择
+      words_per_bank: 32
+      pages: 2
+      read_ports_per_bank: 1     # 1R1W
+      write_ports_per_bank: 1
+      read_timing: combinational
+      write_timing: next_cycle
+      broadcast: same_word       # 同一 bank 同一字的多读免费
+      # 物理映射与 rtl/cgra/cgra_array.sv 的 spad_swz 一致：
+      #   物理 bank = 字 ^ M(逻辑 bank)，物理字 = 逻辑 bank
+      layout: transposed_hash
+      hash: [14, 25, 1, 20, 11]
+      indirect: true             # 支持 imm[13] 间接 ld/st（C-ISA-IND@1）：地址来自操作数寄存器
+    imem:
+      banks: 2                   # 双 bank 微码
+      words_per_bank: 2048       # 2048 行 x 16 PE x 64 bit 槽（指令 40 bit），总 65536 槽
+      pages: 1
+      read_ports_per_bank: 1
+      write_ports_per_bank: 1
+      read_timing: registered
+      write_timing: next_cycle
+      broadcast: none
+      # 两层微码（见 cgra_pkg C-L1-PKG@1）：阵列取指走 L1，L2 仍是 host 可见
+      # 的 2048 行/bank 背存。L1 仅取指缓存，不改变 host 可见 IMEM 容量。
+      l1_rows: 512
+      l1_banks: 2
+      l2_rows_per_bank: 2048
+      fetch_from: l1
+      prefetch: single
+
+move:
+  engines:
+    dma:
+      beat_bits: 64
+      max_burst_beats: 32
+      overlap_compute: true      # 双页 ping-pong：DMA 写 B 页时阵列跑 A 页
+      targets: [spad, imem]
+      sync: descriptor_ring      # 描述符环 + 进度字 + 中断
+
+# PE 互连（硬件真相见 GPCP/cgra/target.yaml 与 cgra/arch/gpcp-8x8-mesh.xml）：
+# 4x4 mesh，每个 PE 只有 N/E/S/W 四个邻域输入；跨 PE 读的是对方**寄存器输出**
+# （1 拍），不允许组合直通 —— 否则映射器会给出真机做不出来的调度。
+interconnect:
+  topology: mesh
+  rows: 4
+  cols: 4
+  ports: [north, east, south, west]
+  hop_latency: 1
+  source: register_only
+  out_ports: 1
+  link:
+    writer: macl               # ISA 里 link 只由 MACL 写，可作为 src.link 读
+    latency: 1
+    scope: pe_local

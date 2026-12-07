@@ -1,0 +1,1280 @@
+/* wl_phy —— CP-OFDM 物理层链路，全部是真实基带运算
+ *
+ * 发端：CRC24A -> CB 分割(CRC24B) -> LDPC BG2/Zc=80 -> 打孔 + 环形速率匹配
+ *       -> Gold 加扰 -> QAM 映射(38.211 星座) -> 资源映射 -> IFFT -> 加 CP
+ * 信道：TDL 三径（分数时延线性插值）+ 逐径衰落 + AWGN
+ * 收端：去 CP -> FFT -> DMRS 最小二乘估计 ->（可选频域平滑）
+ *       -> MMSE 均衡 -> max-log LLR -> 解扰 -> 解速率匹配（逐 CB 合并）
+ *       -> LDPC 归一化 min-sum(layered) -> 逐 CB CRC24B -> TB CRC24A
+ *
+ * 约束：只用 <stdint.h> 和 wl_math.h；固定容量数组；无 libc/libm。
+ * 大临时缓冲一律文件级 static（.bss），避免 273 PRB 下的栈溢出。
+ */
+#include "wl_phy.h"
+#include "wl_math.h"
+#include <stddef.h>
+
+#if WL_CGRA_LEAF
+/* WL_CGRA_LEAF=1：热点改调 cgracc 可下沉的固定形状块核（C-BLK@1）。
+ * 块核参数为 double/标量、数组索引全为编译期常量；host 侧以 double 交换区
+ * 按块传基址。未覆盖的形状（非 4096 点 FFT、256QAM demap）仍走浮点参考路径。 */
+#include "wl_cgra_blk.h"
+#endif
+#if defined(WL_LDPC_CGRA_PAIR)
+#include "wl_ldpc_cgra.h"
+#include "wl_ldpc_cgra_decode42.h"
+#endif
+
+/* ---------------------------------------------------------------- 大临时缓冲
+ * 单线程 benchmark：这些数组原来在 phy_run 的栈上，273 PRB 后单个就 52 KB，
+ * 合计超过常见线程栈的安全余量，故全部下沉到 .bss。
+ */
+static wl_ph_c s_grid_row[WL_PHY_MAX_SC];   /* 单符号资源网格行 */
+static wl_ph_c s_map_tmp[WL_PHY_MAX_SC];    /* QAM 映射输出 */
+static wl_ph_c s_hacc[WL_PHY_MAX_SC];       /* DMRS 累加 */
+static wl_ph_c s_smooth[WL_PHY_MAX_SC];     /* 信道估计平滑 */
+
+/* ================================================================ 基础 */
+void ph_zero(void *p, uint32_t n)
+{
+    unsigned char *b = (unsigned char *)p;
+    uint32_t i;
+    for (i = 0; i < n; i++) b[i] = 0;
+}
+
+wl_ph_c ph_mk(double re, double im)
+{
+    wl_ph_c z;
+    z.re = re;
+    z.im = im;
+    return z;
+}
+
+wl_ph_c ph_add(wl_ph_c a, wl_ph_c b)
+{
+    return ph_mk(a.re + b.re, a.im + b.im);
+}
+
+wl_ph_c ph_mul(wl_ph_c a, wl_ph_c b)
+{
+    return ph_mk(a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re);
+}
+
+wl_ph_c ph_scale(wl_ph_c a, double s)
+{
+    return ph_mk(a.re * s, a.im * s);
+}
+
+wl_ph_c ph_conj(wl_ph_c a)
+{
+    return ph_mk(a.re, -a.im);
+}
+
+double ph_abs2(wl_ph_c a)
+{
+    return a.re * a.re + a.im * a.im;
+}
+
+int ph_next_pow2(int n)
+{
+    int p = 64;
+    while (p < n) p <<= 1;
+    return p > WL_PHY_MAX_FFT ? WL_PHY_MAX_FFT : p;
+}
+
+int ph_log2i(int n)
+{
+    int k = 0;
+    while ((1 << k) < n) k++;
+    return k;
+}
+
+/* ================================================================ FFT
+ * 迭代 radix-2，旋转因子按当前 n 缓存（每换一次点数重算一次）。
+ */
+wl_ph_c s_tw[WL_PHY_MAX_FFT / 2];
+int     s_tw_n;
+
+void ph_tw_init(int n)
+{
+    int k;
+    double step;
+    if (s_tw_n == n) return;
+    step = -2.0 * WL_PI / (double)n;
+    for (k = 0; k < n / 2; k++) {
+        double a = step * (double)k;
+        s_tw[k] = ph_mk(wl_cos(a), wl_sin(a));
+    }
+    s_tw_n = n;
+}
+
+#if WL_CGRA_LEAF
+/* ---------------------------------------------------------------- 块核交换区
+ * C-BLK@1 叶核吃 double/标量，host 侧把 wl_ph_c 拆成分离 re/im 的 double 缓冲，
+ * 按块传基址；块核本体只做固定形状运算，4096 点编排 / 逐 SC / 逐符号的 host
+ * 循环都在 wl_fft_blk.c / wl_scalar_blk.c 中。
+ */
+static double s_cgra_re[WL_PHY_MAX_FFT];
+static double s_cgra_im[WL_PHY_MAX_FFT];
+static double s_cgra_yr[WL_PHY_MAX_SC];
+static double s_cgra_yi[WL_PHY_MAX_SC];
+static double s_cgra_hr[WL_PHY_MAX_SC];
+static double s_cgra_hi[WL_PHY_MAX_SC];
+static double s_cgra_or[WL_PHY_MAX_SC];
+static double s_cgra_oi[WL_PHY_MAX_SC];
+
+/* 4096 点正/逆变换：整段搬入 double 交换区 -> 块核编排 -> 搬回（原地）。 */
+static void ph_cgra_fft(wl_ph_c *x, int inverse)
+{
+    int i;
+
+    for (i = 0; i < WL_PHY_MAX_FFT; i++) {
+        s_cgra_re[i] = x[i].re;
+        s_cgra_im[i] = x[i].im;
+    }
+    if (inverse) wl_ifft4096_blk(s_cgra_re, s_cgra_im);
+    else         wl_fft4096_blk(s_cgra_re, s_cgra_im);
+    for (i = 0; i < WL_PHY_MAX_FFT; i++)
+        x[i] = ph_mk(s_cgra_re[i], s_cgra_im[i]);
+}
+
+/* 前 n_sc 个 SC 的单抽头均衡：host 循环逐 SC 调标量块核。 */
+static void ph_cgra_mmse_eq(wl_ph_c *out, const wl_ph_c *y, const wl_ph_c *h,
+                            int n_sc, double sigma2)
+{
+    int i;
+
+    for (i = 0; i < n_sc; i++) {
+        s_cgra_yr[i] = y[i].re;
+        s_cgra_yi[i] = y[i].im;
+        s_cgra_hr[i] = h[i].re;
+        s_cgra_hi[i] = h[i].im;
+    }
+    wl_mmse_run_blk(s_cgra_yr, s_cgra_yi, s_cgra_hr, s_cgra_hi, sigma2,
+                    s_cgra_or, s_cgra_oi, n_sc);
+    for (i = 0; i < n_sc; i++)
+        out[i] = ph_mk(s_cgra_or[i], s_cgra_oi[i]);
+}
+
+/* 逐符号 max-log LLR：host 循环过符号，块核按 qm 分派并写 int16 LLR。 */
+static void ph_cgra_demap(const wl_ph_c *sym, int nsym, int qm, double sigma2,
+                          int16_t *llr)
+{
+    int i;
+
+    for (i = 0; i < nsym; i++) {
+        s_cgra_yr[i] = sym[i].re;
+        s_cgra_yi[i] = sym[i].im;
+    }
+    wl_demap_run_blk(s_cgra_yr, s_cgra_yi, sigma2, llr, nsym, qm);
+}
+#endif /* WL_CGRA_LEAF */
+
+void wl_phy_fft(wl_ph_c *x, int n, int inverse)
+{
+    int i, j, len, half, k;
+
+#if WL_CGRA_LEAF
+    /* 块核形状固定 4096 点；小带宽工作点（其它点数）保留浮点参考路径。 */
+    if (n == WL_PHY_MAX_FFT) {
+        ph_cgra_fft(x, inverse);
+        return;
+    }
+#endif
+
+    if (n < 2) return;
+    ph_tw_init(n);
+
+    for (i = 1, j = 0; i < n; i++) {
+        int bit = n >> 1;
+        for (; j & bit; bit >>= 1) j ^= bit;
+        j ^= bit;
+        if (i < j) {
+            wl_ph_c t = x[i];
+            x[i] = x[j];
+            x[j] = t;
+        }
+    }
+
+    for (len = 2; len <= n; len <<= 1) {
+        half = len >> 1;
+        for (i = 0; i < n; i += len) {
+            for (k = 0; k < half; k++) {
+                wl_ph_c w = s_tw[k * (n / len)];
+                wl_ph_c u = x[i + k];
+                wl_ph_c v;
+                if (inverse) w.im = -w.im;   /* 反变换用共轭旋转因子 */
+                v = ph_mul(x[i + k + half], w);
+                x[i + k] = ph_add(u, v);
+                x[i + k + half] = ph_mk(u.re - v.re, u.im - v.im);
+            }
+        }
+    }
+
+    if (inverse) {
+        double s = 1.0 / (double)n;
+        for (i = 0; i < n; i++) x[i] = ph_scale(x[i], s);
+    }
+}
+
+/* ================================================================ 随机数
+ * 局部 PCG32 + Marsaglia 极坐标高斯，不碰 wl_state 的随机流。
+ */
+typedef struct {
+    uint64_t state;
+    uint64_t inc;
+    double   spare;
+    int      has_spare;
+} ph_rng;
+
+void ph_seed(ph_rng *r, uint64_t seed)
+{
+    r->state = 0;
+    r->inc = (seed << 1u) | 1u;
+    r->has_spare = 0;
+    r->spare = 0.0;
+    r->state = r->state * 6364136223846793005ULL + r->inc;
+    r->state += seed;
+    r->state = r->state * 6364136223846793005ULL + r->inc;
+}
+
+uint32_t ph_u32(ph_rng *r)
+{
+    uint64_t old = r->state;
+    uint32_t xs, rot;
+    r->state = old * 6364136223846793005ULL + r->inc;
+    xs = (uint32_t)(((old >> 18u) ^ old) >> 27u);
+    rot = (uint32_t)(old >> 59u);
+    return (xs >> rot) | (xs << ((-rot) & 31u));
+}
+
+double ph_uni(ph_rng *r)
+{
+    return (double)ph_u32(r) * (1.0 / 4294967296.0);
+}
+
+/* 标准正态采样（默认保持原 Box-Muller，不改 wlbench 行为）。
+ *
+ * 定义 WL_FAST_GAUSS 可切到中心极限近似：12 个 U(0,1) 求和减 6。
+ * 仅供性能实验使用——**默认不生效**，wlbench 作为参考模型保持原算法。
+ */
+#ifdef WL_FAST_GAUSS
+double ph_gauss(ph_rng *r)
+{
+    double s = 0.0;
+    int i;
+    for (i = 0; i < 12; i++) s += ph_uni(r);
+    return s - 6.0;
+}
+#else
+double ph_gauss(ph_rng *r)
+{
+    double u, v, s, f;
+    if (r->has_spare) {
+        r->has_spare = 0;
+        return r->spare;
+    }
+    do {
+        u = 2.0 * ph_uni(r) - 1.0;
+        v = 2.0 * ph_uni(r) - 1.0;
+        s = u * u + v * v;
+    } while (s >= 1.0 || s < 1e-12);
+    f = wl_sqrt(-2.0 * wl_log(s) / s);
+    r->spare = v * f;
+    r->has_spare = 1;
+    return u * f;
+}
+#endif
+
+/* ================================================================ Gold 序列
+ * 38.211 5.2.1：两个 31 级 m 序列逐位异或。
+ */
+typedef struct {
+    uint32_t x1;
+    uint32_t x2;
+} ph_gold;
+
+void ph_gold_init(ph_gold *g, uint32_t c_init)
+{
+    int i;
+    g->x1 = 1u;
+    g->x2 = c_init & 0x7FFFFFFFu;
+    for (i = 0; i < 1600; i++) {
+        uint32_t b1 = (g->x1 ^ (g->x1 >> 3)) & 1u;
+        uint32_t b2 = (g->x2 ^ (g->x2 >> 1) ^ (g->x2 >> 2) ^ (g->x2 >> 3)) & 1u;
+        g->x1 = (g->x1 >> 1) | (b1 << 30);
+        g->x2 = (g->x2 >> 1) | (b2 << 30);
+    }
+}
+
+uint32_t ph_gold_next(ph_gold *g)
+{
+    uint32_t b1 = (g->x1 ^ (g->x1 >> 3)) & 1u;
+    uint32_t b2 = (g->x2 ^ (g->x2 >> 1) ^ (g->x2 >> 2) ^ (g->x2 >> 3)) & 1u;
+    uint32_t out = (g->x1 ^ g->x2) & 1u;
+    g->x1 = (g->x1 >> 1) | (b1 << 30);
+    g->x2 = (g->x2 >> 1) | (b2 << 30);
+    return out;
+}
+
+/* ================================================================ 星座
+ * 每轴 M-PAM，Gray 映射，总符号功率归一化为 1。
+ */
+const double s_norm[5] = {
+    0.0,
+    1.4142135623730951,     /* QPSK   : sqrt(2)   */
+    3.1622776601683795,     /* 16QAM  : sqrt(10)  */
+    6.480740698407860,      /* 64QAM  : sqrt(42)  */
+    13.038404810405298      /* 256QAM : sqrt(170) */
+};
+
+uint8_t s_ginv[5][16];
+
+void ph_build_tables(void)
+{
+    static int ready;
+    int m, k, v;
+    if (ready) return;
+    for (m = 1; m <= 4; m++) {
+        for (k = 0; k < (1 << m); k++) {
+            s_ginv[m][k] = 0;
+            for (v = 0; v < (1 << m); v++)
+                if ((v ^ (v >> 1)) == k) s_ginv[m][k] = (uint8_t)v;
+        }
+    }
+    ready = 1;
+}
+
+double ph_axis_amp(int m, int k)
+{
+    return (2.0 * (double)k - (double)((1 << m) - 1)) / s_norm[m];
+}
+
+void wl_phy_map(const uint8_t *bits, int nbits, int qm, wl_ph_c *out)
+{
+    int m = qm / 2;
+    int ns = nbits / qm;
+    int i, j;
+
+#if WL_CGRA_LEAF
+    /* QPSK/16/64QAM：单符号块核（间接查表，imm[13]）按符号循环；星座电平表
+     * 由 wl_map_table_init 预置、主机桩上传。256QAM 无对应叶核，走下面参考路径。 */
+    if (qm == 2 || qm == 4 || qm == 6) {
+        wl_map_run_blk(bits, nbits, qm, s_cgra_or, s_cgra_oi);
+        for (i = 0; i < ns; i++)
+            out[i] = ph_mk(s_cgra_or[i], s_cgra_oi[i]);
+        return;
+    }
+#endif
+
+    ph_build_tables();
+    for (i = 0; i < ns; i++) {
+        int vi = 0, vq = 0;
+        for (j = 0; j < m; j++) vi = (vi << 1) | (bits[i * qm + j] & 1);
+        for (j = 0; j < m; j++) vq = (vq << 1) | (bits[i * qm + m + j] & 1);
+        out[i] = ph_mk(ph_axis_amp(m, vi ^ (vi >> 1)),
+                       ph_axis_amp(m, vq ^ (vq >> 1)));
+    }
+}
+
+void wl_phy_demap(const wl_ph_c *sym, int nsym, int qm, double sigma2,
+                  int16_t *llr)
+{
+    int m = qm / 2;
+    int M = 1 << m;
+    int i, j, k;
+    double inv = sigma2 > 1e-12 ? 1.0 / sigma2 : 1e12;
+
+#if WL_CGRA_LEAF
+    /* QPSK/16/64QAM 走块核：按 qm 分派并写 int16 LLR，口径与原参考一致
+     * （rel <= 5e-3）。256QAM 没有对应块核，保留下方浮点参考实现。 */
+    if (qm == 2 || qm == 4 || qm == 6) {
+        ph_cgra_demap(sym, nsym, qm, sigma2, llr);
+        return;
+    }
+#endif
+
+    ph_build_tables();
+
+    for (i = 0; i < nsym; i++) {
+        double yv[2];
+        yv[0] = sym[i].re;
+        yv[1] = sym[i].im;
+        for (k = 0; k < 2; k++) {
+            for (j = 0; j < m; j++) {
+                double best0 = 1e30, best1 = 1e30;
+                int lv;
+                for (lv = 0; lv < M; lv++) {
+                    double d = yv[k] - ph_axis_amp(m, lv);
+                    int bit;
+                    d = d * d;
+                    bit = (s_ginv[m][lv] >> (m - 1 - j)) & 1;
+                    if (bit == 0) {
+                        if (d < best0) best0 = d;
+                    } else {
+                        if (d < best1) best1 = d;
+                    }
+                }
+                {
+                    double v = (best1 - best0) * inv;
+                    if (v > 64.0) v = 64.0;
+                    if (v < -64.0) v = -64.0;
+                    llr[i * qm + k * m + j] = (int16_t)wl_round_i(v * 64.0);
+                }
+            }
+        }
+    }
+}
+
+void wl_phy_slice(wl_ph_c *v, int qm)
+{
+    int m = qm / 2;
+    int M = 1 << m;
+    double nrm = s_norm[m];
+    int i;
+    for (i = 0; i < 2; i++) {
+        double a = (i == 0) ? v->re : v->im;
+        int k = (int)wl_round_i((a * nrm + (double)(M - 1)) * 0.5);
+        double amp;
+        if (k < 0) k = 0;
+        if (k > M - 1) k = M - 1;
+        amp = ph_axis_amp(m, k);
+        if (i == 0) v->re = amp;
+        else v->im = amp;
+    }
+}
+
+/* ================================================================ CRC
+ * 拆步内核定义在 src/wl_crc.c：位流按字打包（LSB-first、字尾补零）逐字过
+ * crc24*_step，再走 crc24*_tail。TX/RX 同口径，ACK 判决自洽。
+ *   TB 层：CRC24A（gCRC24A，24 位，加在 TB 尾部）
+ *   CB 层：CRC24B（gCRC24B，24 位，加在每个 CB 的 776 信息位之后）
+ */
+extern uint32_t crc24_step(uint32_t crc, uint32_t word);
+extern uint32_t crc24_tail(uint32_t crc);
+extern uint32_t crc24b_step(uint32_t crc, uint32_t word);
+extern uint32_t crc24b_tail(uint32_t crc);
+
+uint32_t ph_crc24(const uint8_t *bits, int n)
+{
+    uint32_t crc = 0;
+    int i = 0;
+    while (i + 32 <= n) {
+        uint32_t w = 0;
+        int k;
+        for (k = 0; k < 32; k++)
+            w |= (uint32_t)(bits[i + k] & 1u) << k;
+        crc = crc24_step(crc, w);
+        i += 32;
+    }
+    if (i < n) {
+        uint32_t w = 0;
+        int k;
+        for (k = i; k < n; k++)
+            w |= (uint32_t)(bits[k] & 1u) << (k - i);
+        crc = crc24_step(crc, w);
+    }
+    return crc24_tail(crc) & 0xFFFFFFu;
+}
+
+uint32_t ph_crc24b(const uint8_t *bits, int n)
+{
+    uint32_t crc = 0;
+    int i = 0;
+    while (i + 32 <= n) {
+        uint32_t w = 0;
+        int k;
+        for (k = 0; k < 32; k++)
+            w |= (uint32_t)(bits[i + k] & 1u) << k;
+        crc = crc24b_step(crc, w);
+        i += 32;
+    }
+    if (i < n) {
+        uint32_t w = 0;
+        int k;
+        for (k = i; k < n; k++)
+            w |= (uint32_t)(bits[k] & 1u) << (k - i);
+        crc = crc24b_step(crc, w);
+    }
+    return crc24b_tail(crc) & 0xFFFFFFu;
+}
+
+/* ================================================================ CB 分割
+ * TS 38.212 的简化子集：待分割比特 = TB 载荷 + CRC24A（B = A + 24），
+ * 按每块 ≤ 776 比特均分，每块补零到 776 后附 CRC24B 得到 800 位系统比特，
+ * 再进 LDPC 编码。
+ * 返回码块数 C；C > WL_MAX_CB 时返回 0（调用方必须显式拒绝，禁止截断）。
+ */
+int wl_phy_cb_count(int info_bits)
+{
+    int c;
+    if (info_bits <= 0) return 1;
+    c = (info_bits + WL_LDPC_CB_INFO_MAX - 1) / WL_LDPC_CB_INFO_MAX;
+    if (c < 1) c = 1;
+    if (c > WL_MAX_CB) return 0;
+    return c;
+}
+
+/* ================================================================ 信道
+ * 三径 TDL，分数时延用线性插值落到采样点上。
+ */
+int ph_ch_build(wl_ph_c *h, int n_fft, const wl_phy_cfg *c, ph_rng *r)
+{
+    double fs = (double)n_fft * (c->scs_khz > 0.0 ? c->scs_khz : 15.0) * 1e3;
+    double ds = c->ds_ns > 0.0 ? c->ds_ns : 500.0;
+    double fd = c->speed_kmh / 3.6 * (c->fc_ghz * 1e9) / 3e8;
+    double amp[WL_PHY_MAX_TAPS], dly[WL_PHY_MAX_TAPS];
+    double sum = 0.0;
+    int l, L = 1;
+
+    ph_zero(h, (uint32_t)sizeof(wl_ph_c) * WL_PHY_MAX_FFT);
+
+    for (l = 0; l < WL_PHY_MAX_TAPS; l++) {
+        dly[l] = (double)l * 1.5 * ds;          /* ns */
+        amp[l] = wl_exp(-dly[l] / ds);
+        sum += amp[l] * amp[l];
+    }
+    if (sum <= 0.0) sum = 1.0;
+    for (l = 0; l < WL_PHY_MAX_TAPS; l++) amp[l] /= wl_sqrt(sum);
+
+    for (l = 0; l < WL_PHY_MAX_TAPS; l++) {
+        double pos = dly[l] * 1e-9 * fs;
+        int i0 = (int)pos;
+        double frac = pos - (double)i0;
+        double ph = 2.0 * WL_PI * ph_uni(r);
+        double gain = amp[l] * (0.75 + 0.5 * ph_uni(r));
+        wl_ph_c g = ph_mk(gain * wl_cos(ph), gain * wl_sin(ph));
+        if (i0 >= WL_PHY_MAX_FFT - 4) i0 = WL_PHY_MAX_FFT - 4;
+        h[i0] = ph_add(h[i0], ph_scale(g, 1.0 - frac));
+        h[i0 + 1] = ph_add(h[i0 + 1], ph_scale(g, frac));
+        if (i0 + 2 > L) L = i0 + 2;
+    }
+    if (fd > 0.0) {
+        double rot = 2.0 * WL_PI * fd * 1e-3;
+        wl_ph_c w = ph_mk(wl_cos(rot), wl_sin(rot));
+        for (l = 0; l < L; l++) h[l] = ph_mul(h[l], w);
+    }
+    return L;
+}
+
+void ph_conv_channel(wl_ph_c *x, int n, const wl_ph_c *h, int L,
+                            double sigma, ph_rng *r)
+{
+    int i, l;
+    for (i = n - 1; i >= 0; i--) {
+        wl_ph_c acc = ph_mk(0.0, 0.0);
+        for (l = 0; l < L && l <= i; l++) acc = ph_add(acc, ph_mul(h[l], x[i - l]));
+        if (sigma > 0.0) {
+            acc.re += sigma * ph_gauss(r);
+            acc.im += sigma * ph_gauss(r);
+        }
+        x[i] = acc;
+    }
+}
+
+/* ================================================================ 性能打点
+ * 仅在定义 WL_PROFILE 时生效，默认不改变任何行为。
+ * g_wl_prof[i] 累计第 i 段周期：
+ *   0 载荷/CRC/CB 分割/LDPC 编码/速率匹配/加扰   1 信道构建
+ *   2 每符号发端(IFFT+CP+卷积)                    3 每符号收端(FFT+加噪)
+ *   4 DMRS 估计                                   5 均衡+LLR
+ *   6 解扰+解速率匹配                             7 LDPC 译码 + CRC
+ */
+#ifdef WL_PROFILE
+#include <stdint.h>
+uint64_t g_wl_prof[12];
+uint64_t g_wl_prof_t;
+inline uint64_t wl_rdcycle(void)
+{
+    uint64_t x;
+    __asm__ __volatile__("rdcycle %0" : "=r"(x));
+    return x;
+}
+#define PROF_MARK(i) do { \
+    uint64_t _now = wl_rdcycle(); \
+    g_wl_prof[i] += _now - g_wl_prof_t; \
+    g_wl_prof_t = _now; } while (0)
+#else
+#define PROF_MARK(i) do { } while (0)
+#endif
+
+/* ================================================================ 主链路 */
+void wl_phy_init(wl_phy_ctx *p, const wl_phy_cfg *c)
+{
+    ph_zero(p, (uint32_t)sizeof(*p));
+    (void)c;
+}
+
+/* 单 CB 发端：CB 装载(补零) -> CRC24B -> LDPC 编码 -> 打孔 + 环形速率匹配。
+ * 返回该 CB 占用的传输比特数 E。 */
+static int ph_cb_tx(wl_phy_ctx *p, const uint8_t *payload_bits, int bits,
+                    uint8_t *out, int ecb)
+{
+    uint32_t r;
+    int i, j;
+
+    for (i = 0; i < WL_LDPC_CB_INFO_MAX; i++)
+        p->cb_info[i] = (i < bits) ? (uint8_t)(payload_bits[i] & 1u) : 0u;
+
+    r = ph_crc24b(p->cb_info, WL_LDPC_CB_INFO_MAX);
+    for (i = 0; i < 24; i++)
+        p->cb_info[WL_LDPC_CB_INFO_MAX + i] =
+            (uint8_t)((r >> (23 - i)) & 1u);
+
+    wl_ldpc_encode(WL_LDPC_Z_HOST, p->cb_info, p->cw_cb);
+
+    /* TS 38.212：打孔前 2*Zc 个系统比特；余下设入环形缓冲，
+     * E 大于可用比特数时循环重复（码率接近母码时可以重复少量比特）。 */
+    for (j = 0; j < ecb; j++)
+        out[j] = p->cw_cb[WL_LDPC_PUNCT_HOST + (j % WL_LDPC_TX_HOST)];
+    return ecb;
+}
+
+/* 单 CB 收端：LLR 合并(含打孔位置置零) -> LDPC 译码 -> CRC24B。 */
+static int ph_cb_rx(wl_phy_ctx *p, wl_cb_meta *m, uint8_t *info_out)
+{
+    int32_t rx = 0;
+    int i, j, iters, ok;
+
+    for (i = 0; i < WL_LDPC_N_HOST; i++)
+        p->llr_cb[i] = 0;
+    for (j = 0; j < m->ecb; j++) {
+        int idx = WL_LDPC_PUNCT_HOST + (j % WL_LDPC_TX_HOST);
+        int32_t v = p->llr_cb[idx] + (int32_t)p->llr[m->coded_off + j];
+        if (v > 32000) v = 32000;
+        if (v < -32000) v = -32000;
+        p->llr_cb[idx] = v;
+    }
+
+    iters = wl_ldpc_decode(WL_LDPC_Z_HOST, p->llr_cb, WL_PHY_LDPC_ITER, 1,
+                           p->cw_cb);
+    m->iters = iters;
+    p->st.ldpc_iters += iters;
+    p->st.ldpc_ops += (int64_t)iters * (int64_t)WL_LDPC_E_HOST;
+    p->st.cb_cnt++;
+
+    for (i = 0; i < 24; i++)
+        rx = (rx << 1) | (int32_t)(p->cw_cb[WL_LDPC_CB_INFO_MAX + i] & 1u);
+    ok = (rx == (int32_t)ph_crc24b(p->cw_cb, WL_LDPC_CB_INFO_MAX));
+    if (!ok) p->st.cb_fail++;
+    m->ok = ok;
+
+    for (i = 0; i < m->info_bits; i++)
+        info_out[i] = (uint8_t)(p->cw_cb[i] & 1u);
+    return ok;
+}
+
+#if defined(WL_LDPC_CGRA_PAIR)
+#include <stdlib.h>
+/* 双 CB 交错译码（T-2CB@1，仅显式 -DWL_LDPC_CGRA_PAIR=1 且链接 decode42 时启用；
+ * host（非 CGRA_LEAF）不编译本块，故全链数值逐字不变。 */
+static int32_t s_llr_b[WL_LDPC_N_HOST];
+static uint8_t s_cw_b[WL_LDPC_N_HOST];
+static int     s_use42[WL_LDPC_CGRA_MB];
+static int     s_use_init = 0;
+static int     s_pipe_init = 0;
+static int     s_pipe_on = 0;
+
+/* WL_PHY_CGRA_PIPE / WL_LDPC_PIPE=1 时才走 submit/finish 异步流水；默认关闭保基线。 */
+static int ph_pipe_enabled(void)
+{
+    if (!s_pipe_init) {
+        const char *e = getenv("WL_PHY_CGRA_PIPE");
+        if (!e) e = getenv("WL_LDPC_PIPE");
+        s_pipe_on = (e && e[0] != '\0' && e[0] != '0');
+        s_pipe_init = 1;
+    }
+    return s_pipe_on;
+}
+
+static void ph_cb_prepare(wl_phy_ctx *p, wl_cb_meta *m, int32_t *llr)
+{
+    int j;
+    for (j = 0; j < WL_LDPC_N_HOST; j++) llr[j] = 0;
+    for (j = 0; j < m->ecb; j++) {
+        int idx = WL_LDPC_PUNCT_HOST + (j % WL_LDPC_TX_HOST);
+        int32_t v = llr[idx] + (int32_t)p->llr[m->coded_off + j];
+        if (v > 32000) v = 32000;
+        if (v < -32000) v = -32000;
+        llr[idx] = v;
+    }
+}
+
+static int ph_cb_finalize(wl_phy_ctx *p, wl_cb_meta *m, uint8_t *cw,
+                          int iters, uint8_t *info_out)
+{
+    int i, ok;
+    int32_t rx = 0;
+
+    m->iters = iters;
+    p->st.ldpc_iters += iters;
+    p->st.ldpc_ops += (int64_t)iters * (int64_t)WL_LDPC_E_HOST;
+    p->st.cb_cnt++;
+    for (i = 0; i < 24; i++)
+        rx = (rx << 1) | (int32_t)(cw[WL_LDPC_CB_INFO_MAX + i] & 1u);
+    ok = (rx == (int32_t)ph_crc24b(cw, WL_LDPC_CB_INFO_MAX));
+    if (!ok) p->st.cb_fail++;
+    m->ok = ok;
+    for (i = 0; i < m->info_bits; i++)
+        info_out[i] = (uint8_t)(cw[i] & 1u);
+    return ok;
+}
+
+static void ph_cb_rx_pair(wl_phy_ctx *p, wl_cb_meta *m0, wl_cb_meta *m1,
+                          uint8_t *info0, uint8_t *info1)
+{
+    int itA, itB, k;
+
+    if (!s_use_init) {
+        for (k = 0; k < WL_LDPC_CGRA_MB; k++) s_use42[k] = 1;
+        s_use_init = 1;
+    }
+
+    if (ph_pipe_enabled()) {
+        /* 跨码块流水：CB0 submit 后立即返回，CPU 侧准备 CB1 与 CB0 阵列计算重叠；
+         * 再 join/finish 二者。任一环节失败则回退下面的同步交错路径。 */
+        int ok = 0;
+        ph_cb_prepare(p, m0, p->llr_cb);
+        if (wl_ldpc_decode_async_submit(p->llr_cb, WL_PHY_LDPC_ITER, p->cw_cb,
+                                        s_use42) == 0) {
+            ph_cb_prepare(p, m1, s_llr_b);
+            itA = wl_ldpc_decode_async_finish();
+            if (itA >= 0 &&
+                wl_ldpc_decode_async_submit(s_llr_b, WL_PHY_LDPC_ITER, s_cw_b,
+                                            s_use42) == 0) {
+                itB = wl_ldpc_decode_async_finish();
+                if (itB >= 0) ok = 1;
+            }
+        }
+        if (ok) {
+            ph_cb_finalize(p, m0, p->cw_cb, itA, info0);
+            ph_cb_finalize(p, m1, s_cw_b, itB, info1);
+            return;
+        }
+    }
+
+    ph_cb_prepare(p, m0, p->llr_cb);
+    ph_cb_prepare(p, m1, s_llr_b);
+    wl_ldpc_decode_cgra_mixed_pair(p->llr_cb, s_llr_b, WL_PHY_LDPC_ITER,
+                                   p->cw_cb, s_cw_b, s_use42, s_use42, &itA, &itB);
+    ph_cb_finalize(p, m0, p->cw_cb, itA, info0);
+    ph_cb_finalize(p, m1, s_cw_b, itB, info1);
+}
+#endif
+
+int phy_run(wl_phy_ctx *p, const wl_phy_cfg *c, double snr_db,
+                   int qm, double rate, uint64_t seed,
+                   wl_stim *stim, int rx_only, int do_rx)
+{
+    ph_rng rng;
+    ph_gold gold;
+    int n_sym, n_data_sym;
+    int prb, n_sc, n_fft, off, cp, L, i, k, sym, cb;
+    int coded_cap, info_len, enc_len, ns, bitpos, llr_pos, n_cb;
+    int target = c->target_coded > 0 ? c->target_coded : 0;
+    int dmrs_sym[2];
+    double snr_lin, nstd, hpow = 0.0, nmse, evm_err = 0.0, evm_ref = 0.0;
+    double sigma2_eff, int_amp;
+    double nb_load_factor = 1.0;
+    uint32_t crc_tx, crc_rx;
+    int ok, dec_err = 0, raw_err = 0, raw_bits = 0;
+
+#ifdef WL_PROFILE
+    g_wl_prof_t = wl_rdcycle();
+#endif
+    ph_build_tables();
+
+    if (rx_only) {
+        if (!stim) return 0;
+        n_sym = stim->n_sym;
+        n_data_sym = stim->n_data_sym;
+        prb = stim->prb;
+        n_sc = stim->n_sc;
+        n_fft = stim->n_fft;
+        off = stim->off;
+        cp = stim->cp;
+        coded_cap = stim->coded_cap;
+        info_len = stim->info_len;
+        enc_len = stim->enc_len;
+        qm = stim->qm;
+        n_cb = stim->n_cb;
+        dmrs_sym[0] = stim->dmrs_sym[0];
+        dmrs_sym[1] = stim->dmrs_sym[1];
+        hpow = stim->hpow;
+        rate = stim->rate;
+        for (sym = 0; sym < WL_PHY_MAX_SYM; sym++)
+            for (i = 0; i < WL_PHY_MAX_SC; i++)
+                p->grid[sym][i] = stim->grid[sym][i];
+        for (k = 0; k < 2; k++)
+            for (i = 0; i < WL_PHY_MAX_SC; i++) {
+                p->dmrs_re[k][i] = stim->dmrs_re[k][i];
+                p->dmrs_im[k][i] = stim->dmrs_im[k][i];
+            }
+        for (i = 0; i < WL_PHY_MAX_FFT; i++)
+            p->h_true[i] = stim->h_true[i];
+        for (i = 0; i < WL_PHY_MAX_INFO; i++)
+            p->info[i] = stim->info[i];
+        for (i = 0; i < WL_PHY_MAX_CODED; i++) {
+            p->coded[i] = stim->coded[i];
+            p->scr[i] = stim->scr[i];
+        }
+        for (i = 0; i < WL_MAX_CB; i++)
+            p->cb_meta[i] = stim->cb_meta[i];
+        goto rx_block;
+    }
+
+    if (qm != 2 && qm != 4 && qm != 6 && qm != 8) qm = 2;
+    if (!(rate > 0.0)) rate = 0.5;
+    if (rate > 1.0) rate = 1.0;
+    /* 码率上限：LDPC BG2/Zc=80 的 CB 容量决定了满带宽 TB 的可用码率窗口，
+     * 这是工作点定义（不是运行时截断），超限由下方 cb 数校验显式拒绝。 */
+    if (c->rate_cap > 0.0 && rate > c->rate_cap) rate = c->rate_cap;
+
+    n_sym = c->n_sym > 0 ? c->n_sym : 14;
+    if (n_sym > WL_PHY_MAX_SYM) n_sym = WL_PHY_MAX_SYM;
+    if (n_sym < 4) n_sym = 4;
+    n_data_sym = n_sym - 2;
+
+    /* 带宽：固定工作点优先；否则由目标编码比特数反推，保证码率与调度一致 */
+    if (c->fixed_prb > 0) {
+        prb = c->fixed_prb;
+    } else {
+        int budget = target > 0 ? target : 2048;
+        prb = (budget + 12 * n_data_sym * qm - 1) / (12 * n_data_sym * qm);
+    }
+    if (prb < 1) prb = 1;
+    if (c->max_prb > 0 && prb > c->max_prb) prb = c->max_prb;
+    if (prb > WL_PHY_MAX_PRB) prb = WL_PHY_MAX_PRB;
+
+    n_sc = prb * 12;
+    n_fft = ph_next_pow2(2 * n_sc);
+    if (n_fft < n_sc) n_fft = WL_PHY_MAX_FFT;   /* 满带宽时的兜底 */
+    off = (n_fft - n_sc) / 2;
+    cp = n_fft / 8;
+
+    coded_cap = n_sc * n_data_sym * qm;
+    if (coded_cap > WL_PHY_MAX_CODED) coded_cap = WL_PHY_MAX_CODED;
+
+    info_len = (int)((double)coded_cap * rate);
+    if (info_len > WL_PHY_MAX_INFO) info_len = WL_PHY_MAX_INFO;
+    if (info_len < 64) info_len = 64;
+
+    /* ---- 显式上限：TB 超出 WL_MAX_CB 个码块容量时拒绝，禁止静默截断 ---- */
+    n_cb = wl_phy_cb_count(info_len);
+    if (n_cb == 0) {
+        p->st.cb_clamp_cnt++;
+        return 0;                      /* NACK + 计数，绝不截断后假装跑通 */
+    }
+    enc_len = n_cb * WL_LDPC_N_HOST;
+
+    /* ---- 发端：载荷 + CRC24A ---- */
+    ph_seed(&rng, seed);
+    for (i = 0; i < info_len - 24; i++) p->info[i] = (uint8_t)(ph_u32(&rng) & 1u);
+    crc_tx = ph_crc24(p->info, info_len - 24);
+    for (i = 0; i < 24; i++)
+        p->info[info_len - 24 + i] = (uint8_t)((crc_tx >> (23 - i)) & 1u);
+
+    /* ---- CB 分割 + LDPC 编码 + 打孔/速率匹配 ---- */
+    {
+        int payload = info_len;          /* B = TB 载荷 + CRC24A */
+        int e_base = coded_cap / n_cb;
+        int e_rem = coded_cap % n_cb;
+        int pos = 0;
+        for (cb = 0; cb < n_cb; cb++) {
+            wl_cb_meta *m = &p->cb_meta[cb];
+            int start = cb * WL_LDPC_CB_INFO_MAX;
+            int bits = payload - start;
+            int ecb = e_base + (cb < e_rem ? 1 : 0);
+            if (bits > WL_LDPC_CB_INFO_MAX) bits = WL_LDPC_CB_INFO_MAX;
+            if (bits < 0) bits = 0;
+            ph_cb_tx(p, p->info + start, bits, p->coded + pos, ecb);
+            for (i = 0; i < WL_LDPC_N_HOST; i++)
+                p->enc[cb * WL_LDPC_N_HOST + i] = p->cw_cb[i];
+            m->info_bits = bits;
+            m->start = start;
+            m->ecb = ecb;
+            m->coded_off = pos;
+            m->iters = 0;
+            m->ok = 0;
+            pos += ecb;
+        }
+    }
+
+    ph_gold_init(&gold, (uint32_t)(seed ^ 0x5A5Au));
+    for (i = 0; i < coded_cap; i++) {
+        uint8_t g = (uint8_t)ph_gold_next(&gold);
+        p->coded[i] ^= g;
+        p->scr[i] = g;      /* 缓存加扰比特，解扰直接读回（同一序列） */
+    }
+    PROF_MARK(0);
+
+    /* ---- 信道准备 ---- */
+    snr_lin = wl_pow10((snr_db - c->noise_fig_db) / 10.0);
+    if (snr_lin < 1e-9) snr_lin = 1e-9;
+
+    L = ph_ch_build(p->h_ir, n_fft, c, &rng);
+
+    /* 真实频响：补零后一次 FFT（写入静态 h_fft，避免 4096 点栈数组） */
+    for (i = 0; i < n_fft; i++)
+        p->h_fft[i] = i < L ? p->h_ir[i] : ph_mk(0.0, 0.0);
+    wl_phy_fft(p->h_fft, n_fft, 0);
+    for (i = 0; i < n_fft; i++) p->h_true[i] = p->h_fft[i];
+
+    for (i = 0; i < n_sc; i++) hpow += ph_abs2(p->h_true[off + i]);
+    hpow /= (double)n_sc;
+
+    /* FFT 后每维噪声方差 = hpow/(2*snr)。频域加噪与"时域白噪过 FFT"
+     * 统计等价，而 CP 段的噪声本来就被丢弃，所以省下 6 倍高斯采样。 */
+    nstd = wl_sqrt(hpow / (2.0 * snr_lin));
+
+    PROF_MARK(1);
+    dmrs_sym[0] = 2;
+    dmrs_sym[1] = n_sym >= 12 ? 11 : n_sym - 2;
+
+    /* ---- 逐符号：映射 -> IFFT -> CP -> 多径 -> 噪声 -> 去 CP -> FFT ---- */
+    /* 确定性干扰注入：固定功率比 + 邻区驱动功率，无状态伪随机相位，不推进 rng。
+     * 幅度 sqrt(2*P_int) 的 QPSK 使每维干扰功率 = P_int；IRC 近似抑制一半。 */
+    int_amp = 0.0;
+    /* B2 加厚：邻区负载逐 slot 确定性起伏（均值 1，范围 [1-var,1+var]）。
+     * 纯哈希 mix，不推进 rng；var==0 时不改变原表达式（默认零回归）。 */
+    if (c->n_cells > 1 && c->neighbor_load_var > 0.0) {
+        uint32_t x = (uint32_t)c->slot * 0x9E3779B1u + 0x85EBCA6Bu;
+        x ^= x >> 16; x *= 0x7FEB352Du; x ^= x >> 15;
+        x *= 0x846CA68Bu; x ^= x >> 16;
+        nb_load_factor = 1.0 + c->neighbor_load_var *
+                         (2.0 * (double)(x & 0xFFFFFFu) / 16777216.0 - 1.0);
+    }
+    {
+        double p_int = 0.0;
+        if (c->interference_ratio_lin > 0.0)
+            p_int += c->interference_ratio_lin * nstd * nstd *
+                     (c->irc_mode ? 0.5 : 1.0);
+        if (c->n_cells > 1) {
+            /* 邻区干扰：邻区数 × 负载 × 隔离衰减；n_cells==1 或隔离足够大时趋 0。 */
+            double load = c->neighbor_load_pct * 0.01;
+            double iso = wl_pow10(-c->cell_isolation_db / 10.0);
+            if (c->neighbor_load_var > 0.0) load *= nb_load_factor;
+            p_int += (double)c->n_cells * load * nstd * nstd * iso;
+        }
+        if (p_int > 0.0) int_amp = wl_sqrt(2.0 * p_int);
+    }
+    bitpos = 0;
+    for (sym = 0; sym < n_sym; sym++) {
+        int is_dmrs = (sym == dmrs_sym[0] || sym == dmrs_sym[1]);
+
+        for (i = 0; i < n_sc; i++) s_grid_row[i] = ph_mk(0.0, 0.0);
+
+        if (is_dmrs) {
+            int dk = (sym == dmrs_sym[0]) ? 0 : 1;
+            ph_gold_init(&gold, (uint32_t)(seed + (uint32_t)sym * 7919u));
+            for (i = 0; i < n_sc; i += 2) {
+                double re = 1.0 - 2.0 * (double)ph_gold_next(&gold);
+                double im = 1.0 - 2.0 * (double)ph_gold_next(&gold);
+                p->dmrs_re[dk][i] = re;     /* 收发共用，RX 不再重新生成 */
+                p->dmrs_im[dk][i] = im;
+                s_grid_row[i] = ph_mk(re * 0.70710678118654752,
+                                      im * 0.70710678118654752);
+            }
+        } else {
+            int nb = n_sc * qm;
+            if (bitpos + nb > coded_cap) nb = coded_cap - bitpos;
+            if (nb > 0) {
+                wl_phy_map(&p->coded[bitpos], nb, qm, s_map_tmp);
+                ns = nb / qm;
+                for (i = 0; i < ns && i < n_sc; i++) s_grid_row[i] = s_map_tmp[i];
+            }
+            bitpos += n_sc * qm;
+        }
+
+        for (i = 0; i < n_fft; i++) p->tx[i] = ph_mk(0.0, 0.0);
+        for (i = 0; i < n_sc; i++) p->tx[off + i] = s_grid_row[i];
+
+        PROF_MARK(8);
+        wl_phy_fft(p->tx, n_fft, 1);
+        p->st.fft_ops += (int64_t)(n_fft / 2) * ph_log2i(n_fft);
+
+        for (i = 0; i < cp; i++) p->td[i] = p->tx[n_fft - cp + i];
+        for (i = 0; i < n_fft; i++) p->td[cp + i] = p->tx[i];
+        ph_conv_channel(p->td, n_fft + cp, p->h_ir, L, 0.0, &rng);
+        PROF_MARK(2);
+
+        for (i = 0; i < n_fft; i++) p->rx[i] = p->td[cp + i];
+        wl_phy_fft(p->rx, n_fft, 0);
+        p->st.fft_ops += (int64_t)(n_fft / 2) * ph_log2i(n_fft);
+        PROF_MARK(9);
+
+        for (i = 0; i < n_sc; i++) {
+            p->rx[off + i].re += nstd * ph_gauss(&rng);
+            p->rx[off + i].im += nstd * ph_gauss(&rng);
+            if (int_amp > 0.0) {
+                uint32_t xi = (uint32_t)seed * 2654435761u +
+                              (uint32_t)sym * 40503u +
+                              (uint32_t)i * 2246822519u + 0x9E3779B9u;
+                p->rx[off + i].re += ((xi & 1u) ? 0.70710678118654752
+                                                : -0.70710678118654752) * int_amp;
+                p->rx[off + i].im += ((xi & 2u) ? 0.70710678118654752
+                                                : -0.70710678118654752) * int_amp;
+            }
+            p->grid[sym][i] = p->rx[off + i];
+        }
+        PROF_MARK(3);
+    }
+
+    if (stim) {
+        stim->n_sym = n_sym;
+        stim->n_data_sym = n_data_sym;
+        stim->prb = prb;
+        stim->n_sc = n_sc;
+        stim->n_fft = n_fft;
+        stim->off = off;
+        stim->cp = cp;
+        stim->coded_cap = coded_cap;
+        stim->info_len = info_len;
+        stim->enc_len = enc_len;
+        stim->qm = qm;
+        stim->n_cb = n_cb;
+        stim->dmrs_sym[0] = dmrs_sym[0];
+        stim->dmrs_sym[1] = dmrs_sym[1];
+        stim->hpow = hpow;
+        stim->rate = rate;
+        for (sym = 0; sym < WL_PHY_MAX_SYM; sym++)
+            for (i = 0; i < WL_PHY_MAX_SC; i++)
+                stim->grid[sym][i] = p->grid[sym][i];
+        for (k = 0; k < 2; k++)
+            for (i = 0; i < WL_PHY_MAX_SC; i++) {
+                stim->dmrs_re[k][i] = p->dmrs_re[k][i];
+                stim->dmrs_im[k][i] = p->dmrs_im[k][i];
+            }
+        for (i = 0; i < WL_PHY_MAX_FFT; i++)
+            stim->h_true[i] = p->h_true[i];
+        for (i = 0; i < WL_PHY_MAX_INFO; i++)
+            stim->info[i] = p->info[i];
+        for (i = 0; i < WL_PHY_MAX_CODED; i++) {
+            stim->coded[i] = p->coded[i];
+            stim->scr[i] = p->scr[i];
+        }
+        for (i = 0; i < WL_MAX_CB; i++)
+            stim->cb_meta[i] = p->cb_meta[i];
+    }
+    if (!do_rx) return 0;
+
+rx_block:
+    /* ---- 收端：DMRS 最小二乘 + 频域插值 ---- */
+    {
+        int have = 0;
+
+        for (i = 0; i < n_sc; i++) s_hacc[i] = ph_mk(0.0, 0.0);
+
+        for (k = 0; k < 2; k++) {
+            int sy = dmrs_sym[k];
+            for (i = 0; i < n_sc; i++) {
+                if ((i & 1) == 0) {
+                    double re = p->dmrs_re[k][i];   /* TX 已生成的同一序列 */
+                    double im = p->dmrs_im[k][i];
+                    /* DMRS 是单位功率 QPSK，|X|^2 = 1，LS 直接 Y*conj(X) */
+                    s_hacc[i] = ph_add(s_hacc[i], ph_mul(p->grid[sy][i],
+                                        ph_mk(re * 0.70710678118654752,
+                                              -im * 0.70710678118654752)));
+                }
+            }
+            have++;
+        }
+        if (have > 1)
+            for (i = 0; i < n_sc; i += 2) s_hacc[i] = ph_scale(s_hacc[i], 1.0 / (double)have);
+
+        for (i = 0; i < n_sc; i++) p->h_ls[i] = s_hacc[i];
+        for (i = 1; i < n_sc; i += 2) {
+            wl_ph_c a = p->h_ls[i - 1];
+            wl_ph_c bb = (i + 1 < n_sc) ? p->h_ls[i + 1] : p->h_ls[i - 1];
+            p->h_ls[i] = ph_scale(ph_add(a, bb), 0.5);
+        }
+        for (i = 0; i < n_sc; i++) p->h_est[i] = p->h_ls[i];
+
+        if (c->ce_mode > 0) {
+            /* 一阶频域平滑：信道在相邻 3 个子载波上近似线性，
+             * 3 抽头 [1/4 1/2 1/4] 把估计噪声方差压到 3/8，偏差很小。 */
+            for (i = 0; i < n_sc; i++) {
+                wl_ph_c a = p->h_est[i > 0 ? i - 1 : 0];
+                wl_ph_c b = p->h_est[i];
+                wl_ph_c d = p->h_est[i + 1 < n_sc ? i + 1 : n_sc - 1];
+                s_smooth[i].re = 0.25 * a.re + 0.5 * b.re + 0.25 * d.re;
+                s_smooth[i].im = 0.25 * a.im + 0.5 * b.im + 0.25 * d.im;
+            }
+            for (i = 0; i < n_sc; i++) p->h_est[i] = s_smooth[i];
+        }
+
+        /* 噪声估计：DMRS 处二阶差分 */
+        {
+            double s2 = 0.0;
+            int cnt = 0;
+            for (i = 2; i + 2 < n_sc; i += 2) {
+                wl_ph_c d = ph_add(p->h_ls[i],
+                                   ph_scale(ph_add(p->h_ls[i - 2], p->h_ls[i + 2]), -0.5));
+                s2 += ph_abs2(d);
+                cnt++;
+            }
+            if (cnt > 0) s2 /= (double)cnt;
+            p->st.sigma2 = s2 * 0.6666666666666666;
+            if (p->st.sigma2 < 1e-9) p->st.sigma2 = 1e-9;
+        }
+
+        nmse = 0.0;
+        for (i = 0; i < n_sc; i++) {
+            wl_ph_c e = ph_add(p->h_est[i], ph_scale(p->h_true[off + i], -1.0));
+            nmse += ph_abs2(e);
+        }
+        nmse /= (hpow * (double)n_sc > 0.0 ? hpow * (double)n_sc : 1.0);
+        p->st.nmse_acc += nmse;
+        p->st.nmse_n++;
+        p->st.snr_acc += 10.0 * wl_log10(hpow / p->st.sigma2);
+        p->st.snr_n++;
+    }
+    PROF_MARK(4);
+
+    /* ---- 均衡 + 解调 ---- */
+    /* 有效噪声：A3 固定干扰比 + B2 邻区驱动干扰合并；IRC 近似抑制一半。
+     * 只影响均衡/去偏/解调的噪声；st.sigma2 保留纯噪声估计供记录。 */
+    {
+        double int_factor = c->interference_ratio_lin;
+        if (c->n_cells > 1) {
+            double nb = (double)c->n_cells * c->neighbor_load_pct * 0.01 *
+                        wl_pow10(-c->cell_isolation_db / 10.0);
+            if (c->neighbor_load_var > 0.0) nb *= nb_load_factor;
+            int_factor += nb;
+        }
+        sigma2_eff = p->st.sigma2 *
+                     (1.0 + int_factor * (c->irc_mode ? 0.5 : 1.0));
+    }
+    bitpos = 0;
+    llr_pos = 0;
+    for (sym = 0; sym < n_sym; sym++) {
+        int is_dmrs = (sym == dmrs_sym[0] || sym == dmrs_sym[1]);
+        double s2sum = 0.0;
+        int nb, nleft, si;
+
+        if (is_dmrs) continue;
+        nb = n_sc * qm;
+        nleft = coded_cap - bitpos;
+        if (nb > nleft) nb = nleft;
+        if (nb <= 0) break;
+
+        #if WL_CGRA_LEAF
+        /* 块核算 y*conj(h)/(|h|^2+sigma2)，去偏因子仍在浮点侧补上，
+         * 与原参考路径口径一致，差异只剩 double 舍入。 */
+        ph_cgra_mmse_eq(p->eq, p->grid[sym], p->h_est, n_sc, sigma2_eff);
+        for (i = 0; i < n_sc; i++) {
+            double p2 = ph_abs2(p->h_est[i]);
+            double mu = p2 / (p2 + sigma2_eff);
+            if (mu > 1e-6) p->eq[i] = ph_scale(p->eq[i], 1.0 / mu);
+            s2sum += sigma2_eff / (p2 > 1e-9 ? p2 : 1e-9);
+        }
+#else
+        for (i = 0; i < n_sc; i++) {
+            wl_ph_c hh = p->h_est[i];
+            double p2 = ph_abs2(hh);
+            double mu = p2 / (p2 + sigma2_eff);
+            wl_ph_c w = ph_scale(ph_conj(hh), 1.0 / (p2 + sigma2_eff));
+            p->eq[i] = ph_mul(w, p->grid[sym][i]);
+            if (mu > 1e-6) p->eq[i] = ph_scale(p->eq[i], 1.0 / mu);
+            /* 去偏后每 RE 的剩余噪声 = sigma2/|H|^2，等效 SNR = |H|^2/sigma2 */
+            s2sum += sigma2_eff / (p2 > 1e-9 ? p2 : 1e-9);
+        }
+#endif
+
+        wl_phy_demap(p->eq, nb / qm, qm, s2sum / (double)n_sc, &p->llr[llr_pos]);
+        PROF_MARK(5);
+
+        for (si = 0; si < nb; si++) {
+            int hard = p->llr[llr_pos + si] < 0 ? 1 : 0;
+            if (hard != (p->coded[bitpos + si] & 1)) raw_err++;
+            raw_bits++;
+        }
+        for (si = 0; si < nb / qm; si++) {
+            wl_ph_c ref = p->eq[si];
+            wl_phy_slice(&ref, qm);
+            evm_err += ph_abs2(ph_add(p->eq[si], ph_scale(ref, -1.0)));
+            evm_ref += ph_abs2(ref);
+        }
+
+        llr_pos += nb;
+        bitpos += nb;
+    }
+
+    /* ---- 解扰：读回 TX 缓存的同一加扰比特（省掉 LFSR 重生成） ---- */
+    for (i = 0; i < llr_pos; i++) {
+        if (p->scr[i]) p->llr[i] = (int16_t)(-p->llr[i]);
+    }
+
+    /* ---- 解速率匹配 + LDPC 译码：逐 CB 合并到该码块的 LLR 向量 ---- */
+    #if defined(WL_LDPC_CGRA_PAIR)
+    {
+        int cb2 = 0;
+        for (; cb2 + 1 < n_cb; cb2 += 2) {
+            wl_cb_meta *m0 = &p->cb_meta[cb2], *m1 = &p->cb_meta[cb2 + 1];
+            ph_cb_rx_pair(p, m0, m1, p->rx_info + m0->start, p->rx_info + m1->start);
+        }
+        if (cb2 < n_cb) {
+            wl_cb_meta *m = &p->cb_meta[cb2];
+            ph_cb_rx(p, m, p->rx_info + m->start);
+        }
+    }
+#else
+    for (cb = 0; cb < n_cb; cb++) {
+        wl_cb_meta *m = &p->cb_meta[cb];
+        ph_cb_rx(p, m, p->rx_info + m->start);
+    }
+#endif
+    PROF_MARK(6);
+
+    for (i = 0; i < info_len; i++)
+        if ((p->rx_info[i] & 1) != (p->info[i] & 1)) dec_err++;
+    p->st.dec_err += dec_err;
+    p->st.dec_bits += info_len;
+    p->st.raw_err += raw_err;
+    p->st.raw_bits += raw_bits;
+    if (evm_ref > 1e-12) {
+        p->st.evm_acc += wl_sqrt(evm_err / evm_ref);
+        p->st.evm_n++;
+    }
+
+    /* ---- TB 级 CRC24A：只有全部 CB 的 CRC24B 与 TB CRC 同时通过才 ACK ---- */
+    crc_rx = ph_crc24(p->rx_info, info_len - 24);
+    {
+        uint32_t rx = 0;
+        for (i = 0; i < 24; i++) rx = (rx << 1) | (p->rx_info[info_len - 24 + i] & 1);
+        ok = (rx == crc_rx);
+    }
+    PROF_MARK(7);
+
+    p->st.rate_acc += rate;
+    p->st.rate_n++;
+    p->st.prb_sum += prb;
+    if (ok) {
+        p->st.tb_ok++;
+        p->st.bits_ok += (uint64_t)(info_len - 24);
+    } else {
+        p->st.tb_fail++;
+    }
+    PROF_MARK(10);   /* CRC 校验 + 统计累加 */
+    return ok;
+}
+
+/* 旧接口：TX + 信道 + RX，行为与原 wl_phy_link 完全一致。 */
+int wl_phy_link(wl_phy_ctx *p, const wl_phy_cfg *c, double snr_db,
+                int qm, double rate, uint64_t seed)
+{
+    return phy_run(p, c, snr_db, qm, rate, seed, NULL, 0, 1);
+}
+
+/* 计时区外：TX + 信道 + AWGN，填充静态 stimulus。 */
+int wl_phy_prepare(wl_phy_ctx *p, const wl_phy_cfg *c, double snr_db,
+                   int qm, double rate, uint64_t seed, wl_stim *stim)
+{
+    return phy_run(p, c, snr_db, qm, rate, seed, stim, 0, 0);
+}
+
+/* 只跑 RX：从 stim 的频域 grid 开始，CE/均衡/LLR/LDPC/CRC。 */
+int wl_phy_rx(wl_phy_ctx *p, const wl_phy_cfg *c, const wl_stim *stim)
+{
+    return phy_run(p, c, 0.0, 0, 0.0, 0, (wl_stim *)stim, 1, 1);
+}

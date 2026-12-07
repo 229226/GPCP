@@ -1,0 +1,334 @@
+#!/usr/bin/env python3
+"""check_stub_contract.py —— 生成桩的「硬件契约」静态检查（毫秒级，不跑仿真）。
+
+背景：2026-11-26 在真机（CVA6+Verilator）上跑 wlbench，因为把「多段分别 run」
+改成「整内核算一次 run」并且把内核搬到 IMEM bank 1，结果仿真跑到 90M 周期
+仍未结束（基线 51.5M）。虚拟原型的数值对拍全绿，因为模型把 run 边界当成
+零成本、把两个 IMEM bank 当成完全等价——这两条在真 RTL 上并不成立。
+
+这个检查器盯着「调用序列是否落在已知安全的形状里」，而不是数值对不对。
+它读的是**产物**（host_stubs.c + kernels.h），不依赖生成器的意图。
+
+口径（两层微码，见 cgra_pkg 的 C-L1-PKG@1）：
+    L2 每 bank 2048 行 = 32768 槽（16 PE × 64 bit 槽），两 bank 共 65536 槽，
+    这就是 host 可见、本检查器校验的 IMEM 容量；新增的 L1（每 bank 512 行）
+    只是阵列的取指缓存，不改变 host 可见 IMEM 容量/契约，因此下面的
+    ROWS_PER_BANK 与 --imem-words 默认值保持不变。
+
+用法：
+    python3 tools/check_stub_contract.py <emit-build 目录> [选项]
+
+选项：
+    --spad N            spad 字数（默认 2048）
+    --imem-words N      单个 IMEM bank 的字数（默认 32768 = 2048 行 × 16 PE）
+    --imem-banks N      IMEM bank 数（默认 2）
+    --allow-merged-run  允许「多段合并成一次 run」（真机未验证，默认禁止）
+    --allow-bank1       允许使用 IMEM bank 1（真机未验证，默认禁止）
+    --quiet             只报错误
+
+退出码：0 = 通过，1 = 有错误，2 = 用法/解析错误
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import sys
+
+ROWS_PER_BANK = 2048         # L2 每 bank 2048 行 × 16 字 = 32768 字/ bank（两 bank 共 65536 槽）
+                             # L1（512 行/bank）仅是取指缓存，不计入 host 可见容量
+PES = 16
+
+
+def _strip_u(t: str) -> str:
+    return re.sub(r"\b(\d+)[uUlL]+\b", r"\1", t)
+
+
+class Kernel:
+    def __init__(self, name: str):
+        self.name = name
+        self.segments = 0
+        self.pes = PES
+        self.cycles: list[int] = []
+        self.offset: list[int] = []
+        self.loads: list[dict] = []      # {words, word_offset, bank}
+        self.runs: list[dict] = []       # {row, cycles, bank}
+        self.uploads: list[dict] = []    # {spad_word, words}
+        self.downloads: list[dict] = []
+        self.has_owner_guard = False
+        self.has_loaded_bit = False
+
+    @property
+    def rows(self) -> int:
+        return sum(self.cycles)
+
+
+def parse_kernels_h(path: str) -> dict[str, Kernel]:
+    text = open(path, encoding="utf-8").read()
+    out: dict[str, Kernel] = {}
+    for m in re.finditer(r"^#define\s+(\w+)_SEGMENTS\s+(\d+)", text, re.M):
+        sym, n = m.group(1), int(m.group(2))
+        k = out.setdefault(sym.lower(), Kernel(sym.lower()))
+        k.segments = n
+    for m in re.finditer(r"^#define\s+(\w+)_PES\s+(\d+)", text, re.M):
+        sym, n = m.group(1), int(m.group(2))
+        k = out.setdefault(sym.lower(), Kernel(sym.lower()))
+        k.pes = n
+    for m in re.finditer(r"(\w+)_seg_cycles\[\d*\]\s*=\s*\{([^}]*)\}", text):
+        sym = m.group(1).lower()
+        k = out.setdefault(sym, Kernel(sym))
+        k.cycles = [int(x) for x in re.findall(r"\d+", m.group(2))]
+    for m in re.finditer(r"(\w+)_seg_offset\[\d*\]\s*=\s*\{([^}]*)\}", text):
+        sym = m.group(1).lower()
+        k = out.setdefault(sym, Kernel(sym))
+        k.offset = [int(x) for x in re.findall(r"\d+", m.group(2))]
+    return out
+
+
+def _split_functions(text: str) -> list[tuple[str, str]]:
+    """按列 0 的函数定义切块，返回 [(name, body)]。生成桩的格式很规整。"""
+    heads = []
+    for m in re.finditer(r"^(?:int|unsigned|double|float|void)\s+(\w+)\s*\(",
+                         text, re.M):
+        heads.append((m.start(), m.group(1)))
+    blocks = []
+    for i, (pos, name) in enumerate(heads):
+        end = heads[i + 1][0] if i + 1 < len(heads) else len(text)
+        blocks.append((name, text[pos:end]))
+    return blocks
+
+
+def _ev(expr: str, k: Kernel, s: int | None):
+    """求值桩里的参数表达式（只含常量、<sym>_seg_*、<SYM>_PES、s）。"""
+    e = _strip_u(expr.strip())
+    for nm in {k.name, k.name.upper()}:
+        e = re.sub(r"\b%s_seg_offset\b" % nm, "OFF", e, flags=re.I)
+        e = re.sub(r"\b%s_seg_cycles\b" % nm, "CYC", e, flags=re.I)
+        e = re.sub(r"\b%s_PES\b" % nm, "PES", e, flags=re.I)
+    if s is not None:
+        e = re.sub(r"\bs\b", str(s), e)
+    return int(eval(e, {"__builtins__": {}}, {"OFF": k.offset, "CYC": k.cycles,
+                                             "PES": k.pes}))
+
+
+def _iter_ev(expr: str, k: Kernel):
+    """表达式含 [s] 时按段展开，否则单值。"""
+    if re.search(r"\[\s*s\s*\]", expr):
+        return [_ev(expr, k, i) for i in range(len(k.cycles))]
+    return [_ev(expr, k, None)]
+
+
+def parse_stub(path: str, kernels: dict[str, Kernel]) -> None:
+    text = open(path, encoding="utf-8").read()
+    known = {k: v for k, v in kernels.items()}
+
+    for fname, body in _split_functions(text):
+        # 流式批处理桩是实验特性（默认不生成，真实 runtime 也没有对应 HAL），
+        # 里面用 page/spad 页寄存器，形状不同，不纳入本检查。
+        if fname.endswith("_stream") or fname.endswith("_prime"):
+            continue
+        # 归属内核：函数名匹配，或者 body 里引用了某个内核的 <sym>_prog
+        k = None
+        for sym, kk in known.items():
+            if re.search(r"\b%s_prog\b" % sym, body) or fname.startswith(sym):
+                k = kk
+                break
+        if k is None:
+            continue
+
+        if "cgracc_imem_owner !=" in body:
+            k.has_owner_guard = True
+        if re.search(r"cgracc_imem_loaded\s*&", body):
+            k.has_loaded_bit = True
+
+        for m in re.finditer(
+                r"load_segment_bank\(\s*CGRA_TARGET_BASE,\s*([^,]+),\s*([^,]+),"
+                r"\s*([^,]+),\s*([^)]+)\)", body, re.S):
+            for w, off in zip(_iter_ev(m.group(2), k), _iter_ev(m.group(3), k)):
+                k.loads.append({"words": w, "word_offset": off,
+                                "bank": _ev(m.group(4), k, None)})
+        for m in re.finditer(
+                r"load_segment\(\s*CGRA_TARGET_BASE,\s*([^,]+),\s*([^,]+),"
+                r"\s*([^)]+)\)", body, re.S):
+            for w, off in zip(_iter_ev(m.group(2), k), _iter_ev(m.group(3), k)):
+                k.loads.append({"words": w, "word_offset": off, "bank": 0})
+
+        for m in re.finditer(
+                r"run_row_bank\(\s*CGRA_TARGET_BASE,\s*([^,]+),\s*([^,]+),"
+                r"\s*([^)]+)\)", body, re.S):
+            rs = _iter_ev(m.group(1), k)
+            cs = _iter_ev(m.group(2), k)
+            if len(cs) == 1 and len(rs) > 1:
+                cs = cs * len(rs)
+            for r, c in zip(rs, cs):
+                k.runs.append({"row": r, "cycles": c,
+                               "bank": _ev(m.group(3), k, None), "api": "bank"})
+        for m in re.finditer(
+                r"run_row_page\(\s*CGRA_TARGET_BASE,\s*([^,]+),\s*([^,]+),"
+                r"\s*([^)]+)\)", body, re.S):
+            for r, c in zip(_iter_ev(m.group(1), k), _iter_ev(m.group(2), k)):
+                k.runs.append({"row": r, "cycles": c, "bank": 0, "api": "page"})
+        for m in re.finditer(
+                r"run_row\(\s*CGRA_TARGET_BASE,\s*([^,]+),\s*([^)]+)\)", body, re.S):
+            for r, c in zip(_iter_ev(m.group(1), k), _iter_ev(m.group(2), k)):
+                k.runs.append({"row": r, "cycles": c, "bank": 0, "api": "row"})
+
+        for m in re.finditer(
+                r"upload\(\s*CGRA_TARGET_BASE,\s*([^,]+),\s*[^,]+,\s*([^)]+)\)",
+                body, re.S):
+            k.uploads.append({"spad_word": _ev(m.group(1), k, None),
+                              "words": _ev(m.group(2), k, None)})
+        for m in re.finditer(
+                r"download\(\s*CGRA_TARGET_BASE,\s*([^,]+),\s*[^,]+,\s*([^)]+)\)",
+                body, re.S):
+            k.downloads.append({"spad_word": _ev(m.group(1), k, None),
+                                "words": _ev(m.group(2), k, None)})
+
+
+def check(kernels: dict[str, Kernel], args) -> tuple[list[str], list[str], list[str]]:
+    errs, warns, infos = [], [], []
+    imem_total = args.imem_words
+    rows_per_bank = imem_total // PES
+
+    for k in kernels.values():
+        if not k.cycles:
+            continue
+        # 1. 段表自洽
+        for i in range(len(k.cycles) - 1):
+            want = k.offset[i] + k.cycles[i] * k.pes
+            if k.offset[i + 1] != want:
+                errs.append("%s: 段表不连续 seg_offset[%d]=%d，应为 %d"
+                            % (k.name, i + 1, k.offset[i + 1], want))
+        # 2. 单个内核装得下。
+        #    静态分区（常驻位图）模式允许一个内核的各段分居不同 bank，此时
+        #    不再要求「整内核总行数 ≤ 单 bank」，改由 #4（每段 run 落在
+        #    1..rows_per_bank）与 #9（跨内核按 bank 分组查区间重叠）覆盖。
+        if k.rows > rows_per_bank and not k.has_loaded_bit:
+            errs.append("%s: 总行数 %d 超过单 bank 的 %d 行"
+                        % (k.name, k.rows, rows_per_bank))
+        elif k.rows > rows_per_bank:
+            infos.append("%s: 总行数 %d 跨 bank（静态分区，逐段校验）"
+                         % (k.name, k.rows))
+        # 3. 装载范围
+        for ld in k.loads:
+            if ld["words"] <= 0:
+                errs.append("%s: load 长度非法 %d" % (k.name, ld["words"]))
+            if ld["word_offset"] + ld["words"] > imem_total:
+                errs.append("%s: load 越界 offset=%d words=%d > %d"
+                            % (k.name, ld["word_offset"], ld["words"], imem_total))
+            if ld["bank"] < 0 or ld["bank"] >= args.imem_banks:
+                errs.append("%s: load bank=%d 超出 0..%d"
+                            % (k.name, ld["bank"], args.imem_banks - 1))
+        # 4. run 合法性
+        for r in k.runs:
+            if r["cycles"] < 1 or r["cycles"] > rows_per_bank:
+                errs.append("%s: run cycles=%d 超出 1..%d"
+                            % (k.name, r["cycles"], rows_per_bank))
+            if r["row"] < 0 or r["row"] + r["cycles"] > rows_per_bank:
+                errs.append("%s: run row=%d cycles=%d 超出单 bank 的 %d 行"
+                            % (k.name, r["row"], r["cycles"], rows_per_bank))
+            if r["api"] == "page" and len(k.runs) > 1:
+                warns.append("%s: 流式桩按段 run（page 版），请确认与普通桩一致"
+                             % k.name)
+        # 5. 「多段合并成一次 run」——真机未验证
+        if len(k.cycles) > 1 and len(k.runs) == 1:
+            total = k.rows
+            if k.runs[0]["cycles"] != total:
+                errs.append("%s: 单次 run 只覆盖 %d 拍，但内核共 %d 拍（疑似截断）"
+                            % (k.name, k.runs[0]["cycles"], total))
+            if not args.allow_merged_run:
+                errs.append(
+                    "%s: 把 %d 段合并成一次 run（%d 拍）——真机未验证，"
+                    "段边界可能与 RTL sequencer 的取指流水不符；"
+                    "确认后加 --allow-merged-run" % (k.name, len(k.cycles), total))
+        # 6. 只用 bank 0 —— 现行固件（与 Verilator 对过账的那版）从没在 bank 1
+        #    上跑过内核；bank 切换在真机上的取指行为未验证。
+        for ld in k.loads:
+            if ld["bank"] != 0 and not args.allow_bank1:
+                errs.append(
+                    "%s: 微码装到 IMEM bank %d（非 0）——真机未验证；"
+                    "确认后加 --allow-bank1" % (k.name, ld["bank"]))
+        for r in k.runs:
+            if r["bank"] != 0 and not args.allow_bank1:
+                errs.append(
+                    "%s: 在 IMEM bank %d 上 run（非 0）——真机未验证；"
+                    "确认后加 --allow-bank1" % (k.name, r["bank"]))
+        # 7. 默认模式必须保留「换内核重装」
+        if not k.has_owner_guard and not k.has_loaded_bit and k.loads:
+            errs.append("%s: 有 IMEM 装载但既无 owner 守卫也无常驻位图，"
+                        "换内核时可能跑到别的内核微码上" % k.name)
+        # 8. spad 范围
+        for u in k.uploads + k.downloads:
+            if u["spad_word"] < 0 or u["spad_word"] + u["words"] > args.spad:
+                errs.append("%s: spad 访问 [%d, %d) 超出 0..%d"
+                            % (k.name, u["spad_word"],
+                               u["spad_word"] + u["words"], args.spad))
+        infos.append("%-18s 段=%d 行=%d run=%d 装载=%d"
+                     % (k.name, len(k.cycles), k.rows, len(k.runs), len(k.loads)))
+
+    # 9. 跨内核 IMEM 区间重叠（只对「常驻位图」的静态分区模式有意义）；
+    #    按 bank 分组，不同 bank 不冲突。
+    placed = [k for k in kernels.values() if k.has_loaded_bit and k.loads]
+    if placed:
+        by_bank: dict[int, list] = {}
+        for k in placed:
+            for ld in k.loads:
+                by_bank.setdefault(ld["bank"], []).append(
+                    (ld["word_offset"], ld["word_offset"] + ld["words"], k.name))
+        for bank, spans in by_bank.items():
+            spans.sort()
+            for (lo1, hi1, n1), (lo2, hi2, n2) in zip(spans, spans[1:]):
+                if lo2 < hi1:
+                    errs.append("静态分区重叠（bank %d）：%s[%d,%d) 与 %s[%d,%d)"
+                                % (bank, n1, lo1, hi1, n2, lo2, hi2))
+    return errs, warns, infos
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("dir", help="emit-build 目录（含 host_stubs.c / kernels.h）")
+    ap.add_argument("--spad", type=int, default=2048)
+    ap.add_argument("--imem-words", type=int, default=32768)
+    ap.add_argument("--imem-banks", type=int, default=2)
+    ap.add_argument("--allow-merged-run", action="store_true")
+    ap.add_argument("--allow-bank1", action="store_true")
+    ap.add_argument("--quiet", action="store_true")
+    args = ap.parse_args()
+
+    kpath = os.path.join(args.dir, "kernels.h")
+    spath = os.path.join(args.dir, "host_stubs.c")
+    for p in (kpath, spath):
+        if not os.path.exists(p):
+            print("找不到 %s" % p, file=sys.stderr)
+            return 2
+
+    kernels = parse_kernels_h(kpath)
+    if not kernels:
+        print("kernels.h 里没有解析到任何内核", file=sys.stderr)
+        return 2
+    try:
+        parse_stub(spath, kernels)
+    except Exception as e:                      # noqa: BLE001
+        print("解析 host_stubs.c 失败：%r（可能是新写法，需要扩展检查器）" % e,
+              file=sys.stderr)
+        return 2
+
+    errs, warns, infos = check(kernels, args)
+
+    if not args.quiet:
+        print("== 内核概览 ==")
+        for line in infos:
+            print("  " + line)
+        for w in warns:
+            print("  [WARN] " + w)
+    if errs:
+        print("\n== 契约违规 %d 项 ==" % len(errs))
+        for e in errs:
+            print("  [ERR ] " + e)
+        return 1
+    print("\nPASS: 调用序列满足硬件契约（%d 个内核）" % len(kernels))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

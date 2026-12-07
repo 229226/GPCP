@@ -1,0 +1,23 @@
+# R2 算子清单：<op> <函数名或 name.* 前缀> ...
+# 口径：self（函数体内指令实例 × 行执行计数，不含其调用的子函数）。
+# 函数名来自 wlbench_cgra/core/*.c（WL_CGRA_LEAF=1 块核路径）。
+# 注意：ph_mul/ph_add 等基础数学函数是共享的，单独成组；真实下沉时 cgracc 会把
+# 被调函数展开进同一 DFG，因此"算子占比"应按"该算子 + 其用到的基础函数"理解。
+
+crc        crc24_parity crc24_step crc24_tail crc24b_step crc24b_tail ph_crc24 ph_crc24b
+fft        wl_phy_fft wl_fft4096_blk wl_ifft4096_blk wl_fft4096_cgra wl_ifft4096_cgra ph_cgra_fft ph_tw_init
+ldpc       wl_ldpc_decode wl_ldpc_decode_cgra wl_ldpc_encode wl_ldpc_build wl_ldpc_channel wl_ldpc_syndrome_ok wl_ldpc_layer_0_cgra wl_ldpc_layer_1_cgra wl_ldpc_layer_2_cgra wl_ldpc_layer_3_cgra decode_flooding decode_layered
+mmse       wl_mmse_sc_blk wl_mmse_eq_cgra ph_cgra_mmse_eq
+demap      wl_phy_demap ph_cgra_demap wl_demap_qpsk_blk wl_demap_qam16_blk wl_demap_qam64_blk wl_demap_qpsk_sym_cgra wl_phy_slice
+map        wl_phy_map
+chan_est   ph_ch_build
+chan_conv  ph_conv_channel
+phy_basic  ph_mul ph_add ph_conj ph_abs2 ph_scale ph_mk ph_zero ph_gauss ph_uni ph_u32
+gold       ph_gold_init ph_gold_next
+mac_sched  wl_schedule_dl wl_schedule_ul wl_slot_step wl_slot_arrivals wl_broadcast wl_state_init wl_take_cce wl_olla_update
+phy_drv    phy_run wl_phy_exec wl_phy_rx wl_phy_prepare wl_phy_init wl_phy_link ph_cb_rx ph_cb_tx wl_phy_cb_count
+result     wl_result_pack wl_result_words wl_put_u64
+config     wl_config_hash wl_config_default wl_config_validate
+channel    wl_ch_calc wl_ch_realize wl_ch_advance wl_ch_init
+misc_rng   wl_rng_seed wl_rng_u32 wl_rng_random wl_rng_uniform wl_rng_randrange wl_memzero
+misc_cplx  wl_mkc wl_cadd wl_cmul wl_cabs2

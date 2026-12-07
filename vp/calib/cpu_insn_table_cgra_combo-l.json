@@ -1,0 +1,458 @@
+{
+  "schema_version": 1,
+  "meta": {
+    "generated_at_utc": "2026-12-01T05:18:47+00:00",
+    "tool_versions": {
+      "gcc": "riscv64-linux-gnu-gcc (Ubuntu 11.4.0-1ubuntu1~22.04) 11.4.0",
+      "gcov": "gcov (Ubuntu 11.4.0-1ubuntu1~22.04) 11.4.0",
+      "objdump": "GNU objdump (GNU Binutils for Ubuntu) 2.38",
+      "qemu": "qemu-riscv64 version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)",
+      "python": "3.10.12"
+    }
+  },
+  "wlbench_fingerprint": {
+    "git_commit": "unknown",
+    "dirty": true,
+    "digest": "74dc9cc5b5944d75f71feaaee4f7cac5cc6225324377233c0eded2fd8b98266a",
+    "files": {
+      "am/common/am_sink.c": "d78df1fe17e81dc49dc35a53e7fd9d0bc54ecbace4918d8e337aa2b8bcf223ae",
+      "am/common/am_sink.h": "19e785a0b1f82386aad6bebcf052972476ea51ee32f697a588489da0e33d3df8",
+      "am/host/am_host.c": "c4a7dd868fd923158e4bfbcca595ae277bea9e0497995d3f9aa68e31d6b1c5a5",
+      "core/wl_bench.c": "4fdefdb22b6b8818517dfd6e712598421d544cb8dd3549d28bd868c2a22aaafa",
+      "core/wl_channel.c": "20979a5ef411297f819655808275080ff8e6e6ba907230ee7e926129a7a19148",
+      "core/wl_config.c": "9ab9cf9d268742d29dd8c11ebfc221ca6cf5a57d500b2aa29e60a362896b0413",
+      "core/wl_crc.c": "3c8ca8d712c1730ac775d92689c1dd95238e110e3492dc82cfc455a169ceb2b4",
+      "core/wl_demap_cgra.c": "af4efbf0bb9f871db7371ea9dc62c88457769818c06bb2cc61ccd819286aa2b5",
+      "core/wl_fft_blk.c": "7d474f371f8275c600b60c9cdae581d8de24b0a51e72cfbcfe4e47dcf0fdc0ef",
+      "core/wl_fft_cgra.c": "a9bafd176ceb03adc81b871b97868f0ce7193a432a77f299852f1ae5b6ea39c4",
+      "core/wl_fixed.c": "7549febbdbeb370cc039d82d6c1ef6b7cc4f730c79605d5fd1a8ce9d22521e0b",
+      "core/wl_heavy.c": "9b80e5b93aa42180abcc3a1726dd3622e3424e5f5cc100a41fc55670f918679e",
+      "core/wl_internal.h": "f1dba78618b894bd8c4a43429c18b33ca7fac3ef3ec6a929f775fa8d5997abe2",
+      "core/wl_ldpc.c": "4bc1fc360b73126f0e4137cd4d7464dbe9452f03c0a2a6ac807eaa13798a7f25",
+      "core/wl_ldpc_cgra.c": "67de2847e09028944845e4529f1e0794f13521db4351520dc2d8c2589b9012d9",
+      "core/wl_mac.c": "c3fcbc00bdc4170bdd9b2616a2e2fe89cabbd48631af92eee2644b62062032dc",
+      "core/wl_math.h": "15dbf23b2952b171b0a64330183a2232d886626abcd24fda3a8c65864157dc3a",
+      "core/wl_mmse_cgra.c": "457b9c0b1dbbb7ec305fd34d886a030b6c60b6539d79df845a6936df6fbabc0e",
+      "core/wl_phy.c": "691723cb54e7bcb344924d0c9440d376c6287ff8e766491008ac429fe0fc0685",
+      "core/wl_phy_fixed.c": "dc0da752cf5eb39badc09c06a2f0db7c08221edd5396ec2cda86607ba3f11a3b",
+      "core/wl_result.c": "037181f173b57629251c924a11b87e54d8f77c60c76868df0ee7911c5e6e0eb6",
+      "core/wl_rng.c": "79c74d750a688cf70f2cdff8fab9779ebf23351681ecea8deb6a942a9bd843ac",
+      "core/wl_scalar_blk.c": "75c3d10615a0a92167ca1c1ad4be7070677e49c69189088227168f440a3defb2",
+      "include/wl_am.h": "8b9bd760f0c7234b3e9fe352ce075823e6b0d715d0f7b49674ae9af2dc6ed0ba",
+      "include/wl_cgra_blk.h": "2f093a95056afdb95d6b05b304f98778fc683d17d3a2d523854c080ad3a60d84",
+      "include/wl_compat.h": "88a7197be070b843e46b9367cc3dd9347b05423a7436ac81785cf7caaaa48456",
+      "include/wl_demap_cgra.h": "dde2b95a2c0e0557954dc74b343093455c8ac6e8893c95ca310a3c4f997b1724",
+      "include/wl_fft_cgra.h": "233f8d3a97e451a620c804055f0d9d411644a474581bb598041facb5f7db1774",
+      "include/wl_fixed.h": "19fad8aea7f1b916f507f267ecc1abbb0c23897413c7b49ae2f46b9d4770857f",
+      "include/wl_heavy.h": "8cb738b9b64cb0629460728e27dad9258f757cda7def345e78f32e9f27a49050",
+      "include/wl_ldpc.h": "f7f75981c71e77595f200cf43a1d497dfac617d116090b3a67964110f0347dc3",
+      "include/wl_ldpc_bg2.h": "c8022e5314e5de35bc5eef860809e3694193d51ec3feb3023188dcae7d6455b2",
+      "include/wl_ldpc_cgra.h": "36fe12092aa6d5286decbc8e6eccb468953998dd90599064c4c5b86bc23f80fc",
+      "include/wl_ldpc_golden.h": "6dac7e9fe1d5efa1f39473f44597079b7dfe45c3dde2dcc43989343c19a7f7d9",
+      "include/wl_mmse_cgra.h": "0d6ea36502403d17b2d9d5076afe5010f225cdab4e3e75c35dbe44b1649975cc",
+      "include/wl_phy.h": "81a1b1eb38336e07fba7aca630ad52633b616321aa78c58a983080be31fd5c48",
+      "include/wl_phy_fixed.h": "7625b53d46bdc5ddbd9fc0a2be8eccbfafcd510c6663dd8cf9ef73eba4e9117b",
+      "include/wl_program.h": "ec3193c47753275fc91de662c4cba2bc5df17a3dda33b405ee14dc4f7f27715b",
+      "include/wlbench.h": "de6ca1473d3c7396f78cdd848849d1253ce95f1de5c0057c04e6d1e2b069323e",
+      "programs/heavy_selftest.c": "476e92f67681e9e968c86e3d79d46f117f6c6ad69838cf14be9e8dfa7f7a642b",
+      "programs/perf_probe.c": "ac3cfe9e43a43c1a284e8e6435378d89d7699021fecce28c1edd1875127aa310",
+      "programs/phy_selftest.c": "feb786b467d214560590a9e737ccba9e6e4eb2c1c01c3979ebec510a23761c8b",
+      "programs/wl_cli.c": "85aa2bbcb1d33f9361feb1abb12d9d02e00a667f24e39251ae1bca972c8ec7d7",
+      "programs/wl_cli.h": "b50ee097735eb0bd6e2a664c7104213e3d7d53c460c49cfc25a9a773644a4fff",
+      "programs/wl_emit.c": "3c4d13b0b499b565fd1c982dad716bec3cece2a51b07850fee1573ec83fbc5a6",
+      "programs/wl_emit.h": "3e6edc0a94fce5bc0c03349b1578faac812404205479789271d8876f8fde1215",
+      "programs/wl_emitf.c": "9bef766d20e36b3bf4d2c1ead56d13e1bffe9f69783b3ecaf0d79baf5875135c",
+      "programs/wl_emitf.h": "272888ba25068a71d7dba83d7496467a64c36cc72fae5e9efc99f064b7403a1c",
+      "programs/wl_fmt.c": "c08db0cd0faa94c1ee585dc408f917749fc150873f73227c99d96b6f67e463ca",
+      "programs/wl_fmt.h": "f2fb02f56e82aa837ef5a5a2bd89ed9a97edfcb658a75712323564dda0a74d66",
+      "programs/wl_prog_internal.h": "ee02573e6962f9935d0d41a9755cdc41fe4f2432494981c430a688b7ba6ded09",
+      "programs/wl_report.c": "a5adc1140e4dbf46298533ae16cfd3db0edc6594c6489d3f026fa92477df8424",
+      "programs/wl_report.h": "4a423f0379abbc9c815fb57b801b9b031ace6f5fcb9cfa655d3b93acd57e5bf0",
+      "programs/wl_run.c": "3c31aecfd8217872ec29b6700d1fdfd4220ee81202746fa9fec80cebc141d843"
+    }
+  },
+  "calib": {
+    "argv_template": "--preset {preset} --seed {seed} --slots {slots}  # n_ue 取 preset 隐含值 8",
+    "default_seed": 1,
+    "default_n_ue": 8,
+    "anchor_slots": [
+      1,
+      4
+    ],
+    "validation_slots": [],
+    "ipc_default": 1.0
+  },
+  "entries": [
+    {
+      "key": {
+        "preset": "combo-l",
+        "seed": 1,
+        "n_ue": 8
+      },
+      "model": {
+        "c0": 50958186439.333,
+        "c1": 106475225014.667,
+        "r_squared": 1.0,
+        "max_residual_pct": 0.0,
+        "low_confidence": false
+      },
+      "anchors": {
+        "1": 157433411454,
+        "4": 476859086498
+      },
+      "validation": {},
+      "expected_total_cycles_range": [
+        null,
+        null
+      ],
+      "per_function_top10": [
+        {
+          "fn": "wl_ldpc_layer_3_cgra",
+          "insn": 32347053640
+        },
+        {
+          "fn": "wl_ldpc_layer_1_cgra",
+          "insn": 31220427232
+        },
+        {
+          "fn": "phy_run",
+          "insn": 27820570766
+        },
+        {
+          "fn": "ph_conv_channel",
+          "insn": 27609101832
+        },
+        {
+          "fn": "wl_ldpc_layer_2_cgra",
+          "insn": 20423546418
+        },
+        {
+          "fn": "wl_ldpc_layer_0_cgra",
+          "insn": 18585507843
+        },
+        {
+          "fn": "ph_ch_build",
+          "insn": 15019614985
+        },
+        {
+          "fn": "wl_result_pack",
+          "insn": 11257720810
+        },
+        {
+          "fn": "wl_ldpc_layer_6_cgra",
+          "insn": 11252339800
+        },
+        {
+          "fn": "wl_ldpc_layer_7_cgra",
+          "insn": 11141463650
+        }
+      ],
+      "per_kernel_insn": [
+        {
+          "fn": "crc24_parity",
+          "c0": 15299584.0,
+          "c1": 62124032.0,
+          "anchors": {
+            "1": 77423616,
+            "4": 263795712
+          }
+        },
+        {
+          "fn": "crc24_step",
+          "c0": 600963829.333,
+          "c1": 2440211754.667,
+          "anchors": {
+            "1": 3041175584,
+            "4": 10361810848
+          }
+        },
+        {
+          "fn": "crc24_tail",
+          "c0": 230452157.333,
+          "c1": 935755402.667,
+          "anchors": {
+            "1": 1166207560,
+            "4": 3973473768
+          }
+        }
+      ],
+      "per_operator_insn": [
+        {
+          "op": "crc",
+          "fns": [
+            "crc24_parity",
+            "crc24_step",
+            "crc24_tail",
+            "crc24b_step",
+            "crc24b_tail",
+            "ph_crc24",
+            "ph_crc24b"
+          ],
+          "c0": 889730932.667,
+          "c1": 3613936677.333,
+          "anchors": {
+            "1": 4503667610,
+            "4": 15345477642
+          }
+        },
+        {
+          "op": "fft",
+          "fns": [
+            "wl_phy_fft",
+            "wl_fft4096_blk",
+            "wl_ifft4096_blk",
+            "wl_fft4096_cgra",
+            "wl_ifft4096_cgra",
+            "ph_cgra_fft",
+            "ph_tw_init"
+          ],
+          "c0": 557882307.0,
+          "c1": 3123636096.0,
+          "anchors": {
+            "1": 3681518403,
+            "4": 13052426691
+          }
+        },
+        {
+          "op": "ldpc",
+          "fns": [
+            "wl_ldpc_decode",
+            "wl_ldpc_decode_cgra",
+            "wl_ldpc_encode",
+            "wl_ldpc_build",
+            "wl_ldpc_channel",
+            "wl_ldpc_syndrome_ok",
+            "wl_ldpc_layer_0_cgra",
+            "wl_ldpc_layer_1_cgra",
+            "wl_ldpc_layer_2_cgra",
+            "wl_ldpc_layer_3_cgra",
+            "decode_flooding",
+            "decode_layered"
+          ],
+          "c0": 14340426856.333,
+          "c1": 23992388809.667,
+          "anchors": {
+            "1": 38332815666,
+            "4": 110309982095
+          }
+        },
+        {
+          "op": "mmse",
+          "fns": [
+            "wl_mmse_sc_blk",
+            "wl_mmse_eq_cgra",
+            "ph_cgra_mmse_eq"
+          ],
+          "c0": 7338240.0,
+          "c1": 41094144.0,
+          "anchors": {
+            "1": 48432384,
+            "4": 171714816
+          }
+        },
+        {
+          "op": "demap",
+          "fns": [
+            "wl_phy_demap",
+            "ph_cgra_demap",
+            "wl_demap_qpsk_blk",
+            "wl_demap_qam16_blk",
+            "wl_demap_qam64_blk",
+            "wl_demap_qpsk_sym_cgra",
+            "wl_phy_slice"
+          ],
+          "c0": 217879433.0,
+          "c1": 2131509880.0,
+          "anchors": {
+            "1": 2349389313,
+            "4": 8743918953
+          }
+        },
+        {
+          "op": "map",
+          "fns": [
+            "wl_phy_map"
+          ],
+          "c0": 72442032.0,
+          "c1": 1062437376.0,
+          "anchors": {
+            "1": 1134879408,
+            "4": 4322191536
+          }
+        },
+        {
+          "op": "chan_est",
+          "fns": [
+            "ph_ch_build"
+          ],
+          "c0": 710419059.667,
+          "c1": 3577298981.333,
+          "anchors": {
+            "1": 4287718041,
+            "4": 15019614985
+          }
+        },
+        {
+          "op": "chan_conv",
+          "fns": [
+            "ph_conv_channel"
+          ],
+          "c0": 1179876146.667,
+          "c1": 6607306421.333,
+          "anchors": {
+            "1": 7787182568,
+            "4": 27609101832
+          }
+        },
+        {
+          "op": "phy_basic",
+          "fns": [
+            "ph_mul",
+            "ph_add",
+            "ph_conj",
+            "ph_abs2",
+            "ph_scale",
+            "ph_mk",
+            "ph_zero",
+            "ph_gauss",
+            "ph_uni",
+            "ph_u32"
+          ],
+          "c0": 438136214.333,
+          "c1": 2188481363.667,
+          "anchors": {
+            "1": 2626617578,
+            "4": 9192061669
+          }
+        },
+        {
+          "op": "gold",
+          "fns": [
+            "ph_gold_init",
+            "ph_gold_next"
+          ],
+          "c0": 45514052.0,
+          "c1": 187828144.0,
+          "anchors": {
+            "1": 233342196,
+            "4": 796826628
+          }
+        },
+        {
+          "op": "mac_sched",
+          "fns": [
+            "wl_schedule_dl",
+            "wl_schedule_ul",
+            "wl_slot_step",
+            "wl_slot_arrivals",
+            "wl_broadcast",
+            "wl_state_init",
+            "wl_take_cce",
+            "wl_olla_update"
+          ],
+          "c0": 7859.667,
+          "c1": 90920.333,
+          "anchors": {
+            "1": 98780,
+            "4": 371541
+          }
+        },
+        {
+          "op": "phy_drv",
+          "fns": [
+            "phy_run",
+            "wl_phy_exec",
+            "wl_phy_rx",
+            "wl_phy_prepare",
+            "wl_phy_init",
+            "wl_phy_link",
+            "ph_cb_rx",
+            "ph_cb_tx",
+            "wl_phy_cb_count"
+          ],
+          "c0": 1315834658.667,
+          "c1": 6649611771.333,
+          "anchors": {
+            "1": 7965446430,
+            "4": 27914281744
+          }
+        },
+        {
+          "op": "result",
+          "fns": [
+            "wl_result_pack",
+            "wl_result_words",
+            "wl_put_u64"
+          ],
+          "c0": 790037194.667,
+          "c1": 2616921199.333,
+          "anchors": {
+            "1": 3406958394,
+            "4": 11257721992
+          }
+        },
+        {
+          "op": "config",
+          "fns": [
+            "wl_config_hash",
+            "wl_config_default",
+            "wl_config_validate"
+          ],
+          "c0": 615583550.0,
+          "c1": 2039087232.0,
+          "anchors": {
+            "1": 2654670782,
+            "4": 8771932478
+          }
+        },
+        {
+          "op": "channel",
+          "fns": [
+            "wl_ch_calc",
+            "wl_ch_realize",
+            "wl_ch_advance",
+            "wl_ch_init"
+          ],
+          "c0": 3538752.0,
+          "c1": 2187168.0,
+          "anchors": {
+            "1": 5725920,
+            "4": 12287424
+          }
+        },
+        {
+          "op": "misc_rng",
+          "fns": [
+            "wl_rng_seed",
+            "wl_rng_u32",
+            "wl_rng_random",
+            "wl_rng_uniform",
+            "wl_rng_randrange",
+            "wl_memzero"
+          ],
+          "c0": 76045016.0,
+          "c1": 985.0,
+          "anchors": {
+            "1": 76046001,
+            "4": 76048956
+          }
+        },
+        {
+          "op": "misc_cplx",
+          "fns": [
+            "wl_mkc",
+            "wl_cadd",
+            "wl_cmul",
+            "wl_cabs2"
+          ],
+          "c0": 417384.0,
+          "c1": 449640.0,
+          "anchors": {
+            "1": 867024,
+            "4": 2215944
+          }
+        }
+      ]
+    }
+  ]
+}

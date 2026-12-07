@@ -1,0 +1,9 @@
+# 统一行尾为 LF：Makefile / shell 脚本在 Windows 上若被检出成 CRLF，
+# 在 WSL/Linux 下 make 会直接 "missing separator" 失败。
+# 本仓库全部源码与文档都是 LF，故显式声明，避免依赖各人的 core.autocrlf。
+* text=auto eol=lf
+
+# 二进制/生成物不做行尾转换
+*.png binary
+*.jpg binary
+*.pdf binary

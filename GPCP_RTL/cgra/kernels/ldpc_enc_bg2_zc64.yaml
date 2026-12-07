@@ -1,0 +1,10 @@
+# GPCP kernel: LDPC 编码（BG2 / Zc=64）——与 Zc=20 同一调度器，码字块 2 字
+#
+# Zc=64 时每个变量块占 2 个 32-bit 字，循环移位是两字之间的漏斗移位；
+# 算术右移的符号扩展用随输入 DMA 搬入的 mask 表清掉（见 ldpc_enc_sched.py）。
+name: ldpc_enc_bg2_zc64
+kind: ldpc_enc
+desc: "38.212 LDPC 编码 BG2/Zc=64（每块 2 字，漏斗移位 + mask 表）"
+bg: 2
+zc: 64
+out: sw/soc/gen/ldpc_enc_bg2_zc64_prog.h

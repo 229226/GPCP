@@ -1,0 +1,9 @@
+# GPCP kernel: LDPC 编码（BG1 / Zc=64）——最重的一档（443 拍，IMEM 上限 512）
+#
+# 46 行 × 68 块 × 2 字；核心行列度 19，拆 2 个 PE 后仍占 ~130 拍。
+name: ldpc_enc_bg1_zc64
+kind: ldpc_enc
+desc: "38.212 LDPC 编码 BG1/Zc=64（最重一档，443 拍）"
+bg: 1
+zc: 64
+out: sw/soc/gen/ldpc_enc_bg1_zc64_prog.h
