@@ -51,6 +51,14 @@
 #define VP_MAX_RUN_CYCLES (VP_IMEM_WORDS / VP_NPES)
 #endif
 
+/* 防回归：IMEM 推出的单次 run 上限必须等于架构 model.max_run_cycles(2048，
+ * 见 GPCP_RTL/compiler/targets/gpcp_4x4/model.yaml)。历史 VP_IMEM_WORDS=8192
+ * 与该值脱节，导致 LDPC compact 高层微码越界静默 no-op。改 IMEM 容量的同时
+ * 必须同步 model.yaml，不一致在此编译期报错。 */
+#if VP_MAX_RUN_CYCLES != 2048
+#error "VP_MAX_RUN_CYCLES (VP_IMEM_WORDS/VP_NPES) must equal model.max_run_cycles (2048)"
+#endif
+
 /* 全量 perf 计数器个数：保留旧 64 段，并容纳随 PE 数扩展的计数器。 */
 #ifndef VP_PERF_N
 #define VP_PERF_N ((22 + 2 * (VP_NPES) + 3) > 64 ? (22 + 2 * (VP_NPES) + 3) : 64)

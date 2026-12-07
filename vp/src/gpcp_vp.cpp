@@ -475,6 +475,7 @@ void Vp::dma_wait() {
 
 void Vp::array_begin(uint32_t row, uint32_t cycles, uint32_t bank, uint32_t page) {
     if (cycles == 0u || cycles > kMaxRunCycles) { errors_++; return; }
+    const uint64_t st0_ab = st_commits_;
     account_host_run();                          /* 主机 C 代码周期（异步路径） */
     for (auto &p : pe_) p = PeState{};
     /* 硬件循环（C-LOOP-REG@1）：与 array_run 同口径展开回跳，使异步发起
@@ -507,6 +508,14 @@ void Vp::array_begin(uint32_t row, uint32_t cycles, uint32_t bank, uint32_t page
     }
     perf_[P_ARRAY_BUSY] += physical;
     perf_[P_ARRAY_RUNS]++;
+    /* 防静默 no-op：跑了 cycles>0 的整段微码却无任何 spad st 提交，说明该内核
+     * 未实际写回（典型如 IMEM 越界致程序空跑），与"运行了却没进计数"同型。
+     * 记 errors 使其显式失败，避免静默产出错误数据。 */
+    if (cycles > 0u && st_commits_ == st0_ab) {
+        errors_++;
+        if (trace_hal_enabled())
+            std::fprintf(stderr, "ARRAY NO-OP row=%u cyc=%u bank=%u\n", row, cycles, bank);
+    }
 
     uint64_t start = std::max(cycle_, array_done_);
     array_done_ = start + static_cast<uint64_t>(cfg_.run_fixed_cycles + 0.5) +
@@ -824,6 +833,7 @@ void Vp::exec_cycle(uint32_t row, uint32_t cycle, uint32_t bank, uint32_t page) 
                 if (trace_hal_enabled() && st_addrs[u] >= 1024u)
                     std::fprintf(stderr, "ST phys=%u <- %u\n", st_addrs[u], st_values[u]);
                 spad_mem_[st_addrs[u]] = st_values[u];
+                st_commits_++;
             }
         }
     }
@@ -831,6 +841,7 @@ void Vp::exec_cycle(uint32_t row, uint32_t cycle, uint32_t bank, uint32_t page) 
 
 int Vp::array_run(uint32_t row, uint32_t cycles, uint32_t bank, uint32_t page) {
     if (cycles == 0u || cycles > kMaxRunCycles) { errors_++; return 1; }
+    const uint64_t st0_ar = st_commits_;
     if ((uint64_t)(row + cycles) * kNPES > kImemWords) {
         if (trace_imem_enabled())
             std::fprintf(stderr, "run FAIL row=%u cycles=%u bank=%u\n",
@@ -873,6 +884,11 @@ int Vp::array_run(uint32_t row, uint32_t cycles, uint32_t bank, uint32_t page) {
         if (++phys > max_phys) { errors_++; break; }
     }
     perf_[P_ARRAY_RUNS]++;
+    if (cycles > 0u && st_commits_ == st0_ar) {
+        errors_++;
+        if (trace_hal_enabled())
+            std::fprintf(stderr, "ARRAY NO-OP row=%u cyc=%u bank=%u\n", row, cycles, bank);
+    }
     reg_cycle_cnt_ = cycles - 1u;
     reg_status_ = 2u;
     reg_irq_status_ |= reg_irq_enable_ & 1u;

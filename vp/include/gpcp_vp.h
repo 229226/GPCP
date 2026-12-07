@@ -245,6 +245,7 @@ private:
         uint32_t nlink = 0;
     };
 
+    uint64_t st_commits_ = 0;   /* 阵列 st 写 spad 累计（no-op 断言用） */
     static uint32_t sx16(uint32_t x);
     static uint32_t spad_hash(uint32_t lb);
     static uint32_t spad_swz(uint32_t lb, uint32_t lw);
