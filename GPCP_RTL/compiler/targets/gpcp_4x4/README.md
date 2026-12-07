@@ -1,13 +1,13 @@
-# gpcp_4x4：cgracc 的 GPCP 硬件目标
+# gpcp_4x4：cgracc 的 GPCP_RTL 硬件目标
 
 本目录是**硬件项目提供给编译器**的全部硬件相关内容。`cgracc` 本身不含任何
-GPCP 几何、寄存器名或 DMA 细节。
+GPCP_RTL 几何、寄存器名或 DMA 细节。
 
 | 文件 | 作用 |
 |---|---|
 | `model.yaml` | 机器契约：4×4 mesh、每 PE 8 寄存器、spad 几何与散列、IMEM 大小、单次 run 上限、DMA 引擎 |
-| `emitter.py` | `Schedule` → GPCP 32-bit IMEM 指令字（每拍 16 PE）与 C 头文件 |
-| `runtime/cgracc_target.c` | 编译器生成的主机 HAL（`cgracc_target.h`）在 GPCP 裸机驱动上的实现 |
+| `emitter.py` | `Schedule` → GPCP_RTL 32-bit IMEM 指令字（每拍 16 PE）与 C 头文件 |
+| `runtime/cgracc_target.c` | 编译器生成的主机 HAL（`cgracc_target.h`）在 GPCP_RTL 裸机驱动上的实现 |
 
 ## 使用
 

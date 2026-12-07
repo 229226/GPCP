@@ -18,7 +18,7 @@
 
 ## 2. 关键发现（本轮暴露的既有缺陷，均已定位）
 
-1. **构建指针漂移**：GPCP 构建仍指 `wlbench/src/`，而 wlbench 已重构为 `core/`（`src/` 不存在）。→ T3 修复。
+1. **构建指针漂移**：GPCP_RTL 构建仍指 `wlbench/src/`，而 wlbench 已重构为 `core/`（`src/` 不存在）。→ T3 修复。
 2. **内存装不下**：旧链接脚本 4MB（且结果区卡 3MB 处），新 `wl_state` ~3.8MB/份 + 静态表 → 溢出。RTL 实为 64MB，4M 仅链接脚本限制。→ T5 扩 32MB。
 3. **宏语义 bug**：`#ifdef WL_PROFILE/WL_BENCH_SPLIT` 对"=0 也定义"仍成立 → SPLIT=0 竟编 3 份 state、profile=0 仍打点。→ T6 修 `#if`。
 4. **CGRA 指令仓装不下**：单 bank **512 拍 × 16 字**、spad 2048 字、只 bank0；CRC24B 微码 **890 拍 > 512**。→ T8 只让 CRC24A 上，CRC24B 回 CPU。
@@ -36,7 +36,7 @@
 - **[PPA 缺口]** `GPCP_RTL/syn` 仅有 `area_report.py` 脚本，**无现成面积/fmax/功耗报告**；能效口径（pJ/bit、energy_ratio）需先跑综合/STA/功耗才能填。命令参考 `syn/*_syn.tcl`、`*_sta.tcl`。
 - **[P3]** 见 `p3-cgra-feasibility.md`：重算子需分块微核 + spad 中转；先挑一个算子（小 MMSE / 单级蝶形）端到端实测，再决定扩软件还是扩硬件（IMEM>512 拍/spad）。CRC24B 若要上 CGRA 需拆成 ≤512 拍小段。
 - **[规范回写]** Spec-F/Spec-P 的"资产映射/TODO"状态需按 T1–T8 实际结果更新（多为已完成）。
-- **[提交]** 本轮跨 `wlbench` 与 `GPCP` 两仓、多文件改动，建议分主题提交（契约/构建/内存/自参照/分区）。
+- **[提交]** 本轮跨 `wlbench` 与 `GPCP_RTL` 两仓、多文件改动，建议分主题提交（契约/构建/内存/自参照/分区）。
 
 ## 5. 风险
 

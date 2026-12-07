@@ -1,9 +1,9 @@
-# backend/gpcp — GPCP 的 wlbench 后端
+# backend/gpcp — GPCP_RTL 的 wlbench 后端
 
 把一个 wlbench workload bundle（`ir.json` / `stimulus.bin` / `golden.json`）
-落到 GPCP 的硬件上，跑出周期，并把 wlbench 要求的 `metrics.json` 交回去。
+落到 GPCP_RTL 的硬件上，跑出周期，并把 wlbench 要求的 `metrics.json` 交回去。
 
-**这个目录是 GPCP 唯一需要为 wlbench 写的部分**：所有硬件知识（阵列几何、
+**这个目录是 GPCP_RTL 唯一需要为 wlbench 写的部分**：所有硬件知识（阵列几何、
 落点选择、微码实现、频率）都在这里；wlbench 侧只认 `metrics.json`。
 
 ## 职责
@@ -17,10 +17,10 @@
 | `collect` | dump 文件 | `metrics.json`：`clock_hz` / `total_cycles` / `stages[]` / `correct` |
 | `evaluate` | bundle + metrics | wlbench 的按时率 / 墙钟时间 / 差距表 |
 
-关键点：`plan_for` 的输入只有 **bundle 的 IR** 和 GPCP 自己的 `cgra/target.yaml`，
+关键点：`plan_for` 的输入只有 **bundle 的 IR** 和 GPCP_RTL 自己的 `cgra/target.yaml`，
 **不再读 `build/proto/<场景>/plan-base.json`**，也不读 `proto/scenarios/*.py`。
 所以任何 wlbench 新造的 workload（例如 `mmse_scalable`）都能被 lowering，
-不依赖 GPCP 是否跑过那个场景。
+不依赖 GPCP_RTL 是否跑过那个场景。
 
 ## 执行一次
 

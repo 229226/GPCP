@@ -9,7 +9,7 @@
 ```
 
 用 `--target-path <target-root>` 或环境变量 `CGRA_TARGET_PATH` 指向它。
-测试用的参考目标在 `tests/fixtures/targets/`；GPCP 的真实目标在硬件仓库的
+测试用的参考目标在 `tests/fixtures/targets/`；GPCP_RTL 的真实目标在硬件仓库的
 `compiler/targets/gpcp_4x4/`。
 
 详见 `docs/targets.md`。

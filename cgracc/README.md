@@ -59,7 +59,7 @@ python -m cgracc schedule --arch ref_4x4 --target-path tests/fixtures/targets \
     --dfg examples/dot4.json -o build/schedule.json
 ```
 
-真实硬件用硬件项目提供的 target 目录。以 GPCP 为例：
+真实硬件用硬件项目提供的 target 目录。以 GPCP_RTL 为例：
 
 ```bash
 python -m cgracc compile-c --arch gpcp_4x4 \
@@ -121,7 +121,7 @@ python -m cgracc compile-c --arch gpcp_4x4 \
 --ll FILE         直接使用已有的 .ll（存在则跳过 clang，可省略 --src）
 --max-prog-words N
                   --auto 时单内核微码上限（words，0=不限）；超过则保留主机，
-                  用于小 RAM SoC（GPCP 裸机只有 512 KB）
+                  用于小 RAM SoC（GPCP_RTL 裸机只有 512 KB）
 -I, --include DIR 额外头文件搜索目录（可重复）
 --route           粗映射 + 跨 PE spad 中转 + mesh 重调度（推荐）
 --cases FILE      测试向量：第一遍 profile、第二遍收紧 Q
@@ -179,7 +179,7 @@ tools/run_wlbench_mixed.sh /mnt/d/Data/GPCP/cgracc/build/wb_mixed 500 1
    中转；mesh 调度检查邻居、8 个寄存器、发射槽和 spad 物理 bank 端口。
 4. **切段与寄存器分配**：超过单次 run 上限或寄存器不足时按依赖深度切段，
    段间值落 spad；每 PE 8 寄存器按最后使用点分配。
-5. **发射**：`Schedule → target`。GPCP 4x4 的 emitter 输出每拍 16 个 32-bit
+5. **发射**：`Schedule → target`。GPCP_RTL 4x4 的 emitter 输出每拍 16 个 32-bit
    指令字和 C 头文件。
 6. **校验**：DFG 解释器 → IMEM 逐拍模拟器 → 真实 RTL 闭环，三层语义对齐。
 
@@ -273,5 +273,5 @@ docs/                   targets / architecture / porting
 - `emitter.py`：`Schedule` → 指令字（可选，缺省 listing）；
 - `cgracc_target.c`：实现 `cgracc_target.h` 的三个 HAL 函数。
 
-不需要改编译器核心。GPCP 的实现见硬件仓库
+不需要改编译器核心。GPCP_RTL 的实现见硬件仓库
 `GPCP_RTL/compiler/targets/gpcp_4x4/`。
