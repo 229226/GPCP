@@ -125,3 +125,13 @@ CONFIG_MK=/mnt/d/Data/GPCP/tmp/imem32768.mk FFT_SINK=2 bash wlbench_cgra/tools/r
 ### 8.6 详细文档与提交
 - 文档：`.codeartsdoer/plans/ldpc-parallel/`（`FINAL-REPORT.md` 总报告、`RESULTS.md`、`FEASIBILITY-modulo.md`、`T18-fft-4step.md`、`FFT-parallel-analysis.md`、`task.md` T1–T24）。
 - 提交：主仓 `…→23c2f21`、vp 子模块 `…→99008c4`（全部 opt-in、默认零影响）。
+## 9. 仓库结构变更（2026-12-07：单仓化 + 子目录改名 GPCP→GPCP_RTL）
+
+- 原结构：`root + 4 个 gitlink 子仓（GPCP / cgracc / vp / wlbench；无 .gitmodules 的“伪子模块”）`。
+- 已合并为**单一 git 仓库**：删除各嵌套 `.git` 与 `.gitmodules`（**子仓历史不再保留**；操作前已整根备份，见下）。
+- **子目录 `GPCP/` 改名 `GPCP_RTL/`**（含 rtl/compiler/sim/sw/syn 等）。
+- **全仓路径引用 `GPCP/`→`GPCP_RTL/`**：只改“指向子目录的引用”（`.../GPCP/GPCP`、`$ROOT/GPCP`、`<ROOT>/GPCP`、`../GPCP`），共 19 个文件；**root 路径 `<repo>/...`、项目名“GPCP”、以及 `cgracc/vp/wlbench` 等其它目录均未改**；幂等复跑 = 0 残留。
+- **提交**：`510a653`（init 单仓，1230 文件）、`b4431cc`（路径修正 19 文件）。
+- **验收**：`git ls-files` = 1231；`git status` 干净（untracked=0）；`.gitignore` 忽略 139 项 build 产物。顶层：`GPCP_RTL/`、`cgracc/`、`vp/`、`wlbench/`、`wlbench_cgra/`、`docs/`、`tools/`、`tmp/`。
+- 备份：整根备份目录 `<repo>_backup_20261207`（可回滚）。
+- 提示：C 编译器 target 路径已同步改为 `.../GPCP_RTL/compiler/targets`（如 `cgracc compile-c --target-path`）；Windows 下 `core.autocrlf=true`，`git add` 会有 `LF will be replaced by CRLF` 提示（无害）。
