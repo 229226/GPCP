@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "meta": {
-    "generated_at_utc": "2026-11-30T08:02:13+00:00",
+    "generated_at_utc": "2026-12-07T12:29:41+00:00",
     "tool_versions": {
       "gcc": "riscv64-linux-gnu-gcc (Ubuntu 11.4.0-1ubuntu1~22.04) 11.4.0",
       "gcov": "gcov (Ubuntu 11.4.0-1ubuntu1~22.04) 11.4.0",
@@ -11,35 +11,40 @@
     }
   },
   "wlbench_fingerprint": {
-    "git_commit": "unknown",
+    "git_commit": "6769681c7583e96b636fb06a5802e6ca2829b00b",
     "dirty": true,
-    "digest": "51eeca4a7fb9ae4e170e46b6f0d6745a00476aa2a27465b411615e56ab70afd4",
+    "digest": "09c3341de41457cbe955914903ddcd161865bbca94c07124d814c082ea06cbb1",
     "files": {
       "am/common/am_sink.c": "d78df1fe17e81dc49dc35a53e7fd9d0bc54ecbace4918d8e337aa2b8bcf223ae",
       "am/common/am_sink.h": "19e785a0b1f82386aad6bebcf052972476ea51ee32f697a588489da0e33d3df8",
       "am/host/am_host.c": "c4a7dd868fd923158e4bfbcca595ae277bea9e0497995d3f9aa68e31d6b1c5a5",
       "core/wl_bench.c": "4fdefdb22b6b8818517dfd6e712598421d544cb8dd3549d28bd868c2a22aaafa",
-      "core/wl_channel.c": "2d718b2cf5cc8e0367f5c20531fe36f1331c95363e6877d7e813340c41ddb38d",
-      "core/wl_config.c": "db602b0cacfe044ebf62e7d999e4e1efd5e622b556de3796c9ea699f2443cc99",
-      "core/wl_crc.c": "3c8ca8d712c1730ac775d92689c1dd95238e110e3492dc82cfc455a169ceb2b4",
+      "core/wl_channel.c": "20979a5ef411297f819655808275080ff8e6e6ba907230ee7e926129a7a19148",
+      "core/wl_config.c": "9ab9cf9d268742d29dd8c11ebfc221ca6cf5a57d500b2aa29e60a362896b0413",
+      "core/wl_crc.c": "7160a3d2578b95f65dbebf4a1a6ac2e5ffebdbea5ebdccd4d2b1525944bbdd59",
       "core/wl_demap_cgra.c": "af4efbf0bb9f871db7371ea9dc62c88457769818c06bb2cc61ccd819286aa2b5",
-      "core/wl_fft_blk.c": "7d474f371f8275c600b60c9cdae581d8de24b0a51e72cfbcfe4e47dcf0fdc0ef",
+      "core/wl_fft_blk.c": "2e9c22f00abd1e71e6b07c83662d676a1af665cca0672b8db3981b7dcdcedf3b",
       "core/wl_fft_cgra.c": "a9bafd176ceb03adc81b871b97868f0ce7193a432a77f299852f1ae5b6ea39c4",
       "core/wl_fixed.c": "7549febbdbeb370cc039d82d6c1ef6b7cc4f730c79605d5fd1a8ce9d22521e0b",
       "core/wl_heavy.c": "9b80e5b93aa42180abcc3a1726dd3622e3424e5f5cc100a41fc55670f918679e",
-      "core/wl_internal.h": "46be6d5a240d809b3fe0782e0f2d69f29fa3bcfd8f5c729f2e42e02e755e78a8",
+      "core/wl_internal.h": "f1dba78618b894bd8c4a43429c18b33ca7fac3ef3ec6a929f775fa8d5997abe2",
       "core/wl_ldpc.c": "4bc1fc360b73126f0e4137cd4d7464dbe9452f03c0a2a6ac807eaa13798a7f25",
       "core/wl_ldpc_cgra.c": "67de2847e09028944845e4529f1e0794f13521db4351520dc2d8c2589b9012d9",
-      "core/wl_mac.c": "dd975ef819b26f533b1e4d448823a473f8e23f3b23cc3f88b91568733a409143",
+      "core/wl_ldpc_cgra_compact.c": "e1df7cb3a1a4d1873f5e8c4828cb2d4cf2b899a147c90e9480e29e2607bb8549",
+      "core/wl_ldpc_cgra_compact42.c": "ca0d67828c25bf3e34d8826dd9f2b6007911eebdb12368e74bede3e21f64a4ef",
+      "core/wl_ldpc_cgra_compact42_host.c": "7c73752f2b7a0817900b33c3344a575c8625346706ce5afdd1df13ecfe991b32",
+      "core/wl_ldpc_cgra_decode42.c": "702c6b429b0dcd1c217e9d6fbb0e97059d61a599cd50071f9240401b707d6cae",
+      "core/wl_mac.c": "395b7088270ea64ab03488e2056349ce8a4faa161609581870e9a37e9e397a97",
+      "core/wl_map_blk.c": "a8ee294ed4b7124da3b76009eb175f201f424885c3a7f33b387541bade2505c2",
       "core/wl_math.h": "15dbf23b2952b171b0a64330183a2232d886626abcd24fda3a8c65864157dc3a",
       "core/wl_mmse_cgra.c": "457b9c0b1dbbb7ec305fd34d886a030b6c60b6539d79df845a6936df6fbabc0e",
-      "core/wl_phy.c": "79fd854111ba1154d2bd78b0733ddf4ebdf6fcb680c80dfb272bbc7cdb8151e6",
+      "core/wl_phy.c": "cabe756ffa3b7706f1a203eaef791c18df2ae2e24030e436e7419ed472694ee2",
       "core/wl_phy_fixed.c": "dc0da752cf5eb39badc09c06a2f0db7c08221edd5396ec2cda86607ba3f11a3b",
-      "core/wl_result.c": "64103a561ae4edf386eb8b284b5951fcec7c060abc2f1aa98cef40ea24b0e9ec",
+      "core/wl_result.c": "037181f173b57629251c924a11b87e54d8f77c60c76868df0ee7911c5e6e0eb6",
       "core/wl_rng.c": "79c74d750a688cf70f2cdff8fab9779ebf23351681ecea8deb6a942a9bd843ac",
       "core/wl_scalar_blk.c": "75c3d10615a0a92167ca1c1ad4be7070677e49c69189088227168f440a3defb2",
       "include/wl_am.h": "8b9bd760f0c7234b3e9fe352ce075823e6b0d715d0f7b49674ae9af2dc6ed0ba",
-      "include/wl_cgra_blk.h": "2f093a95056afdb95d6b05b304f98778fc683d17d3a2d523854c080ad3a60d84",
+      "include/wl_cgra_blk.h": "15c81c127a4254b2f022f4eb65e2be2341e8db32754bb724c152dd36c55b87df",
       "include/wl_compat.h": "88a7197be070b843e46b9367cc3dd9347b05423a7436ac81785cf7caaaa48456",
       "include/wl_demap_cgra.h": "dde2b95a2c0e0557954dc74b343093455c8ac6e8893c95ca310a3c4f997b1724",
       "include/wl_fft_cgra.h": "233f8d3a97e451a620c804055f0d9d411644a474581bb598041facb5f7db1774",
@@ -48,16 +53,20 @@
       "include/wl_ldpc.h": "f7f75981c71e77595f200cf43a1d497dfac617d116090b3a67964110f0347dc3",
       "include/wl_ldpc_bg2.h": "c8022e5314e5de35bc5eef860809e3694193d51ec3feb3023188dcae7d6455b2",
       "include/wl_ldpc_cgra.h": "36fe12092aa6d5286decbc8e6eccb468953998dd90599064c4c5b86bc23f80fc",
+      "include/wl_ldpc_cgra_compact.h": "f380c6dc562ed3ac023cae00ae01bf69fd5e14a68e8d6d483a0309addd1a0bf3",
+      "include/wl_ldpc_cgra_compact42.h": "645a60b8d6f0e8181870ed8106bbb89b061060e80bd5bb9f6f6449a7edf99934",
+      "include/wl_ldpc_cgra_compact42_host.h": "c57cab070857179fada3ded1c04c596aa8a5c3050e719ccfbaccb1ed4d8e2edf",
+      "include/wl_ldpc_cgra_decode42.h": "90b431922e855618e47aeb92025a725caee50c7e4383dcf85e405402d00681c6",
       "include/wl_ldpc_golden.h": "6dac7e9fe1d5efa1f39473f44597079b7dfe45c3dde2dcc43989343c19a7f7d9",
       "include/wl_mmse_cgra.h": "0d6ea36502403d17b2d9d5076afe5010f225cdab4e3e75c35dbe44b1649975cc",
-      "include/wl_phy.h": "276afc16ff81014eefd8f84754ce62cea79f3b486a90c7a0ffc71b39bdaedddf",
+      "include/wl_phy.h": "81a1b1eb38336e07fba7aca630ad52633b616321aa78c58a983080be31fd5c48",
       "include/wl_phy_fixed.h": "7625b53d46bdc5ddbd9fc0a2be8eccbfafcd510c6663dd8cf9ef73eba4e9117b",
       "include/wl_program.h": "ec3193c47753275fc91de662c4cba2bc5df17a3dda33b405ee14dc4f7f27715b",
-      "include/wlbench.h": "68d25ee32759709f43f321d8e84efe903e2f4a7a3c4ff257f9817903f4119fa8",
+      "include/wlbench.h": "de6ca1473d3c7396f78cdd848849d1253ce95f1de5c0057c04e6d1e2b069323e",
       "programs/heavy_selftest.c": "476e92f67681e9e968c86e3d79d46f117f6c6ad69838cf14be9e8dfa7f7a642b",
       "programs/perf_probe.c": "ac3cfe9e43a43c1a284e8e6435378d89d7699021fecce28c1edd1875127aa310",
       "programs/phy_selftest.c": "feb786b467d214560590a9e737ccba9e6e4eb2c1c01c3979ebec510a23761c8b",
-      "programs/wl_cli.c": "ae8b8a8d09fbfb2e3f16e6436d596f9fa4f626b75c5e3776999b3dadb38eccda",
+      "programs/wl_cli.c": "85aa2bbcb1d33f9361feb1abb12d9d02e00a667f24e39251ae1bca972c8ec7d7",
       "programs/wl_cli.h": "b50ee097735eb0bd6e2a664c7104213e3d7d53c460c49cfc25a9a773644a4fff",
       "programs/wl_emit.c": "3c4d13b0b499b565fd1c982dad716bec3cece2a51b07850fee1573ec83fbc5a6",
       "programs/wl_emit.h": "3e6edc0a94fce5bc0c03349b1578faac812404205479789271d8876f8fde1215",
@@ -66,8 +75,8 @@
       "programs/wl_fmt.c": "c08db0cd0faa94c1ee585dc408f917749fc150873f73227c99d96b6f67e463ca",
       "programs/wl_fmt.h": "f2fb02f56e82aa837ef5a5a2bd89ed9a97edfcb658a75712323564dda0a74d66",
       "programs/wl_prog_internal.h": "ee02573e6962f9935d0d41a9755cdc41fe4f2432494981c430a688b7ba6ded09",
-      "programs/wl_report.c": "678da3333d831a5f372fcd2421674f1d50076b74cd53df885800dccbded4a623",
-      "programs/wl_report.h": "55cba7d89923f982a88e13fc95c5126842b1584e9b86b38ebd270d1e0232e1e0",
+      "programs/wl_report.c": "a5adc1140e4dbf46298533ae16cfd3db0edc6594c6489d3f026fa92477df8424",
+      "programs/wl_report.h": "4a423f0379abbc9c815fb57b801b9b031ace6f5fcb9cfa655d3b93acd57e5bf0",
       "programs/wl_run.c": "3c31aecfd8217872ec29b6700d1fdfd4220ee81202746fa9fec80cebc141d843"
     }
   },
@@ -93,22 +102,22 @@
         "n_ue": 8
       },
       "model": {
-        "c0": 155033993.167,
-        "c1": 7197911926.167,
-        "r_squared": 0.999866,
-        "max_residual_pct": 1.3285,
-        "low_confidence": true
+        "c0": -744613652.0,
+        "c1": 13998455911.524,
+        "r_squared": 0.999789,
+        "max_residual_pct": 1.4928,
+        "low_confidence": false
       },
       "anchors": {
-        "1": 7930526332,
-        "4": 28224706182,
-        "16": 115466019915
+        "1": 14663731434,
+        "4": 53486848526,
+        "16": 223583153226
       },
       "validation": {
         "8": {
-          "measured": 58515685306,
-          "predicted": 57738329402,
-          "residual_pct": 1.3285
+          "measured": 112928797280,
+          "predicted": 111243033640,
+          "residual_pct": 1.4928
         }
       },
       "expected_total_cycles_range": [
@@ -117,46 +126,47 @@
       ],
       "per_function_top10": [
         {
-          "fn": "wl_ldpc_decode",
-          "insn": 28666058607
+          "fn": "ph_conv_channel",
+          "insn": 15220402292
         },
         {
           "fn": "phy_run",
-          "insn": 19663844064
-        },
-        {
-          "fn": "ph_conv_channel",
-          "insn": 15795701012
-        },
-        {
-          "fn": "ph_ch_build",
-          "insn": 9233943231
-        },
-        {
-          "fn": "wl_phy_fft",
-          "insn": 7556767970
-        },
-        {
-          "fn": "wl_phy_demap",
-          "insn": 7262689992
+          "insn": 15102920710
         },
         {
           "fn": "crc24_step",
-          "insn": 5847290814
+          "insn": 11953998174
         },
         {
-          "fn": "wl_phy_map",
-          "insn": 4782895416
+          "fn": "wl_ldpc_layer_3_cgra",
+          "insn": 11550799403
         },
         {
-          "fn": "ph_mul",
-          "insn": 4068508640
+          "fn": "crc24b_step",
+          "insn": 11549931848
         },
         {
-          "fn": "crc24_tail",
-          "insn": 2242276612
+          "fn": "wl_ldpc_layer_1_cgra",
+          "insn": 11209815480
+        },
+        {
+          "fn": "ph_ch_build",
+          "insn": 8314000543
+        },
+        {
+          "fn": "wl_result_pack",
+          "insn": 7702658946
+        },
+        {
+          "fn": "wl_ldpc_layer_2_cgra",
+          "insn": 7313933726
+        },
+        {
+          "fn": "wl_ldpc_layer_0_cgra",
+          "insn": 6708479963
         }
-      ]
+      ],
+      "per_kernel_insn": []
     }
   ]
 }

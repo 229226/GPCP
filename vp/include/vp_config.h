@@ -27,9 +27,12 @@
 #endif
 
 #ifndef VP_IMEM_WORDS
-/* 默认 8192 槽 = 512 行（×16 PE）。主机窗口装载 >256 行镜像（如 LDPC 452 行）
- * 已足够；更大常驻镜像可用 -DVP_IMEM_WORDS=32768（=2048 行）覆盖。 */
-#define VP_IMEM_WORDS 8192
+/* 架构真值：每 bank 2048 行 x 16 PE = 32768 PE-words（2 bank 共 65536 槽，
+ * 与 rtl/cgra IMEM + model.yaml max_run_cycles=2048 一致）。
+ * 旧默认 8192 仅 512 行，42 层 LDPC 微码按层偏移装载时（各层 base*PES 累加
+ * 超过 8192）会触发 imem_load/run 越界失败，回落被 weaken 的阵列桩 -> 静默
+ * no-op（LDPC compact L6/32/33/35 215/309 的根因）。 */
+#define VP_IMEM_WORDS 32768
 #endif
 
 #ifndef VP_SPAD_WORDS

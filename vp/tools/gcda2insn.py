@@ -73,8 +73,11 @@ RISCV_OBJDUMP = "riscv64-linux-gnu-objdump"
 
 SCHEMA_VERSION = 1
 IPC_DEFAULT = 1.0
-R2_MIN = 0.9999          # 架构 §1.3：三点拟合优度门槛
-RESIDUAL_MAX_PCT = 5.0   # 架构 §1.4：内点残差门槛
+# T26：0.9999 对"指令数 vs slots"这类近线性数据过严 —— 残差仅 1.49% 时 r2 仍可能是
+# 0.99979，被误判 low_confidence，进而使锚点外的任意 slots（含默认 slots=200）在
+# calib_lookup 里直接 miss、cpu_cycles=0。放宽到 0.999，并与 5% 内点残差联合判定。
+R2_MIN = 0.999           # 拟合优度门槛（配合 RESIDUAL_MAX_PCT，任一不满足即低置信）
+RESIDUAL_MAX_PCT = 2.0   # 内点残差门槛：外推精度主要由此决定（2% 以内视为可信）
 
 
 # ---------------------------------------------------------------- 指纹
@@ -362,28 +365,63 @@ def merge_entry(args):
     allowed = set(fp["files"].keys())
     fn_keys = objdump_fn_line_keys(os.path.abspath(args.elf), wb_root, allowed)
     exclude_files = set((args.exclude_files or "").split())
+    exclude_fn_names = (args.exclude_functions or "").split()
     exclude_keys = set()
-    for name in (args.exclude_functions or "").split():
-        exclude_keys.update(kernel_keys(fn_keys, name))
+    fnkey_to_names = {}
+    for name in exclude_fn_names:
+        for k in kernel_keys(fn_keys, name):
+            exclude_keys.add(k)
+            fnkey_to_names.setdefault(k, set()).add(name)
     if exclude_files:
         print("offload-aware: exclude files %s" % " ".join(sorted(exclude_files)),
               file=sys.stderr)
-    if exclude_keys:
+    if exclude_fn_names:
         print("offload-aware: exclude functions %s"
-              % " ".join((args.exclude_functions or "").split()), file=sys.stderr)
+              % " ".join(exclude_fn_names), file=sys.stderr)
 
     measured = {}
     exec_by_slot = {}
+    # T25 offload-audit：被排除却仍在 CPU 真实执行的代码 = CPU 指令漏计（历史 FFT
+    # 缺陷的同型问题）。累计其指令数，非零即硬失败（除非 --allow-excluded-exec）。
+    excluded_but_exec = {}
     for s in need:
         total, execs = dynamic_insn_for_slot(slot_dirs[s], wb_root, static_insn)
         exec_by_slot[s] = execs
         if exclude_files or exclude_keys:
             total = 0
             for key, c in execs.items():
-                if key[0] in exclude_files or key in exclude_keys:
+                is_file = key[0] in exclude_files
+                fn_hit = key in exclude_keys
+                if is_file or fn_hit:
+                    insn = c * static_insn.get(key, 0)
+                    if insn:
+                        if is_file:
+                            excluded_but_exec[key[0]] = \
+                                excluded_but_exec.get(key[0], 0) + insn
+                        if fn_hit:
+                            for name in fnkey_to_names.get(key, ()):
+                                lab = "fn:" + name
+                                excluded_but_exec[lab] = \
+                                    excluded_but_exec.get(lab, 0) + insn
                     continue
                 total += c * static_insn.get(key, 0)
         measured[s] = total
+
+    if excluded_but_exec:
+        detail = ", ".join("%s=%d" % kv
+                           for kv in sorted(excluded_but_exec.items()))
+        print("offload-audit: EXCLUDED-BUT-EXECUTED %s" % detail, file=sys.stderr)
+        if getattr(args, "allow_excluded_exec", False):
+            print("WARN: offload-audit: 被排除的代码在 CPU 上真实执行；已按 "
+                  "--allow-excluded-exec 放行，请确认这些确为已下沉路径",
+                  file=sys.stderr)
+        else:
+            print("ERROR: offload-audit FAILED —— --exclude-files/--exclude-functions "
+                  "排除的代码在 CPU 上真实执行，其指令被漏计"
+                  "（CPU 总量偏小、加速比偏高）。\n"
+                  "       请修正排除名单（只排除真正被 CGRA 下沉的内核），"
+                  "或显式加 --allow-excluded-exec。", file=sys.stderr)
+            raise SystemExit(3)
     print("dynamic insn: " +
           ", ".join("S=%d: %d" % (s, measured[s]) for s in need), file=sys.stderr)
     print("gcov self-check: %d star(N*) lines consumed (lenient >= strict OK)"
@@ -626,6 +664,17 @@ def main():
     m.add_argument("--exclude-functions", default="",
                    help="offload-aware：不纳入 CPU 指令统计的函数 self"
                         "（空格分隔）")
+    m.add_argument("--allow-excluded-exec", action="store_true",
+                   help="放行 offload-audit：允许被排除的代码仍有执行（默认硬失败）。"
+                        "仅在确认这些代码确为已下沉路径时使用")
+
+    a = sub.add_parser("audit-gcov",
+                       help="离线审计：被 --exclude-files 排除的文件是否仍有执行"
+                            "（只需 .gcov，不需要 ELF；跨平台按路径后缀匹配）")
+    a.add_argument("--gcov-root", required=True,
+                   help="含 slots<N>/ 子目录的 .gcov 输出根")
+    a.add_argument("--exclude-files", default="",
+                   help="被排除的源文件（相对路径或后缀，空格分隔）")
 
     args = ap.parse_args()
 
@@ -637,8 +686,60 @@ def main():
         print_fp(os.path.abspath(args.wb), args.digest_only)
     elif args.cmd == "merge":
         merge_entry(args)
+    elif args.cmd == "audit-gcov":
+        audit_gcov(args)
     else:
-        ap.error("需要 --fingerprint（flag 式）或 merge 子命令")
+        ap.error("需要 --fingerprint（flag 式）、merge 或 audit-gcov 子命令")
+
+
+def _match_exclude(src, exclude_files):
+    """源路径是否命中排除名单：支持绝对路径/相对路径的路径后缀匹配
+    （跨平台：/mnt/d/... 与 D:\\... 均可按 '/core/wl_phy.c' 后缀命中）。"""
+    s = src.replace("\\", "/")
+    for exf in exclude_files:
+        exf = exf.replace("\\", "/")
+        if not exf:
+            continue
+        if s == exf or s.endswith("/" + exf):
+            return exf
+    return None
+
+
+def audit_gcov(args):
+    """离线 offload-audit：不依赖 ELF/objdump，只扫 .gcov 判断被排除文件是否仍被
+    执行。用于在没有 riscv 工具链的环境里预检口径，也供 CI 独立复核。"""
+    gcov_root = os.path.abspath(args.gcov_root)
+    exclude_files = (args.exclude_files or "").split()
+    if not exclude_files:
+        raise SystemExit("audit-gcov: 需要 --exclude-files")
+    slot_dirs = {}
+    for d in sorted(glob.glob(os.path.join(gcov_root, "slots*"))):
+        m = re.match(r"^slots(\d+)$", os.path.basename(d))
+        if m:
+            slot_dirs[int(m.group(1))] = d
+    if not slot_dirs:
+        raise SystemExit("audit-gcov: %s 下未找到 slots<N> 目录" % gcov_root)
+
+    bad = {}
+    for s, d in sorted(slot_dirs.items()):
+        for g in sorted(glob.glob(os.path.join(d, "**", "*.gcov"),
+                                  recursive=True)):
+            src, counts = parse_gcov_file(g)
+            if not src or _match_exclude(src, exclude_files) is None:
+                continue
+            ex = sum(counts.values())
+            if ex:
+                hit = _match_exclude(src, exclude_files)
+                bad.setdefault(hit, [0, s])
+                bad[hit][0] += ex
+    if bad:
+        for rel, (ex, s) in sorted(bad.items()):
+            print("offload-audit: %s 被排除却有执行（合计 %d 行次 @slots=%d）"
+                  % (rel, ex, s), file=sys.stderr)
+        print("ERROR: offload-audit FAILED —— 上述文件在 CPU 上真实执行，"
+              "不应被排除（会导致 CPU 指令漏计）。", file=sys.stderr)
+        raise SystemExit(3)
+    print("offload-audit: OK（被排除文件均无执行）", file=sys.stderr)
 
 
 def print_fp(wb_root, digest_only):

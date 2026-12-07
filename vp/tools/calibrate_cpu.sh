@@ -36,18 +36,23 @@ EXTRA_CFLAGS="${EXTRA_CFLAGS:-}"
 KERNEL_NAMES="${KERNEL_NAMES:-}"
 OPERATOR_SPEC="${OPERATOR_SPEC:-}"
 OPERATOR_OUT="${OPERATOR_OUT:-}"
-# offload-aware 口径：只排除真正被 CGRA 下沉的叶核，保留 host 侧编排/调度的 CPU 指令。
-# 与 -DWL_CGRA_LEAF=1 + 叶核空桩一起，使 dynamic insn 回到 CPU 侧编排量级。
-# 仅在 cgra 变体（wb 含 decode42 等）启用；主仓 wlbench 保持原样。
-# T19：由"整文件排除"改为"函数级排除"——wl_fft_blk.c 不再整文件跳过，改为编译后
-# 仅排除三个下沉 FFT 叶核（wl_fft8_blk/wl_fft8x2_blk/wl_fft_batch_blk），从而把
-# wl_fft4096_blk 的 host 编排（前 9 级蝶形/位反转/叶核调度）计入 CPU 标定。
-# wl_ldpc_encode 与各 CGRA 下沉块核（wl_scalar_blk.c/wl_map_blk.c/wl_crc.c）仍排除。
-# wl_phy.c 仍整文件排除：其含 LDPC host 编解码等非 offload 且 qemu 真实执行极慢的
-# 路径，整文件计入会失真；FFT host CPU 主体在 wl_fft_blk.c 的 wl_fft4096_blk，
-# wl_phy 侧仅剩薄拷贝 glue（量级远小于 1.15M/FFT），故此处取"计入主体、舍薄 glue"。
-CALIB_EXCLUDE_FILES="${CALIB_EXCLUDE_FILES:-core/wl_phy.c}"
-CALIB_EXCLUDE_FUNCS="${CALIB_EXCLUDE_FUNCS:-wl_ldpc_encode wl_fft8_blk wl_fft8x2_blk wl_fft_batch_blk}"
+# offload-aware 口径（T25 修正）：只排除**真正被 CGRA 下沉**的内核，其余一律计入 CPU。
+# 默认 CGRA 变体只下沉 LDPC 译码层核（selected_kernels.json = 42 个
+# wl_ldpc_layer_*_compact），其实现文件在编译期被跳过（见下方 SRCS 过滤），执行计数
+# 天然为 0，故默认不需要任何文件/函数级排除。
+#
+# 历史缺陷（T19）：曾整文件排除 core/wl_phy.c、并排除 wl_ldpc_encode /
+# wl_fft8_blk / wl_fft8x2_blk / wl_fft_batch_blk。但默认配置下这些代码全部在 CPU
+# 真实执行（FFT/CRC/MMSE/demap/map 均未下沉），导致其指令被静默漏计 —— 与当年
+# "FFT 运行没进性能计数器"是同型问题。现默认不排除；仅在显式 opt-in 下沉
+# （如 FFT_SINK>=1）时按配置追加对应叶核排除，并由 gcda2insn.py 的
+# offload-audit 门禁兜底：被排除却仍有执行的代码会硬失败。
+CALIB_EXCLUDE_FILES="${CALIB_EXCLUDE_FILES:-}"
+CALIB_EXCLUDE_FUNCS="${CALIB_EXCLUDE_FUNCS:-}"
+ALLOW_EXCLUDED_EXEC="${ALLOW_EXCLUDED_EXEC:-0}"
+# A 口径（默认）：0 = 计入主机侧 LDPC 译码真实 CPU（默认运行是 host 路径）；
+# 1 = 跳过 LDPC 译码叶核并空桩（模拟"已下沉"口径，供 compact 下沉场景，B 用）。
+CALIB_STUB_LDPC="${CALIB_STUB_LDPC:-0}"
 
 
 while [ $# -gt 0 ]; do
@@ -65,6 +70,7 @@ while [ $# -gt 0 ]; do
     --operator-out) OPERATOR_OUT="$2"; shift 2 ;;
     --exclude-files) CALIB_EXCLUDE_FILES="$2"; shift 2 ;;
     --exclude-functions) CALIB_EXCLUDE_FUNCS="$2"; shift 2 ;;
+    --allow-excluded-exec) ALLOW_EXCLUDED_EXEC=1; shift ;;
     --keep-workdir) KEEP_WORKDIR=1; shift ;;
     *) echo "unknown option: $1" >&2; exit 1 ;;
   esac
@@ -93,6 +99,18 @@ preset_n_ue() {
 }
 if [ -n "$UES" ]; then N_UE="$UES"; else N_UE="$(preset_n_ue "$PRESET")"; fi
 
+# ---- FFT opt-in 下沉联动：FFT_SINK>=1 时末段 8 点叶核在 CGRA，需排除，且把同一宏
+#      传给标定编译，保证被测分支与实际混合构建一致；默认 FFT_SINK=0 不排除 ----
+if [ -n "${FFT_SINK:-}" ] && [ "${FFT_SINK}" != "0" ]; then
+  case " $EXTRA_CFLAGS " in
+    *" -DWL_FFT_SINK="*) ;;
+    *) EXTRA_CFLAGS="$EXTRA_CFLAGS -DWL_FFT_SINK=$FFT_SINK" ;;
+  esac
+  if [ -z "$CALIB_EXCLUDE_FUNCS" ]; then
+    CALIB_EXCLUDE_FUNCS="wl_fft8_blk wl_fft8x2_blk wl_fft_batch_blk"
+  fi
+fi
+
 # ---- offload-aware 检测（需在 --wb 解析后）：cgra 变体启用 LDPC 空桩 ----
 OFFLOAD_AWARE=0
 LEAF_FLAG=""
@@ -100,9 +118,10 @@ EXCLUDE_ARGS=()
 if [ -f "$WB/core/wl_ldpc_cgra_decode42.c" ]; then
   OFFLOAD_AWARE=1
   LEAF_FLAG="-DWL_CGRA_LEAF=1"
-  # 多函数名单须作为单个参数传递（argparse 单值），故用数组而非裸字符串。
-  EXCLUDE_ARGS=(--exclude-files "$CALIB_EXCLUDE_FILES"
-                --exclude-functions "$CALIB_EXCLUDE_FUNCS")
+  # 仅在确有排除项时传参；默认不排除，offload-audit 门禁据此判定口径自洽。
+  [ -n "$CALIB_EXCLUDE_FILES" ] && EXCLUDE_ARGS+=(--exclude-files "$CALIB_EXCLUDE_FILES")
+  [ -n "$CALIB_EXCLUDE_FUNCS" ] && EXCLUDE_ARGS+=(--exclude-functions "$CALIB_EXCLUDE_FUNCS")
+  [ "$ALLOW_EXCLUDED_EXEC" = "1" ] && EXCLUDE_ARGS+=(--allow-excluded-exec)
 fi
 
 # ---- 规范化 argv 模板（入表元数据；{slots} 由 qemu 运行时替换） ----
@@ -135,17 +154,19 @@ for f in "$WB"/core/*.c; do
   case "$(basename "$f")" in
     wl_ldpc_cgra_compact.c|wl_ldpc_cgra_compact42.c|wl_ldpc_cgra_compact42_host.c|wl_ldpc_cgra_decode42.c) continue ;;
   esac
-  if [ "$OFFLOAD_AWARE" -eq 1 ]; then
-    # wl_fft_blk.c 不再整文件跳过（T19）：编译它以计入 wl_fft4096_blk 的 host 编排，
-    # 叶核由 --exclude-functions 在统计侧排除；其符号与 offload_leaf_stub.c 的 FFT
-    # 桩重复，链接时用 -Wl,--allow-multiple-definition 且 core 目标在前取真实实现。
+  if [ "$OFFLOAD_AWARE" -eq 1 ] && [ "$CALIB_STUB_LDPC" = "1" ]; then
+    # 仅当显式按"已下沉口径"标定（CALIB_STUB_LDPC=1）时，才跳过 LDPC 译码叶核实现
+    # 并用空桩把其 CPU 计为 0（供 compact 下沉场景 A/B 对比用）。
     case "$(basename "$f")" in
-      wl_ldpc_cgra.c|wl_scalar_blk.c|wl_map_blk.c|wl_crc.c) continue ;;
+      wl_ldpc_cgra.c) continue ;;
     esac
   fi
   SRCS="$SRCS $f"
 done
-if [ "$OFFLOAD_AWARE" -eq 1 ]; then
+# 默认（CALIB_STUB_LDPC=0）：编译 wl_ldpc_cgra.c 真实实现，计入主机侧 LDPC 译码。
+# 默认运行就是 host(D42_HOST/纯 C) 路径，译码确实在 CPU 执行，必须计入，
+# 否则与"FFT 漏计"同型（只是方向相反）。
+if [ "$OFFLOAD_AWARE" -eq 1 ] && [ "$CALIB_STUB_LDPC" = "1" ]; then
   SRCS="$SRCS $VP_ROOT/tools/offload_leaf_stub.c"
 fi
 SRCS="$SRCS $WB/programs/wl_run.c $WB/programs/wl_cli.c $WB/programs/wl_report.c \
@@ -205,14 +226,8 @@ done
 
 # ---- 3. 合并 + 拟合 + 出表（单一实现：tools/gcda2insn.py）----
 QEMU_VER="$("$QEMU" --version | head -1)"
-# 下沉内核名单：默认取 cgracc 产出的 CGRACC_WEAK（与真实混合构建一致）。
-if [ -z "$KERNEL_NAMES" ]; then
-  PMK="$VP_ROOT/../cgracc/build/wb_mixed/partition.mk"
-  if [ -f "$PMK" ]; then
-    KERNEL_NAMES="$(grep -m1 '^CGRACC_WEAK[[:space:]]*:=' "$PMK" \
-      | sed 's/^[^:]*:=[[:space:]]*//' | tr -d '\r' | xargs)"
-  fi
-fi
+# 默认不产出 per_kernel_insn：host 完整口径下没有"已下沉(_compact)"名的 self，
+# 强行填 crc24_* 会误导 VP 扣减。显式 --kernel-names 时仍产出（供 B 路径用）。
 echo "== per-kernel self insn: ${KERNEL_NAMES:-<none>}"
 # 仅显式 --slots-list 时覆盖锚点/验证划分；否则沿用 gcda2insn 的默认常量
 # （锚点 {1,4,16} + 验证 {8}），保持旧行为不变。

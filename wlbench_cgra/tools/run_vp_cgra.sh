@@ -40,7 +40,16 @@ make -C "$WB" >/dev/null
 [ -x "$HOST" ] || { echo "run_vp_cgra: 缺少 host 可执行 $HOST" >&2; exit 2; }
 
 echo "[run_vp_cgra] 2/4 混合构建（WB=$WB ARCH=$ARCH）"
+# 标定表：cgra 变体必须用 wlbench_cgra 口径的表（与 WB_CALIB_DIGEST 指纹一致），
+# 否则 VP 运行期 calib miss → cpu_cycles=0（历史"FFT 没进性能计数"的直接原因之一）。
+# 默认指向 cgra 表，可用 CALIB_TABLE 覆盖。
+CALIB_TABLE="${CALIB_TABLE:-$VP/calib/cpu_insn_table_cgra.json}"
+if [ ! -f "$CALIB_TABLE" ]; then
+  echo "run_vp_cgra: WARN 未找到标定表 $CALIB_TABLE（cpu 周期项将 calib miss）" >&2
+fi
+echo "[run_vp_cgra]    CALIB_TABLE=$CALIB_TABLE"
 gen_env=(WB="$WB" ROOT="$ROOT" BUILD="$BUILD" ARCH="$ARCH" \
+         CALIB_TABLE="$CALIB_TABLE" \
          WB_DEFS="${WB_DEFS:--DWL_CGRA_LEAF=1}")
 if [ -n "$KERNEL_JSON" ]; then
   gen_env+=(KERNEL_JSON="$KERNEL_JSON")
