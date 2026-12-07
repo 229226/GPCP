@@ -103,7 +103,7 @@ make vp-check       # tools/run_vp_cgra.sh
 | `GEN` | 探测输出目录 | `wlbench_cgra/build/cgra-gen` |
 | `OUT` | 运行产物目录 | `<vp>/build/cgra-vp` |
 | `KERNEL_JSON` | C-SELECT 清单 | 变体 `build/cgra-gen/selected_kernels.json`，缺省用 vp 既有清单 |
-| `CGRA` / `TARGETS` | cgracc 仓库 / 目标描述目录 | `<ROOT>/cgracc`、`<ROOT>/GPCP/compiler/targets` |
+| `CGRA` / `TARGETS` | cgracc 仓库 / 目标描述目录 | `<ROOT>/cgracc`、`<ROOT>/GPCP_RTL/compiler/targets` |
 | `PYTHON` | Python 解释器 | `python3` |
 
 ## 6. 约束

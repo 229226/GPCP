@@ -16,7 +16,7 @@ set -uo pipefail
 WB=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 ROOT=$(cd "$WB/.." && pwd)
 CGRA=${CGRA:-$ROOT/cgracc}
-TARGETS=${TARGETS:-$ROOT/GPCP/compiler/targets}
+TARGETS=${TARGETS:-$ROOT/GPCP_RTL/compiler/targets}
 ARCH=${ARCH:-gpcp_4x4}
 GEN=${GEN:-$WB/build/cgra-gen}
 PY=${PYTHON:-python3}

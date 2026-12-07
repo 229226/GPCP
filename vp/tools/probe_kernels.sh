@@ -14,7 +14,7 @@ if [ ! -d "$ROOT/wlbench" ]; then
 fi
 WB="$ROOT/wlbench"
 CGRA="$ROOT/cgracc"
-TARGETS="$ROOT/GPCP/compiler/targets"
+TARGETS="$ROOT/GPCP_RTL/compiler/targets"
 OUT="${OUT:-$ROOT/vp/build/cgra-gen}"
 ARCH="${ARCH:-gpcp_4x4}"
 PRESETS="${PRESETS:-nr-full}"

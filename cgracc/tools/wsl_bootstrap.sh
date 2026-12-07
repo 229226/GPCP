@@ -35,16 +35,16 @@ make -C "$ROOT/wlbench"
 echo "== cgracc：3 内核混合构建 =="
 python3 -m cgracc compile-c --auto --src ../wlbench/src/wlbench.c \
     -I ../wlbench/include --arch gpcp_4x4 \
-    --target-path ../GPCP/compiler/targets --max-prog-words 16384 --exclude wl_exp \
+    --target-path ../GPCP_RTL/compiler/targets --max-prog-words 16384 --exclude wl_exp \
     --emit-host build/wb_mixed --emit-build build/wb_mixed
 
 echo "== SoC bench =="
-make -C "$ROOT/GPCP/sw/soc" wlbench_bm WL_BM_SLOTS="$SLOTS"
-ls -l "$ROOT/GPCP/build/sw/wlbench_bm."* || true
+make -C "$ROOT/GPCP_RTL/sw/soc" wlbench_bm WL_BM_SLOTS="$SLOTS"
+ls -l "$ROOT/GPCP_RTL/build/sw/wlbench_bm."* || true
 
 if [ "${WITH_SIM:-0}" = "1" ]; then
     echo "== Verilator 闭环（首次要编译 CVA6，较慢）=="
-    make -C "$ROOT/GPCP/sim/soc" run-wlbench WL_BM_SLOTS="$SLOTS"
+    make -C "$ROOT/GPCP_RTL/sim/soc" run-wlbench WL_BM_SLOTS="$SLOTS"
 else
     echo "== 跳过仿真；需要时加 WITH_SIM=1 =="
 fi

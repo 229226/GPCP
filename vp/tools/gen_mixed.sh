@@ -37,7 +37,7 @@ BUILDDIR=$VP/$BUILD
 GEN=$BUILDDIR/cgra-gen
 OBJ=$GEN/obj
 OUT=$BUILDDIR/gpcp-vp-cgra
-TARGETS=$ROOT/GPCP/compiler/targets
+TARGETS=$ROOT/GPCP_RTL/compiler/targets
 CGRA_REPO=$ROOT/cgracc
 MERGEGEN=$SCRIPT_DIR/gen_mixed_merge.py
 

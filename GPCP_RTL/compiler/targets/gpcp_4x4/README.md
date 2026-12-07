@@ -15,11 +15,11 @@ GPCP 几何、寄存器名或 DMA 细节。
 在编译器仓库里（`d:/Data/GPCP/cgracc`）：
 
 ```bash
-python -m cgracc info --arch gpcp_4x4 --target-path d:/Data/GPCP/GPCP/compiler/targets
-python -m cgracc conformance --arch gpcp_4x4 --target-path d:/Data/GPCP/GPCP/compiler/targets
+python -m cgracc info --arch gpcp_4x4 --target-path d:/Data/GPCP/GPCP_RTL/compiler/targets
+python -m cgracc conformance --arch gpcp_4x4 --target-path d:/Data/GPCP/GPCP_RTL/compiler/targets
 python -m cgracc compile-c --arch gpcp_4x4 \
-    --target-path d:/Data/GPCP/GPCP/compiler/targets \
-    --auto ../GPCP/sw/soc/bench/<kernel>.c --cases <cases.json> \
+    --target-path d:/Data/GPCP/GPCP_RTL/compiler/targets \
+    --auto ../GPCP_RTL/sw/soc/bench/<kernel>.c --cases <cases.json> \
     --emit build/kernels.h --emit-host build/host
 ```
 
@@ -107,12 +107,12 @@ make -C wlbench
 cd cgracc && python -m cgracc compile-c --auto \
   --exclude wl_exp --exclude wl_default_config \
   --src ../wlbench/src/wlbench.c -I ../wlbench/include --arch gpcp_4x4 \
-  --target-path ../GPCP/compiler/targets \
+  --target-path ../GPCP_RTL/compiler/targets \
   --max-prog-words 16384 \
   --emit-host build/wb_mixed --emit-build build/wb_mixed
 
 # 2) 构建 + 仿真 + 对账（默认 1 slot，约 30~50 分钟）
-cd ../GPCP && make -C sim/soc run-wlbench WL_BM_SLOTS=1 WL_VIT_CGRA=1
+cd ../GPCP_RTL && make -C sim/soc run-wlbench WL_BM_SLOTS=1 WL_VIT_CGRA=1
 ```
 
 

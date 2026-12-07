@@ -7,7 +7,7 @@ dump 按 64-bit 字存，32-bit 字 i 落在 dump 字 i//2 的低/高半区。
 import sys
 
 path = sys.argv[1] if len(sys.argv) > 1 else \
-    "/mnt/d/Data/GPCP/GPCP/sim/soc/build/wlbench_dump.txt"
+    "/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/wlbench_dump.txt"
 
 words = {}
 meta = {}

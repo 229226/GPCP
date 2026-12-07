@@ -59,7 +59,7 @@ def main() -> int:
     ap.add_argument("--header", default="build/blk/kernels.h")
     ap.add_argument("--op", default="sub_wl_phy_link_1")
     ap.add_argument("--sim", default=os.path.join(
-        os.path.dirname(__file__), "../../GPCP/sim/cgra/build/Vcgra_axi_lite"))
+        os.path.dirname(__file__), "../../GPCP_RTL/sim/cgra/build/Vcgra_axi_lite"))
     ap.add_argument("--keep", action="store_true", help="保留中间文件")
     ap.add_argument("--debug", action="store_true", help="打印每段 spad 快照")
     args = ap.parse_args()

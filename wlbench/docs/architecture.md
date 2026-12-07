@@ -483,7 +483,7 @@ wlbench.h enum + 行尾注释 /* @unit:ppm @cat:ppm @sign:u */
 | 31 | `wlbench/testbench/ref_model.py` | `testbench/ref_model.py` | **重写** | 下标全部来自 contract.gen，跨字段不变量不变 |
 | 32 | `wlbench/testbench/result_spec.py` | `testbench/result_spec.py` + `testbench/contract.gen.py` | **拆分重写** | 下标/单位抽到生成物；本文件只留容差与还原逻辑 |
 | 33 | `wlbench/tools/check_soc.py` | — | **删除** | SoC 双构建/镜像体积/_bss_end 断言，随 GPCP 解耦移除 |
-| 34 | `wlbench/tools/gen_ldpc_bg2.py` | `tools/gen_ldpc_bg2.py` + `tools/ldpc_bg2_table.py` | **重写** | 去除对 `../GPCP/tools/ldpc5g.py` 依赖，改用内置标准表 |
+| 34 | `wlbench/tools/gen_ldpc_bg2.py` | `tools/gen_ldpc_bg2.py` + `tools/ldpc_bg2_table.py` | **重写** | 去除对 `../GPCP_RTL/tools/ldpc5g.py` 依赖，改用内置标准表 |
 | +1 | （未跟踪）`wlbench/docs/prd.md` | `docs/prd.md` | **纳入+上移** | PRD 保留为需求基线 |
 | +2 | （新）— | `docs/architecture.md`, `docs/{api,result-contract,cli,scenarios-and-scoring,correctness,phy-variants,heavy-kernels}.md` | **新增** | 本文及其余 7 篇专题；`result-contract.md` 由生成器产出 |
 
@@ -721,7 +721,7 @@ sequenceDiagram
 **动作**：
 1. 全部下标改为 `contract.gen` 字段访问；`check.py` 增加头部自描述断言与 9 变异自检适配。
 2. `score.py` 删除 `parse_profile` 与 SoC 布局注释，`parse_heavy` 读新 32 字。
-3. `gen_ldpc_bg2.py` 去 `../GPCP/tools/ldpc5g.py` 依赖，改读内置 `ldpc_bg2_table.py`。
+3. `gen_ldpc_bg2.py` 去 `../GPCP_RTL/tools/ldpc5g.py` 依赖，改读内置 `ldpc_bg2_table.py`。
 4. 用新 host（T03 完成后）重建 `heavy_golden.txt` v3 与 golden 结果。
 **验收**：`make test` 中 check/ref_model/heavy_check 全过；`make heavy-golden` 可重建。
 

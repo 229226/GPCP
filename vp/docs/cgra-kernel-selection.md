@@ -120,7 +120,7 @@ clang -S -emit-llvm -O1 -I wlbench/include -I wlbench/core \
 cd cgracc
 PYTHONPATH=$PWD python3 -m cgracc compile-c \
   --ll /mnt/d/Data/GPCP/vp/build/fft-probe/phy.ll \
-  --auto --arch gpcp_4x4 --target-path /mnt/d/Data/GPCP/GPCP/compiler/targets \
+  --auto --arch gpcp_4x4 --target-path /mnt/d/Data/GPCP/GPCP_RTL/compiler/targets \
   --partition <out.json> --outline --outline-bound %P=LO:HI [--cases <json>]
 ```
 

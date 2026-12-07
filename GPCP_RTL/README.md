@@ -91,7 +91,7 @@ build/           各 kernel 的微码/预装载/样本/dump
 `gcc-riscv64-unknown-elf`、`qemu-system-misc`、`clang/llvm`。
 
 ```bash
-cd /mnt/d/Data/GPCP/GPCP
+cd /mnt/d/Data/GPCP/GPCP_RTL
 
 python3 tools/cgra.py build           # 只编译 CGRA 模型
 python3 tools/cgra.py test            # 跑全部 CGRA kernel 测试
