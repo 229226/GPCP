@@ -69,3 +69,11 @@ python3 vp/tools/verify_phy_cgra.py            # 默认使用 build/cgra-gen/sel
 
 ### 5.3 端到端
 LDPC compact：wall **223.2G → 114.5G ≈ 1.95×**（并行三执行体真实合成 + compact 扣 LDPC host self 110.2G）；host 路径与数值 309/309 不回归。FFT（`FFT_SINK=2`）实测端到端 −0.03%（净亏）。
+### 5.4 占用口径：CPU 负载=0 ≠ SoC 占用=0（三维记录，勿用单一占比）
+- **SoC 总时钟 = `wall`（并行墙钟），不是 ΣCPU**；CPU/阵列/DMA 并行，各执行体占比之和**可 >100%**，不可强归一到 100%。
+- 记录算子“当前占用”须用三维（两套分母，工具产出）：
+  1. **CPU 负载%** = `cpu_i / Σcpu` —— 回答“CPU 上谁忙”；下沉算子=0（不在 CPU）。
+  2. **执行体占墙钟%** = `accel_busy_i / wall` —— 真实占用（与 CPU 重叠、可被掩盖）。（`op_cycle_profile.py`）
+  3. **下沉省墙钟（ablation）** = `wall_base − wall_opt`，端到端真实收益。（`wall_attribution.py`）
+- **LDPC 实测（slots=16）**：CPU 负载 **0%**；加速器占墙钟 **1.06%**（阵列+DMA 1.216G / wall 114.5G）；**下沉省墙钟 108.69G（占 baseline 48.69%）**；加速比 **1.949×**。
+- 结论：表中“LDPC Decode 下沉后 CPU=0”是 **CPU 执行体口径**；其真实代价在**阵列执行体**（1.06% 墙钟、被 CPU 掩盖），端到端收益看 **ablation 108.69G**。**不要再把“CPU 占比 0”误读为“不占时钟”。**

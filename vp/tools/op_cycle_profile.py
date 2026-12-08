@@ -1,25 +1,26 @@
 #!/usr/bin/env python3
-"""op_cycle_profile.py —— 各算子（按源文件聚合）CPU 周期占比 + 下沉前后对比。
+"""op_cycle_profile.py —— 各算子 CPU 周期占比 + 执行体占墙钟（多维占用）。
 
-口径
-----
-* 周期 = 执行指令数（VP 默认 IPC=1 指令模型），来自标定 gcov × objdump 静态指令。
-* 按**源文件**聚合：每个 (file,line) 唯一属于一个文件，故 sum 精确等于标定 total，
-  不会像函数级那样因共享/内联行而重复放大。
-* “下沉前” = 默认 host 路径（全部在 CPU 执行）。
-* “下沉后” = 下沉前 − `--offload` 指定的文件集合（这些算子被 CGRA 接管，其 CPU
-  周期从时间轴移除）。可选 `--vp-cycles` 追加阵列侧 array_busy/cycles 汇总。
+口径（重要：区分两套分母，避免把“CPU 负载”误当“SoC 总占用”）
+-----------------------------------------------------------------
+* CPU 负载%  = cpu_cycles_i / Σcpu_cycles（分母=CPU 指令合计）。回答“CPU 上谁忙”；
+  下沉到加速器的算子在此为 0（它不在 CPU 执行），但这**不代表它在 SoC 中不占时钟**。
+* 占墙钟%   = cpu_cycles_i / wall（分母=SoC 端到端墙钟 wall）。回答“该算子（CPU 段）
+  真正占了端到端多少墙钟”。
+* SoC 总时钟周期 = wall（并行仿真三执行体合成），**不是 Σcpu**；并行执行体（CPU/阵列/
+  DMA）占比之和可 >100%（表示重叠），不可强归一到 100%。
+* 已下沉算子的阵列/DMA 占用见 `--vp-cycles` 汇总行；其端到端墙钟贡献用
+  `wall_attribution.py`（ablation：启用 vs 未启用 wall 差）给出。
 
-用法（vp/ 下、WSL 内；calib-work 需 --keep-workdir 保留）
---------------------------------------------------------
-python3 tools/op_cycle_profile.py \
-  --wb ../wlbench_cgra \
-  --elf build/calib-work/default/obj/wlbench_rv64_cov \
-  --gcov-root build/calib-work/default/gcov_out --slots 16 \
-  --offload core/wl_ldpc_cgra.c \
-  [--vp-cycles build/cgra-vp/vp_cycles.txt]
+* 周期 = 执行指令数（IPC=1），来自标定 gcov × objdump 静态指令；按**源文件**聚合，
+  sum 精确等于标定 total（无函数级共享行重复放大）。
+* “下沉前” = 默认 host 全 CPU；“下沉后” = 下沉前 − `--offload` 文件集合。
 
-结果用于“瓶颈/下沉收益”判定。每次架构或标定口径变化后重跑一次并记录。
+用法（vp/ 下、WSL；calib-work 需 --keep-workdir）
+  python3 tools/op_cycle_profile.py --wb ../wlbench_cgra \
+    --elf build/calib-work/default/obj/wlbench_rv64_cov \
+    --gcov-root build/calib-work/default/gcov_out --slots 16 \
+    --offload core/wl_ldpc_cgra.c [--vp-cycles build/cgra-vp/vp_cycles.txt]
 """
 import argparse
 import os
@@ -29,7 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gcda2insn as G  # noqa: E402
 
 # 按无线通信 PHY 热点算子统一分类；非热点（信道仿真/编排/EVM/定点库/内联数学/
-# harness）一律归“其它”，避免按文件名零散分类。
+# harness）一律归“其它”。
 CAT = {
     'core/wl_ldpc_cgra.c': 'LDPC Decode',
     'core/wl_ldpc_cgra_compact42.c': 'LDPC Decode',
@@ -63,18 +64,45 @@ def load_profile(wb, elf, gcov_root, slots):
     return per
 
 
-def print_table(title, per, offload):
+def print_table(title, per, wall):
     s = sum(per.values())
     agg = {}
     for f, v in per.items():
         agg[category(f)] = agg.get(category(f), 0) + v
     order = [c for c in HOTSPOT if c in agg] + [c for c in agg if c not in HOTSPOT]
-    print('\n## %s（合计=%d）\n' % (title, s))
-    print('| 无线热点算子 | 周期 | 占比 |')
-    print('|---|---:|---:|')
+    head = '| 无线热点算子 | 周期 | CPU负载% |'
+    sep = '|---|---:|---:|'
+    if wall:
+        head += ' 占墙钟% |'
+        sep += '---:|'
+    print('\n## %s（CPU 合计=%d）\n' % (title, s))
+    print(head)
+    print(sep)
     for c in order:
-        print('| %s | %d | %.2f%% |' % (c, agg[c], 100.0 * agg[c] / s))
+        line = '| %s | %d | %.2f%% |' % (c, agg[c], 100.0 * agg[c] / s)
+        if wall:
+            line += ' %.2f%% |' % (100.0 * agg[c] / wall)
+        print(line)
     return s
+
+
+def read_vp_cycles(path):
+    d = {}
+    for line in open(path, encoding='utf-8'):
+        p = line.split()
+        if not p:
+            continue
+        if p[0] in ('wall', 'cycles', 'array_busy', 'dma_busy', 'overlap_saved') and len(p) >= 2:
+            if p[0] not in d:
+                d[p[0]] = float(p[1])
+        if p[0] == 'perf' and len(p) >= 3 and 'perf1' not in d:
+            d['perf1'] = float(p[2])
+    wall = d.get('wall', d.get('cycles'))
+    d['array_busy'] = d.get('array_busy', d.get('perf1', 0.0))
+    d['dma_busy'] = d.get('dma_busy', 0.0)
+    d['overlap_saved'] = d.get('overlap_saved', 0.0)
+    d['wall'] = wall
+    return d
 
 
 def main():
@@ -85,7 +113,7 @@ def main():
     ap.add_argument('--slots', type=int, default=16)
     ap.add_argument('--offload', action='append', default=[],
                     help='已下沉算子的源文件相对路径，可重复')
-    ap.add_argument('--vp-cycles', default='', help='可选：VP vp_cycles.txt')
+    ap.add_argument('--vp-cycles', default='', help='可选：VP vp_cycles.txt（取 wall/array/dma）')
     args = ap.parse_args()
 
     wb = os.path.abspath(args.wb)
@@ -93,27 +121,33 @@ def main():
     per = load_profile(wb, elf, os.path.abspath(args.gcov_root), args.slots)
     offload = set(args.offload)
 
-    print('# 各算子 CPU 周期占比（slots=%d，IPC=1）' % args.slots)
-    s_before = print_table('下沉前（全 CPU）', per, offload)
+    vp = {}
+    if args.vp_cycles and os.path.isfile(args.vp_cycles):
+        vp = read_vp_cycles(args.vp_cycles)
+    wall = vp.get('wall')
 
+    print('# 占用画像（slots=%d，IPC=1）——分“CPU 负载%%”与“占墙钟%%”两维' % args.slots)
+    print('# 注：SoC 总时钟 = wall（并行墙钟），不是 ΣCPU；并行执行体占比之和可 >100%。')
+    s_before = print_table('全 CPU（未下沉）', per, wall)
+
+    cpu_eff = s_before
     if offload:
         remain = {f: v for f, v in per.items() if f not in offload}
-        s_after = print_table('下沉后（扣除已下沉算子）', remain, set())
-        print('\n下沉算子合计 %d（%.2f%%）；下沉后 CPU 周期 %d（%.2f%% of before）'
-              % (s_before - s_after, 100.0 * (s_before - s_after) / s_before,
-                 s_after, 100.0 * s_after / s_before))
+        cpu_eff = print_table('下沉后（扣除已下沉算子）', remain, wall)
+        print('\n下沉算子 CPU 合计 %d（%.2f%% of CPU）；下沉后 CPU 周期 %d'
+              % (s_before - cpu_eff, 100.0 * (s_before - cpu_eff) / s_before, cpu_eff))
 
-    if args.vp_cycles and os.path.isfile(args.vp_cycles):
-        cyc = arr = None
-        for line in open(args.vp_cycles, encoding='utf-8'):
-            p = line.split()
-            if len(p) >= 2 and p[0] == 'cycles':
-                cyc = float(p[1])
-            if len(p) >= 3 and p[0] == 'perf' and p[1] == '1':
-                arr = float(p[2])
-        if cyc and arr is not None:
-            print('\n阵列侧：array_busy=%d / cycles=%d = %.2f%%（overlap 见 vp_cycles）'
-                  % (arr, cyc, 100.0 * arr / cyc))
+    if wall:
+        print('\n## 执行体占墙钟（并行；分母=wall=%d，占比可>100%%）\n' % int(wall))
+        print('| 执行体 | 忙周期 | 占墙钟% |')
+        print('|---|---:|---:|')
+        print('| CPU（有效指令） | %d | %.2f%% |' % (cpu_eff, 100.0 * cpu_eff / wall))
+        print('| 阵列 array_busy | %d | %.2f%% |'
+              % (vp['array_busy'], 100.0 * vp['array_busy'] / wall))
+        print('| DMA dma_busy | %d | %.2f%% |'
+              % (vp['dma_busy'], 100.0 * vp['dma_busy'] / wall))
+        print('\n说明：下沉算子“CPU 负载=0”≠“SoC 占用=0”；其账在阵列执行体（与 CPU 重叠、'
+              '可被掩盖）。端到端墙钟贡献用 wall_attribution.py（ablation）给出。')
 
 
 if __name__ == '__main__':
