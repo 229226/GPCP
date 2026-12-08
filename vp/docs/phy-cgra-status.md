@@ -112,3 +112,8 @@ LDPC compact：wall **223.2G → 114.5G ≈ 1.95×**（并行三执行体真实�
 - **实测**（slots=16, `WL_LDPC_CGRA_COMPACT=1`）：47/47 内核下沉、**309/309 PASS**；CPU 有效指令 223.23G→**80.15G**（扣 LDPC 110.2G + CRC 32.8G）；**墙钟 82.04G，端到端 223.58G/82.04G ≈ 2.73×**（仅 LDPC 时为 2.0×）。
 - CRC 现**默认下沉**（历史 §5.1 的“变体可沉”已升级为默认）；CPU 侧真实热点剩 **均衡/解调（含 exp/log/sqrt）、FFT、LDPC Encode**。
 - 标定表 `cpu_insn_table_cgra.json` 的 `per_kernel_insn` 现含 5 个 CRC（共 48 项），`am_vp_cpu` 按 `_compact→_cgra` 映射后 `matched=47/47`，CRC 的 CPU 时间被正确扣减。
+### 5.9 MMSE / 解调(LLR) 下沉评估（结论：可编但净亏 → 回退）
+- **可编**：cgracc 能编 4 个块核（`wl_mmse_sc_blk`、`wl_demap_qpsk_blk/qam16/qam64_blk`），构建实测“下沉内核 52 个”成功、无编译错误（`probe_blk_sink.sh` 可复验）。
+- **但性能不可行（净亏）**：MMSE/demap 是**逐符号 / 逐子载波**运算，下沉后每到符号就一次阵列 run → **run 数爆炸**；实测 slots=16 仿真 **>13 分钟仍未完成**（阵列被极多小 run 淹没）。真机上每 run 的启动/DMA/同步开销 >> 单符号计算，**严重净亏**，比 FFT 更甚（FFT 至少按块批量）。
+- **处置（R3 回退）**：默认清单保持 **42 LDPC + 5 CRC（47 个）**，块核**不纳入默认下沉**；保持 2.73× 基线不回退。`vp/tools/probe_blk_sink.sh` 保留为可编性诊断资产。
+- 与 §3 结论一致：**逐元素/运行期标量的算子（demap/MMSE）不适合“逐次启动阵列”**；其优化应在 **CPU 侧做数学优化**（exp/log/sqrt 查表/SFU 向量化、定点化），而非阵列下沉。
