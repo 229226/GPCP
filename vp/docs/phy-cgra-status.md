@@ -145,3 +145,7 @@ LDPC compact：wall **223.2G → 114.5G ≈ 1.95×**（并行三执行体真实�
 - **失败**：端到端恒 **215/309 FAIL**、cycles 恒 **3.37G**、array_busy 恒 **1.87G**；且 **async / 纯同步 / 手动展开 4 份 — 三种实现结果一字不差** ⇒ 运行结果对 tile 核实现**完全不敏感**，说明该 tile-MMSE 下沉的**构建/标定集成链路异常**（非单点代码可修，需深度调试 gen_mixed 桩/链接/calib 扣减链路）。
 - demap 仍受 **i16 数组不被 cgracc 支持**。
 - **处置**：回退基线 LDPC+CRC（47，**2.73×**）；tile MMSE 下沉**暂不可用**（机制可编/可并行，但数值不可复现、集成未闭环）。
+#### 根因查清（2026-12）：恒定 215/309 = MMSE 阵列 Q 定点精度；3.37G = calib 未重标定
+- **3.37G 根因**：`vp_cycles` 实测 `calib_status missing(fingerprint)`、`cpu_insn=0`、`cpu_cycles=0`。改 `wlbench_cgra` 源（新增 `wl_mmse_tile.c`、改 `wl_phy.c`）使校准表 fingerprint/digest 不匹配 → **CPU 侧全部不计**，`wall` 只剩阵列 3.37G。→ **重标定（含新源）即恢复**，非结构缺陷。
+- **215/309 恒定根因**：`host_stubs.c` 的 `wl_mmse_run_tile` 是**阵列桩 + int32 Q 定点**：`q_enc(x,q)=round(x·2^q)`（>±2³¹ 饱和，`cgracc_stub_sat++`）、`q_dec` 回。MMSE 实数幅度/除法（`den=hr²+hi²+σ²`）在 **int32 Q 定点下饱和/精度不足**（mixed 差异 word24 rel 6.5%…word27 85%，小误差与饱和混合）。**async/同步/展开 4 份三种实现算法与阵列微码完全相同 → 数据流相同 → 结果必然一致**（证明“生效了，但 Q 精度不够达 tol 2e-3”，而非“未生效/链路断”）。
+- **修复方向**：① **重标定**（解 3.37G）；② MMSE 提升 Q 位数 / int64 中间量 / 输入归一化防饱和 / 阵列 double 路径（解 215 数值）；③ demap 仍需 cgracc 支持 i16 数组。
