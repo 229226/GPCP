@@ -92,3 +92,18 @@ LDPC compact：wall **223.2G → 114.5G ≈ 1.95×**（并行三执行体真实�
 | LDPC Decode | 0（已移阵列） |
 
 - 结论：剔除仿真/harness 后，加速后 CPU 的真实算法热点 = **CRC 53% + 内联数学/定点 31%**；LDPC 已不在 CPU。下一步 CPU 侧真实优化方向 = **CRC（下沉/查表/SIMD）** 与 **内联数学/定点（向量化/定点化）**。
+### 5.7 算子 inclusive 占用（含其调用的内联数学/定点；按真实调用次数分摊）
+口径：把 `wl_math.h`/`wl_fixed` 每个函数的总 self 时间，按**各调用点的真实执行次数**摊回其调用算子（`sum=100%`、不重复；“调用一次算一次”）；剔除信道仿真/harness。工具：`vp/tools/inclusive_profile.py`。（对比 §5.6 的 self 口径：self 看“代码本身”，inclusive 看“算子含其调用共占多少”。）
+
+**加速后·真实算法 inclusive（合计 58.77G）**
+| 算子 | inclusive 占比 | 备注 |
+|---|---:|---|
+| CRC24A/B | 55.91% | |
+| **均衡(MMSE)+解调(LLR)** | **26.13%** | self 口径仅 3.58%：并入其 exp/log/sqrt 数学后大幅上升 |
+| LDPC Encode | 7.32% | |
+| FFT/IFFT | 5.10% | |
+| QAM Map | 0.40% | |
+| 未归因（wl_fixed 经 LDPC 层宏封装，无法按调用点归因） | 5.13% | 工具局限，单列 |
+
+加速前·真实算法 inclusive：LDPC Decode 65.57%、CRC 19.25%、均衡+解调 9.00%、LDPC Encode 2.52%、未归因 1.76%、FFT 1.76%、QAM 0.14%（合计 170.69G）。
+- 结论（inclusive 视角）：加速后 CPU 真实算法大头 = **CRC 56% + 均衡/解调 26%**（demap 的 exp/log/sqrt 数学很重）；内联数学/定点已正确并入各自算子，不再单列（除 wl_fixed 宏封装未归因 ~5%）。
