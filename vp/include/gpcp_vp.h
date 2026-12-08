@@ -17,6 +17,7 @@
 #include <cstdlib>
 #include <cstdint>
 #include <cstdio>
+#include <queue>
 #include <string>
 #include <vector>
 
@@ -85,7 +86,7 @@ public:
     void clear_perf() { perf_.fill(0); }
 
     /* ---- 主机侧事务：只记账时间，不模拟 CPU 指令 ---- */
-    void advance(double cycles, bool cpu = true);  /* 推进全局时间；cpu=false 表示阵列/DMA 占用 */
+    void advance(double cpu_cycles);  /* 只推进 CPU 执行体；阵列/DMA 由各自 engine 独立推进 */
 
     /* 组间软件流水的 CPU 拍与阵列重叠（T24）：host 在上一层阵列计算在飞时
      * 准备下一组的 DMA 描述符/上传（异步事务的 axilite 配置拍）。这部分 CPU
@@ -98,7 +99,7 @@ public:
      * 纯确定性（不依赖墙钟），只改时间账本、不改任何数据通路。 */
     void account_host_run() {
         if (cfg_.host_cycles_per_run > 0.0)
-            advance(cfg_.host_cycles_per_run, true);
+            advance(cfg_.host_cycles_per_run);
     }
     void set_host_cycles_per_run(double c) { cfg_.host_cycles_per_run = c; }
     double host_cycles_per_run() const { return cfg_.host_cycles_per_run; }
@@ -133,7 +134,7 @@ public:
             apply_cross_slot_overlap();
             return;
         }
-        advance(static_cast<double>(cpu_cycles_), true);
+        advance(static_cast<double>(cpu_cycles_));
     }
     void set_ipc(double ipc) { ipc_ = (ipc > 0.0) ? ipc : 1.0; }
     double ipc() const { return ipc_; }
@@ -190,25 +191,34 @@ public:
     /* 路径B：设置阵列运行视图（0/1 -> spad 基址 +0/+2048） */
     void set_array_view(uint32_t v) { run_view_off_ = (v & 1u) * 2048u; }
 
-    /* 重叠统计：并行执行节省了多少周期 */
-    uint64_t overlap_saved() const { return overlap_saved_; }
+    /* 最终墙钟 = 各执行体完成时刻的最大值（double 拍）。 */
+    double wall_clock() const;
+    /* 重叠统计：派生量 Σ(各执行体忙时长) − wall（clamp ≥0）。 */
+    uint64_t overlap_saved() const;
+    uint64_t array_busy_total() const { return array_busy_total_; }
+    uint64_t dma_busy_total() const { return dma_busy_total_; }
+    uint64_t bank_conflict() const { return bank_conflict_; }
+    uint64_t port_conflict() const { return port_conflict_; }
 
     /* ---- 阵列（同步） ---- */
     int array_run(uint32_t row, uint32_t cycles, uint32_t bank, uint32_t page);
     /* 纯记账：数值由别处给出的一次阵列计算（数值模型桩用）。 */
     void account_array(uint32_t cycles, uint32_t runs) {
         if (cycles == 0u) return;
-        advance(cycles, false);
+        const uint64_t start = std::max(cycle_, array_done_);
+        array_done_ = start + cycles;
+        array_busy_total_ += cycles;
         perf_[P_ARRAY_BUSY] += cycles;
         perf_[P_ARRAY_RUNS] += (runs ? runs : 1u);
-        runs_.push_back(RunRecord{cycle_, cycles, cycles, 0u, 0u, 0u});
+        runs_.push_back(RunRecord{start, cycles, cycles, 0u, 0u, 0u});
+        array_registered_ = true;
     }
 
     int run_from_host(const uint64_t *prog, uint32_t prog_words, uint32_t cycles);
     void forget_prog() { loaded_prog_ = nullptr; loaded_words_ = 0; }
 
     /* ---- 观测 ---- */
-    uint64_t cycles() const { return cycle_; }
+    uint64_t cycles() const { return static_cast<uint64_t>(wall_clock()); }
     uint32_t perf(uint32_t idx) const {
         return idx < kPerfN ? perf_[idx] : 0u;
     }
@@ -263,6 +273,20 @@ private:
     void dma_spad_write(uint32_t spad_word, const uint32_t *src, uint32_t words);
     void dma_spad_read(uint32_t spad_word, uint32_t *dst, uint32_t words);
 
+    /* ---- 三执行体并行时序：CPU 单执行体 + 阵列/DMA 独立完成时刻 + 事件队列 ---- */
+    struct Event { uint64_t when; uint32_t prio; };
+    struct EventGreater {
+        bool operator()(const Event &a, const Event &b) const {
+            if (a.when != b.when) return a.when > b.when;
+            return a.prio > b.prio;
+        }
+    };
+    void cpu_axilite(double cycles);
+    uint64_t dma_start(uint32_t words, bool write, int spad_page);
+    void push_event(uint64_t when, uint32_t prio);
+    void drain_events();
+    static uint32_t spad_page_of(uint32_t logical) { return (logical >> 10) & 1u; }
+
     Timing cfg_;
     uint64_t cycle_ = 0;
     uint32_t errors_ = 0;
@@ -304,10 +328,22 @@ private:
     std::array<uint32_t, kPerfN> perf_{};
     std::vector<RunRecord> runs_;
 
-    /* 异步事务的完成时刻（全局周期）。wait 时收敛到两者的较大值。 */
-    uint64_t dma_done_ = 0;
+    /* 三执行体完成时刻（单调不减）：CPU cycle_ / array / DMA。 */
     uint64_t array_done_ = 0;
-    uint64_t overlap_saved_ = 0;
+    uint64_t dma_done_ = 0;
+    /* 各执行体累计忙时长（派生 overlap_saved）。 */
+    uint64_t cpu_busy_ = 0;
+    uint64_t array_busy_total_ = 0;
+    uint64_t dma_busy_total_ = 0;
+    /* AXI-Lite 总线 / spad 页冲突串行化状态。 */
+    uint64_t axilite_busy_until_ = 0;
+    std::array<uint64_t, 2> spad_page_busy_until_{};
+    uint64_t bank_conflict_ = 0;
+    uint64_t port_conflict_ = 0;
+    bool array_registered_ = false;
+    bool dma_registered_ = false;
+    /* 确定性最小堆事件队列（同刻按 CPU < ARRAY < DMA 优先级出队）。 */
+    std::priority_queue<Event, std::vector<Event>, EventGreater> events_;
     /* 每个 slot 结束时的周期戳（T13 跨 slot 流水记账）。 */
     std::vector<uint64_t> slot_marks_;
 

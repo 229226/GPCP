@@ -57,7 +57,16 @@ void Vp::reset() {
     loaded_words_ = 0;
     dma_done_ = 0;
     array_done_ = 0;
-    overlap_saved_ = 0;
+    cpu_busy_ = 0;
+    array_busy_total_ = 0;
+    dma_busy_total_ = 0;
+    axilite_busy_until_ = 0;
+    spad_page_busy_until_.fill(0);
+    bank_conflict_ = 0;
+    port_conflict_ = 0;
+    array_registered_ = false;
+    dma_registered_ = false;
+    events_ = std::priority_queue<Event, std::vector<Event>, EventGreater>();
     /* CPU 折算状态清零；ipc_ 是运行配置，跨 reset 保持（由 set_ipc 显式设定） */
     cpu_insn_ = 0;
     cpu_cycles_ = 0;
@@ -92,10 +101,7 @@ void Vp::apply_cross_slot_overlap() {
     uint64_t hid = static_cast<uint64_t>(hidden + 0.5);
     if (hid > cpu_cycles_) hid = cpu_cycles_;
     const uint64_t add = cpu_cycles_ - hid;
-    cycle_ += add;
-    perf_[P_CYCLES] += static_cast<uint32_t>(add);
-    perf_[P_STATE_CPU] += static_cast<uint32_t>(add);
-    overlap_saved_ += hid;
+    advance(static_cast<double>(add));
 }
 
 uint32_t Vp::sx16(uint32_t x) {
@@ -118,33 +124,84 @@ uint32_t Vp::logical_index(uint32_t bank_and_word) {
     return bank_and_word & 0xFFFu;
 }
 
-void Vp::advance(double cycles, bool cpu) {
-    if (cycles <= 0.0) return;
-    uint64_t n = static_cast<uint64_t>(cycles + 0.5);
+void Vp::advance(double cpu_cycles) {
+    if (cpu_cycles <= 0.0) return;
+    const uint64_t n = static_cast<uint64_t>(cpu_cycles + 0.5);
+    if (n == 0u) return;
     cycle_ += n;
-    uint32_t v = static_cast<uint32_t>(std::min<uint64_t>(n, 0xFFFFFFFFull));
+    cpu_busy_ += n;
+    const uint32_t v = static_cast<uint32_t>(std::min<uint64_t>(n, 0xFFFFFFFFull));
     perf_[P_CYCLES] += v;
-    if (cpu) perf_[P_STATE_CPU] += v;
+    perf_[P_STATE_CPU] += v;
+}
+
+/* CPU 执行体占用 AXI-Lite 总线：与 DMA 争用端口时按序串行化。 */
+void Vp::cpu_axilite(double cycles) {
+    if (cycles <= 0.0) return;
+    const uint64_t n = static_cast<uint64_t>(cycles + 0.5);
+    if (n == 0u) return;
+    const uint64_t start = std::max(cycle_, axilite_busy_until_);
+    if (axilite_busy_until_ > cycle_) port_conflict_++;
+    cycle_ = start + n;
+    cpu_busy_ += n;
+    axilite_busy_until_ = cycle_;
+    const uint32_t v = static_cast<uint32_t>(std::min<uint64_t>(n, 0xFFFFFFFFull));
+    perf_[P_CYCLES] += v;
+    perf_[P_STATE_CPU] += v;
+}
+
+/* 最终墙钟：三执行体完成时刻的最大值。 */
+double Vp::wall_clock() const {
+    return static_cast<double>(std::max(cycle_, std::max(array_done_, dma_done_)));
+}
+
+uint64_t Vp::overlap_saved() const {
+    const uint64_t wall = static_cast<uint64_t>(wall_clock());
+    const uint64_t sum = cpu_busy_ + array_busy_total_ + dma_busy_total_;
+    return sum > wall ? sum - wall : 0u;
+}
+
+void Vp::push_event(uint64_t when, uint32_t prio) {
+    events_.push(Event{when, prio});
+}
+
+void Vp::drain_events() {
+    while (!events_.empty() && events_.top().when <= cycle_)
+        events_.pop();
+}
+
+/* DMA 执行体登记完成时刻（非阻塞）；write 时按 spad 页串行化。 */
+uint64_t Vp::dma_start(uint32_t words, bool write, int spad_page) {
+    const uint64_t busy = dma_busy_cycles(words);
+    uint64_t start = std::max(cycle_, dma_done_);
+    if (axilite_busy_until_ > start) {
+        start = axilite_busy_until_;
+        port_conflict_++;
+    }
+    if (write && spad_page >= 0 && spad_page < 2 &&
+        spad_page_busy_until_[spad_page] > start) {
+        start = spad_page_busy_until_[spad_page];
+        bank_conflict_++;
+    }
+    dma_done_ = start + busy;
+    dma_busy_total_ += busy;
+    if (write && spad_page >= 0 && spad_page < 2)
+        spad_page_busy_until_[spad_page] = dma_done_;
+    axilite_busy_until_ = dma_done_;
+    dma_registered_ = true;
+    push_event(dma_done_, 2);
+    return dma_done_;
 }
 
 /* T24：主机在上一层阵列在飞时准备下一组异步事务（DMA 描述符/上传）的 CPU 拍。
  * 阵列忙碌窗口内的部分可与阵列并行，只把超出窗口的余量推进系统时间轴，
  * 窗口内隐藏量记入 overlap_saved（泛化 apply_cross_slot_overlap 到组边界）。 */
 void Vp::advance_cpu_overlap(double cycles) {
-    if (cycles <= 0.0) return;
-    const uint64_t n = static_cast<uint64_t>(cycles + 0.5);
-    if (n == 0u) return;
-    const uint64_t rem = (array_done_ > cycle_) ? (array_done_ - cycle_) : 0u;
-    const uint64_t hid = std::min<uint64_t>(n, rem);
-    const uint64_t spill = n - hid;
-    cycle_ += spill;
-    perf_[P_CYCLES] += static_cast<uint32_t>(std::min<uint64_t>(spill, 0xFFFFFFFFull));
-    perf_[P_STATE_CPU] += static_cast<uint32_t>(std::min<uint64_t>(n, 0xFFFFFFFFull));
-    overlap_saved_ += hid;
+    cpu_axilite(cycles);
 }
 
 void Vp::mmio_write(uint32_t off, uint32_t val) {
-    advance(cfg_.axilite_write_cycles);
+    cpu_axilite(cfg_.axilite_write_cycles);
     switch (off) {
     case 0x00: reg_ctrl_ = val; if (val & 2u) reg_status_ &= ~2u; break;
     case 0x04: reg_num_cycles_ = val; break;
@@ -200,7 +257,7 @@ void Vp::mmio_write(uint32_t off, uint32_t val) {
 }
 
 uint32_t Vp::mmio_read(uint32_t off) {
-    advance(cfg_.axilite_read_cycles);
+    cpu_axilite(cfg_.axilite_read_cycles);
     switch (off) {
     case 0x00: return (reg_status_ & 3u) | ((reg_cycle_cnt_ & 0xFFFFu) << 16);
     case 0x04: return reg_num_cycles_;
@@ -258,10 +315,11 @@ void Vp::dcache_clean_range(uint32_t words) {
 void Vp::dma_transfer(uint32_t *dst, const uint32_t *src, uint32_t words,
                       bool to_imem, uint32_t imem_bank, uint32_t word_offset) {
     /* 6 个寄存器写 + start + 2 次轮询读 + clr done；这些是 CPU 配置时间 */
-    advance(9.0 * cfg_.axilite_write_cycles + 0.5 * cfg_.fence_cycles, true);
+    cpu_axilite(9.0 * cfg_.axilite_write_cycles + 0.5 * cfg_.fence_cycles);
     const uint64_t busy = static_cast<uint64_t>(cfg_.dma_fixed_cycles +
                                                 cfg_.dma_cycles_per_word * words + 0.5);
-    advance(static_cast<double>(busy), false);
+    dma_start(words, false, -1);
+    dma_wait();
     perf_[P_DMA_BUSY] += static_cast<uint32_t>(std::min<uint64_t>(busy, 0xFFFFFFFFull));
     perf_[P_STATE_DMA] += static_cast<uint32_t>(std::min<uint64_t>(busy, 0xFFFFFFFFull));
     /* DMA 等待是 state_dma 的子集：按每块传输 2 拍 AXI 背压估计 */
@@ -329,10 +387,11 @@ int Vp::upload_2d(uint32_t spad_word, const uint32_t *src,
         return 1;
     }
     const uint64_t eff = static_cast<uint64_t>(row_words) * n_rows;
-    advance(9.0 * cfg_.axilite_write_cycles + 0.5 * cfg_.fence_cycles, true);
+    cpu_axilite(9.0 * cfg_.axilite_write_cycles + 0.5 * cfg_.fence_cycles);
     dcache_clean_range(n_rows * stride);
     const uint64_t busy = dma_busy_cycles(static_cast<uint32_t>(eff));
-    advance(static_cast<double>(busy), false);
+    dma_start(static_cast<uint32_t>(eff), true, static_cast<int>(spad_page_of(spad_word)));
+    dma_wait();
     perf_[P_DMA_BUSY] += static_cast<uint32_t>(std::min<uint64_t>(busy, 0xFFFFFFFFull));
     perf_[P_STATE_DMA] += static_cast<uint32_t>(std::min<uint64_t>(busy, 0xFFFFFFFFull));
     perf_[P_STATE_DMA_WAIT] += static_cast<uint32_t>(std::min<uint64_t>(2u, busy));
@@ -355,12 +414,13 @@ int Vp::download_2d(uint32_t spad_word, uint32_t *dst,
         return 1;
     }
     const uint64_t eff = static_cast<uint64_t>(row_words) * n_rows;
-    advance(9.0 * cfg_.axilite_write_cycles + 0.5 * cfg_.fence_cycles, true);
+    cpu_axilite(9.0 * cfg_.axilite_write_cycles + 0.5 * cfg_.fence_cycles);
     for (uint32_t r = 0; r < n_rows; ++r)
         for (uint32_t c = 0; c < row_words; ++c)
             dst[r * stride + c] = spad_read_word(spad_word + r * stride + c);
     const uint64_t busy = dma_busy_cycles(static_cast<uint32_t>(eff));
-    advance(static_cast<double>(busy), false);
+    dma_start(static_cast<uint32_t>(eff), false, -1);
+    dma_wait();
     perf_[P_DMA_BUSY] += static_cast<uint32_t>(std::min<uint64_t>(busy, 0xFFFFFFFFull));
     perf_[P_STATE_DMA] += static_cast<uint32_t>(std::min<uint64_t>(busy, 0xFFFFFFFFull));
     perf_[P_STATE_DMA_WAIT] += static_cast<uint32_t>(std::min<uint64_t>(2u, busy));
@@ -381,8 +441,7 @@ int Vp::upload_2d_async(uint32_t spad_word, const uint32_t *src,
         for (uint32_t c = 0; c < row_words; ++c)
             spad_write_word(spad_word + r * stride + c, src[r * stride + c]);
     const uint64_t busy = dma_busy_cycles(static_cast<uint32_t>(eff));
-    uint64_t start = std::max(cycle_, dma_done_);
-    dma_done_ = start + busy;
+    dma_start(static_cast<uint32_t>(eff), true, static_cast<int>(spad_page_of(spad_word)));
     perf_[P_DMA_BUSY] += static_cast<uint32_t>(std::min<uint64_t>(busy, 0xFFFFFFFFull));
     perf_[P_STATE_DMA] += static_cast<uint32_t>(std::min<uint64_t>(busy, 0xFFFFFFFFull));
     perf_[P_STATE_DMA_WAIT] += static_cast<uint32_t>(std::min<uint64_t>(2u, busy));
@@ -401,8 +460,7 @@ int Vp::download_2d_async(uint32_t spad_word, uint32_t *dst,
         for (uint32_t c = 0; c < row_words; ++c)
             dst[r * stride + c] = spad_read_word(spad_word + r * stride + c);
     const uint64_t busy = dma_busy_cycles(static_cast<uint32_t>(eff));
-    uint64_t start = std::max(cycle_, dma_done_);
-    dma_done_ = start + busy;
+    dma_start(static_cast<uint32_t>(eff), false, -1);
     perf_[P_DMA_BUSY] += static_cast<uint32_t>(std::min<uint64_t>(busy, 0xFFFFFFFFull));
     perf_[P_STATE_DMA] += static_cast<uint32_t>(std::min<uint64_t>(busy, 0xFFFFFFFFull));
     perf_[P_STATE_DMA_WAIT] += static_cast<uint32_t>(std::min<uint64_t>(2u, busy));
@@ -442,8 +500,7 @@ void Vp::dma_begin_write(uint32_t spad_word, const uint32_t *src, uint32_t words
     for (uint32_t i = 0; i < words; ++i) spad_write_word(spad_word + i, src[i]);
 
     uint64_t busy = dma_busy_cycles(words);
-    uint64_t start = std::max(cycle_, dma_done_);
-    dma_done_ = start + busy;
+    dma_start(words, true, static_cast<int>(spad_page_of(spad_word)));
     perf_[P_DMA_STARTS]++;
     perf_[P_DMA_BEATS] += (words + 1u) / 2u;
     perf_[P_DMA_BUSY] += static_cast<uint32_t>(busy);   /* 真实忙碌时长 */
@@ -454,23 +511,17 @@ void Vp::dma_begin_read(uint32_t spad_word, uint32_t *dst, uint32_t words) {
     for (uint32_t i = 0; i < words; ++i) dst[i] = spad_read_word(spad_word + i);
 
     uint64_t busy = dma_busy_cycles(words);
-    uint64_t start = std::max(cycle_, dma_done_);
-    dma_done_ = start + busy;
+    dma_start(words, false, -1);
     perf_[P_DMA_STARTS]++;
     perf_[P_DMA_BEATS] += (words + 1u) / 2u;
     perf_[P_DMA_BUSY] += static_cast<uint32_t>(busy);
 }
 
-/* wait 语义：推进到本事务完成时刻（两者并行时，时间轴取 max 而非 sum）。
- * 重叠量只做统计，不从时间里扣——否则两边的重叠会被重复扣除。 */
+/* wait 语义：只阻塞 CPU 执行体到 DMA 完成时刻，不影响阵列执行体。 */
 void Vp::dma_wait() {
-    if (dma_done_ <= cycle_) return;
-    uint64_t delta = dma_done_ - cycle_;
-    if (array_done_ > cycle_)
-        overlap_saved_ += std::min(delta, array_done_ - cycle_);
-    cycle_ = dma_done_;
-    perf_[P_CYCLES] += static_cast<uint32_t>(delta);
-    perf_[P_STATE_DMA] += static_cast<uint32_t>(delta);
+    if (!dma_registered_) { errors_++; return; }
+    if (dma_done_ > cycle_) cycle_ = dma_done_;
+    drain_events();
 }
 
 void Vp::array_begin(uint32_t row, uint32_t cycles, uint32_t bank, uint32_t page) {
@@ -517,18 +568,27 @@ void Vp::array_begin(uint32_t row, uint32_t cycles, uint32_t bank, uint32_t page
             std::fprintf(stderr, "ARRAY NO-OP row=%u cyc=%u bank=%u\n", row, cycles, bank);
     }
 
+    const uint32_t pidx = page & 1u;
     uint64_t start = std::max(cycle_, array_done_);
-    array_done_ = start + static_cast<uint64_t>(cfg_.run_fixed_cycles + 0.5) +
-                  static_cast<uint64_t>(physical * cfg_.array_cycles_per_slot + 0.5);
+    /* DMA 写同页 P 与阵列读/写同页 P 重叠：后到者抬到先进者完成，计 bank_conflict。 */
+    if (spad_page_busy_until_[pidx] > start) {
+        start = spad_page_busy_until_[pidx];
+        bank_conflict_++;
+    }
+    const uint64_t busy = static_cast<uint64_t>(cfg_.run_fixed_cycles + 0.5) +
+                          static_cast<uint64_t>(physical * cfg_.array_cycles_per_slot + 0.5);
+    array_done_ = start + busy;
+    array_busy_total_ += busy;
+    spad_page_busy_until_[pidx] = array_done_;
+    array_registered_ = true;
+    push_event(array_done_, 1);
 }
 
+/* wait 语义：只阻塞 CPU 执行体到阵列完成时刻，不影响 DMA 执行体。 */
 void Vp::array_wait() {
-    if (array_done_ <= cycle_) return;
-    uint64_t delta = array_done_ - cycle_;
-    if (dma_done_ > cycle_)
-        overlap_saved_ += std::min(delta, dma_done_ - cycle_);
-    cycle_ = array_done_;
-    perf_[P_CYCLES] += static_cast<uint32_t>(delta);
+    if (!array_registered_) { errors_++; return; }
+    if (array_done_ > cycle_) cycle_ = array_done_;
+    drain_events();
 }
 
 /* DMA 直接读写 spad（真实 HAL 的 rt_dma_run 路径）：
@@ -536,8 +596,9 @@ void Vp::array_wait() {
 void Vp::dma_spad_write(uint32_t spad_word, const uint32_t *src, uint32_t words) {
     const uint64_t busy = static_cast<uint64_t>(cfg_.dma_fixed_cycles +
                                                 cfg_.dma_cycles_per_word * words + 0.5);
-    advance(9.0 * cfg_.axilite_write_cycles + 0.5 * cfg_.fence_cycles, true);
-    advance(static_cast<double>(busy), false);
+    cpu_axilite(9.0 * cfg_.axilite_write_cycles + 0.5 * cfg_.fence_cycles);
+    dma_start(words, true, static_cast<int>(spad_page_of(spad_word)));
+    dma_wait();
     perf_[P_DMA_BUSY] += static_cast<uint32_t>(std::min<uint64_t>(busy, 0xFFFFFFFFull));
     perf_[P_STATE_DMA] += static_cast<uint32_t>(std::min<uint64_t>(busy, 0xFFFFFFFFull));
     perf_[P_STATE_DMA_WAIT] += static_cast<uint32_t>(std::min<uint64_t>(2u, busy));
@@ -556,8 +617,9 @@ void Vp::dma_spad_write(uint32_t spad_word, const uint32_t *src, uint32_t words)
 void Vp::dma_spad_read(uint32_t spad_word, uint32_t *dst, uint32_t words) {
     const uint64_t busy = static_cast<uint64_t>(cfg_.dma_fixed_cycles +
                                                 cfg_.dma_cycles_per_word * words + 0.5);
-    advance(9.0 * cfg_.axilite_write_cycles + 0.5 * cfg_.fence_cycles, true);
-    advance(static_cast<double>(busy), false);
+    cpu_axilite(9.0 * cfg_.axilite_write_cycles + 0.5 * cfg_.fence_cycles);
+    dma_start(words, false, -1);
+    dma_wait();
     perf_[P_DMA_BUSY] += static_cast<uint32_t>(std::min<uint64_t>(busy, 0xFFFFFFFFull));
     perf_[P_STATE_DMA] += static_cast<uint32_t>(std::min<uint64_t>(busy, 0xFFFFFFFFull));
     perf_[P_STATE_DMA_WAIT] += static_cast<uint32_t>(std::min<uint64_t>(2u, busy));
@@ -588,9 +650,10 @@ int Vp::imem_load(const uint64_t *prog, uint32_t words, uint32_t word_offset,
         std::fprintf(stderr, "imem_load %u\n", words);
 
     /* 40 bit 指令按 64 bit 槽直接装载（与真实 HAL/DMA 的 prog 宽度一致）。 */
-    advance(9.0 * cfg_.axilite_write_cycles + 0.5 * cfg_.fence_cycles, true);
+    cpu_axilite(9.0 * cfg_.axilite_write_cycles + 0.5 * cfg_.fence_cycles);
     const uint64_t busy = dma_busy_cycles(words);
-    advance(static_cast<double>(busy), false);
+    dma_start(words, false, -1);
+    dma_wait();
     perf_[P_DMA_BUSY] += static_cast<uint32_t>(std::min<uint64_t>(busy, 0xFFFFFFFFull));
     perf_[P_STATE_DMA] += static_cast<uint32_t>(std::min<uint64_t>(busy, 0xFFFFFFFFull));
     perf_[P_STATE_DMA_WAIT] += static_cast<uint32_t>(std::min<uint64_t>(2u, busy));
@@ -854,7 +917,7 @@ int Vp::array_run(uint32_t row, uint32_t cycles, uint32_t bank, uint32_t page) {
 
     uint64_t start = cycle_;
     account_host_run();                          /* 主机 C 代码：准备/收尾该段的周期 */
-    advance(cfg_.run_fixed_cycles, true);       /* 启动/等待的固定开销算 CPU 侧 */
+    advance(cfg_.run_fixed_cycles);              /* 启动/等待的固定开销算 CPU 侧 */
     /* 硬件循环（C-LOOP-REG@1）：与 RTL 序列器同口径——回跳那一拍也消耗一个
      * 物理拍，但逻辑拍号 cycle_cnt 直接回到 loop_start，因此一次 run 的物理
      * 拍数 = num_cycles + 回跳次数。cyc 等价 cycle_cnt，off 是相对本次 run
@@ -863,14 +926,15 @@ int Vp::array_run(uint32_t row, uint32_t cycles, uint32_t bank, uint32_t page) {
     uint32_t cyc = 0;
     uint32_t off = 0;
     uint64_t phys = 0;
+    uint32_t physical = 0;
     /* 回跳拍不推进 cyc，最多 cycles*(count+1) 个物理拍；+16 是收尾余量 */
     const uint64_t max_phys = static_cast<uint64_t>(cycles) *
                                   (static_cast<uint64_t>(g_loop.count) + 1u) + 16u;
     while (true) {
         g_loop_idx = g_loop.count - loop_left;
         exec_cycle(row + off, 0u, bank, page);
-        advance(cfg_.array_cycles_per_slot, false);
         perf_[P_ARRAY_BUSY]++;
+        physical++;
         if (loop_left != 0u && off == g_loop.end) {
             off = g_loop.start;
             cyc = g_loop.start;
@@ -889,10 +953,25 @@ int Vp::array_run(uint32_t row, uint32_t cycles, uint32_t bank, uint32_t page) {
         if (trace_hal_enabled())
             std::fprintf(stderr, "ARRAY NO-OP row=%u cyc=%u bank=%u\n", row, cycles, bank);
     }
+    /* 阵列执行体独立登记完成时刻；DMA 写同页 P 重叠则后到者抬到先进者完成。 */
+    const uint32_t pidx = page & 1u;
+    uint64_t astart = std::max(cycle_, array_done_);
+    if (spad_page_busy_until_[pidx] > astart) {
+        astart = spad_page_busy_until_[pidx];
+        bank_conflict_++;
+    }
+    const uint64_t busy = static_cast<uint64_t>(physical * cfg_.array_cycles_per_slot + 0.5);
+    array_done_ = astart + busy;
+    array_busy_total_ += busy;
+    spad_page_busy_until_[pidx] = array_done_;
+    array_registered_ = true;
+    push_event(array_done_, 1);
+
     reg_cycle_cnt_ = cycles - 1u;
     reg_status_ = 2u;
     reg_irq_status_ |= reg_irq_enable_ & 1u;
 
+    array_wait();
     runs_.push_back(RunRecord{start, cycles, cycle_ - start, bank, row, cycles * kNPES});
     return 0;
 }
@@ -1096,6 +1175,15 @@ void gpcp_vp_dump(const char *path) {
     if (!f) return;
     std::fprintf(f, "# GPCP virtual prototype report\n");
     std::fprintf(f, "cycles %llu\n", static_cast<unsigned long long>(g_vp.cycles()));
+    std::fprintf(f, "wall %llu\n", static_cast<unsigned long long>(g_vp.cycles()));
+    std::fprintf(f, "array_busy %llu\n",
+                 static_cast<unsigned long long>(g_vp.array_busy_total()));
+    std::fprintf(f, "dma_busy %llu\n",
+                 static_cast<unsigned long long>(g_vp.dma_busy_total()));
+    std::fprintf(f, "bank_conflict %llu\n",
+                 static_cast<unsigned long long>(g_vp.bank_conflict()));
+    std::fprintf(f, "port_conflict %llu\n",
+                 static_cast<unsigned long long>(g_vp.port_conflict()));
     std::fprintf(f, "overlap_saved %llu\n",
                  static_cast<unsigned long long>(g_vp.overlap_saved()));
     std::fprintf(f, "errors %u\n", g_vp.errors());
