@@ -46,3 +46,26 @@ python3 vp/tools/verify_phy_cgra.py            # 默认使用 build/cgra-gen/sel
 - `demap`/`channel` 编译器深改未收口（见 task.md TC5–TC9 记录），默认回滚，严禁在构建中启用错误 kernel。
 - `map` 端到端 VP 整链构建受 `gen_mixed` 的 wl_phy 多源构建性能限制（需工程化：拆分构建/缓存），当前以 CRC24A 为可运行基线。
 - 8x8 架构被 cgracc `gpcp_8x8` 路由缺陷（`neighbors None`）阻塞，需先修才能扩大容量。
+## 5. 当前现状（权威，2026-12 更新；取代 §1–§3 中 "selected=CRC24A / IMEM 8192 / 单 run 512 拍 / LDPC 编不出" 等过时描述）
+- 编译期下沉（`selected_kernels.json`）= **42 个 LDPC 层核**（`wl_ldpc_layer_0..41_compact`）；运行期默认 host 全 CPU，需 `WL_LDPC_CGRA_COMPACT=1` 才真下沉。
+- `VP_IMEM_WORDS` 已由 8192 校正为 **32768**（`max_run_cycles=2048`），修复层≥6 越界静默 no-op；新增 `ARRAY NO-OP` 断言与 IMEM/max_run 一致性 `#error`。
+- 已具备**离散事件三执行体并行仿真**（CPU/阵列/DMA 真实墙钟）与 **compact 时 CPU 扣减对齐**。
+
+### 5.1 各算子下沉与占用（热点算子标准分类；slots=16，IPC=1；可用 `vp/tools/op_cycle_profile.py` 复跑）
+| 无线热点算子 | 本仓实现 | 下沉状态 | 下沉前 CPU 占比 | 下沉后 CPU 占比 |
+|---|---|---|---:|---:|
+| **LDPC Decode** | `wl_ldpc_cgra.c`（42 层 min-sum） | ✅ 编译期下沉+运行开关；309/309 | **50.05%** | 0（移阵列） |
+| **LDPC Encode** | `wl_ldpc.c` | ❌ CPU | 1.93% | 3.86% |
+| **CRC** | `wl_crc.c`（CRC24A/B） | ⚠️ 变体可沉（非默认） | 14.70% | 29.43% |
+| **FFT/IFFT** | `wl_fft_blk.c` | ⚠️ opt-in `FFT_SINK`，净亏 | 1.34% | 2.69% |
+| **均衡(MMSE)+解调(LLR)** | `wl_scalar_blk.c`（合并块核） | ❌ CPU | 0.98% | 1.97% |
+| **QAM Map** | `wl_map_blk.c` | ⚠️ 单核可沉，整链未 | 0.11% | 0.21% |
+| **其它** | 信道仿真/编排/EVM/定点库/内联数学/harness | — | **30.89%** | **61.84%** |
+
+（下沉前基线 223.58G；下沉后 CPU≈111.7G。文件级精确聚合，sum==标定 total。）
+
+### 5.2 CGRA 资源占用（LDPC compact，slots=16）
+阵列忙 604.6M=**0.53% 墙钟**；DMA 611M=0.53%；overlap 225.9M；**IMEM 42 层累计 1599/2048 行（≈78%）**；**SPAD 单层最大 1920/2048 字（≈94% 页）**，双视图 4096；bank_conflict 0 / port_conflict 2.0M。
+
+### 5.3 端到端
+LDPC compact：wall **223.2G → 114.5G ≈ 1.95×**（并行三执行体真实合成 + compact 扣 LDPC host self 110.2G）；host 路径与数值 309/309 不回归。FFT（`FFT_SINK=2`）实测端到端 −0.03%（净亏）。

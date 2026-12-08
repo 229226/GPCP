@@ -28,29 +28,25 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gcda2insn as G  # noqa: E402
 
+# 按无线通信 PHY 热点算子统一分类；非热点（信道仿真/编排/EVM/定点库/内联数学/
+# harness）一律归“其它”，避免按文件名零散分类。
 CAT = {
-    'core/wl_ldpc_cgra.c': 'LDPC 译码(host 42 层)',
-    'core/wl_ldpc.c': 'LDPC 其它(encode/dispatch)',
-    'core/wl_ldpc_cgra_compact42.c': 'LDPC compact',
-    'core/wl_ldpc_cgra_compact42_host.c': 'LDPC compact host',
-    'core/wl_crc.c': 'CRC24A/B',
-    'core/wl_fft_blk.c': 'FFT',
-    'core/wl_scalar_blk.c': 'MMSE/demap 块核',
-    'core/wl_map_blk.c': 'QAM map 块核',
-    'core/wl_phy.c': 'PHY(conv/ch_build/slice/glue)',
-    'core/wl_channel.c': 'channel',
-    'core/wl_mac.c': 'MAC',
-    'core/wl_result.c': 'result',
-    'core/wl_config.c': 'config',
-    'core/wl_bench.c': 'bench',
-    'core/wl_math.h': '内联数学(ph_mul/FFT 等)',
-    'core/wl_fixed.c': '定点(fixed)',
-    'core/wl_rng.c': 'RNG',
+    'core/wl_ldpc_cgra.c': 'LDPC Decode',
+    'core/wl_ldpc_cgra_compact42.c': 'LDPC Decode',
+    'core/wl_ldpc_cgra_compact42_host.c': 'LDPC Decode',
+    'core/wl_ldpc.c': 'LDPC Encode',
+    'core/wl_crc.c': 'CRC',
+    'core/wl_fft_blk.c': 'FFT/IFFT',
+    'core/wl_scalar_blk.c': '均衡(MMSE)+解调(LLR)',
+    'core/wl_map_blk.c': 'QAM Map',
 }
+
+HOTSPOT = ['LDPC Decode', 'LDPC Encode', 'CRC', 'FFT/IFFT',
+           '均衡(MMSE)+解调(LLR)', 'QAM Map']
 
 
 def category(f):
-    return CAT.get(f, f)
+    return CAT.get(f, '其它')
 
 
 def load_profile(wb, elf, gcov_root, slots):
@@ -69,12 +65,15 @@ def load_profile(wb, elf, gcov_root, slots):
 
 def print_table(title, per, offload):
     s = sum(per.values())
+    agg = {}
+    for f, v in per.items():
+        agg[category(f)] = agg.get(category(f), 0) + v
+    order = [c for c in HOTSPOT if c in agg] + [c for c in agg if c not in HOTSPOT]
     print('\n## %s（合计=%d）\n' % (title, s))
-    print('| 算子/文件 | 周期 | 占比 |')
+    print('| 无线热点算子 | 周期 | 占比 |')
     print('|---|---:|---:|')
-    for f, v in sorted(per.items(), key=lambda x: -x[1]):
-        tag = ' ←已下沉' if f in offload else ''
-        print('| %s%s | %d | %.2f%% |' % (category(f), tag, v, 100.0 * v / s))
+    for c in order:
+        print('| %s | %d | %.2f%% |' % (c, agg[c], 100.0 * agg[c] / s))
     return s
 
 
