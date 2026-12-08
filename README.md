@@ -38,6 +38,7 @@
 1. **改架构/参数**（`cgra/arch/*` yaml、RTL 参数、存储器/阵列规模等）。
 2. **probe 可下沉性**：`bash wlbench_cgra/tools/probe_cgra.sh` → 看每个目标 `compilable / emit_incomplete / blockers`（秒级）。
 3. **VP 跑基准（性能/体系结构）**：`bash wlbench_cgra/tools/run_vp_cgra.sh [slots seed]`（用当前 `selected_kernels.json` 选型）→ 周期、CGRA 利用率、加速比。
+3.1 **算子周期画像（下沉前后占比）**：`python3 vp/tools/op_cycle_profile.py ...`（口径/用法见 `vp/docs/op-cycles-profile.md`）→ 各算子 CPU 周期占比、下沉后残余热点、阵列 `array_busy/cycles`。**凡标定口径/下沉开关/可沉算子/资源模型变化，必须重跑并把两表写入本轮 `RESULTS.md`。**
 4. **VP 对账（编译产物正确性）**：`mixed_check`（int 逐字 / float 容差）判定编译产物数值是否正确；不一致即 FAIL，必须先修内核/量化。
 5. **SoC RTL 关键算子抽样**：在 `GPCP_RTL/sim/soc` 上只跑关键算子/关键路径，确认 SoC 系统级正确性（不全量）。
 6. **PPA**：`GPCP_RTL/syn/*_syn.tcl` / `*_sta.tcl` → fmax/面积/功耗 → 能效(pJ/bit)/加速比。
