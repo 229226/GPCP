@@ -200,6 +200,50 @@ static int vp_args(int *argc, char ***argv)
     return 0;
 }
 
+/* 把 WB_CGRA_WEAK_KERNELS 的 `_compact` 名映射为标定表里的 `_cgra` 名（空格分隔）。
+ * 返回 1 = 成功；0 = 拼接超过 cap-1 字节，mapped 清空（调用方按"不扣"处理）。 */
+static int build_offload_names(char *mapped, size_t cap)
+{
+    const char *src = WB_CGRA_WEAK_KERNELS;
+    size_t out = 0;
+
+    mapped[0] = '\0';
+    while (*src != '\0') {
+        const char *tok, *end, *p;
+        int first = (out == 0);
+
+        while (*src == ' ' || *src == '\t' || *src == '\r' || *src == '\n') src++;
+        if (*src == '\0') break;
+        tok = src;
+        while (*src != '\0' && *src != ' ' && *src != '\t' &&
+               *src != '\r' && *src != '\n') src++;
+        end = src;
+
+        if (!first) {
+            if (out + 1 > cap - 1) goto overflow;
+            mapped[out++] = ' ';
+        }
+        p = tok;
+        while (p < end) {
+            if (end - p >= 8 && strncmp(p, "_compact", 8) == 0) {
+                if (out + 5 > cap - 1) goto overflow;   /* "_cgra" = 5 字节 */
+                memcpy(mapped + out, "_cgra", 5);
+                out += 5;
+                p += 8;
+            } else {
+                if (out + 1 > cap - 1) goto overflow;
+                mapped[out++] = *p++;
+            }
+        }
+    }
+    mapped[out] = '\0';
+    return 1;
+
+overflow:
+    mapped[0] = '\0';
+    return 0;
+}
+
 /* 初始化时查表（fail fast）：命中则记下 insn，未命中按 Q3 双策略处理。 */
 static void calib_resolve(void)
 {
@@ -245,27 +289,43 @@ static void calib_resolve(void)
                 (unsigned long long)(g_cpu_insn / g_ipc + 0.5),
                 g_preset, g_seed, g_n_ue, g_slots);
 
-        /* offload 记账：把被 CGRA 接管的 kernel 的 CPU self 指令从总量里扣掉，
-         * 阵列周期由 VP 在运行中另行累加（见 gpcp_vp.array_run/array_begin）。 */
+        /* offload 记账：仅当 compact 下沉启用时，把被 CGRA 接管的 kernel 的 CPU
+         * self 指令从总量里扣掉；host 模式（未启 compact）不扣。阵列周期由 VP
+         * 在运行中另行累加（见 gpcp_vp.array_run/array_begin）。 */
         g_offload_insn = 0;
         g_cpu_insn_eff = g_cpu_insn;
-        if (WB_CGRA_WEAK_KERNELS[0] != '\0') {
-            int n_matched = 0, n_total = 0;
-            uint64_t off = calib_offload_insn(g_preset, g_seed, g_n_ue, g_slots,
-                                              WB_CGRA_WEAK_KERNELS,
-                                              &n_matched, &n_total);
-            if (off > g_cpu_insn) off = g_cpu_insn;   /* 下界保护：不能扣成负数 */
-            g_offload_insn = off;
-            g_cpu_insn_eff = g_cpu_insn - off;
-            fprintf(stderr, "cpu offload: kernels='%s' matched=%d/%d "
-                            "offload_insn=%llu cpu_insn_effective=%llu\n",
-                    WB_CGRA_WEAK_KERNELS, n_matched, n_total,
-                    (unsigned long long)g_offload_insn,
-                    (unsigned long long)g_cpu_insn_eff);
-            if (n_total > 0 && n_matched < n_total)
-                fprintf(stderr, "WARN: offload 名单中 %d 个内核在标定表 "
-                                "per_kernel_insn 里缺失（按 0 扣减）\n",
-                        n_total - n_matched);
+        {
+            const char *compact = getenv("WL_LDPC_CGRA_COMPACT");
+            if (compact != 0 && compact[0] != '\0' && strcmp(compact, "0") != 0) {
+                static char mapped[4096];
+                int n_matched = 0, n_total = 0;
+                uint64_t off;
+
+                if (!build_offload_names(mapped, sizeof mapped))
+                    fprintf(stderr, "WARN: offload 名单映射超过 4095 字节，"
+                                    "按不扣处理\n");
+                if (mapped[0] != '\0') {
+                    off = calib_offload_insn(g_preset, g_seed, g_n_ue, g_slots,
+                                             mapped, &n_matched, &n_total);
+                    if (off > g_cpu_insn) off = g_cpu_insn;   /* 下界保护：不能扣成负数 */
+                    g_offload_insn = off;
+                    g_cpu_insn_eff = g_cpu_insn - off;
+                    fprintf(stderr, "cpu offload: kernels='%s' matched=%d/%d "
+                                    "offload_insn=%llu cpu_insn_effective=%llu\n",
+                            mapped, n_matched, n_total,
+                            (unsigned long long)g_offload_insn,
+                            (unsigned long long)g_cpu_insn_eff);
+                    if (off == 0)
+                        fprintf(stderr, "WARN: compact 已启用但 offload_insn=0 "
+                                        "(mapped='%s' preset=%s seed=%ld n_ue=%ld "
+                                        "slots=%ld)\n",
+                                mapped, g_preset, g_seed, g_n_ue, g_slots);
+                    if (n_total > 0 && n_matched < n_total)
+                        fprintf(stderr, "WARN: offload 名单中 %d 个内核在标定表 "
+                                        "per_kernel_insn 里缺失（按 0 扣减）\n",
+                                n_total - n_matched);
+                }
+            }
         }
     }
 }

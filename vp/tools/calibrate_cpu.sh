@@ -226,8 +226,26 @@ done
 
 # ---- 3. 合并 + 拟合 + 出表（单一实现：tools/gcda2insn.py）----
 QEMU_VER="$("$QEMU" --version | head -1)"
-# 默认不产出 per_kernel_insn：host 完整口径下没有"已下沉(_compact)"名的 self，
-# 强行填 crc24_* 会误导 VP 扣减。显式 --kernel-names 时仍产出（供 B 路径用）。
+# 默认 per-kernel 名单：当未显式 --kernel-names 且 selected_kernels.json 存在时，
+# 取其 kernels[].name，把子串 _compact 替换为 _cgra，再追加 wl_ldpc_decode_cgra，
+# 作为 --kernel-names 产出 per_kernel_insn（供 VP compact 下沉时扣减）。
+# 文件缺失或解析失败 → 保持空（不产 per_kernel）。
+if [ -z "$KERNEL_NAMES" ] && [ -f "$VP_ROOT/build/cgra-gen/selected_kernels.json" ]; then
+  KERNEL_NAMES="$(python3 - "$VP_ROOT/build/cgra-gen/selected_kernels.json" <<'PY'
+import json, sys
+try:
+    with open(sys.argv[1], "r", encoding="utf-8") as f:
+        data = json.load(f)
+    names = [str(k.get("name", "")).replace("_compact", "_cgra")
+             for k in data.get("kernels", []) if k.get("name")]
+except Exception:
+    names = []
+if names:
+    names.append("wl_ldpc_decode_cgra")
+    sys.stdout.write(" ".join(names))
+PY
+)"
+fi
 echo "== per-kernel self insn: ${KERNEL_NAMES:-<none>}"
 # 仅显式 --slots-list 时覆盖锚点/验证划分；否则沿用 gcda2insn 的默认常量
 # （锚点 {1,4,16} + 验证 {8}），保持旧行为不变。
