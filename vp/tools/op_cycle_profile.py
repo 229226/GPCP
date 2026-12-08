@@ -40,10 +40,22 @@ CAT = {
     'core/wl_fft_blk.c': 'FFT/IFFT',
     'core/wl_scalar_blk.c': '均衡(MMSE)+解调(LLR)',
     'core/wl_map_blk.c': 'QAM Map',
+    'core/wl_math.h': '内联数学/定点(真实)',
+    'core/wl_fixed.c': '内联数学/定点(真实)',
+}
+
+# 真实运行过程不会产生的运算（信道仿真/编排/EVM/噪声/harness）：统计“真实算法口径”
+# 时整体剔除，避免这类仿真开销稀释真实算子的占用。
+SIM_HARNESS = {
+    'core/wl_phy.c', 'core/wl_channel.c', 'core/wl_config.c', 'core/wl_bench.c',
+    'core/wl_result.c', 'core/wl_rng.c', 'core/wl_mac.c',
+    'am/common/am_sink.c', 'am/host/am_host.c',
+    'programs/wl_fmt.c', 'programs/wl_emit.c', 'programs/wl_report.c',
+    'programs/wl_cli.c', 'programs/wl_run.c',
 }
 
 HOTSPOT = ['LDPC Decode', 'LDPC Encode', 'CRC', 'FFT/IFFT',
-           '均衡(MMSE)+解调(LLR)', 'QAM Map']
+           '均衡(MMSE)+解调(LLR)', 'QAM Map', '内联数学/定点(真实)']
 
 
 def category(f):
@@ -64,7 +76,9 @@ def load_profile(wb, elf, gcov_root, slots):
     return per
 
 
-def print_table(title, per, wall):
+def print_table(title, per, wall, exclude_sim=False):
+    if exclude_sim:
+        per = {f: v for f, v in per.items() if f not in SIM_HARNESS}
     s = sum(per.values())
     agg = {}
     for f, v in per.items():
@@ -148,6 +162,14 @@ def main():
               % (vp['dma_busy'], 100.0 * vp['dma_busy'] / wall))
         print('\n说明：下沉算子“CPU 负载=0”≠“SoC 占用=0”；其账在阵列执行体（与 CPU 重叠、'
               '可被掩盖）。端到端墙钟贡献用 wall_attribution.py（ablation）给出。')
+
+    sim = sum(v for f, v in per.items() if f in SIM_HARNESS)
+    print('\n# 真实算法口径（剔除信道仿真/编排/EVM/噪声/harness = %d，%.2f%% of 全CPU）'
+          % (int(sim), 100.0 * sim / s_before))
+    print_table('全CPU·真实算法', per, wall, exclude_sim=True)
+    if offload:
+        remain2 = {f: v for f, v in per.items() if f not in offload}
+        print_table('加速后·真实算法', remain2, wall, exclude_sim=True)
 
 
 if __name__ == '__main__':

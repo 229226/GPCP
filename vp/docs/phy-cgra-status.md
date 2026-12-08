@@ -77,3 +77,18 @@ LDPC compact：wall **223.2G → 114.5G ≈ 1.95×**（并行三执行体真实�
   3. **下沉省墙钟（ablation）** = `wall_base − wall_opt`，端到端真实收益。（`wall_attribution.py`）
 - **LDPC 实测（slots=16）**：CPU 负载 **0%**；加速器占墙钟 **1.06%**（阵列+DMA 1.216G / wall 114.5G）；**下沉省墙钟 108.69G（占 baseline 48.69%）**；加速比 **1.949×**。
 - 结论：表中“LDPC Decode 下沉后 CPU=0”是 **CPU 执行体口径**；其真实代价在**阵列执行体**（1.06% 墙钟、被 CPU 掩盖），端到端收益看 **ablation 108.69G**。**不要再把“CPU 占比 0”误读为“不占时钟”。**
+### 5.6 真实算法口径（剔除信道仿真/编排/EVM/harness——真实运行不会做的运算）
+剔除 `wl_phy.c`（信道仿真/编排/EVM/glue）与 harness（`wl_result/wl_config/wl_bench/wl_rng/wl_channel/wl_mac/am/*/programs/*`），合计 ~50.17G（**22.44% of 全CPU**）。真实算法总量：下沉前 **173.41G** → 加速后 **61.49G**。
+
+**加速后 CPU·真实算法占用（分母 61.49G；工具 `op_cycle_profile.py` 自动输出此口径）**
+| 算子 | 占比 |
+|---|---:|
+| **CRC24A/B** | **53.44%** |
+| **内联数学/定点(真实)**（wl_math.h + wl_fixed） | **30.72%** |
+| LDPC Encode | 7.00% |
+| FFT/IFFT | 4.88% |
+| 均衡(MMSE)+解调(LLR) | 3.58% |
+| QAM Map | 0.39% |
+| LDPC Decode | 0（已移阵列） |
+
+- 结论：剔除仿真/harness 后，加速后 CPU 的真实算法热点 = **CRC 53% + 内联数学/定点 31%**；LDPC 已不在 CPU。下一步 CPU 侧真实优化方向 = **CRC（下沉/查表/SIMD）** 与 **内联数学/定点（向量化/定点化）**。
