@@ -122,3 +122,9 @@ LDPC compact：wall **223.2G → 114.5G ≈ 1.95×**（并行三执行体真实�
 - **结果**：`gen_mixed` 下沉内核 48（LDPC42+CRC5+`wl_mmse_run_blk`，exclude 生效），但 cgracc 把 `wl_mmse_run_blk` 实编成 **4 输入/2 输出、86 拍的单点核**（等价 `wl_mmse_sc_blk`），**并未把 `n_sc` 循环编入微码**；host 仍逐子载波 run → run 数 O(n_sc)，VP slots=16 仍 **>9min 未完成**。
 - **结论**：当前 **cgracc 不支持“数组/循环内核”（把 host for 循环 + 数组自动编成微码内循环）**，`--hw-loop` 未生成数组循环核。因此“生成桩 run 摊销=块级一次 run”**在现有编译器下无法达成**；根治需 cgracc 增加数组/循环内核支持，或把算法改写为固定 trip 的批量核。
 - **处置**：回退默认清单为 LDPC+CRC（47），基线 **2.73×** 不变；MMSE/demap 仍 CPU。
+#### 固定 trip 批量核尝试（2026-12，结论：cgracc 仍判 host，需编译器升级）
+- **洞察**：cgracc 已内建 hw-loop（`trip_count/loop_idx/--hw-loop`）；`run_blk` 成单点核是因 `n_sc` 为运行期入参。变体 `wlbench_cgra` default-only，故 `n_sc=612`、`n_sym=14` 可作**编译期常量**。
+- **做法**：`wl_mmse_run_blk` 循环改常量 612；demap 按 qm 拆 `wl_demap_{qpsk,16,64}_run`（循环常量 14、去 switch）；selected 选这些固定核并 exclude 逐符号核。host 编译通过（`make -C wlbench_cgra` 0 warning）。
+- **probe**（`compile-c --auto --hw-loop`，`probe_fixedtrip.sh`）：4 个固定核仍**全 `host`、`trip_count=0`**——因循环体内**有函数调用（`*_sc_blk`，`noipa`）+ 数组读写**，cgracc hw-loop 不支持（需循环体内联 + 数组 GEP 归纳 + i16/i32 数组访问）。
+- **结论**：**固定 trip 亦不能绕过**；cgracc 缺“数组/循环内核”（循环体内联、数组 GEP 归约、i16/i32 数组归纳）能力。真正块级下沉**必须升级 cgracc 编译器**（把循环体内联并把数组访问归纳为硬件循环），属编译器大工程。
+- **处置**：还原功能源码与选型到基线（LDPC+CRC 47，2.73×）；`probe_fixedtrip.sh` 保留为诊断。
