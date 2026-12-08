@@ -159,3 +159,8 @@ LDPC compact：wall **223.2G → 114.5G ≈ 1.95×**（并行三执行体真实�
 - **重标定（含 `wl_mmse_tile.c` 新源）成功**：`cpu calib hit: insn=223,579,338,894`、`calib_status ok`、`cycles=wall=83.81G`（此前 3.37G 系 fingerprint missing 致 CPU=0）。→ **重标定确解 cycles，纯软件、不改硬件**。
 - **输入归一化（y 侧 2 的幂缩放）+ 展开核无效**：数值仍 **215/309 FAIL**（无改善）→ 与数值测量一致，**215 不是 Q 精度问题、归一化救不了**；真因仍在 staging 数据搬运 / result 段映射等**集成软件层**。
 - **处置**：回退代码与标定表到 **LDPC+CRC 309 基线（2.73×）**（保留本诊断结论）。
+#### 215/309 根因定位（2026-12）：MMSE 定点误差经 LDPC 译码放大 → KPI/NACK 大偏（非 MMSE 原始值错）
+- `WL_R_HEAD_WORDS=24`，`word[24..31]` 为 **KPI 段**：24=NR_DL_TB、26=NR_DL_RETX、**27=NR_DL_NACK**、28=NACK_FIRST、31=DL_BITS_LO…
+- mixed vs golden：**DL_NACK 5→33**、RETX 4→26、DL_BITS 235024→177064、TB 86→92（94 错字主要在 KPI/UE-bits 段）。
+- ⇒ **215/309 = MMSE 的 Q14 定点小误差 → demap LLR 偏 → LDPC 译码在门限附近失败率被放大 → NACK/RETX 暴增、TB/BITS 统计偏**。这是**译码放大**，故“MMSE 输出超容差仅 0.01%”与“30% KPI 字错”并存；归一化只缩 y 未提 Q 故无效。
+- **要 309 的真正条件**：MMSE→LLR 的精度需接近 double（LDPC 译码结果才与参考一致）。Q14 定点不足，且提 Q 受 `den=hr²+hi²` 溢出 / int32 位宽限 → **此处才可能必须让阵列数据通路支持更高精度（double/float）= 硬件架构**；否则 **MMSE/demap 应保持 CPU double 路径（不下沉）**。这是当前架构下 MMSE/demap 下沉的**本质结论**。
