@@ -163,4 +163,18 @@ LDPC compact：wall **223.2G → 114.5G ≈ 1.95×**（并行三执行体真实�
 - `WL_R_HEAD_WORDS=24`，`word[24..31]` 为 **KPI 段**：24=NR_DL_TB、26=NR_DL_RETX、**27=NR_DL_NACK**、28=NACK_FIRST、31=DL_BITS_LO…
 - mixed vs golden：**DL_NACK 5→33**、RETX 4→26、DL_BITS 235024→177064、TB 86→92（94 错字主要在 KPI/UE-bits 段）。
 - ⇒ **215/309 = MMSE 的 Q14 定点小误差 → demap LLR 偏 → LDPC 译码在门限附近失败率被放大 → NACK/RETX 暴增、TB/BITS 统计偏**。这是**译码放大**，故“MMSE 输出超容差仅 0.01%”与“30% KPI 字错”并存；归一化只缩 y 未提 Q 故无效。
-- **要 309 的真正条件**：MMSE→LLR 的精度需接近 double（LDPC 译码结果才与参考一致）。Q14 定点不足，且提 Q 受 `den=hr²+hi²` 溢出 / int32 位宽限 → **此处才可能必须让阵列数据通路支持更高精度（double/float）= 硬件架构**；否则 **MMSE/demap 应保持 CPU double 路径（不下沉）**。这是当前架构下 MMSE/demap 下沉的**本质结论**。
+- **要 309 的真正条件**：MMSE→LLR 的精度需达到“有限门限”（使 LDPC 译码一致），并非必须 double——见下方定量实验。
+
+#### 数据类型定量实验（host C，200k 样本，MMSE 输出 vs double 参考，tol=2e-3）
+| 数据类型 | 超容差 frac (10dB/20dB) | median |
+|---|---|---|
+| **float32** | **0.00% / 0.00%** | 5e-8 |
+| Q14 纯输入量化(double mid) | 1.07% / 0.58% | 3.5e-5 |
+| Q10 int32 mid | 48.9% / 48.0% | — |
+| **Q14 int32 mid（当前 cgracc 方案）** | **4.75% / 4.61%**（溢出 22） | 1.2e-4 |
+| Q14 int64 mid | 4.73% / 4.59% | — |
+| Q18 int64 mid | 0.30% / 0.39% | — |
+| Q20 int64 mid | 0.07% / 0.09% | — |
+| **Q24 int64 mid** | **0.00% / 0.01%** | 9e-8 |
+- **结论**：① **32 位浮点(float32) 完美(0%)——不需要 double**；② **当前 Q14 定点有 4.7% 采样超 2e-3**，其 LLR 偏经 LDPC 译码放大即造成 **30% KPI 错（=215）**（定量对上）；③ int32 定点任何 Q 都难达 0%（Q18 仍 0.3%），要≈0 需 **float32 或 Q24+int64**。
+- **硬件含义**：要 309 需阵列数据通路支持 **float32 或 int64 高精度定点（Q≈20–24）**；当前 **int32 定点 Q14 不足**。**不是 double；float32 即够**；否则 MMSE/demap 留 CPU double。
