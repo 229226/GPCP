@@ -107,3 +107,8 @@ LDPC compact：wall **223.2G → 114.5G ≈ 1.95×**（并行三执行体真实�
 
 加速前·真实算法 inclusive：LDPC Decode 65.57%、CRC 19.25%、均衡+解调 9.00%、LDPC Encode 2.52%、未归因 1.76%、FFT 1.76%、QAM 0.14%（合计 170.69G）。
 - 结论（inclusive 视角）：加速后 CPU 真实算法大头 = **CRC 56% + 均衡/解调 26%**（demap 的 exp/log/sqrt 数学很重）；内联数学/定点已正确并入各自算子，不再单列（除 wl_fixed 宏封装未归因 ~5%）。
+### 5.8 默认可沉策略：能沉都沉（LDPC + CRC24A/B）
+- **默认清单** `vp/tools/selected_sinkable.json` = 42 个 LDPC 层核 + 5 个 CRC 核（`crc24_parity/step/tail`、`crc24b_step/tail`）；`gen_mixed.sh` 默认用它（可用 `KERNEL_JSON` 覆盖）。FFT 因净亏/定点门限不达标，仍 opt-in（`FFT_SINK`）。
+- **实测**（slots=16, `WL_LDPC_CGRA_COMPACT=1`）：47/47 内核下沉、**309/309 PASS**；CPU 有效指令 223.23G→**80.15G**（扣 LDPC 110.2G + CRC 32.8G）；**墙钟 82.04G，端到端 223.58G/82.04G ≈ 2.73×**（仅 LDPC 时为 2.0×）。
+- CRC 现**默认下沉**（历史 §5.1 的“变体可沉”已升级为默认）；CPU 侧真实热点剩 **均衡/解调（含 exp/log/sqrt）、FFT、LDPC Encode**。
+- 标定表 `cpu_insn_table_cgra.json` 的 `per_kernel_insn` 现含 5 个 CRC（共 48 项），`am_vp_cpu` 按 `_compact→_cgra` 映射后 `matched=47/47`，CRC 的 CPU 时间被正确扣减。

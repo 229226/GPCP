@@ -1,0 +1,602 @@
+{
+ "arch": "gpcp_4x4",
+ "route": true,
+ "hw_loop": true,
+ "kernels": [
+  {
+   "name": "wl_ldpc_layer_0_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_0_compact:%0=1536",
+    "--dma2d",
+    "wl_ldpc_layer_0_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_1_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_1_compact:%0=1920",
+    "--dma2d",
+    "wl_ldpc_layer_1_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_2_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_2_compact:%0=1536",
+    "--dma2d",
+    "wl_ldpc_layer_2_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_3_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_3_compact:%0=1920",
+    "--dma2d",
+    "wl_ldpc_layer_3_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_4_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_4_compact:%0=768",
+    "--dma2d",
+    "wl_ldpc_layer_4_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_5_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_5_compact:%0=1152",
+    "--dma2d",
+    "wl_ldpc_layer_5_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_6_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_6_compact:%0=1152",
+    "--dma2d",
+    "wl_ldpc_layer_6_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_7_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_7_compact:%0=1152",
+    "--dma2d",
+    "wl_ldpc_layer_7_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_8_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_8_compact:%0=768",
+    "--dma2d",
+    "wl_ldpc_layer_8_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_9_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_9_compact:%0=960",
+    "--dma2d",
+    "wl_ldpc_layer_9_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_10_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_10_compact:%0=960",
+    "--dma2d",
+    "wl_ldpc_layer_10_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_11_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_11_compact:%0=960",
+    "--dma2d",
+    "wl_ldpc_layer_11_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_12_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_12_compact:%0=768",
+    "--dma2d",
+    "wl_ldpc_layer_12_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_13_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_13_compact:%0=960",
+    "--dma2d",
+    "wl_ldpc_layer_13_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_14_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_14_compact:%0=960",
+    "--dma2d",
+    "wl_ldpc_layer_14_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_15_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_15_compact:%0=768",
+    "--dma2d",
+    "wl_ldpc_layer_15_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_16_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_16_compact:%0=960",
+    "--dma2d",
+    "wl_ldpc_layer_16_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_17_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_17_compact:%0=960",
+    "--dma2d",
+    "wl_ldpc_layer_17_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_18_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_18_compact:%0=768",
+    "--dma2d",
+    "wl_ldpc_layer_18_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_19_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_19_compact:%0=768",
+    "--dma2d",
+    "wl_ldpc_layer_19_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_20_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_20_compact:%0=768",
+    "--dma2d",
+    "wl_ldpc_layer_20_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_21_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_21_compact:%0=768",
+    "--dma2d",
+    "wl_ldpc_layer_21_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_22_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_22_compact:%0=576",
+    "--dma2d",
+    "wl_ldpc_layer_22_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_23_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_23_compact:%0=768",
+    "--dma2d",
+    "wl_ldpc_layer_23_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_24_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_24_compact:%0=768",
+    "--dma2d",
+    "wl_ldpc_layer_24_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_25_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_25_compact:%0=576",
+    "--dma2d",
+    "wl_ldpc_layer_25_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_26_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_26_compact:%0=960",
+    "--dma2d",
+    "wl_ldpc_layer_26_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_27_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_27_compact:%0=576",
+    "--dma2d",
+    "wl_ldpc_layer_27_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_28_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_28_compact:%0=768",
+    "--dma2d",
+    "wl_ldpc_layer_28_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_29_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_29_compact:%0=576",
+    "--dma2d",
+    "wl_ldpc_layer_29_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_30_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_30_compact:%0=960",
+    "--dma2d",
+    "wl_ldpc_layer_30_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_31_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_31_compact:%0=576",
+    "--dma2d",
+    "wl_ldpc_layer_31_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_32_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_32_compact:%0=768",
+    "--dma2d",
+    "wl_ldpc_layer_32_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_33_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_33_compact:%0=768",
+    "--dma2d",
+    "wl_ldpc_layer_33_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_34_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_34_compact:%0=768",
+    "--dma2d",
+    "wl_ldpc_layer_34_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_35_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_35_compact:%0=768",
+    "--dma2d",
+    "wl_ldpc_layer_35_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_36_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_36_compact:%0=768",
+    "--dma2d",
+    "wl_ldpc_layer_36_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_37_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_37_compact:%0=576",
+    "--dma2d",
+    "wl_ldpc_layer_37_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_38_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_38_compact:%0=768",
+    "--dma2d",
+    "wl_ldpc_layer_38_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_39_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_39_compact:%0=768",
+    "--dma2d",
+    "wl_ldpc_layer_39_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_40_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_40_compact:%0=768",
+    "--dma2d",
+    "wl_ldpc_layer_40_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "wl_ldpc_layer_41_compact",
+   "file": "core/wl_ldpc_cgra_compact42.c",
+   "compilable": true,
+   "kind": "void",
+   "extra_args": [
+    "--outline-inwords",
+    "wl_ldpc_layer_41_compact:%0=768",
+    "--dma2d",
+    "wl_ldpc_layer_41_compact:80:96:2"
+   ],
+   "exclude": []
+  },
+  {
+   "name": "crc24_parity",
+   "file": "core/wl_crc.c",
+   "compilable": true,
+   "kind": "int",
+   "extra_args": [],
+   "exclude": []
+  },
+  {
+   "name": "crc24_step",
+   "file": "core/wl_crc.c",
+   "compilable": true,
+   "kind": "int",
+   "extra_args": [],
+   "exclude": []
+  },
+  {
+   "name": "crc24_tail",
+   "file": "core/wl_crc.c",
+   "compilable": true,
+   "kind": "int",
+   "extra_args": [],
+   "exclude": []
+  },
+  {
+   "name": "crc24b_step",
+   "file": "core/wl_crc.c",
+   "compilable": true,
+   "kind": "int",
+   "extra_args": [],
+   "exclude": []
+  },
+  {
+   "name": "crc24b_tail",
+   "file": "core/wl_crc.c",
+   "compilable": true,
+   "kind": "int",
+   "extra_args": [],
+   "exclude": []
+  }
+ ],
+ "workload": {
+  "presets": [
+   "default"
+  ],
+  "slots": [
+   1,
+   4
+  ]
+ }
+}

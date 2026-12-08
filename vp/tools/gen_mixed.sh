@@ -24,7 +24,15 @@ WB=${WB:-$ROOT/wlbench}
 BUILD=${BUILD:-build}
 ARCH=${ARCH:-gpcp_4x4}
 CONFIG_MK=${CONFIG_MK:-}
-KERNEL_JSON=${KERNEL_JSON:-"$VP/$BUILD/cgra-gen/selected_kernels.json"}
+# 默认可沉清单：优先用受版本管理的“全部可沉算子”清单（LDPC 层 + CRC24A/B）；
+# 显式传 KERNEL_JSON 可覆盖。策略：能下沉的都下沉（净亏/门限不达标的 FFT 仍 opt-in）。
+if [ -z "${KERNEL_JSON:-}" ]; then
+  if [ -f "$VP/tools/selected_sinkable.json" ]; then
+    KERNEL_JSON="$VP/tools/selected_sinkable.json"
+  else
+    KERNEL_JSON="$VP/$BUILD/cgra-gen/selected_kernels.json"
+  fi
+fi
 
 CC=${CC:-gcc}
 CXX=${CXX:-g++}
