@@ -117,3 +117,8 @@ LDPC compact：wall **223.2G → 114.5G ≈ 1.95×**（并行三执行体真实�
 - **但性能不可行（净亏）**：MMSE/demap 是**逐符号 / 逐子载波**运算，下沉后每到符号就一次阵列 run → **run 数爆炸**；实测 slots=16 仿真 **>13 分钟仍未完成**（阵列被极多小 run 淹没）。真机上每 run 的启动/DMA/同步开销 >> 单符号计算，**严重净亏**，比 FFT 更甚（FFT 至少按块批量）。
 - **处置（R3 回退）**：默认清单保持 **42 LDPC + 5 CRC（47 个）**，块核**不纳入默认下沉**；保持 2.73× 基线不回退。`vp/tools/probe_blk_sink.sh` 保留为可编性诊断资产。
 - 与 §3 结论一致：**逐元素/运行期标量的算子（demap/MMSE）不适合“逐次启动阵列”**；其优化应在 **CPU 侧做数学优化**（exp/log/sqrt 查表/SFU 向量化、定点化），而非阵列下沉。
+#### 块级 run_blk + exclude 内层的 run 摊销尝试（2026-12，结论：受 cgracc 限制未达成）
+- **做法**：选外层 `wl_mmse_run_blk`（含 `for n_sc`）为下沉对象，用 C-SELECT `exclude` 排除 4 个逐符号内层核，期望“一次 run 处理整块 n_sc”。（探测 `compile-c --hw-loop` 曾把 `wl_mmse_run_blk` 标为 kernel，故曾判断可块级。）
+- **结果**：`gen_mixed` 下沉内核 48（LDPC42+CRC5+`wl_mmse_run_blk`，exclude 生效），但 cgracc 把 `wl_mmse_run_blk` 实编成 **4 输入/2 输出、86 拍的单点核**（等价 `wl_mmse_sc_blk`），**并未把 `n_sc` 循环编入微码**；host 仍逐子载波 run → run 数 O(n_sc)，VP slots=16 仍 **>9min 未完成**。
+- **结论**：当前 **cgracc 不支持“数组/循环内核”（把 host for 循环 + 数组自动编成微码内循环）**，`--hw-loop` 未生成数组循环核。因此“生成桩 run 摊销=块级一次 run”**在现有编译器下无法达成**；根治需 cgracc 增加数组/循环内核支持，或把算法改写为固定 trip 的批量核。
+- **处置**：回退默认清单为 LDPC+CRC（47），基线 **2.73×** 不变；MMSE/demap 仍 CPU。
