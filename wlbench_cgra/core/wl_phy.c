@@ -630,8 +630,16 @@ static int ph_cb_tx(wl_phy_ctx *p, const uint8_t *payload_bits, int bits,
     return ecb;
 }
 
+/* 运行期迭代上限：<=0（含未初始化）回落编译期宏默认，保证旧行为不变。 */
+static int ph_ldpc_iter(const wl_phy_cfg *c)
+{
+    int n = c ? c->ldpc_iter : 0;
+    return n > 0 ? n : WL_PHY_LDPC_ITER;
+}
+
 /* 单 CB 收端：LLR 合并(含打孔位置置零) -> LDPC 译码 -> CRC24B。 */
-static int ph_cb_rx(wl_phy_ctx *p, wl_cb_meta *m, uint8_t *info_out)
+static int ph_cb_rx(wl_phy_ctx *p, const wl_phy_cfg *c, wl_cb_meta *m,
+                    uint8_t *info_out)
 {
     int32_t rx = 0;
     int i, j, iters, ok;
@@ -646,7 +654,7 @@ static int ph_cb_rx(wl_phy_ctx *p, wl_cb_meta *m, uint8_t *info_out)
         p->llr_cb[idx] = v;
     }
 
-    iters = wl_ldpc_decode(WL_LDPC_Z_HOST, p->llr_cb, WL_PHY_LDPC_ITER, 1,
+    iters = wl_ldpc_decode(WL_LDPC_Z_HOST, p->llr_cb, ph_ldpc_iter(c), 1,
                            p->cw_cb);
     m->iters = iters;
     p->st.ldpc_iters += iters;
@@ -720,10 +728,11 @@ static int ph_cb_finalize(wl_phy_ctx *p, wl_cb_meta *m, uint8_t *cw,
     return ok;
 }
 
-static void ph_cb_rx_pair(wl_phy_ctx *p, wl_cb_meta *m0, wl_cb_meta *m1,
-                          uint8_t *info0, uint8_t *info1)
+static void ph_cb_rx_pair(wl_phy_ctx *p, const wl_phy_cfg *c, wl_cb_meta *m0,
+                          wl_cb_meta *m1, uint8_t *info0, uint8_t *info1)
 {
     int itA, itB, k;
+    int iter = ph_ldpc_iter(c);
 
     if (!s_use_init) {
         for (k = 0; k < WL_LDPC_CGRA_MB; k++) s_use42[k] = 1;
@@ -735,12 +744,12 @@ static void ph_cb_rx_pair(wl_phy_ctx *p, wl_cb_meta *m0, wl_cb_meta *m1,
          * 再 join/finish 二者。任一环节失败则回退下面的同步交错路径。 */
         int ok = 0;
         ph_cb_prepare(p, m0, p->llr_cb);
-        if (wl_ldpc_decode_async_submit(p->llr_cb, WL_PHY_LDPC_ITER, p->cw_cb,
+        if (wl_ldpc_decode_async_submit(p->llr_cb, iter, p->cw_cb,
                                         s_use42) == 0) {
             ph_cb_prepare(p, m1, s_llr_b);
             itA = wl_ldpc_decode_async_finish();
             if (itA >= 0 &&
-                wl_ldpc_decode_async_submit(s_llr_b, WL_PHY_LDPC_ITER, s_cw_b,
+                wl_ldpc_decode_async_submit(s_llr_b, iter, s_cw_b,
                                             s_use42) == 0) {
                 itB = wl_ldpc_decode_async_finish();
                 if (itB >= 0) ok = 1;
@@ -755,7 +764,7 @@ static void ph_cb_rx_pair(wl_phy_ctx *p, wl_cb_meta *m0, wl_cb_meta *m1,
 
     ph_cb_prepare(p, m0, p->llr_cb);
     ph_cb_prepare(p, m1, s_llr_b);
-    wl_ldpc_decode_cgra_mixed_pair(p->llr_cb, s_llr_b, WL_PHY_LDPC_ITER,
+    wl_ldpc_decode_cgra_mixed_pair(p->llr_cb, s_llr_b, iter,
                                    p->cw_cb, s_cw_b, s_use42, s_use42, &itA, &itB);
     ph_cb_finalize(p, m0, p->cw_cb, itA, info0);
     ph_cb_finalize(p, m1, s_cw_b, itB, info1);
@@ -1211,17 +1220,17 @@ rx_block:
         int cb2 = 0;
         for (; cb2 + 1 < n_cb; cb2 += 2) {
             wl_cb_meta *m0 = &p->cb_meta[cb2], *m1 = &p->cb_meta[cb2 + 1];
-            ph_cb_rx_pair(p, m0, m1, p->rx_info + m0->start, p->rx_info + m1->start);
+            ph_cb_rx_pair(p, c, m0, m1, p->rx_info + m0->start, p->rx_info + m1->start);
         }
         if (cb2 < n_cb) {
             wl_cb_meta *m = &p->cb_meta[cb2];
-            ph_cb_rx(p, m, p->rx_info + m->start);
+            ph_cb_rx(p, c, m, p->rx_info + m->start);
         }
     }
 #else
     for (cb = 0; cb < n_cb; cb++) {
         wl_cb_meta *m = &p->cb_meta[cb];
-        ph_cb_rx(p, m, p->rx_info + m->start);
+        ph_cb_rx(p, c, m, p->rx_info + m->start);
     }
 #endif
     PROF_MARK(6);

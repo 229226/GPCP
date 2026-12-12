@@ -478,3 +478,516 @@ gen/wifi_ldpc_648_r12.h: ../../tools/models/wifi_ldpc.py
 	python3 ../../tools/models/wifi_ldpc.py dump-h $@
 
 .PHONY: proto
+
+
+# WLKB 通道的产物断言要用（nm 看符号弱/强、size 看 .bss/.rodata 体积）。
+# make 内建的 NM 是宿主的 `nm`，看不了 riscv ELF，所以这里必须显式指定。
+NM      := $(CROSS)nm
+SIZE    := $(CROSS)size
+
+# smoke/整链 bench 的 seed（`wlbench_bm` / `wlbench_cgra_bm` 共用 -DWL_BM_SEED）。
+# 显式给默认值：此前只有 sim 目标传，单独 `make wlbench_cgra_bm` 时宏为空，
+# WCC_FLAGS_SIG 里也看不到它（同 BUILD 目录改 seed 不重建）。
+WL_BM_SEED  ?= 1
+
+# 1 = wl_fast_zero.o 走 8 字节批量（默认，SoC 提速的关键）；
+# 0 = 退回逐字节实现（与 core 完全一致的参考版）。
+# 只用于 A/B 归因：当 SoC 结果与 host 参考出现极小数值差时，用它把"清零实现"
+# 这个变量单独切掉重跑一次，用结果是否变化来判定差异归因，而不是靠推理。
+# 进 WL_FLAGS_SIG，保证切换开关一定重建 wl_fast_zero.o（不靠 mtime 猜）。
+WL_ZERO_FAST ?= 1
+ifeq ($(WL_ZERO_FAST),0)
+WL_ZERO_BW_DEF := -DWL_FZ_BYTEWISE=1
+else
+WL_ZERO_BW_DEF :=
+endif
+
+# ---- SoC 侧清零原语强符号覆写（bench/wl_fast_zero.c） ----
+# core 的 wl_memzero / ph_zero 是逐字节写；CVA6 的 D-cache 是 write-through，
+# 每个字节 store 一次 AXI 写，于是清 .bss(12.5MB)+PHY ctx(3MB) 吃掉 ~84% 的
+# smoke 仿真时间（PC 直方图实测，见 bench/wl_fast_zero.c 头部）。
+# 优化只做在 SoC 镜像里：这里把 core 的两个清零符号先 globalize 再 weaken，
+# 由 wl_fast_zero.o 的同名强符号接管。**不动 wlbench/wlbench_cgra 的 core**，
+# host 参考与 VP 校准因此保持逐字节口径不变。
+# 两步都要：local 符号必须先 globalize 才能 weaken；对已全局的符号幂等。
+# （与下面 CGRACC_WEAK / ph_viterbi 的弱化替换同一条路径。）
+WL_ZERO_OBJ  := $(BUILD)/wl_fast_zero.o
+# wl_memzero 在 $(BUILD)/wlbench.o（core/wl_rng.c）里；ph_zero 在 $(WL_PHY_OBJ)
+# 里 —— 注意 WL_PHY_OBJ 可能是 wl_phy.o 或它的副本 wl_phy_vit.o。为保证副本
+# 也继承弱化结果，ph_zero 的弱化直接做在 wl_phy.o 上（wl_phy_vit.o 是 cp 它）。
+WL_RNG_ZERO_WEAK := wl_memzero
+WL_PHY_ZERO_WEAK := ph_zero
+
+# SoC 侧清零原语：wl_memzero / ph_zero 的强符号实现（8 字节批量，64 B 展开）。
+# 语义与 core 的逐字节版等价；只为真实核消除 store 风暴。
+$(BUILD)/wl_fast_zero.o: $(BENCH)/wl_fast_zero.c $(WL_FLAGS_STAMP) | $(BUILD)
+	env -u LD_LIBRARY_PATH $(CC) $(CFLAGS) $(WL_ZERO_BW_DEF) -c $< -o $@
+
+# ============================================================================
+# wlbench_cgra 块核 → CGRA 通道（契约 WLKB@1，194 字）
+#
+# **纯新增**：下面所有目标、变量、规则都不会被既有 `wlbench_bm` / 其它 bench
+# 引用；`rm` 掉这些目标即可完全退出本通道，既有 run-wlbench* 一行不受影响。
+#
+# 与 `wb_mixed` 主链通道的关系：同一条机制（cgracc emit → objcopy 弱化 →
+# host_stubs 强符号接管 → HAL），但**独立的 emit 目录**，因为变体
+# `wlbench_cgra/core/wl_crc.c` 与主版不同（`crc24_parity_fold` 收成
+# static inline），微码必须按变体源重新生成。
+# ============================================================================
+WB_CGRA        ?= ../../../wlbench_cgra
+WC_CORE_DIR    := $(WB_CGRA)/core
+WC_INC_DIR     := $(WB_CGRA)/include
+WC_HDR         := $(wildcard $(WC_INC_DIR)/*.h) $(wildcard $(WC_CORE_DIR)/*.h)
+CGRACC_WB_KB   ?= ../../../cgracc/build/wb_cgra_soc
+# 弱化名单**从 emit 产物读**，不硬编码：内核清单以后会变（M2 加 FFT8），
+# 硬编码就会在加核那天静默少弱化一个符号。
+CGRACC_WEAK_KB ?= $(shell sed -n 's/^CGRACC_WEAK := //p' $(CGRACC_WB_KB)/partition.mk 2>/dev/null)
+# M1 内核子集：只 CRC（白名单，绝不整目录编译——变体 core/ 正被用户改动）
+WLKB_CORE_SRCS := $(WC_CORE_DIR)/wl_crc.c
+# 编译期口径（进 stamp，切换必重建）
+WLKB_SEL       ?= 3
+HOSTCC         ?= cc
+
+WLKB_OBJ        := $(BUILD)/wl_cgra_kbm.o
+# host 参考的可执行名**带 SEL**：`-DWLKB_SEL` 会改变 host 的输出（哪些组跑），
+# 如果两个不同 SEL 共用同一个文件名，make 的 mtime 比较就可能让"sell=1 的
+# golden 由 sel=3 的二进制生成"这种事故静默发生（2026-12 实际踩到一次：
+# smoke golden 写进了 SEL=3 的字，直到逐字比对才暴露）。文件名带上 SEL 之后，
+# 这种混用从"依赖 mtime 的巧合"变成"根本不可能"。
+WLKB_HOST_BIN    = $(BUILD)/wl_cgra_kbm_host_sel$(WLKB_SEL)
+WLKB_CORE_OBJ   := $(BUILD)/wlkcore/$(notdir $(WLKB_CORE_SRCS:.c=.o))
+WLKB_CORE_HOBJ  := $(BUILD)/wlkcore/$(notdir $(WLKB_CORE_SRCS:.c=.host.o))
+WLKB_STUB_OBJ   := $(BUILD)/wl_cgra_stubs.o
+WLKB_TARGET_OBJ := $(BUILD)/cgracc_target.o
+WLKB_ELF        := $(BUILD)/wl_cgra_kbm.elf
+WLKB_BIN        := $(BUILD)/wl_cgra_kbm.bin
+
+# ---- 旗标 stamp：换口径（WLKB_SEL）/ 换 emit 目录 / 换工具链必须重编 ----
+WLKB_FLAGS_STAMP := $(BUILD)/.wlkb_flags
+WLKB_FLAGS_SIG    = WLKB_SEL=$(WLKB_SEL) WB_CGRA=$(WB_CGRA) \
+                    CGRACC_WB_KB=$(CGRACC_WB_KB) CC=$(CC) CFLAGS=$(CFLAGS)
+
+$(WLKB_FLAGS_STAMP): FORCE | $(BUILD)
+	@mkdir -p $(dir $@)
+	@printf '%s\n' '$(WLKB_FLAGS_SIG)' > $@.new
+	@if cmp -s $@.new $@; then rm -f $@.new; else mv $@.new $@; fi
+
+# ---- emit（cgracc）：产物进独立目录 $(CGRACC_WB_KB) ----
+# 用 `--src <单个文件>` 而不是整目录：`compile-c --auto` 的扫描入口是单文件
+# （`compile_c_scan(src=file)`），整目录在 WSL 下会走到 clang 失败分支；而
+# 我们的内核子集本来就是白名单（只有 wl_crc.c），单文件既正确又更快。
+# 全路径：cgracc 会在 /mnt/d 与 Windows 路径之间转换，相对路径最容易踩到
+# "clang 写不出 /tmp/*.ll" 那类问题。
+#
+# ⚠ emitter 的输出路径**必须传绝对路径**。2026-12 踩过：这里曾经传
+# `$(notdir $(CGRACC_WB_KB))`（裸名 `wb_cgra_soc`，丢了 `build/`），而 emit 的
+# recipe 又 `cd` 进 `../../..//cgracc` 执行，于是产物落到 `cgracc/wb_cgra_soc/`，
+# 而构建/契约检查读的是 `cgracc/build/wb_cgra_soc/` —— 后果是"改了源、emit 白跑
+# 90 s、通道继续跑旧微码、stamp 却宣告新鲜"，而且 `partition.mk` 也是旧的 ⇒
+# 以后白名单加核时新符号不会被弱化、桩不接管、静默退回 CPU 跑，门还 PASS。
+# 同文件的 `--src/--target-path/-I` 早就用 `$(abspath …)`，所以"绝对路径不安全"
+# 的顾虑在这里不成立。
+WLKB_EMIT_ARGS := compile-c --auto \
+    --src $(abspath $(WLKB_CORE_SRCS)) \
+    --arch gpcp_4x4 --target-path $(abspath ../../compiler/targets) \
+    --max-prog-words 16384 \
+    -I $(abspath $(WC_INC_DIR)) -I $(abspath $(WC_CORE_DIR)) \
+    --emit-host $(abspath $(CGRACC_WB_KB)) --emit-build $(abspath $(CGRACC_WB_KB))
+
+# 切段墙钟预算必须显式给定，并且进 stamp：预算决定切段搜索走多远，直接影响
+# 微码内容。默认 20 s 在冷启动 emit 时会让 crc24b_tail 的切段搜索超时
+# （"预算耗尽" → 保留主机），manifest 只剩 4 个核，cgra-stubs-kb 的 5 核契约
+# 检查必 FAIL——2026-12 冷启动实测：默认预算下 emit 83 s、4 核；600 s 下 5 核、
+# 约 200 s，且连续两次 emit 产物逐字相同（搜索完整跑完，结果确定）。
+# 不要降回默认值；改这个值等于换口径，stamp 会因签名变化自动重 emit。
+WLKB_EMIT_ENV := CGRA_CUT_BUDGET_S=600
+
+# emit 产物清单（落位断言用）
+WLKB_EMIT_PRODUCTS := host_stubs.c kernels.h manifest.json partition.mk cgracc_target.h
+
+# .emit_stamp 的内容 = emit 命令行 + 被扫源/头的 sha256 + model.yaml 的 sha256
+# + cgracc 版本。防的是"变体源或编译器改了却没重 emit，静默跑旧微码"——
+# 变体 wl_crc.c 已与主版不同，这条不是假想风险。
+#
+# 落位断言（写在 recipe 末尾，**每次**都跑，不只是 emit 之后）：
+#   1) 产物确实存在于 $(CGRACC_WB_KB) —— 拦住"emit 落到别处"；
+#   2) 产物不比 stamp 旧 —— 拦住"stamp 宣告新鲜但产物是上一次的"。
+# `mv $@.new $@` 是同目录 rename，保留 `$@.new` 的 mtime（emit 之前），
+# 所以正常路径下产物永远比 stamp 新，断言为真；一旦 emit 跑去别处，
+# 产物 mtime 不刷新、或者文件根本不存在，两条断言必有一条炸。
+WLKB_EMIT_LANDED = @ok=1; for f in $(WLKB_EMIT_PRODUCTS); do \
+	   test -f $(CGRACC_WB_KB)/$$f || { echo "[wlkb] FAIL emit 未落到 $(CGRACC_WB_KB)：缺 $$f" >&2; ok=0; }; \
+	done; \
+	test $$ok -eq 1 || exit 1; \
+	test $(CGRACC_WB_KB)/host_stubs.c -nt $(CGRACC_WB_KB)/.emit_stamp || { \
+	   echo "[wlkb] FAIL 产物比 $(CGRACC_WB_KB)/.emit_stamp 旧（stamp 谎报新鲜，emit 很可能落了别处）" >&2; exit 1; }; \
+	echo "[wlkb] emit 落位 OK：$(CGRACC_WB_KB) 下 $(words $(WLKB_EMIT_PRODUCTS)) 个产物齐全且不比 stamp 旧"
+
+$(CGRACC_WB_KB)/.emit_stamp: $(WLKB_CORE_SRCS) $(WC_HDR) \
+                             ../../compiler/targets/gpcp_4x4/model.yaml FORCE
+	@mkdir -p $(CGRACC_WB_KB)
+	@sig=$$( { echo '$(WLKB_EMIT_ENV) $(WLKB_EMIT_ARGS)'; \
+	    sha256sum $(WLKB_CORE_SRCS) $(WC_HDR) ../../compiler/targets/gpcp_4x4/model.yaml 2>/dev/null | sha256sum | cut -d' ' -f1; \
+	    git -C ../../../cgracc rev-parse --short HEAD 2>/dev/null || echo unknown; } ); \
+	 printf '%s\n' "$$sig" > $@.new; \
+	 if cmp -s $@.new $@; then rm -f $@.new; echo "[wlkb] emit stamp 未变，跳过 emit"; else \
+	   echo "[wlkb] emit 变，重新生成 $(CGRACC_WB_KB)（约 200 s）"; \
+	   ( cd ../../../cgracc && env -u LD_LIBRARY_PATH PYTHONPATH=. $(WLKB_EMIT_ENV) python3 -m cgracc $(WLKB_EMIT_ARGS) ) \
+	     || { rm -f $@.new; exit 1; }; \
+	   mv $@.new $@; fi
+	$(WLKB_EMIT_LANDED)
+
+# 前置门：毫秒级的"桩调用序列是否符合 RTL 硬件契约"静态检查。
+# 放在编译之后、仿真之前——序列不合形状就别浪费一次 Verilator 运行。
+.PHONY: cgra-stubs-kb
+cgra-stubs-kb: $(CGRACC_WB_KB)/.emit_stamp
+	@python3 ../../../cgracc/tools/check_stub_contract.py $(CGRACC_WB_KB)
+	@python3 -c 'import json,sys; m=json.load(open("$(CGRACC_WB_KB)/manifest.json")); n=[k["name"] for k in m]; \
+	  want=["crc24_parity","crc24_step","crc24_tail","crc24b_step","crc24b_tail"]; \
+	  miss=[w for w in want if w not in n]; \
+	  sys.exit("[wlkb] FAIL manifest 缺少内核: %s"%miss) if miss else \
+	  print("[wlkb] manifest OK: %d kernels = %s"%(len(n), ",".join(n)))'
+
+# ---- host 参考 / golden 生成器（同一份 bench 源，链变体真实 C 内核）----
+# 静态模式规则：`%` 是 SEL，`$*` 直接进 -DWLKB_SEL，保证"文件名里的 SEL"与
+# "编进去的 SEL"永远一致。
+#
+# 注意（2026-12 踩过）：GNU make 的**目标专属变量只在 recipe 里生效，不会
+# 影响 prerequisite 列表**（prereq 在解析期就展开了）。所以这里不能用
+# `wl_cgra_kb_golden: WLKB_SEL := 3` 去控制依赖名——必须把两个 SEL 的二进制
+# 显式写成两个具名目标，golden 目标直接依赖自己那个名字。
+$(BUILD)/wl_cgra_kbm_host_sel%: $(BENCH)/wl_cgra_kbm.c $(WLKB_CORE_SRCS) \
+                                $(WC_HDR) $(WLKB_FLAGS_STAMP) | $(BUILD)
+	env -u LD_LIBRARY_PATH $(HOSTCC) -O2 -std=c11 -Wall -Wextra \
+	    -ffp-contract=off -DWLKB_HOST -DWLKB_SEL=$* \
+	    -I$(WC_INC_DIR) -I$(WC_CORE_DIR) \
+	    $(BENCH)/wl_cgra_kbm.c $(WLKB_CORE_SRCS) -o $@
+
+WLKB_HOST_SEL3 := $(BUILD)/wl_cgra_kbm_host_sel3
+WLKB_HOST_SEL1 := $(BUILD)/wl_cgra_kbm_host_sel1
+
+# golden 首行把"怎么生成、什么源、什么契约版本"钉死：改动即失效可查。
+# golden 是**真实的文件目标**（不是 .PHONY 别名）：这样门禁读的是文件本身，
+# 一旦文件被人改过，门外层不会"顺手重算一遍把漂移抹掉"——门才有能力发现
+# golden 漂移。别名目标只是方便调用，永远依赖同名文件。
+WLKB_GOLDEN_DIR := $(BENCH)/golden
+WLKB_GOLDEN     := $(WLKB_GOLDEN_DIR)/wl_cgra_kb.txt
+WLKB_GOLDEN_SMK := $(WLKB_GOLDEN_DIR)/wl_cgra_kb_smoke.txt
+
+$(WLKB_GOLDEN): $(WLKB_HOST_SEL3)
+	@mkdir -p $(WLKB_GOLDEN_DIR)
+	@{ printf '# WLKB@1 golden  spec=schema1/nwords194  sel=3  cmd="make -C sw/soc wl_cgra_kb_golden"\n'; \
+	   printf '# bench_sha256=%s\n' "$$(sha256sum $(BENCH)/wl_cgra_kbm.c | cut -d' ' -f1)"; \
+	   printf '# wl_crc_sha256=%s\n' "$$(sha256sum $(WLKB_CORE_SRCS) | cut -d' ' -f1)"; \
+	   printf '# cgracc_emit=%s\n' '$(CGRACC_WB_KB)'; \
+	   $(WLKB_HOST_SEL3); } > $@
+	@echo "[wlkb] golden 重算 -> $@ ($$(wc -l < $@) 行，含 4 行注释)"
+
+$(WLKB_GOLDEN_SMK): $(WLKB_HOST_SEL1)
+	@mkdir -p $(WLKB_GOLDEN_DIR)
+	@{ printf '# WLKB@1 golden  spec=schema1/nwords194  sel=1  cmd="make -C sw/soc wl_cgra_kb_golden_smoke"\n'; \
+	   printf '# bench_sha256=%s\n' "$$(sha256sum $(BENCH)/wl_cgra_kbm.c | cut -d' ' -f1)"; \
+	   printf '# wl_crc_sha256=%s\n' "$$(sha256sum $(WLKB_CORE_SRCS) | cut -d' ' -f1)"; \
+	   printf '# cgracc_emit=%s\n' '$(CGRACC_WB_KB)'; \
+	   $(WLKB_HOST_SEL1); } > $@
+	@echo "[wlkb] golden 重算 -> $@ (sel=1)"
+
+.PHONY: wl_cgra_kbm_host wl_cgra_kb_golden wl_cgra_kb_golden_smoke
+wl_cgra_kbm_host: $(WLKB_HOST_BIN)
+wl_cgra_kb_golden: $(WLKB_GOLDEN)
+wl_cgra_kb_golden_smoke: $(WLKB_GOLDEN_SMK)
+
+# ---- SoC 镜像：变体核（弱） + cgracc 桩（强） + 目标运行时 ----
+# `-DWL_CGRA_LEAF=1` 与既有 wlbench 混合构建同口径；`-fno-inline` 是硬要求：
+# 放开内联会让 GCC 把叶核内联进 stub 调用点，弱符号替换就失效了
+# （sw/soc/Makefile 头部记着"放开内联后 smoke 306/309"的实测）。
+$(WLKB_CORE_OBJ): $(WLKB_CORE_SRCS) $(WC_HDR) $(WLKB_FLAGS_STAMP) | $(BUILD)
+	@mkdir -p $(dir $@)
+	env -u LD_LIBRARY_PATH $(CC) $(CFLAGS) -I$(WC_INC_DIR) -I$(WC_CORE_DIR) \
+	    -DWL_CGRA_LEAF=1 -fno-inline -c $< -o $@
+
+# local 符号必须先 globalize 才能 weaken；对已全局符号幂等。两步都做。
+$(WLKB_CORE_HOBJ): $(WLKB_CORE_OBJ) $(CGRACC_WB_KB)/partition.mk
+	cp $< $@
+	@test -n "$(CGRACC_WEAK_KB)" || { \
+	   echo "缺少 $(CGRACC_WB_KB)/partition.mk 的 CGRACC_WEAK" >&2; exit 1; }
+	@for s in $(CGRACC_WEAK_KB); do \
+	   env -u LD_LIBRARY_PATH $(OBJCOPY) --globalize-symbol=$$s $@ || exit 1; \
+	   env -u LD_LIBRARY_PATH $(OBJCOPY) --weaken-symbol=$$s $@ || exit 1; \
+	done
+
+$(WLKB_STUB_OBJ): $(CGRACC_WB_KB)/host_stubs.c $(CGRACC_WB_KB)/kernels.h \
+                  $(CGRACC_WB_KB)/cgracc_target.h $(CGRACC_WB_KB)/partition.mk \
+                  $(CGRACC_WB_KB)/.emit_stamp
+	env -u LD_LIBRARY_PATH $(CC) $(CFLAGS) -I$(CGRACC_WB_KB) -c $< -o $@
+
+$(WLKB_OBJ): $(BENCH)/wl_cgra_kbm.c ../include/perf.h $(WLKB_FLAGS_STAMP)
+	env -u LD_LIBRARY_PATH $(CC) $(CFLAGS) -DWLKB_HAS_STUBS -DWLKB_SEL=$(WLKB_SEL) \
+	    -c $< -o $@
+
+# 链接：与 wlbench_bm 同款（link_wlbench.ld 保证 .bss 不撞结果区）。
+# 不链 wlbench.o / wl_phy.o / wl_state ⇒ .bss 只有 bench 自己的几十字节，
+# 所以 `WL_BSS_CLEAR` 保持默认 1，start.S 的 64B 清零只跑几十拍。
+$(WLKB_ELF): start.S link_wlbench.ld $(WLKB_OBJ) $(WLKB_CORE_HOBJ) \
+             $(WLKB_STUB_OBJ) $(WLKB_TARGET_OBJ)
+	env -u LD_LIBRARY_PATH $(CC) $(CFLAGS) $(LDFLAGS_WB) start.S \
+	    $(WLKB_OBJ) $(WLKB_CORE_HOBJ) $(WLKB_STUB_OBJ) $(WLKB_TARGET_OBJ) -o $@
+	env -u LD_LIBRARY_PATH $(OBJDUMP) -d $@ > $(BUILD)/wl_cgra_kbm.dis
+
+$(WLKB_BIN): $(WLKB_ELF)
+	env -u LD_LIBRARY_PATH $(OBJCOPY) -O binary $< $@
+	@ls -l $@
+
+.PHONY: wl_cgra_kbm
+wl_cgra_kbm: $(WLKB_BIN)
+
+# ---- 产物级断言：弱/强配对 + .bss < 4 KB + 微码真在镜像里 ----
+# 这三条是"通道没被悄悄改坏"的机器化证据：
+#   1) 5 个核在 *.host.o 里是 W、在 host_stubs.o 里是 T ⇒ 弱符号替换生效；
+#   2) .bss < 4 KB ⇒ 没有把 wl_state 那类 MB 级结构链进来（R4）；
+#   3) 微码符号在镜像的 .rodata 里 ⇒ 阵列真的会收到程序，不是空跑。
+WLKB_BSS_MAX := 4096
+.PHONY: wl_cgra_kb_sym
+wl_cgra_kb_sym: $(WLKB_ELF) $(WLKB_CORE_HOBJ) $(WLKB_STUB_OBJ)
+	@set -e; \
+	for s in $(CGRACC_WEAK_KB); do \
+	  a=$$(env -u LD_LIBRARY_PATH $(NM) $(WLKB_CORE_HOBJ) 2>/dev/null | awk -v s=$$s '$$3==s{print $$2}'); \
+	  b=$$(env -u LD_LIBRARY_PATH $(NM) $(WLKB_STUB_OBJ) 2>/dev/null | awk -v s=$$s '$$3==s{print $$2}'); \
+	  test "$$a" = "W" || { echo "[wlkb] FAIL $$s 在 $(WLKB_CORE_HOBJ) 不是弱符号（$$a）" >&2; exit 1; }; \
+	  test "$$b" = "T" || { echo "[wlkb] FAIL $$s 在 $(WLKB_STUB_OBJ) 不是强符号（$$b）" >&2; exit 1; }; \
+	  echo "[wlkb] sym OK  $$s: host.o=$$a  stubs.o=$$b"; \
+	done; \
+	bss=$$(env -u LD_LIBRARY_PATH $(SIZE) -A $(WLKB_ELF) | awk '$$1==".bss"{print $$2}'); \
+	test -n "$$bss" || { echo "[wlkb] FAIL 找不到 .bss" >&2; exit 1; }; \
+	test $$bss -lt $(WLKB_BSS_MAX) || { echo "[wlkb] FAIL .bss=$$bss >= $(WLKB_BSS_MAX)（R4：别把 MB 级结构链进来）" >&2; exit 1; }; \
+	echo "[wlkb] size OK .bss=$$bss B (< $(WLKB_BSS_MAX))"; \
+	ro=$$(env -u LD_LIBRARY_PATH $(SIZE) -A $(WLKB_ELF) | awk '$$1==".rodata"{print $$2}'); \
+	test -n "$$ro" || { echo "[wlkb] FAIL 找不到 .rodata" >&2; exit 1; }; \
+	test $$ro -gt 20000 || { echo "[wlkb] FAIL .rodata=$$ro 太小，微码没进镜像" >&2; exit 1; }; \
+	n=$$(env -u LD_LIBRARY_PATH $(NM) $(WLKB_ELF) | grep -c -E ' [rR] crc24(b)?_(step|tail|parity)_prog$$' || true); \
+	test $$n -ge 5 || { echo "[wlkb] FAIL 镜像里只找到 $$n 个微码符号（需 5）" >&2; exit 1; }; \
+	echo "[wlkb] rodata OK $$ro B, 微码符号 $$n/5"
+
+clean:
+	rm -rf $(BUILD)
+
+.PHONY: all clean rach
+
+# slot scheduler: needs the trap vector (timer + PLIC) startup
+$(BUILD)/slot_rtos.elf: slot_rtos.c start_irq.S link.ld | $(BUILD)
+	env -u LD_LIBRARY_PATH $(CC) $(CFLAGS) $(LDFLAGS) start_irq.S $< -o $@
+	env -u LD_LIBRARY_PATH $(OBJDUMP) -d $@ > $(BUILD)/slot_rtos.dis
+
+# slot-scheduled SSB: P0.2 sample-level chain driven by the CLINT slot timer
+$(BUILD)/ssb_slot_bm.elf: ssb_slot_bm.c start_irq.S link.ld | $(BUILD)
+	env -u LD_LIBRARY_PATH $(CC) $(CFLAGS) $(LDFLAGS) start_irq.S $< -o $@
+	env -u LD_LIBRARY_PATH $(OBJDUMP) -d $@ > $(BUILD)/ssb_slot_bm.dis
+# P1 real-mapping SSB benchmark: needs the inverse rate-match LUT header
+$(BUILD)/ssb_fid_bm.elf: ssb_fid_bm.c start.S link.ld ssb_stages.inc | $(BUILD)
+	@mkdir -p $(BUILD)
+	env -u LD_LIBRARY_PATH $(CC) $(CFLAGS) -I../../tools $(LDFLAGS) start.S $< -o $@
+	env -u LD_LIBRARY_PATH $(OBJDUMP) -d $@ > $(BUILD)/ssb_fid_bm.dis
+
+# PDSCH full receive chain: needs the generated CN/BN microcode headers
+$(BUILD)/pdsch_full_bm.elf: pdsch_cn_prog.h pdsch_bn_prog.h pdsch_stages.inc
+# G2/B5 PDSCH self-loop: 收发两侧都在一个程序里（编码表 + CN/BN 微码 + FFT 镜像）
+$(BUILD)/pdsch_loop_bm.elf: pdsch_cn_prog.h pdsch_bn_prog.h ../include/ldpc_enc_tables.h \
+		fft_stage_prog.h fft_block_prog.h pdsch_stages.inc ldpc_enc_bg2_zc20_prog.h
+$(BUILD)/pusch_bm.elf: pdsch_cn_prog.h pdsch_bn_prog.h pusch_stages.inc
+
+# DFT-s-OFDM variant: 360-point IDFT deprecoding, integer Q20 table.
+$(BUILD)/pusch_tp_bm.elf: pusch_bm.c start.S link.ld pusch_idft_tab.h pusch_stages.inc pdsch_cn_prog.h pdsch_bn_prog.h | $(BUILD)
+	env -u LD_LIBRARY_PATH $(CC) $(CFLAGS) -DTP $(LDFLAGS) start.S $(BENCH)/pusch_bm.c -o $@
+	env -u LD_LIBRARY_PATH $(OBJDUMP) -d $@ > $(BUILD)/pusch_tp_bm.dis
+
+# CSI-RS + CQI report (no LDPC, no DMA; FFT + 80-point LS estimate)
+$(BUILD)/csi_bm.elf: csi_bm.c start.S link.ld csi_cqi_tab.h csi_stages.inc | $(BUILD)
+	env -u LD_LIBRARY_PATH $(CC) $(CFLAGS) $(LDFLAGS) start.S $(BENCH)/csi_bm.c -o $@
+	env -u LD_LIBRARY_PATH $(OBJDUMP) -d $@ > $(BUILD)/csi_bm.dis
+
+# 2x2 MIMO channel estimation (two antennas, FDM pilots)
+$(BUILD)/mimo_ce_bm.elf: mimo_ce_bm.c start.S link.ld | $(BUILD)
+	env -u LD_LIBRARY_PATH $(CC) $(CFLAGS) $(LDFLAGS) start.S $(BENCH)/mimo_ce_bm.c -o $@
+	env -u LD_LIBRARY_PATH $(OBJDUMP) -d $@ > $(BUILD)/mimo_ce_bm.dis
+
+# 2x2 MMSE receiver (channel estimate + per-RE solve + hard bits)
+$(BUILD)/mimo_bm.elf: mimo_bm.c start.S link.ld mmse_2x1_prog.h mimo_stages.inc | $(BUILD)
+	env -u LD_LIBRARY_PATH $(CC) $(CFLAGS) $(LDFLAGS) start.S $(BENCH)/mimo_bm.c -o $@
+	env -u LD_LIBRARY_PATH $(OBJDUMP) -d $@ > $(BUILD)/mimo_bm.dis
+
+# HARQ: same full-chain source, compiled for two RV transmissions
+$(BUILD)/pdsch_harq_bm.elf: pdsch_full_bm.c start.S link.ld pdsch_cn_prog.h pdsch_bn_prog.h | $(BUILD)
+	env -u LD_LIBRARY_PATH $(CC) $(CFLAGS) -DHARQ_TX=2 $(LDFLAGS) start.S $(BENCH)/pdsch_full_bm.c -o $@
+	env -u LD_LIBRARY_PATH $(OBJDUMP) -d $@ > $(BUILD)/pdsch_harq_bm.dis
+
+# P4 MCS-driven downlink: same full-chain source with 16QAM max-log demapping.
+# Its own RESULT_BASE (0x80070000) is clear of .bss -- keep the rule complete.
+$(BUILD)/pdsch_16qam_bm.elf: pdsch_full_bm.c start.S link.ld pdsch_cn_prog.h pdsch_bn_prog.h | $(BUILD)
+	env -u LD_LIBRARY_PATH $(CC) $(CFLAGS) -DQAM16 $(LDFLAGS) start.S $(BENCH)/pdsch_full_bm.c -o $@
+	env -u LD_LIBRARY_PATH $(OBJDUMP) -d $@ > $(BUILD)/pdsch_16qam_bm.dis
+
+# 64QAM variant of the same source; its RESULT_BASE is also 0x80070000.
+$(BUILD)/pdsch_64qam_bm.elf: pdsch_full_bm.c start.S link.ld pdsch_cn_prog.h pdsch_bn_prog.h | $(BUILD)
+	env -u LD_LIBRARY_PATH $(CC) $(CFLAGS) -DQAM64 $(LDFLAGS) start.S $(BENCH)/pdsch_full_bm.c -o $@
+	env -u LD_LIBRARY_PATH $(OBJDUMP) -d $@ > $(BUILD)/pdsch_64qam_bm.dis
+
+# PDCCH: inverse rate-matching LUTs are generated from the Python model
+gen/pdcch_luts.h: ../../tools/gen/gen_pdcch_luts.py ../../tools/gen/gen_luts.py ../../tools/models/nr_pbch.py
+	python3 ../../tools/gen/gen_pdcch_luts.py gen/pdcch_luts.h
+
+$(BUILD)/pdcch_bm.elf: pdcch_luts.h polar_node_prog.h ssb_fft.inc ../include/gpcp_cgra.h
+
+# G2/B4 PDCCH 自环：发射链（polar 9 级）+ fft4096 IFFT + 接收链（polar SC）
+$(BUILD)/pdcch_loop_bm.elf: pdcch_luts.h polar_node_prog.h \
+		polar_inword_s0_prog.h polar_inword_s1_prog.h polar_inword_s2_prog.h \
+		polar_inword_s3_prog.h polar_inword_s4_prog.h \
+		polar_word_d1_prog.h polar_word_d2_prog.h polar_word_d4_prog.h \
+		polar_word_d8_prog.h fft_stage_prog.h fft_block_prog.h pdcch_stages.inc
+
+# link-e2e: PDCCH (polar) + PDSCH (LDPC) fused in one run -- needs both LUT sets
+$(BUILD)/link_e2e_bm.elf: pdcch_luts.h pdsch_cn_prog.h pdsch_bn_prog.h
+
+# SIB1: same verified PDCCH+PDSCH source, compiled for the SI-RNTI case
+$(BUILD)/sib1_bm.elf: link_e2e_bm.c start.S link.ld pdcch_luts.h pdsch_cn_prog.h pdsch_bn_prog.h | $(BUILD)
+	env -u LD_LIBRARY_PATH $(CC) $(CFLAGS) -DSIB1 $(LDFLAGS) start.S $(BENCH)/link_e2e_bm.c -o $@
+# PUCCH format 0: reuses the PRACH correlation microcode header
+$(BUILD)/pucch_bm.elf: pucch_bm.c start.S link.ld prach_corr_prog.h zc_corr.inc | $(BUILD)
+	env -u LD_LIBRARY_PATH $(CC) $(CFLAGS) $(LDFLAGS) start.S $(BENCH)/pucch_bm.c -o $@
+
+# 真实 kernel tile：由 L1/L2 编译器生成（mmse_2x1 供 run-mimo 的 b = H^H y）
+gen/mmse_2x1_prog.h: ../../cgra/tools/gen_kernel_prog.py ../../cgra/tools/rule_map.py ../../cgra/tools/bank_alloc.py ../../cgra/kernels/mmse_2x1.yaml
+	python3 ../../cgra/tools/gen_kernel_prog.py --spec ../../cgra/kernels/mmse_2x1.yaml
+
+gen/fft_butterfly_prog.h: ../../cgra/tools/gen_kernel_prog.py ../../cgra/tools/rule_map.py ../../cgra/tools/bank_alloc.py ../../cgra/kernels/fft_butterfly.yaml
+	python3 ../../cgra/tools/gen_kernel_prog.py --spec ../../cgra/kernels/fft_butterfly.yaml
+
+# Turbo 粗粒度微码：一次生成 4 张镜像 + 1 张 spad 布局表（cgra/tools/turbo_seq.py）。
+gen/turbo_seq_map.h gen/turbo_fwd32_prog.h gen/turbo_fwd11_prog.h gen/turbo_bwd32_prog.h gen/turbo_bwd11_prog.h &: ../../cgra/tools/turbo_seq.py
+	python3 ../../cgra/tools/turbo_seq.py
+
+# 4096 点 base-4 位反序常量表（ssb_fft.inc 的 rev4 查表）。
+gen/rev4_lut.h: ../../cgra/tools/gen_rev4_lut.py
+	python3 ../../cgra/tools/gen_rev4_lut.py
+
+$(BUILD)/mimo_bm.elf: mmse_2x1_prog.h mimo_stages.inc
+# ============================================================================
+# wlbench_cgra 变体整链 smoke → CGRA CRC 桩（B0@1）
+#
+# **纯新增**：本节的变量/目标/规则不被既有 `wlbench_bm` / WLKB 通道引用；
+# rm 掉本节即完全退出本通道。
+#
+# 与主链 `wlbench_bm`（主仓 wlbench core + wb_mixed）的区别：
+#   - core 换成 `wlbench_cgra/core` 全部 17 个源（C-BLK@1 叶核编排）；
+#   - emit 目录换成 `cgracc/build/wb_cgra_soc`（变体 wl_crc.c 的 5 个 CRC 核）；
+#   - 弱化名单 = emit 的 5 个 CRC + 两个清零原语（wl_memzero / ph_zero，
+#     由 bench/wl_fast_zero.c 强符号接管——12 MB .bss + 3 MB PHY ctx 在
+#     WT D-cache 上逐字节清零会多花 ~50M 拍，超出 3e7 门限）。
+# B0 口径：**只有 CRC 下沉**；MMSE/demap/FFT/LDPC 保持 CPU double/int，
+# 因此 309 字 v5 结果必须与变体 golden 逐字一致（无容差）。
+#
+# ⚠ include 顺序：变体 core 的 `wlbench.h` 在 `$(WCC_INC_DIR)`，与主仓
+# `wlbench/include/wlbench.h` **同名但不同布局**。绝对不能复用含
+# `-I../../../wlbench/include` 的全局 CFLAGS（会先命中主仓头 → 结构体错位
+# 且不报错），所以本节用独立的 `WCC_CFLAGS`，只给变体路径。
+# ============================================================================
+WCC_DIR        ?= ../../../wlbench_cgra
+WCC_CORE_DIR   := $(WCC_DIR)/core
+WCC_INC_DIR    := $(WCC_DIR)/include
+WCC_HDR        := $(wildcard $(WCC_INC_DIR)/*.h) $(wildcard $(WCC_CORE_DIR)/*.h)
+# 与 wlbench_cgra/Makefile 的 CORE_SRC 同一清单（17 个，不含 wl_heavy /
+# wl_phy_fixed —— 它们不在变体 default 主链路内）。
+WCC_CORE_SRCS  := $(WCC_CORE_DIR)/wl_config.c $(WCC_CORE_DIR)/wl_rng.c \
+                  $(WCC_CORE_DIR)/wl_channel.c $(WCC_CORE_DIR)/wl_mac.c \
+                  $(WCC_CORE_DIR)/wl_result.c $(WCC_CORE_DIR)/wl_bench.c \
+                  $(WCC_CORE_DIR)/wl_crc.c $(WCC_CORE_DIR)/wl_ldpc.c \
+                  $(WCC_CORE_DIR)/wl_phy.c $(WCC_CORE_DIR)/wl_fixed.c \
+                  $(WCC_CORE_DIR)/wl_fft_cgra.c $(WCC_CORE_DIR)/wl_ldpc_cgra.c \
+                  $(WCC_CORE_DIR)/wl_mmse_cgra.c $(WCC_CORE_DIR)/wl_demap_cgra.c \
+                  $(WCC_CORE_DIR)/wl_fft_blk.c $(WCC_CORE_DIR)/wl_scalar_blk.c \
+                  $(WCC_CORE_DIR)/wl_map_blk.c
+WCC_CORE_OBJS  := $(WCC_CORE_SRCS:$(WCC_CORE_DIR)/%.c=$(BUILD)/wcccore/%.o)
+
+# 编译口径 = 变体 host（-O2 -std=c11 -ffp-contract=off）+ 裸机三件套 + 叶核/不内联。
+# -fno-inline 是弱符号替换的硬要求（放开内联后 GCC 会把 CRC 调用点内联展开，
+# 桩就接管不到；与主链 Makefile:284-289 的实测结论同源）。
+WCC_CFLAGS := $(ARCH) -O2 -std=c11 -Wall -Wextra -Wpedantic \
+              -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles \
+              -ffp-contract=off -I$(WCC_INC_DIR) -I$(WCC_CORE_DIR) -I../include
+ifeq ($(WL_BSS_CLEAR),0)
+WCC_CFLAGS += -DWL_NO_BSS_CLEAR
+endif
+
+# 弱化名单 = emit 的 5 个 CRC（从 partition.mk 读，不硬编码）+ 2 个清零原语。
+# 链路里同名强符号来自 wl_fast_zero.o / wb_cgra_soc 的 host_stubs.o；如果
+# 弱化漏做，链接期会以 "multiple definition" 失败——不会静默退回 CPU。
+#
+# ⚠ 必须是**递归展开**（`=` 而非 `:=`）：干净检出时 cgracc/build/wb_cgra_soc
+# 不存在，parse 期 sed 读不到 partition.mk。若在 parse 期就把名单拍死，会在
+# 同一次 make 里先 emit 出 partition.mk、再用空名单弱化 → 链接期
+# multiple definition，第二次 make 才成功（2026-12 审查发现的中-1 冷启动问题）。
+# 递归展开让 `$(CGRACC_WEAK_KB)` 在 recipe 执行时（.emit_stamp 已就绪）再取，
+# 单次 make 即完整。
+WCC_WEAK = $(CGRACC_WEAK_KB) wl_memzero ph_zero
+
+WCC_CHAIN_OBJ := $(BUILD)/wlbench_cgra_chain.o
+WCC_BM_OBJ    := $(BUILD)/wlbench_cgra_bm.o
+WCC_STUB_OBJ  := $(BUILD)/wlbench_cgra_stubs.o
+WCC_ELF       := $(BUILD)/wlbench_cgra_bm.elf
+WCC_BIN       := $(BUILD)/wlbench_cgra_bm.bin
+
+# 旗标 stamp：换口径（BSS 清零 / emit 目录 / 工具链 / include 顺序）必须重编，
+# 否则会复用旧旗标编出来的 .o（2026-11 曾因此把 profile 测错）。
+WCC_FLAGS_STAMP := $(BUILD)/.wcc_flags
+WCC_FLAGS_SIG    = WCC_DIR=$(WCC_DIR) CGRACC_WB_KB=$(CGRACC_WB_KB) \
+                   CGRACC_WEAK_KB=$(CGRACC_WEAK_KB) \
+                   WL_BM_SLOTS=$(WL_BM_SLOTS) WL_BM_SEED=$(WL_BM_SEED) \
+                   CC=$(CC) WCC_CFLAGS=$(WCC_CFLAGS)
+
+$(WCC_FLAGS_STAMP): FORCE | $(BUILD)
+	@mkdir -p $(dir $@)
+	@printf '%s\n' '$(WCC_FLAGS_SIG)' > $@.new
+	@if cmp -s $@.new $@; then rm -f $@.new; else mv $@.new $@; fi
+
+$(BUILD)/wcccore/%.o: $(WCC_CORE_DIR)/%.c $(WCC_HDR) $(WCC_FLAGS_STAMP)
+	@mkdir -p $(dir $@)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -DWL_CGRA_LEAF=1 -fno-inline \
+	    -c $< -o $@
+
+# 合并为单目标文件后再统一弱化（顺序同主链：先 globalize 再 weaken，
+# 对已全局符号幂等；local 符号必须先 globalize 才能 weaken）。
+$(WCC_CHAIN_OBJ): $(WCC_CORE_OBJS) $(CGRACC_WB_KB)/.emit_stamp
+	@test -n "$(CGRACC_WEAK_KB)" || { \
+	   echo "缺少 $(CGRACC_WB_KB)/partition.mk 的 CGRACC_WEAK" >&2; exit 1; }
+	env -u LD_LIBRARY_PATH $(CROSS)ld -r -o $@ $(WCC_CORE_OBJS)
+	@for s in $(WCC_WEAK); do \
+	   env -u LD_LIBRARY_PATH $(OBJCOPY) --globalize-symbol=$$s $@ || exit 1; \
+	   env -u LD_LIBRARY_PATH $(OBJCOPY) --weaken-symbol=$$s $@ || exit 1; \
+	done
+
+# 桩（强符号）：与 WLKB 同一 emit 目录、同一编译口径。
+$(WCC_STUB_OBJ): $(CGRACC_WB_KB)/host_stubs.c $(CGRACC_WB_KB)/kernels.h \
+                 $(CGRACC_WB_KB)/cgracc_target.h $(CGRACC_WB_KB)/partition.mk \
+                 $(CGRACC_WB_KB)/.emit_stamp
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) -c $< -o $@
+
+# bench 主体：变体 wlbench.h（309 字 v5 契约）+ cgracc_target.h（HAL 基址）。
+$(WCC_BM_OBJ): $(BENCH)/wlbench_cgra_bm.c $(WCC_INC_DIR)/wlbench.h \
+               $(CGRACC_WB_KB)/cgracc_target.h $(WCC_FLAGS_STAMP)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) \
+	    -DWL_BM_SLOTS=$(WL_BM_SLOTS) -DWL_BM_SEED=$(WL_BM_SEED) -c $< -o $@
+
+# 链接：start.S + link_wlbench.ld（.bss 上限/结果区 ASSERT 与主链同一脚本）。
+# wl_fast_zero.o / cgracc_target.o 复用前面已有的规则（同一 $(BUILD) 目录）。
+$(WCC_ELF): start.S link_wlbench.ld $(WCC_BM_OBJ) $(WCC_CHAIN_OBJ) \
+            $(WCC_STUB_OBJ) $(BUILD)/cgracc_target.o $(BUILD)/wl_fast_zero.o
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(LDFLAGS_WB) start.S \
+	    $(WCC_BM_OBJ) $(WCC_CHAIN_OBJ) $(WCC_STUB_OBJ) \
+	    $(BUILD)/cgracc_target.o $(BUILD)/wl_fast_zero.o -o $@
+	env -u LD_LIBRARY_PATH $(OBJDUMP) -d $@ > $(BUILD)/wlbench_cgra_bm.dis
+
+$(WCC_BIN): $(WCC_ELF)
+	env -u LD_LIBRARY_PATH $(OBJCOPY) -O binary $< $@
+	@ls -l $@
+
+.PHONY: wlbench_cgra_bm
+wlbench_cgra_bm: $(WCC_BIN)

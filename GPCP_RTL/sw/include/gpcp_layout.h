@@ -14,7 +14,7 @@
 #define GPCP_LAYOUT_IDX_BANK_MASK ((GPCP_LAYOUT_BANKS * 2u) - 1u)
 #define GPCP_LAYOUT_PAGE_BANKS   32u
 #define GPCP_LAYOUT_FLAT_MAX     1023u
-#define GPCP_LAYOUT_REGS         8u
+#define GPCP_LAYOUT_REGS         16u
 #define GPCP_LAYOUT_IMEM_CYCLES  512u
 
 #define GPCP_LAYOUT_REGION_IN           0u

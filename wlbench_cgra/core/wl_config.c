@@ -201,6 +201,7 @@ void wl_config_default(wl_config *c)
     c->phy.speed_kmh = 3.0;
     c->phy.fc_ghz = 3.5;
     c->phy.scs_khz = 15.0;
+    c->phy.ldpc_iter = 8;      /* LDPC 译码迭代上限，默认 8 = 旧行为 */
 }
 
 /* 不依赖 libc 的定长错误串写入。 */

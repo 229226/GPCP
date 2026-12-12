@@ -1,0 +1,154 @@
+/* GPCP SoC — wlbench_cgra 变体整链 smoke（B0@1）
+ *
+ * 口径（与 host `wlbench_cgra_host --smoke --seed 1` 完全同参）：
+ *   - 变体主链 `wlbench_cgra/core/wl_phy.c` 整链 TX/RX（1 PRB / 1 UE / 1 slot /
+ *     1 carrier / 1 cell / simplified 信道 / LDPC 1 迭代 / seed=1 / rbg_size=1）；
+ *   - **只有 CRC24A/B 五个标量核下沉到 RTL CGRA**（cgracc 强桩接管变体
+ *     `wl_crc.c` 的弱符号，emit 目录 `cgracc/build/wb_cgra_soc`）；
+ *   - MMSE / demap / FFT / LDPC 全部保持 CPU double/int 实现——这是 B0 阶段
+ *     与变体 golden 逐字一致的唯一保证（不引入 Q14 定点语义）。
+ *
+ * 结果区（RESULT_BASE = 0x81E00000，32-bit words，与主链 smoke 的布局一致）：
+ *   [0 .. WL_RESULT_WORDS)     变体 v5 结果字（当前 309 字，schema 5）
+ *   [WL_RESULT_WORDS + 0]      marker 0x574C4243 ("WLBC")
+ *   [WL_RESULT_WORDS + 1]      slots
+ *   [WL_RESULT_WORDS + 2]      seed
+ *   [WL_RESULT_WORDS + 3]      0x600D 结尾字
+ *   [WL_RESULT_WORDS + 4 .. +67]  64 个 CGRA 性能计数器（perf.h 索引）
+ *   [WL_RESULT_WORDS + 68/+69]    rdinstret 低/高
+ *   [WL_RESULT_WORDS + 70]        cgracc_stub_err（搬运/装载/启动失败次数）
+ *   [WL_RESULT_WORDS + 71]        cgracc_stub_sat（量化饱和次数）
+ * 共 309+72 = 381 个 32-bit 字；tb 侧 `--nwords 191`（64-bit）即可覆盖。
+ *
+ * 与 `run-wlbench-smoke`（主仓 wlbench）的区别：主链用主仓 core；本镜像用变体
+ * core（C-BLK@1 叶核编排 + 变体 CRC）。与 `run-wlbench-cgra-smoke`（WLKB 194 字
+ * 块核通道）的区别：那一个只跑 5 个 CRC 核、不跑整链、不产出 v5 结果字。
+ */
+#include <stdint.h>
+#include <stddef.h>
+
+#include "wlbench.h"
+#include "cgracc_target.h"
+#include "gpcp_cgra.h"
+
+/* freestanding：变体 core 的大结构体赋值可能让 GCC 发射 memcpy/memset；
+ * SoC 裸机没有 libc，这里补最小实现（与 wlbench_bm.c 同款）。 */
+void *memcpy(void *dst, const void *src, size_t n)
+{
+    unsigned char *d = (unsigned char *)dst;
+    const unsigned char *s = (const unsigned char *)src;
+    size_t i;
+    for (i = 0; i < n; i++) d[i] = s[i];
+    return dst;
+}
+
+void *memset(void *dst, int c, size_t n)
+{
+    unsigned char *d = (unsigned char *)dst;
+    size_t i;
+    for (i = 0; i < n; i++) d[i] = (unsigned char)c;
+    return dst;
+}
+
+void *memmove(void *dst, const void *src, size_t n)
+{
+    unsigned char *d = (unsigned char *)dst;
+    const unsigned char *s = (const unsigned char *)src;
+    size_t i;
+    if (d <= s || d >= s + n) {
+        for (i = 0; i < n; i++) d[i] = s[i];
+    } else {
+        for (i = n; i > 0; i--) d[i - 1] = s[i - 1];
+    }
+    return dst;
+}
+
+#define RESULT_BASE   0x81E00000u
+#define EXIT_ADDR     0x40010000u
+#define EXIT_MAGIC    0x600Du
+#define RESULT_MAGIC  0x574C4243u
+
+/* smoke 口径固定 1 slot / seed=1；保留宏以便将来做其它档位时不用改结构。 */
+#ifndef WL_BM_SLOTS
+#define WL_BM_SLOTS 1
+#endif
+#ifndef WL_BM_SEED
+#define WL_BM_SEED 1
+#endif
+
+/* cgracc 桩导出的反向证据（host_stubs.c 里的全局）：搬运/装载/启动失败、
+ * 量化饱和次数。判定器要求两者都为 0。 */
+extern uint32_t cgracc_stub_err;
+extern uint32_t cgracc_stub_sat;
+
+/* ~12.2 MiB：放 .bss（link_wlbench.ld 安排在结果区之前，构建期有 ASSERT）。 */
+static wl_state g_state;
+
+int main(void)
+{
+    wl_config cfg;
+    uint32_t *res = (uint32_t *)RESULT_BASE;
+    int i;
+
+    /* 清 CGRA 性能计数器（PERF_CTRL @ 0x68），让统计只覆盖本次运行 */
+    gpcp_cgra_write(CGRA_TARGET_BASE, 0x0068u, 1u);
+
+    /* 默认配置 + 与 programs/wl_cli.c 的 --smoke 完全同参覆盖
+     * （见 wl_cli.c:334-347；顺序与字段一致，validate 只读不改）。 */
+    wl_config_default(&cfg);
+    cfg.nr_prb = 1;
+    cfg.phy.fixed_prb = 1;
+    cfg.phy.max_prb = 1;
+    cfg.coreset_rb = 1;
+    cfg.n_ue = 1;
+    cfg.slots = WL_BM_SLOTS;
+    cfg.carrier_count = 1;
+    cfg.n_cells = 1;
+    cfg.channel_model = WL_CH_SIMPLIFIED;
+    cfg.phy.ldpc_iter = 1;
+    cfg.seed = WL_BM_SEED;
+    /* 默认 rbg_size=4 超出 smoke 的 1 PRB 带宽；CLI 在 --smoke 里收敛到 1，
+     * wl_state_init 也会 clamp，这里显式写死保证与 host 完全同参。 */
+    cfg.rbg_size = 1;
+    /* wl_cli.c:371-376：邻区模型/调度 slot 从顶层配置同步到 PHY 副本。
+     * 默认值本来就相等（phy.n_cells=1、isolation=40、load=100、slot=0），
+     * 显式同步是为了让"完全同参"不依赖默认值巧合。 */
+    cfg.phy.n_cells = cfg.n_cells;
+    cfg.phy.cell_isolation_db = cfg.cell_isolation_db;
+    cfg.phy.neighbor_load_pct = cfg.neighbor_load_pct;
+    cfg.phy.neighbor_load_var = cfg.neighbor_load_var;
+    cfg.phy.slot = 0;
+
+    /* 变体主链整链：TX -> 信道 -> RX（CRC 五个核经弱符号替换走 CGRA 桩）。 */
+    wl_state_init(&g_state, &cfg);
+    wl_run_to_end(&g_state);
+    (void)wl_result_pack(&g_state, res, WL_RESULT_WORDS);
+
+    /* 尾部协议（与 wlbench_bm.c:276-294 同布局，便于既有/新增 checker 复用） */
+    res[WL_RESULT_WORDS + 0] = RESULT_MAGIC;
+    res[WL_RESULT_WORDS + 1] = (uint32_t)WL_BM_SLOTS;
+    res[WL_RESULT_WORDS + 2] = (uint32_t)WL_BM_SEED;
+    res[WL_RESULT_WORDS + 3] = EXIT_MAGIC;
+
+    /* 64 个性能计数器（perf.h 的索引） */
+    for (i = 0; i < 64; i++)
+        res[WL_RESULT_WORDS + 4 + i] =
+            gpcp_cgra_read(CGRA_TARGET_BASE, 0x0100u + 4u * (uint32_t)i);
+
+    /* 退休指令数（minstret）：CPI 归因用 */
+    {
+        uint64_t instret;
+        __asm__ __volatile__("rdinstret %0" : "=r"(instret));
+        res[WL_RESULT_WORDS + 68] = (uint32_t)instret;
+        res[WL_RESULT_WORDS + 69] = (uint32_t)(instret >> 32);
+    }
+
+    /* 桩反向证据：B0 的唯一下沉通道是 CRC，两个计数都必须为 0。 */
+    res[WL_RESULT_WORDS + 70] = cgracc_stub_err;
+    res[WL_RESULT_WORDS + 71] = cgracc_stub_sat;
+
+    /* 结果区要能被 testbench 从 RAM 直接读到 */
+    __asm__ __volatile__("fence iorw, iorw" ::: "memory");
+    *(volatile uint32_t *)EXIT_ADDR = EXIT_MAGIC;
+    return 0;
+}

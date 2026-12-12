@@ -991,3 +991,123 @@ run-ldpc-enc-cgra: all
 		python3 $(ROOT)/tools/checks/check_ldpc_enc_cgra.py \
 			$(ROOT)/$(OBJ)/ldpc_enc_cgra_bg$${bg}_zc$${zc}.txt $(LDPC_ENC_CGRA_TD); \
 	done
+
+
+# ============================================================================
+# wlbench_cgra 块核 → CGRA 通道（契约 WLKB@1，194 字）
+#
+# 判的是"变体真实块核经 cgracc 桩在 RTL CGRA 上算得对不对"，不是整链结果：
+# 5 个 CRC 块核各连续调 2 次（首装 + 免重装复用 + 4 次换核重装），逐字对
+# golden（同源 host 参考），无容差。周期 ≈3.5e4，仿真 <1 s，只受 Verilator
+# 模型构建（~35 s）主导，所以墙钟 ~40 s。
+#
+# 与 run-wlbench-smoke 完全解耦：独立 BUILD 目录、独立结果区契约、独立判定器。
+# 纯新增——删掉这两个目标即完全退出本通道。
+# ============================================================================
+WLKB_BUILD         := $(ROOT)/build/sw_cgra
+WLKB_SMOKE_BUILD   := $(ROOT)/build/sw_cgra_smoke
+WLKB_CGRACC_DIR    := $(ROOT)/../cgracc/build/wb_cgra_soc
+# tb 侧兜底上限（出错时会挂很久）：预期用量 ~3.5e4，留 50x 余量。
+WLKB_TB_MAX_CYCLES := 2000000
+
+.PHONY: run-wlbench-cgra run-wlbench-cgra-smoke
+
+run-wlbench-cgra: all
+	python3 $(ROOT)/tools/checks/wlkb_spec.py --selfcheck
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra WLKB_SEL=3 \
+	    cgra-stubs-kb wl_cgra_kbm wl_cgra_kb_sym
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc wl_cgra_kb_golden
+	@python3 $(ROOT)/tools/checks/wlkb_spec.py --golden-check \
+	    $(ROOT)/sw/soc/bench/golden/wl_cgra_kb.txt --sel 3
+	env -u LD_LIBRARY_PATH $(BIN) \
+		--load $(WLKB_BUILD)/wl_cgra_kbm.bin@0x80000000 \
+		--results 0x81E00000 --nwords 97 \
+		--max-cycles $(WLKB_TB_MAX_CYCLES) \
+		--dump $(ROOT)/$(OBJ)/wl_cgra_kb_dump.txt
+	python3 $(ROOT)/tools/checks/check_wl_cgra_kb.py \
+		$(ROOT)/$(OBJ)/wl_cgra_kb_dump.txt \
+		--golden $(ROOT)/sw/soc/bench/golden/wl_cgra_kb.txt \
+		--max-cycles 1000000 \
+		--json $(ROOT)/$(OBJ)/wl_cgra_kb_check.json
+
+# 最快档：只 CRC24A 三核各 2 次（K_N=6），改完构建脚本 40 秒内确认通道没断。
+run-wlbench-cgra-smoke: all
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_smoke WLKB_SEL=1 \
+	    cgra-stubs-kb wl_cgra_kbm wl_cgra_kb_sym
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc wl_cgra_kb_golden_smoke
+	@python3 $(ROOT)/tools/checks/wlkb_spec.py --golden-check \
+	    $(ROOT)/sw/soc/bench/golden/wl_cgra_kb_smoke.txt --sel 1
+	env -u LD_LIBRARY_PATH $(BIN) \
+		--load $(WLKB_SMOKE_BUILD)/wl_cgra_kbm.bin@0x80000000 \
+		--results 0x81E00000 --nwords 97 \
+		--max-cycles 200000 \
+		--dump $(ROOT)/$(OBJ)/wl_cgra_kb_smoke_dump.txt
+	python3 $(ROOT)/tools/checks/check_wl_cgra_kb.py \
+		$(ROOT)/$(OBJ)/wl_cgra_kb_smoke_dump.txt \
+		--golden $(ROOT)/sw/soc/bench/golden/wl_cgra_kb_smoke.txt \
+		--max-cycles 200000 \
+		--json $(ROOT)/$(OBJ)/wl_cgra_kb_smoke_check.json
+
+# 变异自检：把 golden 的一个 payload 字改 1 位，判定器必须 FAIL；恢复后必须 PASS。
+# 这是"判定器真的在看字"的唯一机器化证据——没有它，一个恒返回 PASS 的脚本
+# 也能通过所有正常门禁。
+WLKB_MUTATE_IDX ?= 16
+.PHONY: wl_cgra_kb_mutate
+wl_cgra_kb_mutate:
+	@bash $(ROOT)/tools/checks/wl_cgra_kb_mutate.sh $(WLKB_BUILD) $(WLKB_MUTATE_IDX)
+
+# ============================================================================
+# wlbench_cgra 变体**整链** smoke（B0@1）：CRC 五核 → CGRA 桩，其余 CPU
+#
+# 与上面 WLKB 通道的区别：WLKB 只跑 5 个 CRC 块核、判 194 字块核契约；
+# 本目标跑变体 `core/wl_phy.c` 的**完整 TX/信道/RX 链**（C-BLK@1 叶核编排），
+# 判的是 v5 309 字整链结果（对变体 golden 逐字一致）。B0 阶段只有 CRC 下沉，
+# MMSE/demap/FFT/LDPC 保持 CPU double/int——这是与 golden 逐字一致的唯一口径。
+#
+# 结果区布局（32-bit 字）：
+#   [0..309)    v5 结果（schema 5）
+#   [309]       0x574C4243 ("WLBC")
+#   [310]       slots          [311] seed     [312] 0x600D
+#   [313..377)  64 个 CGRA 性能计数器
+#   [377/378]   minstret 低/高
+#   [379/380]   cgracc_stub_err / cgracc_stub_sat
+# 共 381 字 → tb `--nwords 191`（64-bit word，覆盖 382 个 32-bit 字）。
+#
+# 独立 BUILD 目录（不与主链 / WLKB 混产物）。WL_BSS_CLEAR=0 只跳过 start.S 的
+# .bss 清零（Verilator RAM 初值即 0）；wl_state_init 的清零走 wl_fast_zero.o。
+# 单次仿真预期 ~1e7 拍，兜底 3e7（超时先看 dump 的 cycles）。
+#
+# 冷启动（干净检出）：`cgracc/build/` 被 gitignore，wb_cgra_soc 不存在。所以
+# 第一条 recipe 用独立 make 调 `cgra-stubs-kb`——它先按 stamp 补跑 emit（约
+# 200 s，sw/soc 固定 CGRA_CUT_BUDGET_S=600；默认 20 s 会切丢 crc24b_tail、只剩
+# 4 核而契约要 5 核），再执行 check_stub_contract + manifest 检查。**不要**把
+# 这一步并回 bench 构建或改成直接调 check_stub_contract：前者曾因 parse 期弱化
+# 名单为空导致链接 multiple definition（第二次 make 才过），后者在无 emit 目录时
+# 直接 exit 2。单条 `make run-wlbench-cgra-chain-smoke` 必须从零成功。
+# ============================================================================
+WCC_CHAIN_BUILD      := $(ROOT)/build/sw_cgra_chain_smoke
+WCC_CHAIN_MAX_CYCLES := 30000000
+WCC_CHAIN_GOLDEN     := $(ROOT)/../wlbench_cgra/testbench/golden/smoke_s1_seed1.txt
+
+.PHONY: run-wlbench-cgra-chain-smoke
+
+run-wlbench-cgra-chain-smoke: all
+	@# 冷启动安全：生成（必要时 emit ~200 s）并校验 wb_cgra_soc；
+	@# cgra-stubs-kb 自带 check_stub_contract + manifest 检查，不重复前置。
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_chain_smoke cgra-stubs-kb
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_chain_smoke WL_BSS_CLEAR=0 \
+	    WL_BM_SLOTS=1 WL_BM_SEED=1 wlbench_cgra_bm
+	env -u LD_LIBRARY_PATH $(BIN) \
+	    --load $(WCC_CHAIN_BUILD)/wlbench_cgra_bm.bin@0x80000000 \
+	    --results 0x81E00000 --nwords 191 \
+	    --max-cycles $(WCC_CHAIN_MAX_CYCLES) \
+	    --dump $(ROOT)/$(OBJ)/wlbench_cgra_chain_dump.txt
+	python3 $(ROOT)/tools/checks/check_wlbench_cgra_chain.py \
+	    $(ROOT)/$(OBJ)/wlbench_cgra_chain_dump.txt \
+	    --golden $(WCC_CHAIN_GOLDEN) \
+	    --max-cycles $(WCC_CHAIN_MAX_CYCLES) \
+	    --json $(ROOT)/$(OBJ)/wlbench_cgra_chain_check.json

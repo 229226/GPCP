@@ -11,6 +11,10 @@
  *   --result FILE --json FILE   落点参数：由平台层（am/host）摘除并落盘，
  *                               程序层不碰文件，这里只消费其值以保持一致
  *   --quiet                     抑制摘要输出（golden 重算与对账脚本使用）
+ *   --lite                      轻量工作点（6 PRB/1 UE/2 slot/1cc/1cell/simplified）；
+ *                               无值开关，与 --preset 互斥且优先
+ *   --smoke                     冒烟工作点（1 PRB/1 UE/1 slot/1cc/1cell/simplified，
+ *                               ldpc_iter=1）；无值开关，优先于 --lite/--preset
  *   --help | -h
  * 任何其它参数（场景/调度/PHY 其它开关/重负载）都判错，让变体不会暗含
  * 未被构建覆盖的路径。
@@ -113,7 +117,11 @@ void wl_cli_usage(void)
         "  --carriers N                  载波数（1..3，默认 1）\n"
         "  --rank N --tx-ant N --rx-ant N 固定层数/天线数（默认 1/1/1）\n"
         "  --slots N                     时隙数（默认 500；golden 用 200）\n"
-        "  --seed N                      随机种子（默认 1）\n\n"
+        "  --seed N                      随机种子（默认 1）\n"
+        "  --lite                        轻量工作点：6 PRB/1 UE/2 slot/1 载波/1 小区/\n"
+        "                                simplified，seed=1（与 --preset 互斥，优先）\n"
+        "  --smoke                       冒烟工作点：1 PRB/1 UE/1 slot/1 载波/1 小区/\n"
+        "                                simplified，ldpc_iter=1（优先于 --lite）\n\n"
         "[输出]\n"
         "  --result FILE                 结果字块落点（平台层摘除并落盘）\n"
         "  --json FILE                   JSON 摘要落点（平台层摘除并落盘）\n"
@@ -125,6 +133,8 @@ int wl_cli_parse(int argc, char **argv, wl_cli *o)
 {
     wl_config *c;
     int run;
+    int lite = 0;
+    int smoke = 0;
 
     if (o == 0) return WL_CLI_ERR;
     c = &o->cfg;
@@ -143,6 +153,8 @@ int wl_cli_parse(int argc, char **argv, wl_cli *o)
 
         if (strcmp(k, "--help") == 0 || strcmp(k, "-h") == 0) return WL_CLI_HELP;
         if (strcmp(k, "--quiet") == 0) { o->quiet = 1; continue; }
+        if (strcmp(k, "--lite") == 0) { lite = 1; continue; }
+        if (strcmp(k, "--smoke") == 0) { smoke = 1; continue; }
         if (v == 0) {
             wl_emit_str("缺少参数值: ");
             wl_emit_str(k);
@@ -315,6 +327,36 @@ int wl_cli_parse(int argc, char **argv, wl_cli *o)
             return WL_CLI_ERR;
         }
         run++;
+    }
+
+    /* --smoke 优先于 --lite/--preset：解析结束后统一覆盖，保证 host/SoC/golden
+     * 使用同一组最小参数（C-SMOKE@1），ldpc_iter=1 关掉最重的译码迭代。 */
+    if (smoke) {
+        c->nr_prb = 1;
+        c->phy.fixed_prb = 1;
+        c->phy.max_prb = 1;
+        c->coreset_rb = 1;
+        c->n_ue = 1;
+        c->slots = 1;
+        c->carrier_count = 1;
+        c->n_cells = 1;
+        c->channel_model = WL_CH_SIMPLIFIED;
+        c->phy.ldpc_iter = 1;
+        c->seed = 1;
+        /* 默认 rbg_size=4 超出 smoke 的 1 PRB 带宽，收敛到带宽内以满足配置校验。 */
+        c->rbg_size = 1;
+    } else if (lite) {
+        c->nr_prb = 6;
+        c->phy.fixed_prb = 6;
+        c->phy.max_prb = 6;
+        c->n_ue = 1;
+        c->slots = 2;
+        c->carrier_count = 1;
+        c->n_cells = 1;
+        c->channel_model = WL_CH_SIMPLIFIED;
+        c->seed = 1;
+        /* coreset 默认 24 RB 超出 lite 带宽，收敛到带宽内以满足配置校验。 */
+        c->coreset_rb = 6;
     }
 
     /* 邻区模型由 PHY 使用：把顶层配置同步到 PHY 副本。 */

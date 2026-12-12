@@ -235,11 +235,11 @@ enum {
     WL_R_PHY_NMSE_MDB,          /* @unit:mdb @cat:mdb @sign:s */
     WL_R_PHY_SNR_EST_MDB,       /* @unit:mdb @cat:mdb @sign:s */
     WL_R_PHY_RATE_MILLI,        /* @unit:milli @cat:milli @sign:u */
-    WL_R_PHY_FFT_OPS,           /* @unit:count @cat:count @sign:u */
-    WL_R_PHY_LDPC_OPS,          /* @unit:count @cat:count @sign:u */
+    WL_R_PHY_FFT_OPS,           /* @unit:count @cat:perf_work @sign:u */
+    WL_R_PHY_LDPC_OPS,          /* @unit:count @cat:perf_work @sign:u */
     WL_R_PHY_LINKS,             /* @unit:count @cat:count @sign:u */
     WL_R_PHY_PRB_MILLI,         /* @unit:milli @cat:milli @sign:u */
-    WL_R_PHY_LDPC_ITERS,        /* @unit:count @cat:count @sign:u */
+    WL_R_PHY_LDPC_ITERS,        /* @unit:count @cat:perf_work @sign:u */
     WL_R_PHY_END
 };
 
