@@ -1,0 +1,2 @@
+metric exact_frac 1.000000
+RESULT op=crc dtype=q20

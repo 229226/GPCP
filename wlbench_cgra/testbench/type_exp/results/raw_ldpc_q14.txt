@@ -1,0 +1,4 @@
+metric bit_agree 1.000000
+metric ber 0.001548
+metric iters_mean 4.041300
+RESULT op=ldpc dtype=q14

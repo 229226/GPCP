@@ -1,0 +1,9 @@
+metric over2e3_frac_snr10 0.000035
+metric over2e3_frac_snr20 0.000053
+metric over2e3_frac 0.000053
+metric over2e3_frac_pooled 0.000044
+metric median_rel 1.461348873e-07
+metric p99_rel 8.895576459e-06
+metric snr_db 124.570103
+metric sat_cnt 0
+RESULT op=mmse dtype=q24

@@ -1,0 +1,4 @@
+metric bit_agree 1.000000
+metric ber 0.002589
+metric iters_mean 0.000000
+RESULT op=viterbi dtype=f32
