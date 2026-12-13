@@ -174,7 +174,7 @@
   > ⚠️ 已知红门：`run-new-kernels` 因 **stale gen 产物 vs 新 ISA**（committed 的
   > `gen/*_prog.h` 还是旧 32 位编码）FAIL，待 datatype 在途实验重新生成 54 个 gen
   > 文件后自愈，与本缺陷无关。
-- **精度格式基线**：MMSE/demap/FFT/LDPC 的纯算子量化结论见 §8.8（q14 不足；q20/int64 为算子最低；LDPC 42 层端到端待补）。当前 B0 仍保持 CPU double，未下沉。
+- **精度格式基线**：真字长 S1/S2 结论见 §8.8（i8 LLR 安全、i6 边缘、i4 不可用；FFT 用 bfp16；i16 MMSE/channel 严格尾部不达标，待端到端级联）。当前 B0 仍保持 CPU double，未下沉。
 - **`wl_phy_map`**：单核数值正确；整链 VP 构建受多源性能限制，未端到端。
 - **FFT 蝶形**：仅小 n 可调度；n≥4 超路由/中转槽预算。
 - **`wl_phy_demap` / `ph_conv_channel` / `wl_ldpc`**：未达标/未做/编不出（动态下标、建表守卫、变长 alloca、i64+分支）。
@@ -233,69 +233,48 @@ CONFIG_MK=/mnt/d/Data/GPCP/tmp/imem32768.mk FFT_SINK=2 bash wlbench_cgra/tools/r
   `GPCP_RTL/docs/errata-cgra-run-boundary.md`（FIXED）。
 - **VP 精度首测**：VP↔SoC smoke 结果字 309/309 逐字一致（`check_rv_vs_soc.py`）；周期对账
   待标定表重生成（§7"VP 精度首测"条）。
-- **纯算子精度矩阵**：见 §8.8（`type_exp`，host C，91 行）；`215/309` 属 VP tile=4 MMSE 集成实验，不等于纯算子量化。
+- **真字长精度矩阵**：见 §8.8（`type_exp` S1/S2，host C，5313 cells）；`215/309` 属 VP tile=4 MMSE 集成实验，不等于纯算子量化。
 - **已知红门**：`run-new-kernels` FAIL（574/732 汇值全 0）＝ committed `gen/*_prog.h` 旧 32 位
   编码 vs 新 ISA 的 stale 产物，待 datatype 在途实验重生成 54 个 gen 文件后自愈。
-### 8.8 可下沉算子的数据类型精度矩阵（复用既有实验，2026-12-10，host C）
+### 8.8 真字长精度实验：可下沉算子的格式门限（S1/S2，2026-12-13，host C）
 
-> 本节回答“smoke 里剩余算子（MMSE / demap / LDPC / FFT）在什么数值格式下能过精度门限”，
-> 用于下沉选型的一阶筛选；**不是 VP/RTL 端到端结果**。完整 91 行矩阵在
-> `wlbench_cgra/testbench/type_exp/results/type_matrix.md` / `.json`。
+> 回答“算法本身在不同字长/参数下是否可行”，不上 SoC。全部为 host C 参考模型 + double 对照；
+> 判定分两层：数值筛选（EVM/SNR、over2e3≤0.1%、bit_agree）与链路门限（ΔSNR@BLER=10%）。
+> 2026-12-10 的 13 类 `qN` 矩阵是“宽容器小数位扫描”（q8=int32 Q8、q20=int64 Q20），
+> 只作历史 Stage-1 参考：`wlbench_cgra/testbench/type_exp/results/type_matrix.md`。
 
-**实验口径**（引用时必须一并写明，否则数字会被误读）：
+**S1 元素/判决算子全网格（2107 cells，447 pass / 1660 fail，8 并行 28.6 s）**
 
-- **平台/方法**：host C，`type_exp/` 的运行时类型 `nt_kind`；每一步 `add/sub/mul/div` 后
-  **逐级 cast + 饱和**，不是“仅输入量化”。样本量 200k/20k/50k，信道 10/20 dB。
-- **判据**：元素类 `over2e3_frac <= 0.1%`；FFT 改用 `snr_db >= 60 dB`；判决类
-  `bit_agree >= 99.9%`；整数类 `exact_frac == 1.0`。
-- **3 个不同含义的“2e-3”**：本节是“逐样本超差比例”；`mixed_check.py` 是“逐结果字
-  `rel_float`”；`check_layered.py` 是字段级容差——不能混用。
+| 算子 | cells | 通过 | 关键结论 |
+|---|---:|---:|---|
+| MMSE 1×1/2×2/4×4 | 490 | f32 96/98；i16q14 0/196；i16q15 0/196 | 严格 0.1% 尾部下 **16-bit 不够**；f32 可用。4×4 高相关最差 |
+| channel LS/LMMSE | 252 | f32 84/84；i16q14/q15 各 0/84 | 同上；16-bit LSB 对近零分母过粗 |
+| demap QPSK/16/64/256QAM | 1176 | i16q14 113/294；i8 34/294；i6 26/294；i4 18/294 | 误差 i4>i6>i8；严格通过率受 scale/clip 网格限制，高 QAM 需更细定标 |
+| FFT 64–4096 | 189 | f32 42/42；bfp16 21/21；f16 12/42；i16q14 1/42；bf16 0/42 | **bfp16 是 16-bit FFT 的可用路线**；纯 i16q14 需输入 backoff/块定标；bf16 不满足 60 dB |
 
-| 算子 | smoke 实际形态 | 最低可用类型 | 关键实测 | 结论 |
-|---|---|---|---|---|
-| **MMSE** | `wl_mmse_sc_blk` 1×1 单 SC，约 144 次/链 | **q20** | f32 5.80e-5；q14 **4.7430%**、q18 0.3077%、q20 0.0767%、q24 5.3e-5 | q14 不足；q20 是算子最低，但 q20/q24 为 **int64 容器**；系统门限待 LDPC 级联验证 |
-| **demap** | smoke 实测 `qm=6`（64QAM）；type_exp 只做 QAM16 | **q20** | f32 2.5e-5；q14 4.4048%、q18 0.317%、q20 0.0612%；bf16/bfp16 失败 | 同上；QPSK/64QAM 的专项数值仍缺 |
-| **FFT** | smoke `n_fft=64`，块核路径（`n==4096`）**0 次触发** | **q10**（N=64 全 FFT） | f32 140.8 dB；q8 56.4 dB 失败、q10 68.9 dB、q14 87.9 dB；bf16 47.5 dB 失败 | 当前 FFT 不是 smoke 瓶颈；4096 块核数值未测，不能直接外推 |
-| **LDPC** | smoke 用 42 层 compact，`ldpc_iter=1` | **q8**（玩具码 Zc=8/128bit） | q8 及以上 `bit_agree≈1.0`；bf16 0.999982 通过、bfp16 0.995287 失败 | **决定性缺口**：缺“42 层 compact + 量化 LLR”端到端数据；玩具码结论不可外推 |
-| **CRC** | 5 个 CRC 核已下沉，B0 64 次 run | **精确** | 全 dtype `exact_frac=1.0`；B0 非 perf **296/296** | 无精度缺口，已闭环 |
+**S2 真实 5G NR LDPC + 量化 LLR（3206 cells，2513 pass / 693 fail，16 并行 7580.5 s）**
 
-**跨实验口径校正**（根 README 其他处引用时以此为准）：
+- 网格：BG1/BG2 × Zc {2,20,64,128,384} × rate {1/3,1/2,2/3,3/4,0.92} × LLR {i4,i6,i8,i16q14} × alpha {0.75,0.8125} × {AWGN, TDL-C}；precision 3000 + BLER 曲线 96 + 校准 100 + iter 10。Monte Carlo 每点 ≥1e6 bits / ≥100 块错误。
+- **ΔSNR@BLER=10%（相对 double，dB）**：i16q14 中位 **0.031**（p90 0.031，max 0.719）；i8 中位 **0.094**（p90 0.219）；i6 中位 **0.375**（p90 0.719）；i4 中位 **0.906**（p90 1.344）。L3/L4 自检 PASS（单调且 i8/i16≈double）。
+- 精度点通过数：i16q14 587/629、i8 507/629、i6 392/624、i4 327/624；double/f32 全通过。
 
-- `215/309` 是 **VP tile=4 MMSE 集成实验**（Q14 输入/Q22 输出，全链 309 字），不是纯算子量化；
-  `94/309` 只是它的补集，不是独立实验。`3.37G` 是 calib fingerprint 丢失的无效值，
-  `83.81G` 是重标定后的历史 wall；二者都不是 RTL 周期。
-- **B0 变体整链的验收是“296/296 非 `perf_work` 字逐字一致”**（13 个 perf_work 计数器不参与），
-  不要写成“B0 raw 309/309”。`309/309` 属于 VP 47 核（LDPC+CRC slots=16）或主
-  `run-wlbench-smoke`，是另一条判定。
-- `wl_fp32_big` 的 raw `307/309` 不是精度失败：差异仅在 2 个 `perf_work` 字，非 perf 为 296/296。
-- 旧表“f32 0%”是四舍五入，精确 worst group 是 5.80e-05（0.0058%）。
-- `cgra-variant.md` 中 `wl_demap_qam64_blk` 的 `EmitError` **已过时**：当前 QAM64 可编
-  （636 节点 / 157 拍 / 2512 微码字），缺的是数值精度与性能数据。
+**结论（可用于选型）**
 
-**结论与下一步（按优先级）**：
+1. **LLR 推荐 8-bit**：i8 的链路损失中位 0.094 dB（<0.1 dB）；**6-bit 是边缘**（0.375 dB，部分配置 >0.5 dB）；4-bit 不可用（~0.9 dB）。若系统能接受 0.3–0.5 dB 损失，6-bit 可作面积折中。
+2. **LDPC 内部用 i16 Q14/Q15（32-bit 累加）可行**：i16 的 ΔSNR 中位 0.031 dB；需要关注饱和计数，但链路门限通过。
+3. **MMSE/channel 的 16-bit 数据通路过不了“严格算子尾部”**（0.1% 样本超 2e-3）；f32 是安全选择。是否可用 i16 必须由 **MMSE→demap→LDPC 端到端级联**判定，本轮尚未做。
+4. **FFT 选 bfp16**：64–4096 全过 60 dB；纯 i16 Q14 只在特定 backoff 下可用；bf16 不达标。
+5. **旧的 q20/int64“门限”不是硬件结论**：qN 是容器小数位；真字长实验表明 i8 LLR + i16 内部/bfp16 已覆盖主要路线。
 
-1. **当前最稳的格式策略**：MMSE/demap 用 **f32**（误差远低于 2e-3），或保持 CPU double；
-   int32 Q14 已由纯算子 4.74% 与 VP 215/309 双重否定。
-2. **q20 只是“算子门限”，不是“系统门限”**：0.0767% 距 0.1% 门限仅约 1.3× 余量，且经 LDPC
-   放大后能否 296/296 未知；若要求逐点 2e-3 而非“允许 0.1% 样本超差”，q20 也不够。
-3. **P0 待补实验**：① MMSE 1×1 用 smoke 实向量扫 Q12–Q24/f32；② demap QPSK/QAM16/QAM64
-   的硬判与 LLR；③ **42 层 compact LDPC + 量化 LLR 的端到端表**（决定性）；④ FFT 4096 块核数值。
-4. **精度门之外还有性能门**：VP 已证明逐符号 MMSE/demap 下沉 run 爆炸（>13 min），
-   即使精度过关也不应直接下沉；需先做块级/固定 trip 内核（受 cgracc 数组循环、64 字
-   路由中转区、2048 SPAD 限制）。
+**边界与缺口**：host C 简化模型；LDPC 为 BG1/BG2 + 速率匹配（无 HARQ），TDL-C 为块衰落简化；未做 MMSE/demap 量化输出级联进 42 层 LDPC 的端到端表；未上 RTL。原始 per-cell JSON（约 40 MB）未入库，可用下列命令重生成。
 
-**证据索引**：
+```bash
+cd wlbench_cgra/testbench/type_exp
+JOBS=8 sh run_exp2.sh full        # S1，约 30 s
+JOBS=16 sh run_exp2.sh ldpc-full  # S2，约 2.1 h
+```
 
-- 完整矩阵/原始 metric：`wlbench_cgra/testbench/type_exp/results/type_matrix.md`、`type_matrix.json`、`type_exp_raw.json`
-- 逐级量化实现：`wlbench_cgra/testbench/type_exp/qtypes.h`；样本量与类型：`run_type_exp.sh`；报告生成：`report_type_exp.py`
-- 215/309 与根因：`vp/docs/phy-cgra-status.md`
-- B0 整链判定：`GPCP_RTL/sim/soc/build/wlbench_cgra_chain_check.json`（296/296，cycles 9,350,682，
-  array_runs 64，stub 0/0）
-- 容差来源：`wlbench_cgra/docs/cgra-variant.md`、`wlbench_cgra/testbench/result_spec.py`、
-  `wlbench_cgra/tools/check_layered.py`
-
-> ⚠️ `wlbench_cgra/testbench/type_exp/` 目前仍是 **untracked**。本节引用的矩阵与原始数据
-> 只有在把该目录一并提交后才对新 checkout 可见；清理工作区前请先入库。
+证据：`results2/full/summary.md`、`results2/ldpc-full/summary.md`（及同名 `.json`、`grid_*.json`、`repeat_check.json`）。
 
 ## 9. 仓库结构变更（2026-12-07：单仓化 + 子目录改名 GPCP→GPCP_RTL）
 
