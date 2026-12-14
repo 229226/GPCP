@@ -1445,10 +1445,20 @@ module cgra_top #(
 
   genvar gb, gm, gk;
   // 读选择块（addr[10:9]）寄存一拍，与宏已寄存的 rd_out 对齐。
-  logic [1:0] imem_rd_blk_q;
+  // 用 per-lane 的 4-bit one-hot 选择，而不是共享 2-bit 选择位：后者在综合后
+  // 是单根 4097 扇出的网络（pre-layout 上 ~18 ns），one-hot 每位只驱动一个
+  // 64-bit 块的 AND 门，扇出降到 64，且各 lane 的位不同、不会被 opt_merge 合并。
+  (* keep *) logic [3:0] imem_rd_sel_q [0:1][0:15];
   always_ff @(posedge clk or negedge rst_n)
-    if (!rst_n) imem_rd_blk_q <= 2'd0;
-    else        imem_rd_blk_q <= l2_rd_addr[10:9];
+    if (!rst_n) begin
+      for (int b = 0; b < 2; b++)
+        for (int m = 0; m < 16; m++)
+          imem_rd_sel_q[b][m] <= 4'b0001;
+    end else begin
+      for (int b = 0; b < 2; b++)
+        for (int m = 0; m < 16; m++)
+          imem_rd_sel_q[b][m] <= 4'b0001 << l2_rd_addr[10:9];
+    end
   generate
     for (gb = 0; gb < 2; gb++) begin : g_imem_bank
       for (gm = 0; gm < 16; gm++) begin : g_imem_lane
@@ -1472,7 +1482,11 @@ module cgra_top #(
               .rd_out    (blk_rd[gk])
           );
         end
-        assign imem_mrdata[gb][gm] = blk_rd[imem_rd_blk_q];
+        assign imem_mrdata[gb][gm] =
+            ({64{imem_rd_sel_q[gb][gm][0]}} & blk_rd[0]) |
+            ({64{imem_rd_sel_q[gb][gm][1]}} & blk_rd[1]) |
+            ({64{imem_rd_sel_q[gb][gm][2]}} & blk_rd[2]) |
+            ({64{imem_rd_sel_q[gb][gm][3]}} & blk_rd[3]);
       end
     end
   endgenerate

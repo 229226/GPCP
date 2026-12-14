@@ -187,6 +187,13 @@ module cgra_pe (
   assign host_rdata = host_raddr[4] ? acc : rf[host_raddr[3:0]];
   assign link_out   = link;
 
+`ifdef SYNTHESIS
+  // 综合时调试口全部置 0：避免 16×32 的 rf 观测网络进入网表、抬高面积/扇出。
+  assign dbg_rf    = '0;
+  assign dbg_acc   = 32'b0;
+  assign dbg_link  = 32'b0;
+  assign dbg_flags = 32'b0;
+`else
   // 把 16 个寄存器导出给 cgra_array 的每拍 rf trace（纯观测）
   generate
     genvar gi;
@@ -198,6 +205,7 @@ module cgra_pe (
   assign dbg_acc   = acc;
   assign dbg_link  = link;
   assign dbg_flags = 32'b0;
+`endif
 
 endmodule
 
