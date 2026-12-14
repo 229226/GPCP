@@ -39,6 +39,12 @@ set PE_BLACKBOX [expr {[info exists ::env(PE_BLACKBOX)] ? $::env(PE_BLACKBOX) : 
 # PE_ONCE_PE=1 keeps cgra_pe's vector ports (no splitnets) so the peonce
 # top netlist can instantiate the mapped PE by bus ports.
 set PE_ONCE_PE [expr {[info exists ::env(PE_ONCE_PE)] ? $::env(PE_ONCE_PE) : 0}]
+# NO_DFF_MERGE=1 appends -noff to the fast opt pass, preserving replicated
+# DFFs such as the per-lane l1_filling copies.
+set FAST_OPT "-fast -purge"
+if {[info exists ::env(NO_DFF_MERGE)] && $::env(NO_DFF_MERGE) eq "1"} {
+  set FAST_OPT "-fast -noff -purge"
+}
 
 set SV_FILES [lsort [glob -nocomplain -directory $RTL *.sv]]
 if {[llength $SV_FILES] == 0} {
@@ -92,9 +98,9 @@ if {$FLOW eq "lean"} {
   # compile/function sanity before a final `hier` run.
   yosys hierarchy -check -top $DESIGN
   yosys proc
-  yosys opt -fast -purge
+  yosys opt {*}$FAST_OPT
   yosys techmap
-  yosys opt -fast -purge
+  yosys opt {*}$FAST_OPT
   yosys dfflibmap -liberty $LIB
   yosys opt -fast -undriven
   yosys abc -fast -liberty $LIB
@@ -108,9 +114,9 @@ if {$FLOW eq "lean"} {
   # Inline the many tiny cgra_buf wrappers; leave the cgra_pe blackboxes.
   yosys flatten
   yosys proc
-  yosys opt -fast -purge
+  yosys opt {*}$FAST_OPT
   yosys techmap
-  yosys opt -fast -purge
+  yosys opt {*}$FAST_OPT
   yosys dfflibmap -liberty $LIB
   yosys opt -fast -undriven
   yosys abc -D $ABC_D -liberty $LIB \
@@ -120,9 +126,9 @@ if {$FLOW eq "lean"} {
   # separately; flatten the already-mapped netlist only for stat/STA.
   yosys hierarchy -check -top $DESIGN
   yosys proc
-  yosys opt -fast -purge
+  yosys opt {*}$FAST_OPT
   yosys techmap
-  yosys opt -fast -purge
+  yosys opt {*}$FAST_OPT
   yosys dfflibmap -liberty $LIB
   yosys opt -fast -undriven
   # No retime/dch here: they dominate ABC time on the 550k-gate top even
