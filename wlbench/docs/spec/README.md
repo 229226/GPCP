@@ -5,6 +5,9 @@
 > 本文件是总纲。具体判定规则见：
 > - **Spec-F**：[`functional-conformance.md`](functional-conformance.md) —— 功能一致性（对不对）
 > - **Spec-P**：[`performance-measurement.md`](performance-measurement.md) —— 性能测量（快不快 / 省不省）
+>
+> ⚠ **2026-12-14 目标修订**：当前交付物是**体系结构论文**（基站 DU 的信道编码/位域子系统），
+> "商用级通用通信处理器"保留为长期目标；本轮验收以根 `README.md` §2 / §2.1 / §7.0 为准。
 
 ---
 
