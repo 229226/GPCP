@@ -196,4 +196,5 @@ if (!(dma_overlap_enabled() && (g_dma_pages & (1u << (page & 1u))) == 0u)) {
 2. **Viterbi 摊薄 HAL 开销**：唯一可能正收益的路径是"一次 run 跑 T 步"（内核内 hw-loop over t + pm 双缓冲），
    但 64 状态单步已接近寄存器上限，T 步合一的 DFG 风险高。
 3. 若要吃到 DMA/阵列重叠收益，批尺寸需 ≥1 KB 字量级（当前 66 字太小）。
-4. `wl_viterbi_blk.c` 由 `tmp/gen_vblk_io.py` 生成；`tmp/` 不入库，生成器逻辑需另行归档。
+4. ~~`wl_viterbi_blk.c` 的生成器需另行归档~~ → 已迁入 `wlbench_cgra/tools/gen/`（见该目录 README），
+   三个生成器均已参数化并验证可逐字复现现有产物。
