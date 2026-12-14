@@ -30,6 +30,10 @@ perf-summary.csv
 # IDE share-package temp exports
 .trae-html-share-packages/
 
-# 由 cgra/tools/gen_*_prog.py 生成的微码头（make 规则可重建）
-# 注意：已被跟踪的文件不受 ignore 影响，需 `git rm --cached` 才真正停止跟踪（未执行）
+# 由脚本生成的微码头。
+# 注意：**不要**用 `git rm --cached` 把它们移出版本控制 —— 实测 18 个里只有 8 个在
+# Makefile 里有生成规则；cgracc_dot_prog.h / pss_corr_prog.h 仅作为 .elf 的前置依赖列出，
+# cplx_mul_prog.h / mmse_full_prog.h 全仓找不到任何生产者（只被 bench include）。
+# 移除后新克隆会直接构建失败（"No rule to make target" / 缺头）。
+# 本规则仅用于阻止**新增**的生成头被误加入；已跟踪的 18 个继续跟踪。
 sw/soc/gen/*.h
