@@ -117,9 +117,21 @@ def main():
     # the bit-select); remove that space for escaped identifiers.
     text = path.read_text(errors="ignore")
     norm = re.sub(r"(\\[^\s]+)\s+\[", r"\1[", text)
+    # OpenSTA also rejects some escaped identifiers containing `.`/`[`/`$`;
+    # replace every escaped identifier with a plain `_esc_N` name globally.
+    names = {}
+
+    def _rename(match):
+        old = match.group(0)
+        if old not in names:
+            names[old] = f"_esc_{len(names)}"
+        return names[old]
+
+    norm = re.sub(r"\\[^\s(),;]+", _rename, norm)
     if norm != text:
         path.write_text(norm)
-    print(f"expanded {expanded} concatenation assigns, skipped {skipped}")
+    print(f"expanded {expanded} concatenation assigns, skipped {skipped}, "
+          f"renamed {len(names)} escaped identifiers")
 
 
 if __name__ == "__main__":
