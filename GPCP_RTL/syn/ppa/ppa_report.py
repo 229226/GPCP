@@ -103,22 +103,25 @@ def parse_fmax(out_dir, design):
 def measure(out_root, dp, top_key, design):
     out_dir = out_root / f"{dp}_{top_key}"
     status = read_status(out_dir)
-    if status.startswith("FAIL"):
-        return {"status": status, "area_um2": None, "fmax_mhz": None,
-                "cells": None, "macros": None}
     stat = out_dir / "synth_stat.txt"
     area = parse_area(stat)
+    cells = parse_cells(stat)
+    macros = parse_macro_cnt(stat)
+    if status.startswith("FAIL"):
+        # Synthesis may have succeeded even if STA failed; keep the area.
+        return {"status": status, "area_um2": area, "fmax_mhz": None,
+                "cells": cells, "macros": macros}
     if area is None:
         return {"status": "FAIL:no 'Chip area' in synth_stat.txt",
-                "area_um2": None, "fmax_mhz": None, "cells": None,
-                "macros": None}
+                "area_um2": None, "fmax_mhz": None, "cells": cells,
+                "macros": macros}
     fmax = parse_fmax(out_dir, design)
     if fmax is None:
         return {"status": "FAIL:no setup Freq in iEDA report_timing",
                 "area_um2": area, "fmax_mhz": None,
-                "cells": parse_cells(stat), "macros": parse_macro_cnt(stat)}
+                "cells": cells, "macros": macros}
     return {"status": "OK", "area_um2": area, "fmax_mhz": fmax,
-            "cells": parse_cells(stat), "macros": parse_macro_cnt(stat)}
+            "cells": cells, "macros": macros}
 
 
 def fmt(value, spec):
@@ -183,18 +186,19 @@ def main():
             # The baseline is 1.0x by definition on whichever side is OK.
             x_pe_area = 1.0 if pe["status"] == "OK" else None
             x_pe_fmax = 1.0 if pe["status"] == "OK" else None
-            x_arr_area = 1.0 if arr["status"] == "OK" else None
+            x_arr_area = 1.0 if isinstance(arr["area_um2"], (int, float)) else None
             x_arr_fmax = 1.0 if arr["status"] == "OK" else None
         rtl_dir = f"rtl/cgra" if dp == "i32" else (
             "rtl/cgra_f32" if dp == "fp32" else "rtl/cgra_i64")
         arr_ok = arr["status"] == "OK"
-        arr_logic = arr["area_um2"] if arr_ok else arr["status"]
-        arr_spad = args.spad_area_um2 if arr_ok else None
-        arr_macro_cnt = arr["macros"] if arr_ok else None
+        arr_has_area = isinstance(arr["area_um2"], (int, float))
+        arr_logic = arr["area_um2"] if arr_has_area else arr["status"]
+        arr_spad = args.spad_area_um2 if arr_has_area else None
+        arr_macro_cnt = arr["macros"] if isinstance(arr["macros"], int) else None
         arr_macro_area = (arr_macro_cnt * MACRO_AREA_UM2
                           if isinstance(arr_macro_cnt, int) else None)
         arr_total = (arr_logic + arr_spad
-                     if arr_ok and isinstance(arr_logic, (int, float)) else None)
+                     if arr_has_area and isinstance(arr_spad, (int, float)) else None)
         arr_total_all = (arr_total + arr_macro_area
                          if isinstance(arr_total, (int, float)) and
                             isinstance(arr_macro_area, (int, float)) else None)
@@ -202,7 +206,7 @@ def main():
             "dp": dp,
             "rtl_dir": rtl_dir,
             "pe_status": pe["status"],
-            "pe_area_um2": pe["area_um2"] if pe["status"] == "OK" else pe["status"],
+            "pe_area_um2": pe["area_um2"] if isinstance(pe["area_um2"], (int, float)) else pe["status"],
             "pe_fmax_mhz": pe["fmax_mhz"] if pe["status"] == "OK" else pe["status"],
             "pe_cells": pe["cells"],
             "arr_status": arr["status"],
@@ -249,8 +253,8 @@ def main():
         "# 三数据通路 PPA 对比（int32 / float32 / int64）",
         "",
         f"- PDK: nangate45（`{args.lib or 'NangateOpenCellLibrary_typical.lib'}`）",
-        f"- 综合: yosys + slang + ABC，`ABC_D={args.abc_d}`，flow=`{args.flow}`，"
-        f"RETIME={args.retime}，ABC_FAST={args.abc_fast}",
+        f"- 综合: yosys + slang + ABC，`ABC_D={args.abc_d}`；PE=flat synth，"
+        f"ARRAY flow=`{args.flow}`，RETIME={args.retime}，ABC_FAST={args.abc_fast}",
         *(["- `ABC_FAST=1`：ABC 只做快速映射，fmax 不是 timing-driven；"
            "仅用于低内存跑通，不能与 PE 的 timing-driven 结果直接横比。"]
           if args.abc_fast == "1" else []),

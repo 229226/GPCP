@@ -14,6 +14,8 @@
 #   IMEM_MACRO - 1 to select the explicit fakeram45 IMEM instances
 #   SPAD_MACRO - 1 to replace the inferred spad array with spad_bank_bb
 #                blackboxes (area is added separately by ppa_report.py)
+#   FLOW       - synth (default, flat `synth -flatten`) or hier
+#                (map cgra_pe/cgra_top separately, then flatten for stat/STA)
 #
 # Only the *.sv files present in RTL are read: the i64 clone is allowed to
 # drop optional top-level files, and the fixed directory mapping in
@@ -29,6 +31,9 @@ set IMEM_MACRO [expr {[info exists ::env(IMEM_MACRO)] ? $::env(IMEM_MACRO) : 0}]
 # SPAD_MACRO=1 replaces the inferred 64-bank array with spad_bank_bb
 # blackboxes; storage area is accounted separately in ppa_report.py.
 set SPAD_MACRO [expr {[info exists ::env(SPAD_MACRO)] ? $::env(SPAD_MACRO) : 0}]
+# FLOW=hier maps cgra_pe and cgra_top separately, then flattens the mapped
+# netlist for stat/STA (avoids the 815k-gate flat ABC network).
+set FLOW [expr {[info exists ::env(FLOW)] ? $::env(FLOW) : "synth"}]
 
 set SV_FILES [lsort [glob -nocomplain -directory $RTL *.sv]]
 if {[llength $SV_FILES] == 0} {
@@ -44,12 +49,22 @@ if {$MACRO_LIB ne ""} {
 set DEFS [list -DSYNTHESIS]
 if {$IMEM_MACRO eq "1"} { lappend DEFS -DIMEM_MACRO }
 if {$SPAD_MACRO eq "1"} { lappend DEFS -DSPAD_MACRO }
+# Slang flattens by default; keep cgra_pe/cgra_array modules for hier ABC.
+if {$FLOW eq "hier"} { lappend DEFS --keep-hierarchy }
 yosys read_slang --top $DESIGN --ignore-initial {*}$DEFS {*}$SV_FILES
 
 yosys proc
-yosys opt
-yosys memory_dff
-yosys opt
+if {$FLOW eq "hier"} {
+  # Full `opt` iterates >100 times on the unflattened 470k-gate design;
+  # -fast is enough before memory_collect (spad is blackboxed).
+  yosys opt -fast
+  yosys memory_dff
+  yosys opt -fast
+} else {
+  yosys opt
+  yosys memory_dff
+  yosys opt
+}
 yosys memory_collect
 yosys tee -o $OUT/mem_stat.txt stat
 # Drop inferred RAM arrays and $print cells (they carry `keep` and block
@@ -58,16 +73,35 @@ yosys delete {t:$mem_v2}
 yosys delete {t:$print}
 yosys select -clear
 yosys opt_clean -purge
-yosys synth -top $DESIGN -flatten
-yosys autoname
-# yosys 0.52 renamed the old `renames` pass to `rename`.
-yosys rename -wire
-yosys splitnets -ports
-yosys opt -purge
-yosys dfflibmap -liberty $LIB
-yosys opt -undriven
-yosys abc -D $ABC_D -liberty $LIB \
-    -script "+strash;ifraig;retime,{D},-M,6;strash;dch,-f;map,-p,-M,1,{D},-f;topo;dnsize;buffer,-p,-N,16;upsize;"
+if {$FLOW eq "hier"} {
+  # Hierarchical PPA: ABC sees cgra_pe (10k gates) and cgra_top (routing)
+  # separately; flatten the already-mapped netlist only for stat/STA.
+  yosys hierarchy -check -top $DESIGN
+  yosys proc
+  yosys opt -fast -purge
+  yosys techmap
+  yosys opt -fast -purge
+  yosys dfflibmap -liberty $LIB
+  yosys opt -fast -undriven
+  # No retime/dch here: they dominate ABC time on the 550k-gate top even
+  # with hierarchy.  map -p is still timing-driven; area/fmax are slightly
+  # worse than the flat synth+retime recipe, but the flow finishes.
+  yosys abc -D $ABC_D -liberty $LIB \
+      -script "+strash;map,-p,-M,1,{D},-f;topo;dnsize;buffer,-p,-N,16;upsize;"
+  yosys flatten
+  yosys opt_clean -purge
+} else {
+  yosys synth -top $DESIGN -flatten
+  yosys autoname
+  # yosys 0.52 renamed the old `renames` pass to `rename`.
+  yosys rename -wire
+  yosys splitnets -ports
+  yosys opt -purge
+  yosys dfflibmap -liberty $LIB
+  yosys opt -undriven
+  yosys abc -D $ABC_D -liberty $LIB \
+      -script "+strash;ifraig;retime,{D},-M,6;strash;dch,-f;map,-p,-M,1,{D},-f;topo;dnsize;buffer,-p,-N,16;upsize;"
+}
 
 set HI_CELL [expr {[info exists ::env(HI_CELL)] ? $::env(HI_CELL) : "LOGIC1_X1"}]
 set LO_CELL [expr {[info exists ::env(LO_CELL)] ? $::env(LO_CELL) : "LOGIC0_X1"}]
