@@ -169,8 +169,17 @@ package cgra_pkg;
   // Two pages of 32 banks (double buffering): banks 0..31 = page 0,
   // banks 32..63 = page 1.  LD/ST addresses are page-relative; the active
   // page comes from REG_BUF_PAGE (array) / REG_DMA_PAGE (copy engine).
+`ifdef SPAD_ARCH_ROW
+  // Row-partitioned PoC: 32 logical banks x 64 words, 4 PE rows x 4
+  // banks/page, two read copies per logical bank.
+  parameter int SPAD_BANKS = 32;
+  parameter int SPAD_WORDS = 64;
+  parameter int SPAD_COPIES = 2;
+`else
   parameter int SPAD_BANKS = 64;
   parameter int SPAD_WORDS = 32;
+  parameter int SPAD_COPIES = 1;
+`endif
   parameter int SPAD_PAGES = 2;
   parameter int SPAD_BYTES = SPAD_BANKS * SPAD_WORDS * 4;   // 8 KiB
   localparam logic [15:0] REG_SPAD_BASE  = 16'hA000; // bank*128 + word*4
