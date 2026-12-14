@@ -275,10 +275,6 @@ def main():
         "fakeram45 宏）；spad 为 blackbox，按 64-bank 寄存器堆估算单独记账；"
         "fmax 取 STA 最差 setup 路径（OpenSTA `report_checks` / iEDA "
         "`report_timing`，logic-only，spad 读延迟未建模）",
-        *(["- fmax 为 compute 口径：L1 填充路径（`l1_filling` / "
-           "`l1_fill_bank`）已 false-path；原始最差路径约 7.8 MHz"
-           "（46.8 pF 写 mask 扇出）。"]
-          if args.sta_tool == "opensta" else []),
         "",
         "| DP | PE 面积 um² | PE fmax MHz | PE cells | ARRAY 逻辑 um² "
         "| ARRAY spad um² | ARRAY 逻辑+spad um² | ARRAY fmax MHz | ARRAY 宏数 "

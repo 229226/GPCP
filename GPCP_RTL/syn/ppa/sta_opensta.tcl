@@ -17,22 +17,6 @@ link_design $top
 
 create_clock -name core_clock -period $period [get_ports clk]
 
-# L1 fill is a one-time configuration path: l1_filling drives the IMEM/L1
-# write masks through a ~46.8 pF net, which would otherwise dominate the
-# pre-buffer fmax (~7.8 MHz).  Exclude it and report steady-state compute.
-# Only the array top has this path; PE has no l1_filling.
-if {$top eq "cgra_top"} {
-  if {[catch {set fill_net [get_nets l1_filling]}] == 0 && $fill_net ne ""} {
-    set_false_path -through $fill_net
-  }
-  if {[catch {set bank_net [get_nets l1_fill_bank]}] == 0 && $bank_net ne ""} {
-    set_false_path -through $bank_net
-  }
-  if {[catch {set mask_pin [get_pins _0968600_/ZN]}] == 0 && $mask_pin ne ""} {
-    set_false_path -through $mask_pin
-  }
-}
-
 report_checks -path_delay max -group_count 1 -digits 4
 report_wns
 

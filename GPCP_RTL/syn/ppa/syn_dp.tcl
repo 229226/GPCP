@@ -34,6 +34,11 @@ set SPAD_MACRO [expr {[info exists ::env(SPAD_MACRO)] ? $::env(SPAD_MACRO) : 0}]
 # FLOW=hier maps cgra_pe and cgra_top separately, then flattens the mapped
 # netlist for stat/STA (avoids the 815k-gate flat ABC network).
 set FLOW [expr {[info exists ::env(FLOW)] ? $::env(FLOW) : "synth"}]
+# PE_BLACKBOX=1 compiles cgra_pe as a blackbox (PE-once top-level pass).
+set PE_BLACKBOX [expr {[info exists ::env(PE_BLACKBOX)] ? $::env(PE_BLACKBOX) : 0}]
+# PE_ONCE_PE=1 keeps cgra_pe's vector ports (no splitnets) so the peonce
+# top netlist can instantiate the mapped PE by bus ports.
+set PE_ONCE_PE [expr {[info exists ::env(PE_ONCE_PE)] ? $::env(PE_ONCE_PE) : 0}]
 
 set SV_FILES [lsort [glob -nocomplain -directory $RTL *.sv]]
 if {[llength $SV_FILES] == 0} {
@@ -46,15 +51,20 @@ if {[llength $SV_FILES] == 0} {
 if {$MACRO_LIB ne ""} {
   yosys read_liberty -lib $MACRO_LIB
 }
+# The standard-cell liberty is read as a blackbox library up front so the
+# explicit cgra_buf/BUF_X4 fanout buffers are known to read_slang.  The same
+# liberty is read again after mapping for stat/check.
+yosys read_liberty -lib $LIB
 set DEFS [list -DSYNTHESIS]
 if {$IMEM_MACRO eq "1"} { lappend DEFS -DIMEM_MACRO }
 if {$SPAD_MACRO eq "1"} { lappend DEFS -DSPAD_MACRO }
+if {$PE_BLACKBOX eq "1"} { lappend DEFS -DPE_BLACKBOX }
 # Slang flattens by default; keep cgra_pe/cgra_array modules for hier ABC.
-if {$FLOW eq "hier"} { lappend DEFS --keep-hierarchy }
+if {$FLOW eq "hier" || $FLOW eq "peonce" || $FLOW eq "lean"} { lappend DEFS --keep-hierarchy }
 yosys read_slang --top $DESIGN --ignore-initial {*}$DEFS {*}$SV_FILES
 
 yosys proc
-if {$FLOW eq "hier"} {
+if {$FLOW eq "hier" || $FLOW eq "peonce" || $FLOW eq "lean"} {
   # Full `opt` iterates >100 times on the unflattened 470k-gate design;
   # -fast is enough before memory_collect (spad is blackboxed).
   yosys opt -fast
@@ -73,7 +83,36 @@ yosys delete {t:$mem_v2}
 yosys delete {t:$print}
 yosys select -clear
 yosys opt_clean -purge
-if {$FLOW eq "hier"} {
+if {$FLOW eq "lean"} {
+  # Fast iteration: non-timing ABC, no retime/dch/buffer insertion.
+  # Area is pessimistic and fmax is not representative; use only for RTL
+  # compile/function sanity before a final `hier` run.
+  yosys hierarchy -check -top $DESIGN
+  yosys proc
+  yosys opt -fast -purge
+  yosys techmap
+  yosys opt -fast -purge
+  yosys dfflibmap -liberty $LIB
+  yosys opt -fast -undriven
+  yosys abc -fast -liberty $LIB
+  yosys flatten
+  yosys opt_clean -purge
+} elseif {$FLOW eq "peonce"} {
+  # PE-once top pass: cgra_pe is a blackbox, so ABC maps only the array
+  # routing/control.  The PE itself is synthesised once by a separate
+  # DESIGN=cgra_pe run and merged in by run_dp_ppa.sh.
+  yosys hierarchy -check -top $DESIGN
+  # Inline the many tiny cgra_buf wrappers; leave the cgra_pe blackboxes.
+  yosys flatten
+  yosys proc
+  yosys opt -fast -purge
+  yosys techmap
+  yosys opt -fast -purge
+  yosys dfflibmap -liberty $LIB
+  yosys opt -fast -undriven
+  yosys abc -D $ABC_D -liberty $LIB \
+      -script "+strash;map,-p,-M,1,{D},-f;topo;dnsize;buffer,-p,-N,16;upsize;"
+} elseif {$FLOW eq "hier"} {
   # Hierarchical PPA: ABC sees cgra_pe (10k gates) and cgra_top (routing)
   # separately; flatten the already-mapped netlist only for stat/STA.
   yosys hierarchy -check -top $DESIGN
@@ -95,7 +134,9 @@ if {$FLOW eq "hier"} {
   yosys autoname
   # yosys 0.52 renamed the old `renames` pass to `rename`.
   yosys rename -wire
-  yosys splitnets -ports
+  if {$PE_ONCE_PE ne "1"} {
+    yosys splitnets -ports
+  }
   yosys opt -purge
   yosys dfflibmap -liberty $LIB
   yosys opt -undriven

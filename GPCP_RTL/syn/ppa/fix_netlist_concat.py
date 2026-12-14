@@ -113,6 +113,12 @@ def main():
         else:
             out.append(line)
     path.write_text("".join(out))
+    # OpenSTA's parser also trips on `\escaped_name [hi:lo]` (space before
+    # the bit-select); remove that space for escaped identifiers.
+    text = path.read_text(errors="ignore")
+    norm = re.sub(r"(\\[^\s]+)\s+\[", r"\1[", text)
+    if norm != text:
+        path.write_text(norm)
     print(f"expanded {expanded} concatenation assigns, skipped {skipped}")
 
 

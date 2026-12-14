@@ -80,7 +80,7 @@ EOF
 }
 
 run_one() {
-  local dp=$1 top_key=$2 top=$3 macrolib=$4 imem=$5 spad=${6:-0} flow=${7:-synth}
+  local dp=$1 top_key=$2 top=$3 macrolib=$4 imem=$5 spad=${6:-0} flow=${7:-synth} pe_bb=${8:-0} pe_once_pe=${9:-0}
   local rtl
   rtl=$(rtl_dir_for "$dp")
   local out=$OUT_ROOT/${dp}_${top_key}
@@ -97,7 +97,8 @@ run_one() {
   echo "== [$dp/$top] synth (${rtl#$ROOT/}) =="
   if ! env -u LD_LIBRARY_PATH DESIGN="$top" RTL="$rtl" LIB="$LIB" OUT="$out" \
         ABC_D="$ABC_D" MACRO_LIB="$macrolib" IMEM_MACRO="$imem" \
-        SPAD_MACRO="$spad" FLOW="$flow" \
+        SPAD_MACRO="$spad" FLOW="$flow" PE_BLACKBOX="$pe_bb" \
+        PE_ONCE_PE="$pe_once_pe" \
         "$YOSYS" -m slang -c "$PPA_DIR/syn_dp.tcl" -l "$out/yosys.log"; then
     echo "FAIL:synth (see yosys.log)" > "$out/status.txt"
     echo "== [$dp/$top] FAIL: synthesis =="
@@ -109,6 +110,29 @@ run_one() {
     echo "FAIL:synth produced no netlist" > "$out/status.txt"
     echo "== [$dp/$top] FAIL: no netlist =="
     return 1
+  fi
+
+  if [ "$flow" = "peonce" ] && [ "$top" = "cgra_top" ]; then
+    local pe_net=$OUT_ROOT/${dp}_pe/cgra_pe.netlist.syn.v
+    if [ ! -f "$pe_net" ]; then
+      echo "FAIL:peonce missing PE netlist ($pe_net)" > "$out/status.txt"
+      echo "== [$dp/$top] FAIL: missing PE netlist =="
+      return 1
+    fi
+    if ! python3 "$PPA_DIR/merge_pe.py" --pe "$pe_net" --top "$netlist" \
+          --out "$out/cgra_top.merged.v"; then
+      echo "FAIL:merge_pe (see merge.log)" > "$out/status.txt"
+      echo "== [$dp/$top] FAIL: merge_pe =="
+      return 1
+    fi
+    if ! env -u LD_LIBRARY_PATH LIB="$LIB" MACRO_LIB="$macrolib" \
+          SPAD_BB="$ROOT/rtl/cgra/spad_bank_bb.sv" \
+          MERGED="$out/cgra_top.merged.v" OUT="$out" TOP="$top" \
+          "$YOSYS" -c "$PPA_DIR/merge_pe.tcl" -l "$out/merge.log"; then
+      echo "FAIL:merge_pe stat/write (see merge.log)" > "$out/status.txt"
+      echo "== [$dp/$top] FAIL: merge_pe stat =="
+      return 1
+    fi
   fi
 
   local sdc
@@ -136,6 +160,9 @@ run_one() {
     if [ "$spad" = "1" ]; then
       python3 "$PPA_DIR/strip_spad_bb.py" "$netlist"
     fi
+    # OpenSTA 2.0.17 needs LHS concat assigns expanded and escaped-name
+    # bit-selects without a space.
+    python3 "$PPA_DIR/fix_netlist_concat.py" "$netlist"
     PERIOD=$(awk "BEGIN{printf \"%.6f\", 1000.0/$CLK_FREQ_MHZ}")
     if ! env -u LD_LIBRARY_PATH NETLIST="$netlist" TOP="$top" LIB="$LIB" \
           MACRO_LIB="$macrolib" PERIOD="$PERIOD" \
@@ -172,8 +199,15 @@ for dp in $DP_FILTER; do
   dp_ok=0
   # PE: a bare datapath, no IMEM macro library and no spad; flat synth flow.
   if [ "$RUN_PE" = 1 ] && run_one "$dp" pe cgra_pe "" 0 0 synth; then dp_ok=1; fi
+  # PE-once array needs a bus-port PE netlist; regenerate it without
+  # splitnets so the top can instantiate cgra_pe by vector ports.
+  if [ "$RUN_ARR" = 1 ] && [ "$FLOW" = "peonce" ]; then
+    run_one "$dp" pe cgra_pe "" 0 0 synth 0 1 || true
+  fi
+  pe_bb=0
+  [ "$FLOW" = "peonce" ] && pe_bb=1
   # ARRAY: cgra_top with explicit fakeram45 IMEM/L1 macros and a blackboxed spad.
-  if [ "$RUN_ARR" = 1 ] && run_one "$dp" arr cgra_top "$MACRO_LIB" 1 "$SPAD_MACRO" "$FLOW"; then dp_ok=1; fi
+  if [ "$RUN_ARR" = 1 ] && run_one "$dp" arr cgra_top "$MACRO_LIB" 1 "$SPAD_MACRO" "$FLOW" "$pe_bb"; then dp_ok=1; fi
   if [ "$dp_ok" -eq 1 ]; then ok_dp=$((ok_dp + 1)); fi
 done
 
@@ -186,6 +220,7 @@ python3 "$PPA_DIR/ppa_report.py" \
   --abc-d "$ABC_D" \
   --lib "$LIB" \
   --flow "$FLOW" \
+  --abc-fast "$([ "$FLOW" = "lean" ] && echo 1 || echo 0)" \
   --sta-tool "$STA_TOOL"
 
 # Non-zero only when all three datapaths have no usable result at all.
