@@ -329,6 +329,29 @@ module cgra_array (
   logic bank_wr_conflict [0:BANKS-1];
   logic bank_same_word_wr [0:BANKS-1];
 
+  logic [31:0] host_spad_rdata;
+`ifdef SPAD_ARCH_ROW
+  cgra_spad_rowarch u_spad_rowarch (
+      .clk(clk),
+      .rst_n(rst_n),
+      .pe_rd_v(pe_rd_v), .pe_rd_pb(pe_rd_pb), .pe_rd_pw(pe_rd_pw),
+      .pe_wr_v(pe_wr_v), .pe_wr_pb(pe_wr_pb), .pe_wr_pw(pe_wr_pw),
+      .pe_wdata(pe_wdata), .pe_rdata_sp(pe_rdata_sp),
+      .dma_re(dma_re), .dma_page(dma_page),
+      .dma_rd_pb0(dma_rd_pb0), .dma_rd_pw0(dma_rd_pw0),
+      .dma_rd_pb1(dma_rd_pb1), .dma_rd_pw1(dma_rd_pw1),
+      .dma_we0(dma_we0), .dma_wr_pb0(dma_wr_pb0), .dma_wr_pw0(dma_wr_pw0),
+      .dma_wdata0(dma_wdata0), .dma_we1(dma_we1),
+      .dma_wr_pb1(dma_wr_pb1), .dma_wr_pw1(dma_wr_pw1), .dma_wdata1(dma_wdata1),
+      .dma_rd_data0(dma_rd_data0), .dma_rd_data1(dma_rd_data1),
+      .host_rd_v(host_rd_v), .host_rd_bank(host_rd_bank), .host_rd_word(host_rd_word),
+      .host_sp_we(host_sp_we), .host_bank(host_bank), .host_word(host_word),
+      .wr_data(wr_data), .host_rd_data(host_spad_rdata),
+      .spad_rd_conflict(spad_rd_conflict),
+      .spad_wr_conflict(spad_wr_conflict),
+      .spad_same_word_wr(spad_same_word_wr)
+  );
+`else
   always_comb begin
     spad_rd_conflict  = 1'b0;
     spad_wr_conflict  = 1'b0;
@@ -493,6 +516,9 @@ module cgra_array (
 
   assign dma_rd_data0 = bank_rd_data[{dma_page, dma_rd_pb0}];
   assign dma_rd_data1 = bank_rd_data[{dma_page, dma_rd_pb1}];
+
+  assign host_spad_rdata = bank_rd_data[host_rd_bank];
+`endif
 
 `ifndef SYNTHESIS
   // 1R1W 端口超预算：静态调度必须避免；仿真直接报错（硬件不能暂停）。
@@ -802,9 +828,11 @@ module cgra_array (
         // combinational scratchpad read (one read port per PE)
         // bit5 = invalid：该 bank 的 LD 直接返回 0（BN 的缺失边），
         // 不依赖软件清零，也不受 spad 里残留数据影响。
+`ifndef SPAD_ARCH_ROW
         assign pe_rdata_sp[PE_ID] =
             (pe_rot[PE_ID] && rot_tbl[pe_raddr_eff[PE_ID][9:5]][5]) ? 32'b0
             : bank_rd_data[{pe_rd_pg[PE_ID], pe_rd_pb[PE_ID]}];
+`endif
       end
     end
   endgenerate
@@ -820,7 +848,7 @@ module cgra_array (
     else if ((rd_addr >= REG_SPAD_BASE) &&
              (rd_addr < (REG_SPAD_BASE + SPAD_BYTES)) &&
              (rd_addr[1:0] == 2'b00))
-      rd_data = bank_rd_data[host_rd_bank];
+      rd_data = host_spad_rdata;
   end
 
 endmodule

@@ -58,6 +58,9 @@ yosys read_liberty -lib $LIB
 set DEFS [list -DSYNTHESIS]
 if {$IMEM_MACRO eq "1"} { lappend DEFS -DIMEM_MACRO }
 if {$SPAD_MACRO eq "1"} { lappend DEFS -DSPAD_MACRO }
+if {[info exists ::env(SPAD_ARCH_ROW)] && $::env(SPAD_ARCH_ROW) eq "1"} {
+  lappend DEFS -DSPAD_ARCH_ROW
+}
 if {$PE_BLACKBOX eq "1"} { lappend DEFS -DPE_BLACKBOX }
 # Slang flattens by default; keep cgra_pe/cgra_array modules for hier ABC.
 if {$FLOW eq "hier" || $FLOW eq "peonce" || $FLOW eq "lean"} { lappend DEFS --keep-hierarchy }

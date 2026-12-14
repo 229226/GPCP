@@ -15,14 +15,14 @@ module cgra_spad_rowarch (
     input  logic        clk,
     input  logic        rst_n,
 
-    input  logic [15:0]       pe_rd_v,
-    input  logic [15:0][4:0]  pe_rd_pb,
-    input  logic [15:0][4:0]  pe_rd_pw,
-    input  logic [15:0]       pe_wr_v,
-    input  logic [15:0][4:0]  pe_wr_pb,
-    input  logic [15:0][4:0]  pe_wr_pw,
-    input  logic [15:0][31:0] pe_wdata,
-    output logic [15:0][31:0] pe_rdata_sp,
+    input  logic        pe_rd_v [0:15],
+    input  logic [4:0]  pe_rd_pb [0:15],
+    input  logic [4:0]  pe_rd_pw [0:15],
+    input  logic        pe_wr_v [0:15],
+    input  logic [4:0]  pe_wr_pb [0:15],
+    input  logic [4:0]  pe_wr_pw [0:15],
+    input  logic [31:0] pe_wdata [0:15],
+    output logic [31:0] pe_rdata_sp [0:15],
 
     // DMA (old 5-bit page-relative bank/word ports)
     input  logic        dma_re,
