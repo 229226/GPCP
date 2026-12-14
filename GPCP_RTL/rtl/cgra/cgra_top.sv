@@ -341,6 +341,30 @@ module cgra_top #(
                     : imem[imem_sel_bank][fetch_row_q][p][CGRA_INST_W-1:0];
 `endif
 
+  // 逻辑 spad 地址的 bit10 是页选择。微码 imm 是「页相对」地址（生成器只会
+  // 产出 0..1023），物理页由运行时 buf_page 决定：双缓冲时同一镜像交替读写
+  // page0/page1。
+  logic [CGRA_NPES-1:0][CGRA_INST_W-1:0] inst_flat_pg;
+  always_comb
+    for (int p = 0; p < NPES; p++)
+      // spad 逻辑地址 bit10 = 页选择。这里有**两种**微码约定，必须同时成立：
+      //
+      //   ① 页相对（旧约定，双缓冲用）：生成器只产出 0..1023（imm[10]=0），
+      //      物理页由运行时 buf_page 决定 —— 双缓冲时同一镜像交替读写 page0/1。
+      //   ② 绝对 11 位（compact42 LDPC 用）：工作集 >1024 字，生成器直接发射
+      //      page 位到 imm[10]（实测 L9 的 `prog[218]`：imm=1066 = page1/off42）。
+      //
+      // 旧实现无条件用 buf_page **覆盖** bit10，于是 ② 的 page1 操作数全被别名回
+      // page0：imm 1066 变成地址 42，和 page0 的数据撞同一物理 bank —— 表现为
+      // spad 读写口冲突 + 结果全错（DEG≤4 的层工作集 <1024，碰不到这条，所以
+      // 一直"看起来正常"；16 个跨 1024 的层全挂）。
+      //
+      // 改成按位 OR：imm[10]=1 时保留绝对页（②），imm[10]=0 时仍注入 buf_page（①）。
+      // 两种约定各自成立，小层/双缓冲逐位不变。
+      inst_flat_pg[p] = {inst_flat[p][CGRA_INST_W-1:11],
+                         inst_flat[p][10] | buf_page,
+                         inst_flat[p][9:0]};
+
   // descriptor buffer: 4 beats = 32 bytes (the only buffering in the engine -
   // data beats are streamed straight into / out of the scratchpad)
   localparam int DESC_BEATS = 8;
@@ -1176,6 +1200,25 @@ module cgra_top #(
   assign fetch_off_next = fetch_row_next[8:0] - win_now[8:0];                // 9-bit
   assign l2_rd_addr     = l1_filling ? l2_fill_addr_q : fetch_row_q;
 
+  // DBG_FETCH（errata S2 诊断）：+DBG_FETCH=1 时每个阵列执行拍打一行取指观测。
+  // 关键对应关系：inst_flat(c) 是「本拍正在执行」的指令，它来自上一拍的
+  // fetch_row_q；cycle_cnt 是本拍在 run 内的拍号。离线对拍时，执行拍 c 的
+  // inst_flat 必须等于静态调度 mem[imem_base_q + c]——不等即取指错位。
+  // 只在有 plusarg 时才打印，其它门禁零影响。
+  bit dbg_fetch_en;
+  initial begin
+    if (!$value$plusargs("DBG_FETCH=%d", dbg_fetch_en)) dbg_fetch_en = 1'b0;
+  end
+  always_ff @(posedge clk) begin
+    if (dbg_fetch_en && (busy || l1_filling)) begin
+      $write("[FETCH] cyc=%0d row=%0d off=%0d bank=%b l1=%b fill=%b busy=%b base=%0d",
+             cycle_cnt, fetch_row_q, fetch_off_q, imem_sel_bank,
+             l1_fetch_use_l1, l1_filling, busy, imem_base_q);
+      for (int p = 0; p < NPES; p++) $write(" %h", inst_flat[p][CGRA_INST_W-1:0]);
+      $write("\n");
+    end
+  end
+
   // ---------------- array sequencer ----------------
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
@@ -1302,7 +1345,15 @@ module cgra_top #(
         end else if (wr_addr == REG_L1_NEXT) begin
           l1_next_q <= wr32;
         end else if ((wr_addr >= REG_IMEM_BASE) &&
-                     ((wr_addr - REG_IMEM_BASE) < 17'(IMEM_HOST_BYTES))) begin
+                     ((wr_addr - REG_IMEM_BASE) < 17'(IMEM_HOST_BYTES)) &&
+                     // spad 主机窗口（REG_SPAD_BASE..+SPAD_BYTES）几何上落在
+                     // 64 KiB 的 IMEM patch 窗口内。不排除的话，CPU 写 spad
+                     // （如桩的 2 字输入上传）会同时把 {2{wdata[31:0]}} 写进
+                     // IMEM 的 (row = rowoff + 256, lane 0)：DMA 预装在该行
+                     // 上的微码被输入数据覆盖，下一次不重装 IMEM 的 run 就
+                     // 执行错指令（errata-cgra-run-boundary.md 的真实机制）。
+                     !((wr_addr >= REG_SPAD_BASE) &&
+                       ((wr_addr - REG_SPAD_BASE) < 17'(SPAD_BYTES)))) begin
           // slot index w = (wr_addr - base) >> 3 -> row w >> 4, lane w[3:0]
 `ifndef IMEM_MACRO
           imem[imem_wbank][imem_load_rowoff + ((wr_addr - REG_IMEM_BASE) >> 7)]
@@ -1352,7 +1403,11 @@ module cgra_top #(
       end
 
     if (wr_en && (wr_addr >= REG_IMEM_BASE) &&
-        ((wr_addr - REG_IMEM_BASE) < 17'(IMEM_HOST_BYTES))) begin
+        ((wr_addr - REG_IMEM_BASE) < 17'(IMEM_HOST_BYTES)) &&
+        // 与行为级路径同一处窗口重叠缺陷：spad 主机窗口必须排除（见
+        // array sequencer 内 IMEM 写分支的注释）
+        !((wr_addr >= REG_SPAD_BASE) &&
+          ((wr_addr - REG_SPAD_BASE) < 17'(SPAD_BYTES)))) begin
       automatic logic [14:0] w = (wr_addr - REG_IMEM_BASE) >> 3;
       automatic int m = w[3:0];
       imem_mwe[imem_wbank][m]    = 1'b1;
@@ -1456,7 +1511,7 @@ module cgra_top #(
       .rst_n  (rst_n),
       .en     (busy && !l1_filling),
       .loop_idx(loop_idx),
-      .inst   (inst_flat),
+      .inst   (inst_flat_pg),
       .wr_en  (wr_en),
       .wr_addr(wr_addr[15:0]),
       .wr_data(wr32),

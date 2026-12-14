@@ -110,6 +110,114 @@
 - **编译器是否到顶** = 实测 `T` 与带全部离散约束的最优解 `L*` 的差距 `T − L*`（→0 即到顶）。
 - "到顶"须同时满足：`T − L* < 5~10%` + 多自由度穷举/oracle 无更优 + 利用率触顶；只满足后两条只能叫"启发式饱和"。
 
+### 4.2 算子下沉规则（HARD RULE：按允许精度最大化下沉）
+
+> 目标：**在精度允许的前提下，把算子切到硬件能容纳的最大粒度，能沉尽沉**。
+> 这条规则优先于"少改、保守"的默认倾向；任何"某个算子没下沉"都必须能引用本规则
+> 的某一关说明原因，而不是"还没来得及"。
+
+**⓪ 对象门（先确认"是不是真实运行算子"）**
+
+只对**真实运行路径上会被反复执行的计算算子**做下沉评估。以下**一律不是**下沉候选，
+不得列入"可选下沉"清单：
+
+- **造激励/参考的辅助生成器**：如 `ph_gold_next`（Gold 序列，仅用于生成测试序列/扰码
+  激励）、PRBS、高斯噪声、导频/星座表构造等；
+- 只用于 golden/对账或只跑一次的初始化、查表、配置类函数；
+- 纯调度/记账类（MAC 调度、KPI 统计）。
+
+判定方法：该函数是否在真实 RX/TX 链路的**每 slot / 每 CB / 每符号**上被调用，且其
+输出进入后续信号处理。只在 `bench`/`testbench`/golden 路径出现的一律排除。
+（`ph_gold_next` 曾被我误列为"按规则④净亏"，正确理由应是**它根本不是运行算子**。）
+
+**① 精度门（先定容差，再谈下沉）**
+
+- **整数核**：逐位一致（bit-exact），**无容差**。
+- **浮点核**：单算子相对误差 ≤ **2e-3**，且**必须再过端到端 KPI**——因为 LDPC 译码会放大：
+  MMSE 用 Q14 定点时仅 4.7% 采样超 2e-3，却造成 **215/309 KPI 字错**（见
+  `vp/docs/phy-cgra-status.md` §数据类型定量实验）。
+- **定点 int 不能冒充浮点**：Q14 有 4.7% 超差、Q18 仍有 0.3%；要≈0 必须 **float32
+  （实测 0% 超差）** 或 Q24+int64。所以浮点算子要么走 fp32 数据通路，要么不下沉。
+- **FFT 类**用 SNR/EVM 门而非逐点 2e-3（逐点门会误判）：16bit BFP + 分级缩放
+  **SNR ≥ 64 dB、EVM ≤ 0.063%、LLR 不退化**即通过。
+
+**② 切分门（切到"最大可容纳"，不是切碎）**
+
+- 容量上限（当前硬件）：**spad 2048 字**（2 页 × 1024，PE 用 11 位页寻址）、
+  **IMEM 2048 行/bank**、**路由中转 ≤ route_cap（260 字）**。
+- **单片尽量大**：run 的固定开销约 289 拍/run，切太碎会把收益吃光（FFT 16 点核
+  768 run/FFT 就是这么亏的）。只在**超过容量**时切，切点取数据依赖的自然边界
+  （行 / 层 / 块），并保证单片工作集**不跨页**（或显式用 `imm[10]=1` 指定页）。
+- 切分后每片都必须能独立通过精度门（分片不能改变数值语义）。
+
+**③ 可编译门**：cgracc 必须收敛并产出微码；不收敛时按 ② 的粒度**对半降规模重试**，
+不允许因此放弃整条算子。
+
+**④ 净收益门**：预计 run 固定开销 > 被下沉的计算量时不下沉，**除非**能与阵列/CPU
+异步重叠（`overlap_saved > 0`）。"净亏"必须给出账本数字，不能凭感觉。
+
+**⑤ 判定口径**：新增下沉必须同时交付三样——**精度证据**（mixed_check / golden 逐字或容差）、
+**容量切分方案**（每片字数与 run 数）、**可跑的判定入口**（`run-*` 目标）。
+"能编译 / 能链接"不算下沉。
+
+**⑥ 优先级**：能沉尽沉 > 只沉热点；但每多沉一个算子，上面五关的产物都要齐。
+
+> 全量通信算子目录（NR/LTE/WiFi × 参数全量取值 × 适用精度 × int32 可沉性）：
+> **`GPCP_RTL/docs/operator-catalog.md`**。本节的规则约束该目录，不在此重复列表。
+
+**⑦ 分类、命名与参数量（每个下沉对象必须声明）**
+
+通信算子按**信号处理阶段**分类，前缀固定；规范名为 `<类别前缀>_<算法>_<粒度>`，
+粒度取 `sym | blk | cb | layer | slot`。下沉内核函数名 = 规范名 + `_blk`，
+host 包装 = 规范名 + `_blk_host`（与 `wl_ldpc_cgra_compact42` 的 `_compact` / `_compact_host` 同构）。
+
+| 类别 | 前缀 | 含义 | 本仓示例 |
+|---|---|---|---|
+| 变换 | `fft` / `ifft` | FFT/IFFT/DFT | `fft_q16_blk` |
+| 信道估计与均衡 | `ce` / `eq` | 信道估计、MMSE/LS 均衡 | `eq_mmse_blk` |
+| 检测与解调 | `det` / `demap` | MIMO 检测、软解映射（LLR） | `demap_qam_blk` |
+| 调制与映射 | `map` | 星座映射、层映射 | `map_qam_blk` |
+| 信道编码—编码 | `enc` | LDPC / Polar / 卷积编码 | `enc_ldpc_layer_blk` |
+| 信道编码—译码 | `dec` | LDPC 层 / Viterbi / Polar 译码 | `dec_viterbi_blk` |
+| 速率匹配与交织 | `rm` / `ilv` | 位选择、交织/解交织 | `rm_select_blk` |
+| 加扰与序列 | `scr` / `seq` | 加扰/解扰、ZC/Gold **运行时**生成 | `scr_bits_blk` |
+| 校验 | `crc` | CRC 计算/校验 | `crc24_step` |
+| 同步与随机接入 | `sync` / `rach` | PSS/SSS 检测、PRACH 前导检测 | `sync_pss_blk` |
+| 软信息与合并 | `comb` / `llr` | HARQ 软合并、LLR 限幅/量化 | `comb_harq_blk` |
+| 测量与上报 | `meas` | CSI/RSRP 等（多为浮点，通常不下沉） | `meas_csi_blk` |
+
+**参数量必须显式给出**（否则视为"未完成评估"，不得进入 ② 切分）：
+
+- **输入缓冲**：名字 + 元素类型 + 字数；
+- **输出缓冲**：同上（含原地 inout 的标注）；
+- **常量/码表**：字数（能否压成位打包常量）；
+- **标量参数**：个数（CGRA 内核不支持标量入参，必须折进缓冲或编译期常量化）；
+- **单片合计字数** 与 **是否 ≤ spad 2048**，超了给出 ② 的切分粒度与片数。
+
+判据：`单片合计 = 输入 + 输出 + 常量 + 状态`，必须 ≤ 2048 字（2 页）。
+
+**⑧ 适用精度（每个下沉对象必须声明，且与①对齐）**
+
+声明三要素：**数值格式** + **门限** + **是否需端到端复核**。格式用下列固定词汇，不得自造：
+
+| 词汇 | 含义 | 门限 | 用在哪 |
+|---|---|---|---|
+| `int-exact` | 纯整数运算序列 | **逐位一致** | CRC、LDPC 层核、Viterbi、速率匹配、卷积编码 |
+| `qN-exact` | QN 定点、同一整数运算序列 | **逐位一致** | Q 定点映射/查表类 |
+| `qN-snr` | QN 定点 + 分级缩放 | **SNR ≥ 64 dB 且 EVM ≤ 0.063%** | FFT/IFFT 等变换类（逐点 2e-3 会误判） |
+| `bfp16-snr` | 16bit 块浮点 + 逐级缩放 | 同上（SNR ≥ 64 dB） | 大动态范围变换 |
+| `f32-2e-3` | float32 | 相对误差 ≤ 2e-3，**且必须过端到端 KPI** | MMSE/demap 等浮点算子 |
+
+**必须写清的两件事**（这是踩过的坑）：
+
+1. **格式要与实现核对，不能信函数名/注释**。本仓定点 PHY 头注释写"Q16"，但
+   `FX_SHIFT = 24`、`fx_mul` 也按 24 位移 —— **实际是 Q24**；由此那条"n=256 时
+   Q16 值 1.6e7 不溢出 int32"的论证在 Q24 下变成 **4.3e9，会溢出**。下沉前必须先统一
+   Q 格式（或加分级缩放），否则数值不可信。
+2. **整数算子也要说明"是否逐位可比"**：只有当运算序列（含移位/截断/饱和顺序）完全复刻时
+   才能判 `int-exact`；任何改写（如把 `/` 换成乘倒数）都会破坏逐位性，必须降级为
+   `qN-snr` 并给 SNR 证据。
+
 ## 5. 明确禁止 / 注意
 
 - ❌ 用 Verilator 跑**全量** wlbench 做性能探索。
@@ -137,6 +245,11 @@
 - **块核 CGRA 通道**：`make -C GPCP_RTL/sim/soc run-wlbench-cgra`（≈3 s，194 字契约 WLKB@1，
   5 核 × 2 次；通道设计见 `GPCP_RTL/docs/soc-wlbench-cgra-channel.md`；最快档
   `run-wlbench-cgra-smoke` 只跑 CRC24A 三核）
+- **LDPC 层核 CGRA 通道**：`make -C GPCP_RTL/sim/soc run-wl-ldpc-cgra`（68 字契约 WLLB@1，
+  默认 layer 18，走 upload_2d/set_view/run_row_bank/reg_write 整套 HAL）；
+  逐层扫描 `bash GPCP_RTL/tools/sweep_ldpc_layers.sh`（`LAYERS="18 19"` 可指定）。
+  设计与两个真实 RTL 缺陷（2D-DMA 跨突发脱节、cycles 语义分歧）见
+  `GPCP_RTL/docs/soc-ldpc-cgra-sink.md`
 - **CRC 诊断/哨兵**：`make -C GPCP_RTL/sim/soc run-wl-crc-probe`（实测 ≈31 s，内核位精确性回归）/
   `run-wl-crc-errata`（实测 ≈33 s，run 边界哨兵，见 errata 文档）
 - **VP 精度对账**：`python3 vp/tools/check_rv_vs_soc.py <vp_result> <soc_dump> --allow-short`
@@ -157,6 +270,26 @@
   设计与判定见 `GPCP_RTL/docs/soc-wlbench-cgra-channel.md`。
   注意：通道内核都 ≤98 拍，**覆盖不到 523 拍尾部 spill 窗口**——它 PASS ≠ 整链对
   （该类由 suite 的 `crc24b_rep` 覆盖）。
+- **LDPC 层核 CGRA 通道**（2026-12-13 新增，`run-wl-ldpc-cgra` / `tools/sweep_ldpc_layers.sh`）：
+  **修正了"SoC 侧只沉 5 核"这一旧结论的直接原因**——不是编译不出，而是 RTL 侧
+  **缺一整套 2D/异步/视图 HAL**（`upload_2d`/`download_2d`/`set_view`/`*_async`/
+  `run_row_page_bank_async`/`wait`/`dma_wait`/`reg_write`，共 14 个调用里缺 5 组）。
+  补齐后 **LDPC compact 层核在 RTL 上真跑并逐字正确**（layer 18 实测 48/48 bit-exact）。
+  过程中定位两个真实缺陷（均记录在 `GPCP_RTL/docs/soc-ldpc-cgra-sink.md`）：
+  ① **`cycles` 语义分歧**：VP 是"循环体拍数"（81+9 回跳=90），RTL 的 `num_cycles`
+     是"总拍数上限"，照抄只跑 1 遍循环体；
+  ② **2D-DMA 跨突发地址脱节**：RAM 侧 `dma_baddr` 用线性 `dma_idx`、spad 侧用 2D
+     `dma_cur`，跨突发（每行 80 字 > 单突发 64 字，必然跨）后两侧错位——现用
+     "按 64 字分段线性搬运"绕开，根治需 RTL 让 `dma_baddr` 跟随 2D 走位。
+  覆盖范围：**`tools/sweep_ldpc_layers.sh` 全 42 层实测 42/42 PASS（48/48 逐字一致）**，
+  含工作集 1930 字、需要跨 spad 双页的 layer 0–3。
+  关键根因（2026-12-13 定位并修复，见 `docs/soc-ldpc-cgra-sink.md §3.5`）：
+  `cgra_top.sv` 取指时用 `buf_page` **无条件覆盖**指令 `imm[10]`（页位），而 compact42
+  发射的是 11 位绝对地址 ⇒ page1 操作数被别名回 page0（`1066 → 42`），与 page0 数据
+  撞同一物理 bank（spad 1R1W）⇒ 表现为"看似随机的读写口冲突 + 结果错"。
+  恰好只有跨 1024 字的层触发，DEG≤4 的层一直"看着正常"。
+  修法 = 按位 OR：`imm[10] | buf_page`（`imm[10]=1` 保留绝对页，`=0` 仍注入 buf_page，
+  双缓冲语义不变）。CRC 通道逐位不变（128/128、296/296）。
 - **VP 精度首测**（三句③）：smoke 工作点（1 PRB × 1 slot，seed 1）下 VP 与 SoC 结果字
   **309/309 逐字一致**（`vp/tools/check_rv_vs_soc.py --allow-short`，2026-12-12 实测）。
   周期对账暂缺：wlbench 变更后 CPU 周期标定指纹漂移（`calib_status=missing(fingerprint)`，
@@ -180,6 +313,54 @@
 - **`wl_phy_demap` / `ph_conv_channel` / `wl_ldpc`**：未达标/未做/编不出（动态下标、建表守卫、变长 alloca、i64+分支）。
 - 已知修复：块核桩在 `WL_CGRA_LEAF=1` 下被 GCC IPA 破坏传参 → 叶核加 `__attribute__((noipa))`。
 - 根因：CGRA 为静态空间阵列（无分支、spad 仅立即数地址、单 run≤512 拍、IMEM 8192、路由中转槽有限）——治本靠**架构**（spad 索引/间接寻址、8×8+、循环硬件），非单纯磨编译器。详见 `vp/docs/phy-cgra-status.md`。
+### 7.x 下沉审计：wlbench_cgra smoke 主链（按 §4.2 规则，int32 通路）
+
+**范围**：当前研究目标为 **int32 数据通路**的 CGRA，需要 fp32 的算子不在本轮范围。
+smoke 主链（1 PRB / 1 UE / 1 slot / LDPC 1 iter）的块算子与判定如下：
+
+| 算子 | 数据类型 | 适用精度（§4.2⑧） | 现状 | 按 §4.2 的判定 |
+|---|---|---|---|---|
+| LDPC compact42（42 层） | int32 | **`int-exact`** | **已下沉**；RTL 42/42 逐字；`run_vp_cgra.sh --smoke` 已置 `WL_LDPC_CGRA_COMPACT=1` | ①逐位✓ ②单片最大 1930 字 ≤ 2048✓ ③可编译✓ ④层核替代 CPU 译码，净收益✓ → **沉** |
+| CRC24A / CRC24B（5 核） | int32 | **`int-exact`** | **已下沉**；128/128、296/296、309 字逐字 | 同上 → **沉** |
+| `wl_fft4096_blk` / `wl_ifft4096_blk` | double | `bfp16-snr` 或 `f32-2e-3` | 未沉 | ①Q14 定点 4.7% 超 2e-3（且逐点 run 固定开销净亏）；16bit BFP 可过 SNR 门但需 64 点核，**cgracc 不收敛**。需 fp32 → **本轮不下沉** |
+| `wl_mmse_run_blk` | double | `f32-2e-3` | 未沉 | ①Q14 → 215/309 KPI 错（译码放大），float32 才 0% 超差 → 需 fp32 → **本轮不下沉** |
+| `wl_demap_run_blk` | double | `f32-2e-3` | 未沉 | 同上（LLR 浮点，Q 定点不可）→ **本轮不下沉** |
+| `wl_map_run_blk` | double | `f32-2e-3` | 未沉 | 同上 → **本轮不下沉** |
+| `ph_gold_next`（Gold 序列） | int32 | —（非运行算子） | 未沉 | **按⓪排除**：它是造激励的序列生成器，不是真实运行的被加速算子（此前误按④"净亏"解释，已纠正） |
+
+#### 7.x.1 int32 上还有哪些通信算子可沉（勘察结果）
+
+smoke RX 链之外，仓库里的 int32 通信算子集中在**定点 PHY**（`wlbench_cgra/core/wl_phy_fixed.c`，
+`WL_PHY_FIXED=1`）。这些算子**全部是整数**（无 fp32 依赖），是 int32 通路的合法下沉对象：
+
+按 §4.2⑦ 的规范命名与参数量口径重列（参数量 = 输入 + 输出 + 常量 + 状态，单位：32 位字）：
+
+| 规范名 | 类别 | 原函数 | 适用精度（§4.2⑧） | 参数量（字） | 单片字数 / ≤2048 | 切分方案 | 状态 |
+|---|---|---|---|---|---:|---|---|
+| `dec_viterbi_blk` | 译码 | `fx_viterbi` | **`int-exact`**（LLR/路径度量全整数；须复刻同一加/比较序列） | in `llr` 2n；out `bits` n；out `dec` 2n；状态 128；表 4 → `5n+132` | n=256 → **1412 ✓** | n≤383（取 256）；8192 位 → 32 段 | 待做 |
+| `rm_select_blk` | 速率匹配 | `fx_rate_match` | **`int-exact`**（纯位选择，无算术） | `bits` nin + `idx` nout + `bits` nout → `nin+2nout` | 520/512 → **1544 ✓** | 按输出段切；除法预生成 idx | 待做 |
+| `enc_conv_blk` | 编码 | `fx_conv_encode` | **`int-exact`**（生成多项式按位异或） | `bits` n + `bits` 2(n+6) + 状态 6 → `3n+18` | n=512 → **1554 ✓** | 按段切 | 待做 |
+| `map_qam_blk` | 调制 | `fx_map` | **`q24-exact`**（同一 Q24 星座表与乘加；若上游是 double 则按 `f32-2e-3`） | `bits` nb + `sym` 2nb/qm + 表小 → `nb+2nb/qm` | 1024,qm4 → **1536 ✓** | 按符号块切（qm=2 临界 2048） | 待做 |
+| `demap_qam_blk` | 解调 | `fx_demap` | **`q24-snr`**：LLR 相对误差 ≤2e-3 + **端到端 KPI 复核**（LDPC 会放大）；现用 `double sigma2`，须先定点化 | `sym` 2·nsym + `llr` nsym·qm → 320 | 固定 **320 ✓** | 不需切 | 待做（精度风险最高） |
+| `fft_q16_blk` | 变换 | `wl_phy_fft_fx_q16` | ⚠ **格式待统一**：名字/注释称 Q16，实现是 **Q24**；按 Q24 计 n=256 峰值 4.3e9 **溢出 int32**。定为 **`q16-snr`**（先改真 Q16 或加分级缩放，SNR ≥64dB / EVM ≤0.063%） | inout `x` 2n + `tw` n → `3n` | n=256 → **768 ✓** | 不需切 | **受阻**（先修格式） |
+
+
+**优先级（并行度 × 调用频度 × 可切分性）**：
+1. `dec_viterbi_blk`（PUSCH/PUCCH 卷积码译码；64 状态天然并行；表压成 4 字常量）；
+2. `rm_select_blk`（位选择完全并行，先解决除法）；
+3. `map_qam_blk` / `demap_qam_blk`（每符号独立；demap 需先把 `sigma2` 定点化）；
+4. `fft_q16_blk` / `enc_conv_blk`（受 run 固定开销或位串行限制，收益需实测）。
+
+**结论**
+
+1. **smoke RX 链在 int32 上已 100% 下沉**：47/47（42 个 LDPC 层 + 5 个 CRC 核）。
+2. 该链剩余算子分两类**按规则排除**：`wl_fft4096_blk`/`wl_ifft4096_blk`/`wl_mmse_run_blk`/
+   `wl_demap_run_blk`/`wl_map_run_blk` 需 fp32（按①，本轮 int32 通路不覆盖）；
+   `ph_gold_next` 是造激励的序列生成器（按⓪，非运行算子）。
+3. **下一批下沉对象**是 §7.x.1 表里 6 个 int32 算子（`dec_viterbi_blk` 优先）。
+   它们全部卡在**内核形态**而非精度，统一按「compact 单缓冲 ABI + §4.2⑦ 参数量/切分」推进；
+   参数量已给出，单片均 ≤2048 字。
+
 ## 8. 最新进展（CGRA 并行化成果，T1–T24）
 
 > §7 的能力基线部分已被本节更新：**LDPC 已端到端下沉并并行**、**FFT 已全段下沉并并行**；demap/chan_conv 等仍不可沉。

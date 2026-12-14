@@ -12,7 +12,17 @@
  */
 #include "wl_phy.h"
 #include "wl_math.h"
+#include "wl_bitops.h"
 #include <stddef.h>
+
+/* 加扰参数（38.211 §5.2.1）：固定取值，保证 host/SoC/VP 三处可复现。
+ * 后续若需要真实 RNTI 语义，可提升为 wl_phy_cfg 字段。 */
+#define WL_SCR_RNTI 0x4601u
+#define WL_SCR_Q    0u
+#define WL_SCR_NID  1u
+
+/* 速率匹配的环形缓冲镜像（文件级 static：避免大栈，见文件头约束） */
+static uint8_t s_rm_d[WL_LDPC_TX_HOST];
 
 #if WL_CGRA_LEAF
 /* WL_CGRA_LEAF=1：热点改调 cgracc 可下沉的固定形状块核（C-BLK@1）。
@@ -623,10 +633,17 @@ static int ph_cb_tx(wl_phy_ctx *p, const uint8_t *payload_bits, int bits,
 
     wl_ldpc_encode(WL_LDPC_Z_HOST, p->cb_info, p->cw_cb);
 
-    /* TS 38.212：打孔前 2*Zc 个系统比特；余下设入环形缓冲，
-     * E 大于可用比特数时循环重复（码率接近母码时可以重复少量比特）。 */
-    for (j = 0; j < ecb; j++)
-        out[j] = p->cw_cb[WL_LDPC_PUNCT_HOST + (j % WL_LDPC_TX_HOST)];
+    /* 38.212 §5.4.2.1：打孔前 2Zc 个系统比特，其余进环形缓冲，按 rv=0 位选择；
+     * 38.211 §5.2.1：对选出的 E 个比特加扰（与收端同一 c_init，可逆）。 */
+    {
+        int n_cb = WL_LDPC_TX_HOST;
+
+        for (j = 0; j < n_cb; j++)
+            s_rm_d[j] = (uint8_t)(p->cw_cb[WL_LDPC_PUNCT_HOST + j] & 1u);
+        if (wl_rm_select_blk(s_rm_d, n_cb, ecb, out, 0) != 0)
+            return 0;
+        /* 加扰在调用方统一做（见 wl_phy_link 的 Gold 段），此处不重复。 */
+    }
     return ecb;
 }
 
@@ -698,14 +715,17 @@ static int ph_pipe_enabled(void)
 static void ph_cb_prepare(wl_phy_ctx *p, wl_cb_meta *m, int32_t *llr)
 {
     int j;
+
     for (j = 0; j < WL_LDPC_N_HOST; j++) llr[j] = 0;
-    for (j = 0; j < m->ecb; j++) {
-        int idx = WL_LDPC_PUNCT_HOST + (j % WL_LDPC_TX_HOST);
-        int32_t v = llr[idx] + (int32_t)p->llr[m->coded_off + j];
-        if (v > 32000) v = 32000;
-        if (v < -32000) v = -32000;
-        llr[idx] = v;
-    }
+
+    /* 解扰在调用方统一做（读回 p->scr 缓存），此处只做解速率匹配。 */
+
+    /* 38.212 §5.4.2.1 解速率匹配：E 个软值按同一映射合并回环形缓冲 */
+    wl_rm_combine_i16_blk(&p->llr[m->coded_off], m->ecb,
+                          llr + WL_LDPC_PUNCT_HOST, WL_LDPC_TX_HOST, 0, NULL);
+
+    /* 译码前限幅（等价旧实现的 ±32000 钳位，收敛到统一算子） */
+    wl_llr_clip_blk(llr + WL_LDPC_PUNCT_HOST, WL_LDPC_TX_HOST, 32000);
 }
 
 static int ph_cb_finalize(wl_phy_ctx *p, wl_cb_meta *m, uint8_t *cw,
@@ -909,12 +929,10 @@ int phy_run(wl_phy_ctx *p, const wl_phy_cfg *c, double snr_db,
         }
     }
 
-    ph_gold_init(&gold, (uint32_t)(seed ^ 0x5A5Au));
-    for (i = 0; i < coded_cap; i++) {
-        uint8_t g = (uint8_t)ph_gold_next(&gold);
-        p->coded[i] ^= g;
-        p->scr[i] = g;      /* 缓存加扰比特，解扰直接读回（同一序列） */
-    }
+    /* 38.211 §5.2.1 加扰：算子实现（与旧内联 Gold 逐位等价），
+     * 同时缓存扰码位到 p->scr，供收端解扰直接读回。 */
+    wl_scr_bits_mask_blk(p->coded, p->scr, coded_cap,
+                         (uint32_t)(seed ^ 0x5A5Au));
     PROF_MARK(0);
 
     /* ---- 信道准备 ---- */
@@ -1209,10 +1227,8 @@ rx_block:
         bitpos += nb;
     }
 
-    /* ---- 解扰：读回 TX 缓存的同一加扰比特（省掉 LFSR 重生成） ---- */
-    for (i = 0; i < llr_pos; i++) {
-        if (p->scr[i]) p->llr[i] = (int16_t)(-p->llr[i]);
-    }
+    /* ---- 解扰：读回 TX 缓存的同一加扰比特（算子实现，语义等价） ---- */
+    wl_scr_llr_mask_blk(p->llr, p->scr, llr_pos);
 
     /* ---- 解速率匹配 + LDPC 译码：逐 CB 合并到该码块的 LLR 向量 ---- */
     #if defined(WL_LDPC_CGRA_PAIR)
