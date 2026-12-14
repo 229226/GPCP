@@ -1,0 +1,78 @@
+# Parameterised yosys synthesis for the data-path PPA matrix.
+#
+# This is the same recipe as syn/cgra_top_syn.tcl (slang frontend, flatten,
+# dfflibmap, ABC with the project's -D target, tie-cell mapping), but every
+# design-specific input comes from the environment so that one script can map
+# {i32, fp32, i64} x {cgra_pe, cgra_top} onto the same library:
+#
+#   DESIGN     - top module to elaborate (cgra_pe or cgra_top)
+#   RTL        - directory holding that datapath's *.sv sources
+#   LIB        - standard-cell liberty
+#   OUT        - result directory
+#   ABC_D      - ABC delay target (matches syn/Makefile: 1000 / CLK_FREQ_MHZ)
+#   MACRO_LIB  - optional SRAM macro liberty, read as a blackbox library
+#   IMEM_MACRO - 1 to select the explicit fakeram45 IMEM instances
+#
+# Only the *.sv files present in RTL are read: the i64 clone is allowed to
+# drop optional top-level files, and the fixed directory mapping in
+# run_dp_ppa.sh must not depend on a particular file list.
+
+set DESIGN   $::env(DESIGN)
+set RTL      $::env(RTL)
+set LIB      $::env(LIB)
+set OUT      $::env(OUT)
+set ABC_D    $::env(ABC_D)
+set MACRO_LIB [expr {[info exists ::env(MACRO_LIB)] ? $::env(MACRO_LIB) : ""}]
+set IMEM_MACRO [expr {[info exists ::env(IMEM_MACRO)] ? $::env(IMEM_MACRO) : 0}]
+
+set SV_FILES [lsort [glob -nocomplain -directory $RTL *.sv]]
+if {[llength $SV_FILES] == 0} {
+  error "no SystemVerilog sources under $RTL"
+}
+
+# SRAM macro liberty (fakeRAM45) is read as a blackbox library so explicit IMEM
+# macro instances survive synthesis and show up in the netlist.  PE-level runs
+# leave MACRO_LIB empty: a bare datapath has no IMEM.
+if {$MACRO_LIB ne ""} {
+  yosys read_liberty -lib $MACRO_LIB
+}
+if {$IMEM_MACRO eq "1"} {
+  yosys read_slang --top $DESIGN -DSYNTHESIS -DIMEM_MACRO {*}$SV_FILES
+} else {
+  yosys read_slang --top $DESIGN -DSYNTHESIS {*}$SV_FILES
+}
+
+yosys proc
+yosys opt
+yosys memory_dff
+yosys opt
+yosys memory_collect
+yosys tee -o $OUT/mem_stat.txt stat
+# Drop inferred RAM arrays and $print cells (they carry `keep` and block
+# optimization): storage is accounted for by the macro count / docs, not here.
+yosys delete {t:$mem_v2}
+yosys delete {t:$print}
+yosys select -clear
+yosys opt_clean -purge
+yosys synth -top $DESIGN -flatten
+yosys autoname
+# yosys 0.52 renamed the old `renames` pass to `rename`.
+yosys rename -wire
+yosys splitnets -ports
+yosys opt -purge
+yosys dfflibmap -liberty $LIB
+yosys opt -undriven
+yosys abc -D $ABC_D -liberty $LIB \
+    -script "+strash;ifraig;retime,{D},-M,6;strash;dch,-f;map,-p,-M,1,{D},-f;topo;dnsize;buffer,-p,-N,16;upsize;"
+
+set HI_CELL [expr {[info exists ::env(HI_CELL)] ? $::env(HI_CELL) : "LOGIC1_X1"}]
+set LO_CELL [expr {[info exists ::env(LO_CELL)] ? $::env(LO_CELL) : "LOGIC0_X1"}]
+set HI_PIN  [expr {[info exists ::env(HI_PIN)]  ? $::env(HI_PIN)  : "Z"}]
+set LO_PIN  [expr {[info exists ::env(LO_PIN)]  ? $::env(LO_PIN)  : "Z"}]
+yosys hilomap -singleton -hicell $HI_CELL $HI_PIN -locell $LO_CELL $LO_PIN
+yosys setundef -zero
+yosys opt_clean -purge
+yosys read_liberty -lib $LIB
+yosys tee -o $OUT/synth_check.txt check -mapped
+yosys tee -o $OUT/synth_stat.txt stat -liberty $LIB
+yosys write_verilog -noattr -noexpr -nohex -nodec $OUT/$DESIGN.netlist.syn.v

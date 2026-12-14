@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+# Data-path PPA matrix: {i32, fp32, i64} x {PE=cgra_pe, ARRAY=cgra_top}.
+#
+# Same PDK, same ABC delay target and the same STA constraints for every cell
+# of the matrix, so the differences come from the data-path width alone:
+#
+#   i32  -> rtl/cgra        fp32 -> rtl/cgra_f32        i64 -> rtl/cgra_i64
+#
+# Per (datapath, top) it runs the yosys/slang flow (syn/ppa/syn_dp.tcl) and the
+# iEDA pre-layout STA (syn/sta.tcl), then ppa_report.py folds the results into
+# syn/ppa/ppa_dp.json and syn/ppa/ppa_dp.md.  A missing RTL directory, a failed
+# synthesis or an unparseable timing report is recorded as FAIL:<reason> in
+# status.txt - never dropped and never filled with 0.
+#
+# Usage:  bash GPCP_RTL/syn/ppa/run_dp_ppa.sh
+# Optional env: CLK_FREQ_MHZ (default 500, same as syn/Makefile), OUT_ROOT.
+#
+# Exit code is non-zero only if all three datapaths fail.
+
+set -u
+
+SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+ROOT=$(cd "$SCRIPT_DIR/../.." && pwd)
+PPA_DIR=$SCRIPT_DIR
+
+CLK_FREQ_MHZ=${CLK_FREQ_MHZ:-500}
+ABC_D=$((1000 / CLK_FREQ_MHZ))
+JOBS=${JOBS:-$(nproc 2>/dev/null || echo 4)}
+OUT_ROOT=${OUT_ROOT:-$ROOT/build/ppa}
+
+PDK=$ROOT/third_party/pdk/nangate45
+LIB=$PDK/lib/NangateOpenCellLibrary_typical.lib
+MACRO_LIB=$PDK/lib/fakeram45_512x64.lib
+YOSYS=$ROOT/third_party/eda/oss-cad-suite/bin/yosys
+IEDA=$ROOT/third_party/eda/bin/iEDA
+
+
+[ -x "$YOSYS" ] || { echo "missing yosys: $YOSYS" >&2; exit 2; }
+[ -f "$LIB" ]   || { echo "missing liberty: $LIB" >&2; exit 2; }
+
+mkdir -p "$OUT_ROOT"
+
+rtl_dir_for() {
+  case "$1" in
+    i32)  echo "$ROOT/rtl/cgra" ;;
+    fp32) echo "$ROOT/rtl/cgra_f32" ;;
+    i64)  echo "$ROOT/rtl/cgra_i64" ;;
+  esac
+}
+
+write_pe_sdc() {
+  local sdc=$1
+  cat > "$sdc" <<EOF
+set clk_port_name clk
+set CLK_FREQ_MHZ $CLK_FREQ_MHZ
+set clk_port [get_ports \$clk_port_name]
+create_clock -name core_clock -period [expr 1000.0 / \$CLK_FREQ_MHZ] \$clk_port
+EOF
+}
+
+run_one() {
+  local dp=$1 top_key=$2 top=$3 macrolib=$4 imem=$5
+  local rtl
+  rtl=$(rtl_dir_for "$dp")
+  local out=$OUT_ROOT/${dp}_${top_key}
+
+  rm -rf "$out"
+  mkdir -p "$out"
+
+  if [ ! -d "$rtl" ]; then
+    echo "FAIL:rtl dir missing: ${rtl#$ROOT/}" > "$out/status.txt"
+    echo "== [$dp/$top] FAIL: ${rtl#$ROOT/} not found =="
+    return 1
+  fi
+
+  echo "== [$dp/$top] synth (${rtl#$ROOT/}) =="
+  if ! env -u LD_LIBRARY_PATH DESIGN="$top" RTL="$rtl" LIB="$LIB" OUT="$out" \
+        ABC_D="$ABC_D" MACRO_LIB="$macrolib" IMEM_MACRO="$imem" \
+        "$YOSYS" -m slang -c "$PPA_DIR/syn_dp.tcl" -l "$out/yosys.log"; then
+    echo "FAIL:synth (see yosys.log)" > "$out/status.txt"
+    echo "== [$dp/$top] FAIL: synthesis =="
+    return 1
+  fi
+
+  local netlist=$out/$top.netlist.syn.v
+  if [ ! -f "$netlist" ]; then
+    echo "FAIL:synth produced no netlist" > "$out/status.txt"
+    echo "== [$dp/$top] FAIL: no netlist =="
+    return 1
+  fi
+
+  local sdc
+  if [ "$top" = "cgra_pe" ]; then
+    sdc=$out/pe.sdc
+    write_pe_sdc "$sdc"
+  else
+    sdc=$ROOT/syn/cgra_top.sdc
+  fi
+
+  if [ ! -x "$IEDA" ]; then
+    echo "FAIL:missing iEDA ($IEDA)" > "$out/status.txt"
+    echo "== [$dp/$top] FAIL: iEDA not found =="
+    return 1
+  fi
+
+  echo "== [$dp/$top] sta (${sdc#$ROOT/}) =="
+  if ! env -u LD_LIBRARY_PATH CLK_FREQ_MHZ="$CLK_FREQ_MHZ" \
+        OMP_NUM_THREADS="$JOBS" \
+        "$IEDA" -thread_number "$JOBS" -script "$ROOT/syn/sta.tcl" \
+        "$sdc" "$netlist" "$top" "$LIB" "$macrolib" \
+        > "$out/sta.log" 2>&1; then
+    echo "FAIL:sta (see sta.log)" > "$out/status.txt"
+    echo "== [$dp/$top] FAIL: STA =="
+    return 1
+  fi
+
+  echo "OK" > "$out/status.txt"
+  echo "== [$dp/$top] OK =="
+  return 0
+}
+
+ok_dp=0
+for dp in i32 fp32 i64; do
+  dp_ok=0
+  # PE: a bare datapath, no IMEM macro library.
+  if run_one "$dp" pe cgra_pe "" 0; then dp_ok=1; fi
+  # ARRAY: cgra_top with the explicit fakeram45 512x64 IMEM instances.
+  if run_one "$dp" arr cgra_top "$MACRO_LIB" 1; then dp_ok=1; fi
+  if [ "$dp_ok" -eq 1 ]; then ok_dp=$((ok_dp + 1)); fi
+done
+
+echo "== report =="
+python3 "$PPA_DIR/ppa_report.py" \
+  --out-root "$OUT_ROOT" \
+  --json "$PPA_DIR/ppa_dp.json" \
+  --md "$PPA_DIR/ppa_dp.md" \
+  --clk-mhz "$CLK_FREQ_MHZ" \
+  --abc-d "$ABC_D" \
+  --lib "$LIB"
+
+# Non-zero only when all three datapaths have no usable result at all.
+[ "$ok_dp" -gt 0 ]
