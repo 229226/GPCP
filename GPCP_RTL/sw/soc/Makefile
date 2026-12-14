@@ -193,6 +193,29 @@ gen/pdsch_cn_prog.h: ../../cgra/tools/gen_cn_prog.py ../../cgra/tools/rule_map.p
 gen/pdsch_cn20_prog.h: ../../cgra/tools/gen_kernel_prog.py ../../cgra/tools/rule_map.py ../../cgra/kernels/cn20.yaml
 	python3 ../../cgra/tools/gen_kernel_prog.py --spec ../../cgra/kernels/cn20.yaml
 
+# ---- 补齐"有 spec 但缺规则"的微码头（此前只能手工生成，改 spec 后易与头脱节）----
+# 均已验证：由 spec 重建的微码与仓库中现有头**数值完全一致**（仅注释横幅可能不同）。
+# 注：ldpc_enc_bg1/bg2_zc{20,64} 四项在本文件下方已有规则，不在此重复
+GEN_SPECS := cplx_mul mmse_full pss_corr
+
+define GEN_SPEC_RULE
+gen/$(1)_prog.h: ../../cgra/tools/gen_kernel_prog.py ../../cgra/kernels/$(1).yaml
+	python3 ../../cgra/tools/gen_kernel_prog.py --spec ../../cgra/kernels/$(1).yaml --out gen/$(1)_prog.h
+endef
+$(foreach n,$(GEN_SPECS),$(eval $(call GEN_SPEC_RULE,$(n))))
+
+# FFT 两级镜像：fft_image.py 没有 __main__，由 gen_kernel_prog 按 kind: fft_image 调用
+gen/fft_stage_prog.h gen/fft_block_prog.h: ../../cgra/tools/gen_kernel_prog.py ../../cgra/tools/fft_image.py ../../cgra/kernels/fft_image.yaml
+	python3 ../../cgra/tools/gen_kernel_prog.py --spec ../../cgra/kernels/fft_image.yaml
+
+# cgracc_dot：由 cgracc 自身的 schedule/emit 生成（DFG 在 cgracc/examples）
+gen/cgracc_dot_prog.h: ../../../cgracc/examples/imem_dot.json ../../compiler/targets/gpcp_4x4/model.yaml
+	cd ../../../cgracc && PYTHONPATH=. python3 -m cgracc schedule --arch gpcp_4x4 \
+	    --target-path ../GPCP_RTL/compiler/targets --dfg examples/imem_dot.json -o build/imem_dot.json
+	cd ../../../cgracc && PYTHONPATH=. python3 -m cgracc emit --arch gpcp_4x4 \
+	    --target-path ../GPCP_RTL/compiler/targets --dfg examples/imem_dot.json \
+	    --schedule build/imem_dot.json -o ../GPCP_RTL/sw/soc/gen/cgracc_dot_prog.h
+
 $(BUILD)/pdsch_bn1_bm.elf: pdsch_bn_prog.h
 $(BUILD)/pdsch_bg2_bm.elf: pdsch_cn_prog.h
 $(BUILD)/pdsch_zc64_bm.elf: pdsch_cn_prog.h ../include/ldpc_bg2_ils0.h
