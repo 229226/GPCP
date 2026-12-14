@@ -174,13 +174,18 @@ module cgra_top #(
   logic             l1_filling;
   logic [9:0]       l1_fill_row, l1_fill_nrows;
   logic             l1_fill_bank;
-  // Two-level fill-control buffer tree: the flop drives 4 BUF_X4, each
-  // first-level buffer drives the per-lane buffers.  Without this the
-  // l1_filling flop drives 64 buffers / 160 macro pins (~19 ns).
-  logic [3:0]       l1_filling_l1, l1_fill_bank_l1;
-  for (genvar gfb = 0; gfb < 4; gfb++) begin : g_fill_l1
-    cgra_buf u_fill_l1 (.A(l1_filling),    .Z(l1_filling_l1[gfb]));
-    cgra_buf u_bank_l1 (.A(l1_fill_bank),  .Z(l1_fill_bank_l1[gfb]));
+  // Per-lane replicated fill controls.  A single l1_filling flop otherwise
+  // drives every lane's fill mask and becomes a >1,700-load net in the
+  // rowarch netlist.  Each lane gets its own registered copy; the top-level
+  // control still uses the original l1_filling/l1_fill_bank for sequencing.
+  (* keep *) logic [1:0][15:0] l1_filling_q, l1_fill_bank_q;
+  for (genvar fb = 0; fb < 2; fb++) begin : g_fill_rep_b
+    for (genvar fm = 0; fm < 16; fm++) begin : g_fill_rep_m
+      (* keep, dont_touch *) cgra_dff u_fill_dff (.clk(clk), .rst_n(rst_n),
+                           .D(l1_filling), .Q(l1_filling_q[fb][fm]));
+      (* keep, dont_touch *) cgra_dff u_bank_dff (.clk(clk), .rst_n(rst_n),
+                           .D(l1_fill_bank), .Q(l1_fill_bank_q[fb][fm]));
+    end
   end
   logic [10:0]      l1_fill_src;
   logic [15:0]      l1_pend_cycles;
@@ -1483,8 +1488,8 @@ module cgra_top #(
           end
         end
         logic fill_b, bank_b;
-        cgra_buf u_fill_buf (.A(l1_filling_l1[gm % 4]),   .Z(fill_b));
-        cgra_buf u_bank_buf (.A(l1_fill_bank_l1[gm % 4]), .Z(bank_b));
+        assign fill_b = l1_filling_q[gb][gm];
+        assign bank_b = l1_fill_bank_q[gb][gm];
         assign lane_we = imem_mwe_q[gb][gm];
         assign wr_blk  = imem_maddr_q[gb][gm][10:9];
         for (gk = 0; gk < 4; gk++) begin : g_imem_blk
@@ -1521,8 +1526,8 @@ module cgra_top #(
     for (lb = 0; lb < 2; lb++) begin : g_l1_bank
       for (lm = 0; lm < 16; lm++) begin : g_l1_lane
         logic fill_b, bank_b;
-        cgra_buf u_fill_buf (.A(l1_filling_l1[lm % 4]),   .Z(fill_b));
-        cgra_buf u_bank_buf (.A(l1_fill_bank_l1[lm % 4]), .Z(bank_b));
+        assign fill_b = l1_filling_q[lb][lm];
+        assign bank_b = l1_fill_bank_q[lb][lm];
         assign l1_mwe[lb][lm]   = fill_b && (bank_b == 1'(lb)) &&
                                   (l1_fill_row >= 10'd2) &&
                                   (l1_fill_row <= l1_fill_nrows + 10'd1);

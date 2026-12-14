@@ -46,6 +46,7 @@ SRCS := rtl/cgra/cgra_pkg.sv \
 	rtl/cgra/cgra_pe.sv \
 	rtl/cgra/cgra_array.sv \
 	rtl/cgra/cgra_buf.sv \
+	rtl/cgra/cgra_dff.sv \
 	rtl/cgra/cgra_spad_rowarch.sv \
 	rtl/cgra/spad_bank_bb64.sv \
 	rtl/cgra/cgra_top.sv \
