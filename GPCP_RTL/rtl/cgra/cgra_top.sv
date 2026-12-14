@@ -174,6 +174,14 @@ module cgra_top #(
   logic             l1_filling;
   logic [9:0]       l1_fill_row, l1_fill_nrows;
   logic             l1_fill_bank;
+  // Two-level fill-control buffer tree: the flop drives 4 BUF_X4, each
+  // first-level buffer drives the per-lane buffers.  Without this the
+  // l1_filling flop drives 64 buffers / 160 macro pins (~19 ns).
+  logic [3:0]       l1_filling_l1, l1_fill_bank_l1;
+  for (genvar gfb = 0; gfb < 4; gfb++) begin : g_fill_l1
+    cgra_buf u_fill_l1 (.A(l1_filling),    .Z(l1_filling_l1[gfb]));
+    cgra_buf u_bank_l1 (.A(l1_fill_bank),  .Z(l1_fill_bank_l1[gfb]));
+  end
   logic [10:0]      l1_fill_src;
   logic [15:0]      l1_pend_cycles;
   logic [10:0]      l1_pend_base;
@@ -1465,13 +1473,25 @@ module cgra_top #(
         logic        lane_we;
         logic [1:0]  wr_blk;
         logic [63:0] blk_rd [0:3];
+        // 4 one-hot bits x 4 groups of 16 bits: each flop drives 4 BUF_X4,
+        // each buffer drives 16 AND inputs (was 64 -> ~4.9 pF on the flop).
+        logic [3:0][3:0] sel_b;
+        for (genvar sb = 0; sb < 4; sb++) begin : g_sel_buf_bit
+          for (genvar sg = 0; sg < 4; sg++) begin : g_sel_buf_group
+            cgra_buf u_sel_buf (.A(imem_rd_sel_q[gb][gm][sb]),
+                                .Z(sel_b[sb][sg]));
+          end
+        end
+        logic fill_b, bank_b;
+        cgra_buf u_fill_buf (.A(l1_filling_l1[gm % 4]),   .Z(fill_b));
+        cgra_buf u_bank_buf (.A(l1_fill_bank_l1[gm % 4]), .Z(bank_b));
         assign lane_we = imem_mwe_q[gb][gm];
         assign wr_blk  = imem_maddr_q[gb][gm][10:9];
         for (gk = 0; gk < 4; gk++) begin : g_imem_blk
           logic blk_we, blk_ce;
           assign blk_we = lane_we && (wr_blk == 2'(gk));
-          assign blk_ce = blk_we || (l1_filling ? (gb == l1_fill_bank)
-                                                : ((gb == 0) ? ~imem_sel_bank : imem_sel_bank));
+          assign blk_ce = blk_we || (fill_b ? (gb == bank_b)
+                                            : ((gb == 0) ? ~imem_sel_bank : imem_sel_bank));
           fakeram45_512x64 u_imem (
               .clk       (clk),
               .ce_in     (blk_ce),
@@ -1482,11 +1502,13 @@ module cgra_top #(
               .rd_out    (blk_rd[gk])
           );
         end
-        assign imem_mrdata[gb][gm] =
-            ({64{imem_rd_sel_q[gb][gm][0]}} & blk_rd[0]) |
-            ({64{imem_rd_sel_q[gb][gm][1]}} & blk_rd[1]) |
-            ({64{imem_rd_sel_q[gb][gm][2]}} & blk_rd[2]) |
-            ({64{imem_rd_sel_q[gb][gm][3]}} & blk_rd[3]);
+        for (genvar sg = 0; sg < 4; sg++) begin : g_rd_group
+          assign imem_mrdata[gb][gm][16*sg +: 16] =
+              ({16{sel_b[0][sg]}} & blk_rd[0][16*sg +: 16]) |
+              ({16{sel_b[1][sg]}} & blk_rd[1][16*sg +: 16]) |
+              ({16{sel_b[2][sg]}} & blk_rd[2][16*sg +: 16]) |
+              ({16{sel_b[3][sg]}} & blk_rd[3][16*sg +: 16]);
+        end
       end
     end
   endgenerate
@@ -1498,7 +1520,10 @@ module cgra_top #(
   generate
     for (lb = 0; lb < 2; lb++) begin : g_l1_bank
       for (lm = 0; lm < 16; lm++) begin : g_l1_lane
-        assign l1_mwe[lb][lm]   = l1_filling && (l1_fill_bank == 1'(lb)) &&
+        logic fill_b, bank_b;
+        cgra_buf u_fill_buf (.A(l1_filling_l1[lm % 4]),   .Z(fill_b));
+        cgra_buf u_bank_buf (.A(l1_fill_bank_l1[lm % 4]), .Z(bank_b));
+        assign l1_mwe[lb][lm]   = fill_b && (bank_b == 1'(lb)) &&
                                   (l1_fill_row >= 10'd2) &&
                                   (l1_fill_row <= l1_fill_nrows + 10'd1);
         assign l1_maddr[lb][lm] = l1_fill_row[8:0] - 9'd2;

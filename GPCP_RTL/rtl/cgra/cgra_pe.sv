@@ -9,6 +9,9 @@
 `ifndef CGRA_PE_SV
 `define CGRA_PE_SV
 
+`ifdef PE_BLACKBOX
+(* blackbox *)
+`endif
 module cgra_pe (
     input  logic        clk,
     input  logic        rst_n,
@@ -47,6 +50,8 @@ module cgra_pe (
     output logic [31:0] dbg_link,
     output logic [31:0] dbg_flags
 );
+
+`ifndef PE_BLACKBOX
 
   import cgra_pkg::*;
 
@@ -206,6 +211,8 @@ module cgra_pe (
   assign dbg_link  = link;
   assign dbg_flags = 32'b0;
 `endif
+
+`endif  // !PE_BLACKBOX
 
 endmodule
 

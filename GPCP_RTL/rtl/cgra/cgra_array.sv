@@ -755,6 +755,11 @@ module cgra_array (
         localparam logic [4:0] PE_ID5 = 5'(PE_ID);
 
         logic [31:0] in_n, in_e, in_s, in_w;
+        // One BUF_X4 per PE: `en` otherwise drives 16 PE enable networks
+        // (~46.8 pF) through a single AND2 and becomes the pre-layout
+        // critical path (~112 ns).
+        logic en_buf;
+        cgra_buf u_en_buf (.A(en), .Z(en_buf));
 
         // neighbour wiring; boundary ties to zero except the west edge of (0,0)
         assign in_n = (gi == 0)   ? 32'b0 : links[gi-1][gj];
@@ -765,7 +770,7 @@ module cgra_array (
         cgra_pe u_pe (
             .clk       (clk),
             .rst_n     (rst_n),
-            .en        (en),
+            .en        (en_buf),
             .op        (inst[PE_ID][INST_OP_LSB   +: 4]),
             .src_a     (inst[PE_ID][INST_SRCA_LSB +: 5]),
             .src_b     (inst[PE_ID][INST_SRCB_LSB +: 5]),
