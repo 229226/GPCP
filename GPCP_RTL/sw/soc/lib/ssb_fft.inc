@@ -41,7 +41,7 @@ static uint32_t f_ntiles, f_ndesc, f_done;
  * 降到 8,484 拍（docs/compiler/README.md，2.15×）。 */
 static void fe_load(uint32_t which)
 {
-    const uint32_t *p = which ? fft_block_prog : fft_stage_prog;
+    const uint64_t *p = which ? fft_block_prog : fft_stage_prog;
     uint32_t n = which ? FFT_BLOCK_PROG_CYCLES : FFT_STAGE_PROG_CYCLES;
     (void)gpcp_cgra_imem_load(CGRA_BASE, p, n * NPES);
 }

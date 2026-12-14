@@ -42,6 +42,17 @@ def _fmt_words(words):
     return "".join(out)
 
 
+def _fmt_words64(words):
+    # DFG 指令 > 32 位（LD/ST 的 op 在 bit33:30）：必须 64 位字面量，
+    # 否则头文件里的 unsigned int 会把高 2 位截掉。
+    out = []
+    for i, w in enumerate(words):
+        out.append(f"0x{w:08x}ull,")
+        if (i + 1) % 8 == 0:
+            out.append("\n")
+    return "".join(out)
+
+
 def _s32(v):
     v &= 0xFFFFFFFF
     return v - 0x100000000 if v & 0x80000000 else v
@@ -63,9 +74,9 @@ def _write_bn(f, mc, nvals, rows):
     f.write("#ifndef PDSCH_BN_PROG_H\n#define PDSCH_BN_PROG_H\n\n")
     f.write(f"#define BN_PROG_CYCLES {mc.cycles}\n")
     f.write(f"#define BN_PROG_PES    {NPES}\n\n")
-    f.write(f"static const unsigned int bn_prog[{mc.cycles} * {NPES}]\n"
+    f.write(f"static const unsigned long long bn_prog[{mc.cycles} * {NPES}]\n"
             f"    __attribute__((aligned(8))) = {{\n")
-    f.write(_fmt_words(mc.build()))
+    f.write(_fmt_words64(mc.build()))
     f.write("\n};\n\n#endif\n")
 
 
@@ -79,9 +90,9 @@ def _write_bn_rot(f, mc, nvals, rows):
     f.write("#ifndef PDSCH_BN_ROT_PROG_H\n#define PDSCH_BN_ROT_PROG_H\n\n")
     f.write(f"#define BN_ROT_PROG_CYCLES {mc.cycles}\n")
     f.write(f"#define BN_ROT_PROG_PES    {NPES}\n\n")
-    f.write(f"static const unsigned int bn_rot_prog[{mc.cycles} * {NPES}]\n"
+    f.write(f"static const unsigned long long bn_rot_prog[{mc.cycles} * {NPES}]\n"
             f"    __attribute__((aligned(8))) = {{\n")
-    f.write(_fmt_words(mc.build()))
+    f.write(_fmt_words64(mc.build()))
     f.write("\n};\n\n#endif\n")
 
 
@@ -102,9 +113,9 @@ def _write_cn(f, mc, nvals, edges=rm.CN_EDGES,
     f.write(f"#define CN_MIN1_BANK   {res_banks[0]}\n")
     f.write(f"#define CN_MIN2_BANK   {res_banks[1]}\n")
     f.write(f"#define CN_SIGN_BANK   {res_banks[2]}\n\n")
-    f.write(f"static const unsigned int cn_prog[{mc.cycles} * {NPES}]\n"
+    f.write(f"static const unsigned long long cn_prog[{mc.cycles} * {NPES}]\n"
             f"    __attribute__((aligned(8))) = {{\n")
-    f.write(_fmt_words(mc.build()))
+    f.write(_fmt_words64(mc.build()))
     f.write("\n};\n\n#endif\n")
 
 
@@ -120,9 +131,9 @@ def _write_cn_wb(f, mc, nvals, edges=rm.CN_EDGES,
     f.write(f"#define CN_WB_PROG_CYCLES {mc.cycles}\n")
     f.write(f"#define CN_WB_PROG_PES    {NPES}\n")
     f.write(f"#define CN_WB_EDGES       {edges}\n\n")
-    f.write(f"static const unsigned int cn_wb_prog[{mc.cycles} * {NPES}]\n"
+    f.write(f"static const unsigned long long cn_wb_prog[{mc.cycles} * {NPES}]\n"
             f"    __attribute__((aligned(8))) = {{\n")
-    f.write(_fmt_words(mc.build()))
+    f.write(_fmt_words64(mc.build()))
     f.write("\n};\n\n#endif\n")
 
 
@@ -172,9 +183,9 @@ def _write_dfg(f, spec, mc, nvals, nops, nleaves, nsinks, instances,
         f.write(f"#define {sym}_ADDR_{_sym(n)}_BASE {base}\n")
         f.write(f"#define {sym}_ADDR_{_sym(n)}_STRIDE {stride}\n")
     f.write("\n")
-    f.write(f"static const unsigned int {sym.lower()}_prog[{mc.cycles} * {NPES}]\n"
+    f.write(f"static const unsigned long long {sym.lower()}_prog[{mc.cycles} * {NPES}]\n"
             f"    __attribute__((aligned(8))) = {{\n")
-    f.write(_fmt_words(mc.build()))
+    f.write(_fmt_words64(mc.build()))
     f.write("\n};\n\n#endif\n")
 
 
@@ -519,9 +530,9 @@ def run_from_cgra(func, out=None):
         f.write(f"#ifndef {sym}_PROG_H\n#define {sym}_PROG_H\n\n")
         f.write(f"#define {sym}_PROG_CYCLES {cycles}\n")
         f.write(f"#define {sym}_PROG_PES    {NPES}\n\n")
-        f.write(f"static const unsigned int {sym.lower()}_prog[{cycles} * {NPES}]\n"
+        f.write(f"static const unsigned long long {sym.lower()}_prog[{cycles} * {NPES}]\n"
                 f"    __attribute__((aligned(8))) = {{\n")
-        f.write(_fmt_words(words))
+        f.write(_fmt_words64(words))
         f.write("\n};\n\n#endif\n")
     print(f"wrote {out}: {cycles} 拍 × {NPES} PE，{len(words)} 字（path-A 兼容）")
     return 0

@@ -55,7 +55,7 @@ def _sx16(v):
 def _fmt_words(words):
     out = []
     for i, w in enumerate(words):
-        out.append(f"0x{w:08x}u,")
+        out.append(f"0x{w:08x}ull,")
         if (i + 1) % 8 == 0:
             out.append("\n")
     return "".join(out)
@@ -220,7 +220,7 @@ def write_image(f, spec, mc, parts, nvals):
         f.write(f"#define {sym}_PART_{tag}_AT   {p['at']}\n")
         f.write(f"#define {sym}_PART_{tag}_CYC  {p['mc'].cycles}\n")
     f.write("\n")
-    f.write(f"static const unsigned int {sym.lower()}_prog[{mc.cycles} * {NPES}]\n"
+    f.write(f"static const unsigned long long {sym.lower()}_prog[{mc.cycles} * {NPES}]\n"
             f"    __attribute__((aligned(8))) = {{\n")
     words = [rm_enc(*mc.words.get((c, p), ("nop", 0, 0, 0, 0)))
              for c in range(mc.cycles) for p in range(NPES)]

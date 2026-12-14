@@ -88,10 +88,10 @@ declare -A MODEL_CMD=(
     [model-reg]="python3 tools/models/nr_pdcch_reg.py selftest"
     [model-pc]="python3 tools/models/nr_pc.py selftest"
 )
-SOCCORE_QUICK="run-new-kernels run-pbch-pack run-ifft run-overhead run-cgracc-dot run-ssb-tx run-ldpc-enc run-ldpc-enc-cgra run-dl-mod run-pdcch-tx run-ring run-rxchain run-pdsch run-pdsch-bn1 run-pdsch-gather run-pdsch-bg2 run-fft run-ssbfft run-ssb-fid run-ssb-slot"
+SOCCORE_QUICK="run-new-kernels run-pbch-pack run-ifft run-overhead run-cgracc-dot run-ssb-tx run-ldpc-enc run-ldpc-enc-cgra run-dl-mod run-pdcch-tx run-ring run-rxchain run-pdsch run-pdsch-bn1 run-pdsch-gather run-pdsch-bg2 run-fft run-ssbfft run-ssb-fid run-ssb-slot run-soc-suite"
 # run-rach is the single longest gate (~9 min, 11.8 M cycles); it lives in the
 # `slow` tier so the default full run stays ~10-12 min.
-SOCCORE_FULL="run run-new-kernels run-pbch-tx run-pbch-pack run-ifft run-overhead run-cgracc-dot run-ssb-tx run-ldpc-enc run-ldpc-enc-cgra run-dl-mod run-pdcch-tx run-dma run-irq run-ring run-rxchain run-fft run-sync run-sss run-polar run-ssb run-ssbfft run-ssb-fid run-ssb-slot run-pdsch run-pdsch-bn1 run-pdsch-gather run-pdsch-bg2 run-pdsch-zc64 run-pdsch-bg1-zc64 run-pdsch-iter run-pdsch-full run-pdsch-harq run-pdsch-16qam run-pdsch-64qam run-pusch run-pusch-tp run-sib1 run-pdcch run-pdcch-loop run-pdsch-loop run-link-e2e run-prach run-prach-cgra run-pucch run-csi run-mimo-ce run-mimo run-fftprobe run-slot run-proto-nr_pdcch run-proto-nr_pdsch run-proto-nr_csi run-proto-nr_prach run-proto-nr_pucch run-proto-nr_mimo run-proto-nr_pusch run-proto-nr_ssb run-proto-lte_pdsch run-proto-nr_pdsch_16qam run-proto-nr_pdsch_64qam run-proto-nr_pdsch_harq run-proto-nr_pusch_tp run-proto-lte_pusch run-proto-lte_prach run-proto-lte_cell_search run-proto-wifi_11be"
+SOCCORE_FULL="run run-new-kernels run-pbch-tx run-pbch-pack run-ifft run-overhead run-cgracc-dot run-ssb-tx run-ldpc-enc run-ldpc-enc-cgra run-dl-mod run-pdcch-tx run-dma run-irq run-ring run-rxchain run-fft run-sync run-sss run-polar run-ssb run-ssbfft run-ssb-fid run-ssb-slot run-pdsch run-pdsch-bn1 run-pdsch-gather run-pdsch-bg2 run-pdsch-zc64 run-pdsch-bg1-zc64 run-pdsch-iter run-pdsch-full run-pdsch-harq run-pdsch-16qam run-pdsch-64qam run-pusch run-pusch-tp run-sib1 run-pdcch run-pdcch-loop run-pdsch-loop run-link-e2e run-prach run-prach-cgra run-pucch run-csi run-mimo-ce run-mimo run-fftprobe run-slot run-soc-suite run-proto-nr_pdcch run-proto-nr_pdsch run-proto-nr_csi run-proto-nr_prach run-proto-nr_pucch run-proto-nr_mimo run-proto-nr_pusch run-proto-nr_ssb run-proto-lte_pdsch run-proto-nr_pdsch_16qam run-proto-nr_pdsch_64qam run-proto-nr_pdsch_harq run-proto-nr_pusch_tp run-proto-lte_pusch run-proto-lte_prach run-proto-lte_cell_search run-proto-wifi_11be"
 SLOW_EXTRA="run-rach"
 
 MODEL_SET=()
@@ -190,6 +190,8 @@ compute_changed() {
             tools/models/nr_pdsch_amc.py)  add_model model-amc; add_soc run-pdsch-16qam ;;
             tools/models/nr_pdcch_reg.py)  add_model model-reg ;;
             tools/models/nr_pc.py)         add_model model-pc ;;
+            tools/checks/check_suite.py|GPCP_RTL/tools/checks/check_suite.py)
+                add_soc run-soc-suite ;;
             tools/dump_*.py|tools/checks/check_*.py)
                 x=${f##*/}; x=${x%.py}; x=${x#dump_}; x=${x#check_}; x=${x//_/-}
                 add_soc "run-$x" ;;
@@ -202,6 +204,20 @@ compute_changed() {
             sw/soc/bench/pdsch_full_bm.c) add_soc run-pdsch-full run-pdsch-harq run-pdsch-16qam ;;
             sw/soc/bench/*_bm.c)
                 x=${f##*/}; x=${x%_bm.c}; x=${x//_/-}; add_soc "run-$x" ;;
+            # SoC suite（13+1 case）：suite 源/判定器/cgracc 编译器/CGRA RTL
+            # 任一变化都要重跑（errata-cgra-run-boundary.md 的教训：这套
+            # case 是唯一覆盖「长核 + 重复调用」形状的门）。
+            sim/soc/suite/*|GPCP_RTL/sim/soc/suite/*)
+                add_soc run-soc-suite ;;
+            cgracc/*)
+                # cgracc 在仓库根（$ROOT 之外）：emit 链变了 suite 与
+                # wlbench-cgra 两个消费方都得重跑。
+                add_soc run-soc-suite run-wlbench-cgra run-wlbench-cgra-smoke ;;
+            rtl/cgra/*|GPCP_RTL/rtl/cgra/*)
+                # CGRA RTL：仍走 NEEDS_FULL 全量兜底，但 suite 必须显式在列
+                # （全量 tier 曾不含它——crc24b run 边界 bug 因此漏网）。
+                NEEDS_FULL=1
+                add_soc run-soc-suite ;;
             *)  # RTL, simulator, makefiles, shared headers, unknown sources:
                 # too wide to map safely -> fall back to the full tier.
                 NEEDS_FULL=1 ;;
@@ -210,7 +226,9 @@ compute_changed() {
     if [ "$NEEDS_FULL" = 1 ] && [ "$CHANGED_ONLY" != 1 ]; then
         echo "changed: $CHANGED_REF touches shared infrastructure -> running full tier"
         MODEL_SET=("${ALL_MODELS[@]}")
-        SOC_SET=($SOCCORE_FULL)
+        # 保留已经显式 add_soc 过的门（如 run-soc-suite）：全量 tier 不含它时
+        # 不能让显式映射被覆盖掉。
+        SOC_SET=($SOCCORE_FULL ${SOC_SET[*]-})
         WANT_KERNELS=1
         return 0
     fi
@@ -352,6 +370,9 @@ PLAN_GATES=()
 [ "$WANT_KERNELS" = 1 ] && PLAN_GATES+=(kernels)
 for m in "${MODEL_SET[@]-}"; do [ -n "$m" ] && PLAN_GATES+=("$m"); done
 for t in "${SOC_SET[@]-}"; do [ -n "$t" ] && PLAN_GATES+=("$t"); done
+# 兜底分支会把 SOCCORE_FULL 和显式 add_soc 的门拼在一起，可能重复；
+# 每个 gate 是一次独立仿真，重复 submit 纯浪费，去重保序。
+PLAN_GATES=($(printf '%s\n' "${PLAN_GATES[@]}" | awk '!seen[$0]++'))
 [ -n "$GATE_OVERRIDE" ] && PLAN_GATES=($GATE_OVERRIDE)
 
 RUN_GATES=()

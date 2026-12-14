@@ -88,7 +88,8 @@ def load_layout(name):
 
 
 def decode(word):
-    """cgra.enc 的逆：32 位指令字 -> (op, a, b, dst, imm)。"""
+    """旧 32-bit 指令字格式（cgra.enc 的前身）的逆：op,a,b,dst,imm。
+    仅对「全部字 ≤ 32 位」的产物成立；40-bit 产物见 ISA40_DECODE。"""
     op = (word >> 27) & 0x1F
     a = (word >> 23) & 0xF
     b = (word >> 19) & 0xF
@@ -97,41 +98,94 @@ def decode(word):
     return op, a, b, dst, imm
 
 
+# 32-bit 旧格式的源编码（= cgra/tools/target.py 的 FALLBACK 表）：
+# 0..7 通用寄存器，8..15 = n/e/s/w/zero/imm/acc/link。
+# cgra/target.yaml 已把 ISA 扩到 r0..r15（regs:16，特殊源 16..23），旧产物
+# 仍是这套编码 —— 解释器必须按产物格式选表，不能用 T.src 硬套（否则旧产物
+# 的 zero=12 会被 yaml 的 inv_src 读成 'r12'，2026-12-12 verify.sh 预检被
+# `未知源 'r12'` 阻断的根因）。
+LEGACY_SRC = {**{f"r{i}": i for i in range(8)},
+              "n": 8, "e": 9, "s": 10, "w": 11,
+              "zero": 12, "imm": 13, "acc": 14, "link": 15}
+
+
 def run_isa(words, cycles, spad):
-    """按 ISA 语义逐拍执行生成的指令字（与 cgra 的 RTL/仿真口径一致）。"""
+    """按 ISA 语义逐拍执行生成的指令字（与 cgra 的 RTL/仿真口径一致）。
+
+    产物格式按字宽自检：
+      isa40 —— 任一字 > 32 位：op 在 33:30，src_a/src_b 5-bit（25/20），dst
+               4-bit（16），语义 = cgra/target.yaml：r0..r15 是**普通可读写
+               寄存器**（0..15，无特殊副作用），特殊源 16..23 =
+               n/e/s/w/zero/imm/acc/link；
+      isa32 —— 全部字 ≤ 32 位：op 在 31:27，src 4-bit（23/19），dst 3-bit
+               （16），语义 = LEGACY_SRC（r0..r7 + 特殊源 8..15）。
+    """
     inv_ops = {v: k for k, v in T.ops.items()}
-    inv_src = {v: k for k, v in T.src.items()}
-    regs = [[0] * T.regs for _ in range(NPES)]
+    if any(w > 0xFFFFFFFF for w in words):
+        n_regs, src_names = T.regs, T.src
+        decode_word = lambda w: ((w >> 30) & 0xF, (w >> 25) & 0x1F,
+                                 (w >> 20) & 0x1F, (w >> 16) & 0xF,
+                                 w & 0xFFFF)
+    else:
+        n_regs, src_names = 8, LEGACY_SRC
+        decode_word = decode
+    inv_src = {v: k for k, v in src_names.items()}
+    regs = [[0] * n_regs for _ in range(NPES)]
     for cyc in range(cycles):
         link = [0] * NPES
         nxt = list(link)
         for pe in range(NPES):
             w = words[cyc * NPES + pe]
-            opn, a, b, dst, imm = decode(w)
+            opn, a, b, dst, imm = decode_word(w)
             op = inv_ops.get(opn)
             if op in (None, "nop"):
                 continue
-            # 源编码 0..7 = 通用寄存器，8..15 = 特殊源（n/e/s/w/zero/imm/...）
-            sa, sb = (a if a < 8 else inv_src.get(a)), (b if b < 8 else inv_src.get(b))
+            if dst >= n_regs:
+                raise SystemExit("dst r%d 超出 %s 的 %d 个寄存器"
+                                 % (dst, "isa40" if n_regs > 8 else "isa32", n_regs))
 
-            def val(s):
-                if isinstance(s, int):
-                    return _s32(regs[pe][s])
+            def val(code):
+                # 通用寄存器（isa40 的 r8..r15 与 r0..r7 同为普通寄存器，
+                # 语义完全一致：可读写、无副作用）
+                if code < n_regs:
+                    return _s32(regs[pe][code])
+                s = inv_src.get(code)
                 if s == "zero":
                     return 0
                 if s == "imm":
-                    return imm
+                    # RTL：SRC_IMM 是 16 位符号扩展 {{16{imm[15]}}, imm}
+                    # （cgra_pe.sv:82/96）
+                    return _sx16(imm)
                 if s in ("link", "n", "e", "s", "w", "acc"):
                     return _s32(link[pe])
                 raise SystemExit("未知源 %r" % s)
 
+            # LD/ST 有效地址（cgra_pe.sv:65-68/148-150）：
+            #   imm[13]=1 IND（ST 取 val_b[10:0]、LD 取 val_a[10:0]，优先）；
+            #   imm[14]=1 索引寻址 (imm[10:0] + loop_idx) & 0x7FF —— 本解释器
+            #   没有硬件循环特性，loop_idx 恒 0（与 RTL loop_count=0 时等价）；
+            #   否则 imm[10:0]。结果都是 11 位逻辑地址（bit10 是页）。
+            loop_idx = 0
             if op == "st":
-                spad[imm] = regs[pe][a] & 0xFFFFFFFF
+                data = val(a) & 0xFFFFFFFF
+                if imm & 0x2000:
+                    ea = val(b) & 0x7FF
+                elif imm & 0x4000:
+                    ea = ((imm & 0x7FF) + loop_idx) & 0x7FF
+                else:
+                    ea = imm & 0x7FF
+                spad[ea] = data
                 continue
             if op == "ld":
-                v = _s32(spad.get(imm, 0))
+                if imm & 0x2000:
+                    ea = val(a) & 0x7FF
+                elif imm & 0x4000:
+                    ea = ((imm & 0x7FF) + loop_idx) & 0x7FF
+                else:
+                    ea = imm & 0x7FF
+                v = _s32(spad.get(ea, 0))
             else:
-                x, y = val(sa), val(sb)
+                x, y = val(a), val(b)
                 if op == "mov": v = x
                 elif op == "add": v = _s32(x + y)
                 elif op == "sub": v = _s32(x - y)

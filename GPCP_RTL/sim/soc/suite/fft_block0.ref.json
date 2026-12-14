@@ -1,0 +1,4619 @@
+{
+ "prog_header": "GPCP_RTL/sw/soc/gen/fft_stage_prog.h",
+ "prog_sym": "fft_stage_prog",
+ "prog_words": 7168,
+ "trace_from_run": 57,
+ "arrays": [
+  {
+   "name": "d256",
+   "words": 512,
+   "init": {
+    "rng_seed": 4951,
+    "rng_mod": 3000
+   }
+  },
+  {
+   "name": "d1024",
+   "words": 2048,
+   "init": {
+    "rng_seed": 9320,
+    "rng_mod": 3000
+   }
+  },
+  {
+   "name": "d4096",
+   "words": 8192,
+   "init": {
+    "rng_seed": 13980,
+    "rng_mod": 3000
+   }
+  }
+ ],
+ "runs": [
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d256",
+      "offset": 0
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d256",
+      "offset": 128
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d256",
+      "offset": 256
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d256",
+      "offset": 384
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 0
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d256",
+      "offset": 0
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d256",
+      "offset": 128
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d256",
+      "offset": 256
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d256",
+      "offset": 384
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d1024",
+      "offset": 0
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d1024",
+      "offset": 512
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d1024",
+      "offset": 1024
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d1024",
+      "offset": 1536
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 384
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d1024",
+      "offset": 0
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d1024",
+      "offset": 512
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d1024",
+      "offset": 1024
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d1024",
+      "offset": 1536
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d1024",
+      "offset": 128
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d1024",
+      "offset": 640
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d1024",
+      "offset": 1152
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d1024",
+      "offset": 1664
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 768
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d1024",
+      "offset": 128
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d1024",
+      "offset": 640
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d1024",
+      "offset": 1152
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d1024",
+      "offset": 1664
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d1024",
+      "offset": 256
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d1024",
+      "offset": 768
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d1024",
+      "offset": 1280
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d1024",
+      "offset": 1792
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 1152
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d1024",
+      "offset": 256
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d1024",
+      "offset": 768
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d1024",
+      "offset": 1280
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d1024",
+      "offset": 1792
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d1024",
+      "offset": 384
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d1024",
+      "offset": 896
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d1024",
+      "offset": 1408
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d1024",
+      "offset": 1920
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 1536
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d1024",
+      "offset": 384
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d1024",
+      "offset": 896
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d1024",
+      "offset": 1408
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d1024",
+      "offset": 1920
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d1024",
+      "offset": 0
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d1024",
+      "offset": 128
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d1024",
+      "offset": 256
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d1024",
+      "offset": 384
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 1920
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d1024",
+      "offset": 0
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d1024",
+      "offset": 128
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d1024",
+      "offset": 256
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d1024",
+      "offset": 384
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d1024",
+      "offset": 512
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d1024",
+      "offset": 640
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d1024",
+      "offset": 768
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d1024",
+      "offset": 896
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 2304
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d1024",
+      "offset": 512
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d1024",
+      "offset": 640
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d1024",
+      "offset": 768
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d1024",
+      "offset": 896
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d1024",
+      "offset": 1024
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d1024",
+      "offset": 1152
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d1024",
+      "offset": 1280
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d1024",
+      "offset": 1408
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 2688
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d1024",
+      "offset": 1024
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d1024",
+      "offset": 1152
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d1024",
+      "offset": 1280
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d1024",
+      "offset": 1408
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d1024",
+      "offset": 1536
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d1024",
+      "offset": 1664
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d1024",
+      "offset": 1792
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d1024",
+      "offset": 1920
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 3072
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d1024",
+      "offset": 1536
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d1024",
+      "offset": 1664
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d1024",
+      "offset": 1792
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d1024",
+      "offset": 1920
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 0
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 2048
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 4096
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 6144
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 3456
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 0
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 2048
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 4096
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 6144
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 128
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 2176
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 4224
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 6272
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 3840
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 128
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 2176
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 4224
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 6272
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 256
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 2304
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 4352
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 6400
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 4224
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 256
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 2304
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 4352
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 6400
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 384
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 2432
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 4480
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 6528
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 4608
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 384
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 2432
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 4480
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 6528
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 512
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 2560
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 4608
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 6656
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 4992
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 512
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 2560
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 4608
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 6656
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 640
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 2688
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 4736
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 6784
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 5376
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 640
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 2688
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 4736
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 6784
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 768
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 2816
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 4864
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 6912
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 5760
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 768
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 2816
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 4864
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 6912
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 896
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 2944
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 4992
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 7040
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 6144
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 896
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 2944
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 4992
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 7040
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 1024
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 3072
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 5120
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 7168
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 6528
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 1024
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 3072
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 5120
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 7168
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 1152
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 3200
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 5248
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 7296
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 6912
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 1152
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 3200
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 5248
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 7296
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 1280
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 3328
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 5376
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 7424
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 7296
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 1280
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 3328
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 5376
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 7424
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 1408
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 3456
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 5504
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 7552
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 7680
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 1408
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 3456
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 5504
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 7552
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 1536
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 3584
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 5632
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 7680
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 8064
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 1536
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 3584
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 5632
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 7680
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 1664
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 3712
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 5760
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 7808
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 8448
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 1664
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 3712
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 5760
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 7808
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 1792
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 3840
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 5888
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 7936
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 8832
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 1792
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 3840
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 5888
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 7936
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 1920
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 3968
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 6016
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 8064
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 9216
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 1920
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 3968
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 6016
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 8064
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 0
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 512
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 1024
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 1536
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 9600
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 0
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 512
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 1024
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 1536
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 128
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 640
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 1152
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 1664
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 9984
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 128
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 640
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 1152
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 1664
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 256
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 768
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 1280
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 1792
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 10368
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 256
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 768
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 1280
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 1792
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 384
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 896
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 1408
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 1920
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 10752
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 384
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 896
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 1408
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 1920
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 2048
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 2560
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 3072
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 3584
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 11136
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 2048
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 2560
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 3072
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 3584
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 2176
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 2688
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 3200
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 3712
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 11520
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 2176
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 2688
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 3200
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 3712
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 2304
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 2816
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 3328
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 3840
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 11904
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 2304
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 2816
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 3328
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 3840
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 2432
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 2944
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 3456
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 3968
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 12288
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 2432
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 2944
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 3456
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 3968
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 4096
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 4608
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 5120
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 5632
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 12672
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 4096
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 4608
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 5120
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 5632
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 4224
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 4736
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 5248
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 5760
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 13056
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 4224
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 4736
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 5248
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 5760
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 4352
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 4864
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 5376
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 5888
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 13440
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 4352
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 4864
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 5376
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 5888
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 4480
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 4992
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 5504
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 6016
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 13824
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 4480
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 4992
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 5504
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 6016
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 6144
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 6656
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 7168
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 7680
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 14208
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 6144
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 6656
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 7168
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 7680
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 6272
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 6784
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 7296
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 7808
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 14592
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 6272
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 6784
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 7296
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 7808
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 6400
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 6912
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 7424
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 7936
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 14976
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 6400
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 6912
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 7424
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 7936
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 6528
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 7040
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 7552
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 8064
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 15360
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 6528
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 7040
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 7552
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 8064
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 0
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 128
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 256
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 384
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 15744
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 0
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 128
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 256
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 384
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 512
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 640
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 768
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 896
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 16128
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 512
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 640
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 768
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 896
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 1024
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 1152
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 1280
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 1408
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 16512
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 1024
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 1152
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 1280
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 1408
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 1536
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 1664
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 1792
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 1920
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 16896
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 1536
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 1664
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 1792
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 1920
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 2048
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 2176
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 2304
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 2432
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 17280
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 2048
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 2176
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 2304
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 2432
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 2560
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 2688
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 2816
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 2944
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 17664
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 2560
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 2688
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 2816
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 2944
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 3072
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 3200
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 3328
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 3456
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 18048
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 3072
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 3200
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 3328
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 3456
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 3584
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 3712
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 3840
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 3968
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 18432
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 3584
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 3712
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 3840
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 3968
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 4096
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 4224
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 4352
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 4480
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 18816
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 4096
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 4224
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 4352
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 4480
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 4608
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 4736
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 4864
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 4992
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 19200
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 4608
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 4736
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 4864
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 4992
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 5120
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 5248
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 5376
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 5504
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 19584
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 5120
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 5248
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 5376
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 5504
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 5632
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 5760
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 5888
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 6016
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 19968
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 5632
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 5760
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 5888
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 6016
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 6144
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 6272
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 6400
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 6528
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 20352
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 6144
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 6272
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 6400
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 6528
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 6656
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 6784
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 6912
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 7040
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 20736
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 6656
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 6784
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 6912
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 7040
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 7168
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 7296
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 7424
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 7552
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 21120
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 7168
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 7296
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 7424
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 7552
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 448,
+   "uploads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 7680
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 7808
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 7936
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "src": {
+      "array": "d4096",
+      "offset": 8064
+     }
+    },
+    {
+     "spad_addr": 512,
+     "words": 384,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 21504
+     }
+    }
+   ],
+   "downloads": [
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 7680
+     }
+    },
+    {
+     "spad_addr": 128,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 7808
+     }
+    },
+    {
+     "spad_addr": 256,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 7936
+     }
+    },
+    {
+     "spad_addr": 384,
+     "words": 128,
+     "dst": {
+      "array": "d4096",
+      "offset": 8064
+     }
+    }
+   ]
+  },
+  {
+   "page": 0,
+   "cycles": 336,
+   "prog_header": "GPCP_RTL/sw/soc/gen/fft_block_prog.h",
+   "prog_sym": "fft_block_prog",
+   "prog_words": 5376,
+   "uploads": [
+    {
+     "spad_addr": 512,
+     "words": 120,
+     "src": {
+      "file": "../../../build/fft/twiddle.bin",
+      "offset": 21888
+     }
+    },
+    {
+     "spad_addr": 0,
+     "words": 128,
+     "src": {
+      "array": "d256",
+      "offset": 0
+     }
+    }
+   ]
+  }
+ ]
+}

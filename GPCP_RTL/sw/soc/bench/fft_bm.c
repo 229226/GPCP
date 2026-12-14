@@ -108,10 +108,9 @@ static int32_t rnd(int32_t mod)
  * 编译器按 at=轮*30、pe_map=[m,m+4,m+8,m+12] 拼回 480 / 360 拍镜像。 */
 static void load_prog(uint32_t which)
 {
-    const uint32_t *p = which ? fft_block_prog : fft_stage_prog;
+    const uint64_t *p = which ? fft_block_prog : fft_stage_prog;
     uint32_t n = which ? FFT_BLOCK_PROG_CYCLES : FFT_STAGE_PROG_CYCLES;
-    for (uint32_t i = 0; i < n * NPES; i++)
-        gpcp_cgra_write(CGRA_BASE, GPCP_CGRA_IMEM_BASE + i * 4u, p[i]);
+    (void)gpcp_cgra_imem_load(CGRA_BASE, p, n * NPES);
 }
 
 /* --------------------------------------------------------------- ring setup */
@@ -349,9 +348,10 @@ int main(void)
                         got_i = (uint32_t)d1024[2 * k + 1];
                         exp_r = e2[2 * k];
                         exp_i = e2[2 * k + 1];
-                    }
-                }
-            }
+}
+    }
+
+}
             dbg[16000] = bad1;
             dbg[16001] = f1;
             dbg[16002] = (f1 == 0xFFFFFFFFu) ? 0u : (f1 & 63u);

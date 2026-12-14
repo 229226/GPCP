@@ -109,9 +109,16 @@ GATE_EXTRA = {
                                   "sw/soc/stages/lte_cell_stages.inc", "sw/soc/gen/lte_pss_tab.h",
                                   "sw/soc/ops/lte_cell_search_ops.inc"],
     "run-proto-wifi_11be": ["proto/**/*.py", "sw/soc/bench/proto_runner.c",
-                            "sw/soc/stages/wifi_stages.inc", "sw/soc/gen/wifi_cos256_tab.h",
-                            "sw/soc/gen/wifi_ldpc_648_r12.h", "sw/soc/ops/wifi_11be_ops.inc",
-                            "tools/models/wifi_ldpc.py"],
+                           "sw/soc/stages/wifi_stages.inc", "sw/soc/gen/wifi_cos256_tab.h",
+                           "sw/soc/gen/wifi_ldpc_648_r12.h", "sw/soc/ops/wifi_11be_ops.inc",
+                           "tools/models/wifi_ldpc.py"],
+    # run-soc-suite 的 recipe 只调 runner.sh（bash），配方解析器发现不了任何
+    # .py/.c 输入，必须显式列出：suite 源、判定器、runner 本体、cgracc 编译器
+    # 与 4x4 target 描述（emit 链）。
+    "run-soc-suite": ["sim/soc/suite/**", "tools/checks/check_suite.py",
+                      "tools/checks/checklib.py",
+                      "cgracc/**/*.py", "cgracc/cgracc/**",
+                      "compiler/targets/gpcp_4x4/**"],
 }
 
 # Binary -> C source for the few targets whose binary is not named after its

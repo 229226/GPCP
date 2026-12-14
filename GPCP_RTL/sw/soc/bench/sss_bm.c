@@ -115,9 +115,11 @@ static void build_ref_table(int nid2)
  * ref 每 PE 一块 256+32p+k、汇压缩成 768/769+2p（只占 1 个 bank）。 */
 static void build_microcode(void)
 {
+    /* IMEM 是 64-bit 槽（每条指令占一个 8B 槽）：必须整槽写。
+     * 32-bit 逐条写会被 SoC 复制到槽的两半，且相邻槽的步进也不对。 */
     for (uint32_t i = 0; i < CORR_CYCLES * NPES; i++)
-        gpcp_cgra_write(CGRA_BASE, GPCP_CGRA_IMEM_BASE + i * 4u,
-                        sss_corr_prog[i]);
+        gpcp_cgra_write64(CGRA_BASE, GPCP_CGRA_IMEM_BASE + i * 8u,
+                          (uint64_t)sss_corr_prog[i]);
 }
 
 /* ---------------------------------------------------------------- ring glue */

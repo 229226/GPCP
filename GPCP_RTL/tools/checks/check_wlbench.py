@@ -8,7 +8,7 @@
      （CPU 用 dump 里的 slots/seed/ues 重跑，保证同一配置）。
 
 用法：
-    check_wlbench.py <dump.txt> [--cpu /path/to/wlbench_host]
+    check_wlbench.py <dump.txt> [--cpu /path/to/wlbench_host] [--lite] [--smoke]
 """
 from __future__ import annotations
 
@@ -110,6 +110,10 @@ def main() -> int:
     ap.add_argument("--cpu", default="", help="纯 CPU 的 wlbench_host")
     ap.add_argument("--against", default="",
                     help="另一份 dump（如 base 镜像），对前 RESULT_WORDS 字逐字对账")
+    ap.add_argument("--lite", action="store_true",
+                    help="dump 来自 lite 镜像：CPU 参考重跑时也追加 --lite（同参比对）")
+    ap.add_argument("--smoke", action="store_true",
+                    help="dump 来自 smoke 镜像：CPU 参考重跑时也追加 --smoke（同参比对）")
     args = ap.parse_args()
 
     st = parse_dump(args.dump)
@@ -163,11 +167,18 @@ def main() -> int:
             return 1
         with tempfile.TemporaryDirectory() as td:
             ref = Path(td) / "base.txt"
-            r = subprocess.run(
-                [str(cpu), "--scenario", "mixed", "--slots", str(slots),
-                 "--seed", str(seed), "--ues", str(UES),
-                 "--quiet", "--result", str(ref)],
-                capture_output=True, text=True)
+            cmd = [str(cpu), "--scenario", "mixed", "--slots", str(slots),
+                   "--seed", str(seed), "--ues", str(UES)]
+            if args.lite:
+                # lite 镜像的小参数由 --lite 覆盖（PRB/UE/cell/信道），
+                # 保证 CPU 参考与 SoC 跑的是同一套配置。
+                cmd.append("--lite")
+            if args.smoke:
+                # smoke 镜像的 1 PRB / 1 UE / 1 slot / 1 迭代由 --smoke 覆盖，
+                # 保证 CPU 参考与 SoC 跑的是同一套配置。
+                cmd.append("--smoke")
+            cmd += ["--quiet", "--result", str(ref)]
+            r = subprocess.run(cmd, capture_output=True, text=True)
             if r.returncode != 0 or not ref.exists():
                 print(f"[FAIL] CPU 参考运行失败：rc={r.returncode}\n{r.stderr}")
                 return 1

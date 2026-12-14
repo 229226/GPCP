@@ -113,8 +113,38 @@ abi = open(os.path.join(ROOT, "sw", "include", "gpcp_cgra.h"),
            encoding="utf-8").read()
 if '#include "gpcp_layout.h"' not in abi:
     bad.append("sw/include/gpcp_cgra.h 未 include 编译器生成的 gpcp_layout.h")
+
+
+def _blank_fn_body(src: str, fn_name: str) -> str:
+    """把 fn_name 函数体（含签名到匹配的 '}'）替换成等长空白，便于豁免检查
+    且不破坏行号。找不到函数时原样返回（此时检查仍覆盖全文，宁严勿松）。"""
+    i = src.find(fn_name + "(")
+    if i < 0:
+        return src
+    j = src.find("{", i)
+    if j < 0:
+        return src
+    depth = 0
+    for k in range(j, len(src)):
+        if src[k] == "{":
+            depth += 1
+        elif src[k] == "}":
+            depth -= 1
+            if depth == 0:
+                return src[:i] + " " * (k - i + 1) + src[k + 1:]
+    return src
+
+
+# gpcp_cgra_inst() 是 ISA 指令编码器：src_a/src_b 的 0x1Fu 是指令字（ISA40@1）
+# 的 5-bit 源操作数掩码，与 spad 几何（bank<<5 / 每 bank 字数 / 128u 窗口步长）
+# 无关。2026-12-12 起 verify.sh 预检被它误报阻断（errata-cgra-run-boundary.md
+# 排查期间发现：头文件为 committed 状态仍被报，verify.sh 实际一直过不了预检），
+# 故把该函数体从 0x1Fu 检查中豁免——函数体**之外**的 0x1Fu 仍然报，
+# "<< 5)" 与 "128u" 两个真 spad 几何 pattern 保持全文检查不变。
+abi_wo_inst = _blank_fn_body(abi, "gpcp_cgra_inst")
 for pat in ("<< 5)", "0x1Fu", "128u"):
-    if pat in abi:
+    haystack = abi_wo_inst if pat == "0x1Fu" else abi
+    if pat in haystack:
         bad.append(f"sw/include/gpcp_cgra.h 仍硬编码 spad 几何：{pat}")
 
 banner = "由 cgra/tools/layout_contract.py 生成"

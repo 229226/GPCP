@@ -161,8 +161,10 @@ static void fill_slot(int s)
 static void load_program(void)
 {
     if (GPCP_CGRA_MAX_CYCLES < CYCLES) { errs++; return; }
+    /* IMEM 是 64-bit 槽（每条指令一个 8B 槽）：必须整槽写。 */
     for (uint32_t i = 0; i < CYCLES * 16; i++)
-        gpcp_cgra_write(CGRA_BASE, GPCP_CGRA_IMEM_BASE + i * 4u, cplx_mul_prog[i]);
+        gpcp_cgra_write64(CGRA_BASE, GPCP_CGRA_IMEM_BASE + i * 8u,
+                          (uint64_t)cplx_mul_prog[i]);
 }
 
 static int32_t sx16_s(int32_t v)
@@ -216,12 +218,14 @@ int main(void)
     /* ---- prefetch slot 1 while the array works on page 0 ---- */
     dma_in(1, 1, &spins);
     array_start(0);
-    wait_flags(GPCP_CGRA_IRQ_ARR | GPCP_CGRA_IRQ_DMA, &spins);
+    wait_flags(GPCP_CGRA_IRQ_DMA, &spins);   /* in/out 搬完 */
+    wait_flags(GPCP_CGRA_IRQ_ARR, &spins);   /* 本页阵列跑完 */
 
     /* ---- copy out page 0 while the array works on page 1 ---- */
     dma_out(0, 0, &spins);
     array_start(1);
-    wait_flags(GPCP_CGRA_IRQ_ARR | GPCP_CGRA_IRQ_DMA, &spins);
+    wait_flags(GPCP_CGRA_IRQ_DMA, &spins);   /* in/out 搬完 */
+    wait_flags(GPCP_CGRA_IRQ_ARR, &spins);   /* 本页阵列跑完 */
 
     /* ---- drain the second slot ---- */
     dma_out(1, 1, &spins);

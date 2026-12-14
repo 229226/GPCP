@@ -13,7 +13,8 @@
  *   [WL_RESULT_WORDS + 3]    0x600D 结尾字
  *
  * 编译期可覆盖：WL_BM_SLOTS（默认 20，RTL 仿真用；上板可改 500）、
- * WL_BM_SEED、WL_BM_UES。CPU 参考用同样的 --slots/--seed/--ues 跑。
+ * WL_BM_SEED、WL_BM_UES；WL_BM_LITE / WL_BM_SMOKE 选择小参数口径。
+ * CPU 参考用同样的 --slots/--seed/--ues（及 --lite/--smoke）跑。
  */
 #include <stdint.h>
 #include <stddef.h>
@@ -111,13 +112,55 @@ int main(void)
     /* 清 CGRA 性能计数器（PERF_CTRL @ 0x68），让统计只覆盖本次运行 */
     gpcp_cgra_write(CGRA_TARGET_BASE, 0x0068u, 1u);
 
-    /* 这个函数在 CGRA 上执行：主机桩把 38 个字段搬回 cfg */
+    /* cfg 由 **CPU 上的** `wl_config_default()` 填（在 wlbench.o 里）。
+     * 它**不是**下沉到 CGRA 的主机函数：现役 emit 产物只有 5 个 CRC 标量核，
+     * partition.mk 的 CGRACC_WEAK 也只有 crc24*，`compile-c --auto` 报告
+     * "主机函数 0 个"。所以这里不存在"桩把字段搬回 cfg"这回事——cfg 的内存
+     * 布局与 host 参考完全一致，不会因为 wl_phy_cfg 加字段而错位。
+     * （2026-12 排查 WLKB/309 字差异时，这里曾有一段"这个函数在 CGRA 上执行、
+     *  主机桩把 38 个字段搬回 cfg"的过期注释，把人误导到了 struct 布局错位。） */
     wl_config_default(&cfg);
 
     cfg.slots = WL_BM_SLOTS;
     cfg.seed = WL_BM_SEED;
     cfg.n_ue = WL_BM_UES;
     cfg.scenario_mixed = 1;
+
+#ifdef WL_BM_LITE
+    /* lite 口径（契约 C-LITE@1 / C-SOCLITE@1）：与 wlbench_host --lite 同参数，
+     * 把整链 RTL 仿真压到可接受时长。必须放在 WL_BM_SLOTS/WL_BM_UES 之后，
+     * 否则 ue 会被覆盖回 8；run-wlbench-lite 同步传 WL_BM_SLOTS=2，使 dump
+     * 里的 slots 字与 cfg.slots 一致。seed 仍取 WL_BM_SEED。 */
+    cfg.nr_prb = 6;
+    cfg.coreset_rb = 6;   /* 默认 24 > nr_prb=6 会被 wl_config_validate 拒掉 */
+    cfg.phy.fixed_prb = 6;
+    cfg.phy.max_prb = 6;
+    cfg.n_ue = 1;
+    cfg.slots = 2;
+    cfg.carrier_count = 1;
+    cfg.n_cells = 1;
+    cfg.channel_model = WL_CH_SIMPLIFIED;
+#endif
+
+#ifdef WL_BM_SMOKE
+    /* smoke 口径（契约 C-SMOKE@1 / C-SOCSMOKE@1）：与 wlbench_host --smoke 同参，
+     * 1 PRB / 1 UE / 1 slot / 1 cell / 简化信道 / LDPC 1 迭代，整链 RTL 最短。
+     * 放在 WL_BM_SLOTS/WL_BM_UES 与 lite 之后，smoke 优先。coreset_rb 必须随
+     * nr_prb 一起降到 1，否则默认 24 会被 wl_config_validate 拒掉；
+     * seed 取 WL_BM_SEED（默认 1），保证 dump 里的 seed 字与 cfg 一致。 */
+    cfg.nr_prb = 1;
+    cfg.phy.fixed_prb = 1;
+    cfg.phy.max_prb = 1;
+    cfg.coreset_rb = 1;
+    cfg.n_ue = 1;
+    cfg.slots = 1;
+    cfg.carrier_count = 1;
+    cfg.n_cells = 1;
+    cfg.channel_model = WL_CH_SIMPLIFIED;
+    cfg.phy.ldpc_iter = 1;
+    cfg.phy.n_cells = cfg.n_cells;
+    cfg.seed = WL_BM_SEED;
+#endif
 
 #if WL_BENCH_SPLIT
     /* 分项：record 是 v5 结果字参考；MAC/RX 各自回放并用本地 rdcycle 计时。 */
@@ -239,6 +282,17 @@ int main(void)
     for (i = 0; i < 64; i++)
         res[WL_RESULT_WORDS + 4 + i] =
             gpcp_cgra_read(CGRA_TARGET_BASE, 0x0100u + 4u * (uint32_t)i);
+
+    /* [WL_RESULT_WORDS+68/+69] 退休指令数（minstret）。
+     * 用来看清“周期是花在多执行指令上，还是花在停等上”：cycles/minstret = CPI。
+     * CPI≈1.4 → 指令受限（削指令有收益）；CPI≥3 → 停等受限（要削访存/CGRA 交互，
+     * 或提升存储/互联效率）。dump 时 --nwords 379 即可读到。 */
+    {
+        uint64_t instret;
+        __asm__ __volatile__("rdinstret %0" : "=r"(instret));
+        res[WL_RESULT_WORDS + 68] = (uint32_t)instret;
+        res[WL_RESULT_WORDS + 69] = (uint32_t)(instret >> 32);
+    }
 
 #if WL_PROFILE
     /* CPU 分段 profile（WL_PROFILE=1）：16 个 uint64 写到 0x81E80000，

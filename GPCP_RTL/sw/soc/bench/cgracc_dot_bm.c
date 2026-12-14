@@ -36,9 +36,10 @@ int main(void)
 
     gpcp_cgra_write(CGRA_BASE, GPCP_CGRA_CTRL, GPCP_CGRA_CTRL_CLRDONE);
 
-    /* 编译器产物逐字写进 IMEM（不走 DMA，保证字节一一对应） */
-    for (i = 0; i < IMEM_DOT_PROG_CYCLES * NPES; i++)
-        gpcp_cgra_write(CGRA_BASE, GPCP_CGRA_IMEM_BASE + i * 4u, imem_dot_prog[i]);
+    /* 编译器产物经拷贝引擎打进 IMEM：IMEM 是 64-bit 槽（一条指令一个 8B
+     * 槽），逐 32-bit 写会被复制到槽的两半且步进错。 */
+    (void)gpcp_cgra_imem_load(CGRA_BASE, imem_dot_prog,
+                              IMEM_DOT_PROG_CYCLES * NPES);
 
     for (i = 0; i < NPES * 2u; i++)
         gpcp_cgra_write(CGRA_BASE, GPCP_CGRA_PE_BASE + pre[2 * i] * 4u, pre[2 * i + 1]);

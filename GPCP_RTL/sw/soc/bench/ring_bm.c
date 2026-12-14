@@ -119,8 +119,10 @@ static void fill_slot(int s)
 static void load_program(void)
 {
     if (GPCP_CGRA_MAX_CYCLES < CYCLES) { errs++; return; }
+    /* IMEM 是 64-bit 槽（每条指令一个 8B 槽）：必须整槽写。 */
     for (uint32_t i = 0; i < CYCLES * 16; i++)
-        gpcp_cgra_write(CGRA_BASE, GPCP_CGRA_IMEM_BASE + i * 4u, cplx_mul_prog[i]);
+        gpcp_cgra_write64(CGRA_BASE, GPCP_CGRA_IMEM_BASE + i * 8u,
+                          (uint64_t)cplx_mul_prog[i]);
 }
 
 /* --------------------------------------------------------------- descriptors */

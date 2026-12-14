@@ -179,7 +179,7 @@ def selfcheck(mc, which):
 def _fmt(words):
     out = []
     for i, w in enumerate(words):
-        out.append(f"0x{w:08x}u,")
+        out.append(f"0x{w:08x}ull,")
         if (i + 1) % 8 == 0:
             out.append("\n")
     return "".join(out)
@@ -196,7 +196,7 @@ def write_header(path, sym, mc, which, nvals):
         f.write(f"#ifndef {sym}_PROG_H\n#define {sym}_PROG_H\n\n")
         f.write(f"#define {sym}_PROG_CYCLES {mc.cycles}\n")
         f.write(f"#define {sym}_PROG_PES    {NPES}\n\n")
-        f.write(f"static const unsigned int {sym.lower()}_prog[{mc.cycles} * {NPES}]\n"
+        f.write(f"static const unsigned long long {sym.lower()}_prog[{mc.cycles} * {NPES}]\n"
                 f"    __attribute__((aligned(8))) = {{\n")
         # 与既有镜像一致：空缺拍填 enc("nop", 0, 0, 0, 0)
         words = [enc(*mc.words.get((c, p), ("nop",)))

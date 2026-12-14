@@ -93,8 +93,11 @@ static void build_rx(int nid2)
 
 static void build_microcode(void)
 {
+    /* IMEM 是 64-bit 槽（每条指令占一个 8B 槽）：必须整槽写。
+     * 32-bit 逐条写会被 SoC 复制到槽的两半，且相邻槽的步进也不对。 */
     for (uint32_t i = 0; i < CORR_CYCLES * NPES; i++)
-        gpcp_cgra_write(CGRA_BASE, GPCP_CGRA_IMEM_BASE + i * 4u, pss_corr_prog[i]);
+        gpcp_cgra_write64(CGRA_BASE, GPCP_CGRA_IMEM_BASE + i * 8u,
+                          (uint64_t)pss_corr_prog[i]);
     gpcp_cgra_write(CGRA_BASE, GPCP_SPAD_FLAT_ADDR(PSS_CORR_SPAD_LEAF_R7(GPCP_LAYOUT_NPES - 1u)), 0);   /* ref[127] 幻影 tap */
 }
 
