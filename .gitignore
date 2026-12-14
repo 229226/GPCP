@@ -19,3 +19,11 @@ third_party/
 .security/
 .wlqa/
 .cache/
+
+# ---- 临时与实验产物（不入库）----
+# 手工/脚本产生的中间件（生成器、临时 dump、一次性验证程序）
+/tmp/
+# VP 的多个构建变体（可重建）
+/vp/build_v5*/
+# 类型实验的结果目录（每次跑都会新增 runN）
+**/type_exp/results*/

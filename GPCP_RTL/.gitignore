@@ -29,3 +29,7 @@ perf-summary.csv
 
 # IDE share-package temp exports
 .trae-html-share-packages/
+
+# 由 cgra/tools/gen_*_prog.py 生成的微码头（make 规则可重建）
+# 注意：已被跟踪的文件不受 ignore 影响，需 `git rm --cached` 才真正停止跟踪（未执行）
+sw/soc/gen/*.h
