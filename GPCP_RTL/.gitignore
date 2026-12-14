@@ -36,4 +36,6 @@ perf-summary.csv
 # cplx_mul_prog.h / mmse_full_prog.h 全仓找不到任何生产者（只被 bench include）。
 # 移除后新克隆会直接构建失败（"No rule to make target" / 缺头）。
 # 本规则仅用于阻止**新增**的生成头被误加入；已跟踪的 18 个继续跟踪。
+# 补充：cgracc_dot_prog.h 有脚本 cgracc/build/gen_hw.sh，但其输出路径仍写死为
+# /mnt/d/Data/GPCP/GPCP/sw/soc/gen（实际布局是 GPCP_RTL/sw/soc/gen），等于不可复现。
 sw/soc/gen/*.h
