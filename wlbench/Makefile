@@ -257,6 +257,7 @@ GOLDEN_DIR     := testbench/golden
 GOLDEN_DEFAULT := $(GOLDEN_DIR)/default_s20_seed1.txt
 GOLDEN_COMBO   := $(GOLDEN_DIR)/combo-s_s20_seed1.txt
 GOLDEN_MIMO    := $(GOLDEN_DIR)/mimo-4x4_s20_seed1.txt
+GOLDEN_SMOKE   := $(GOLDEN_DIR)/smoke_s1_seed1.txt
 GOLDEN_SCHEMA  := $(shell cd $(CURDIR) && python3 -c \
     "import sys; sys.path.insert(0, 'testbench'); import result_spec as S; print(S.C.SCHEMA)")
 
@@ -269,12 +270,16 @@ golden: $(HOST)
 	  { echo "# wlbench result golden: preset=$$p slots=$$s seed=1 schema=$(GOLDEN_SCHEMA)"; \
 	    grep -v '^#' $(BUILD)/golden_$$p.txt; } > $(GOLDEN_DIR)/$${p}_s$${s}_seed1.txt; \
 	done
+	@$(HOST) --smoke --quiet --result $(BUILD)/golden_smoke.txt || exit 1
+	@{ echo "# wlbench result golden: smoke=1 slots=1 seed=1 schema=$(GOLDEN_SCHEMA)"; \
+	   grep -v '^#' $(BUILD)/golden_smoke.txt; } > $(GOLDEN_SMOKE)
 	@echo "golden 已重算：$(GOLDEN_DIR)"
 
 golden-check: $(HOST)
 	python3 testbench/check.py --host $(HOST) --args "--preset default --slots 20 --seed 1" --against $(GOLDEN_DEFAULT)
 	python3 testbench/check.py --host $(HOST) --args "--preset combo-s --slots 20 --seed 1" --against $(GOLDEN_COMBO)
 	python3 testbench/check.py --host $(HOST) --args "--preset mimo-4x4 --slots 20 --seed 1" --against $(GOLDEN_MIMO)
+	python3 testbench/check.py --host $(HOST) --smoke --against $(GOLDEN_SMOKE)
 
 # 轻量门禁：preset × seed 网格 + 重负载误码门禁，无需周期输入。
 # 两段：(1) default/overload 的常规回归；(2) nr-full 满带宽工作点（273 PRB / 4096 FFT /

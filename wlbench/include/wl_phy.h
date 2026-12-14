@@ -91,6 +91,7 @@ typedef struct {
     double speed_kmh;     /* 多普勒 */
     double fc_ghz;        /* 载频 */
     double scs_khz;       /* 子载波间隔，决定采样率 */
+    int    ldpc_iter;     /* LDPC 译码迭代上限，<=0 时用 WL_PHY_LDPC_ITER */
 } wl_phy_cfg;
 
 /* ---------------------------------------------------------------- 统计 */

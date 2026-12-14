@@ -160,6 +160,7 @@ class MachineModel:
     store: dict[str, Space] = field(default_factory=dict)
     move: dict[str, Engine] = field(default_factory=dict)
     interconnect: Interconnect | None = None
+    datapath: str = "int"             # "int"(默认, Q 定点) / "float32"(位型直传)
 
     def space(self, name: str) -> Space:
         if name not in self.store:
@@ -297,4 +298,5 @@ def load_model(path: str | Path) -> MachineModel:
             if not ic.ports:
                 raise ModelError("interconnect.ports 不能为空（mesh 需要方向列表）")
 
-    return MachineModel(ver, str(_need(raw, "name", "顶层")), time, compute, store, move, ic)
+    return MachineModel(ver, str(_need(raw, "name", "顶层")), time, compute, store, move, ic,
+                        datapath=str(raw.get("datapath", "int")))

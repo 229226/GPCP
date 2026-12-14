@@ -28,12 +28,17 @@ P_SPAD_WORD_CONFLICT = 13
 P_PE_ACTIVE0 = 22
 
 
-def load_ledger(path: str) -> tuple[int, int, dict[int, int], dict[int, int], int]:
-    """返回 (cycles, npes, perf, perf_ext, npes_declared)。"""
+def load_ledger(path: str) -> tuple[int, int, dict[int, int], dict[int, int], int, list[tuple[str, int, int, int]]]:
+    """返回 (cycles, npes, perf, perf_ext, npes_declared, kernel_busy)。
+
+    kernel_busy 为 `kernel_busy <name> <array> <dma> <runs>` 行的
+    (name, array_busy, dma_busy, runs) 列表，未启用 CGRA_KERNEL_PROFILE 时为空。
+    """
     cycles = 0
     npes_declared = 16
     perf: dict[int, int] = {}
     perf_ext: dict[int, int] = {}
+    kernel_busy: list[tuple[str, int, int, int]] = []
     for line in open(path, encoding="utf-8", errors="replace"):
         p = line.split()
         if not p:
@@ -46,7 +51,30 @@ def load_ledger(path: str) -> tuple[int, int, dict[int, int], dict[int, int], in
             npes_declared = int(p[1])
         elif p[0] == "perf_ext" and len(p) >= 3:
             perf_ext[int(p[1])] = int(p[2])
-    return cycles, npes_declared, perf, perf_ext, npes_declared
+        elif p[0] == "kernel_busy" and len(p) >= 5:
+            kernel_busy.append((p[1], int(p[2]), int(p[3]), int(p[4])))
+    return cycles, npes_declared, perf, perf_ext, npes_declared, kernel_busy
+
+
+def report_kernel_busy(kernel_busy: list[tuple[str, int, int, int]]) -> None:
+    """在既有利用率输出之后追加“按算子”CGRA/DMA 占用表。"""
+    if not kernel_busy:
+        print()
+        print("[info] 无 kernel_busy 分解（未启用 CGRA_KERNEL_PROFILE）")
+        return
+
+    total_array = sum(kb[1] for kb in kernel_busy)
+    total_dma = sum(kb[2] for kb in kernel_busy)
+
+    def share(x: int, total: int) -> str:
+        return "不可计算" if total <= 0 else f"{100.0 * x / total:.2f}%"
+
+    print()
+    print("按算子占用")
+    print("name | array_busy | %arr | dma_busy | %dma | runs")
+    for name, array_busy, dma_busy, runs in sorted(kernel_busy, key=lambda kb: kb[1], reverse=True):
+        print(f"{name} | {array_busy} | {share(array_busy, total_array)} | "
+              f"{dma_busy} | {share(dma_busy, total_dma)} | {runs}")
 
 
 def pct(x: float | None) -> str:
@@ -59,7 +87,7 @@ def main() -> int:
     args = ap.parse_args()
 
     try:
-        cycles, npes_declared, perf, perf_ext, _ = load_ledger(args.cycles)
+        cycles, npes_declared, perf, perf_ext, _, kernel_busy = load_ledger(args.cycles)
     except (OSError, ValueError) as e:
         print(f"[ERROR] 读取账本失败：{e}", file=sys.stderr)
         return 2
@@ -106,6 +134,7 @@ def main() -> int:
 
     if cycles == 0:
         print("无阵列工作：cycles=0，利用率不可计算。")
+        report_kernel_busy(kernel_busy)
         return 0
 
     print("指标")
@@ -119,6 +148,7 @@ def main() -> int:
         print(f"  SPAD 冲突       bank={bank:,} word={word:,}")
     else:
         print("  bank 冲突/运行  不可计算（array_busy=0）")
+    report_kernel_busy(kernel_busy)
     return 0
 
 

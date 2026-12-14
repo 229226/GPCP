@@ -191,13 +191,31 @@ def selftest(host, host_args):
     return 0 if ok else 1
 
 
+def normalize_argv(argv):
+    """argparse 不把以 '-' 开头的 token 当作选项值，把 `--args X` 合为 `--args=X`。"""
+    out = []
+    i = 0
+    while i < len(argv):
+        if argv[i] == "--args" and i + 1 < len(argv):
+            out.append("--args=" + argv[i + 1])
+            i += 2
+            continue
+        out.append(argv[i])
+        i += 1
+    return out
+
+
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
     ap = argparse.ArgumentParser(prog="wlbench-testbench")
     ap.add_argument("--host", default="build/wlbench_host",
                     help="主机版 wlbench_host 路径")
     ap.add_argument("--against", help="待检结果字文件（index value）；省略则自比较")
-    ap.add_argument("--args", default="--scenario mixed --slots 200 --seed 1",
-                    help="传给 host 的场景参数")
+    ap.add_argument("--args", default=None,
+                    help="传给 host 的场景参数（默认 --scenario mixed --slots 200 --seed 1；"
+                         "--lite 时默认为空）")
+    ap.add_argument("--lite", action="store_true",
+                    help="给 host 追加 --lite（6 PRB/1 UE/2 slot/1 载波/1 小区/simplified）")
     ap.add_argument("--strict", action="store_true", help="所有字段要求逐值相等")
     ap.add_argument("--tol-scale", type=float, default=1.0, help="容差整体缩放")
     ap.add_argument("--tol-profile", choices=sorted(S.PROFILES),
@@ -205,17 +223,23 @@ def main(argv=None):
     ap.add_argument("--json", help="把结论写到 JSON")
     ap.add_argument("--selftest", action="store_true", help="跑变异自检")
     ap.add_argument("--print-names", action="store_true", help="打印下标与字段名")
-    a = ap.parse_args(argv)
+    a = ap.parse_args(normalize_argv(argv))
 
     if a.print_names:
         for idx in range(C.RESULT_WORDS):
             print("%d %s" % (idx, S.INDEX_NAMES.get(idx, "?")))
         return 0
 
-    if a.selftest:
-        return selftest(a.host, shlex.split(a.args))
+    if a.args is None:
+        host_args = [] if a.lite else shlex.split("--scenario mixed --slots 200 --seed 1")
+    else:
+        host_args = shlex.split(a.args)
+    if a.lite:
+        host_args = host_args + ["--lite"]
 
-    host_args = shlex.split(a.args)
+    if a.selftest:
+        return selftest(a.host, host_args)
+
     with tempfile.TemporaryDirectory() as td:
         golden_path = os.path.join(td, "golden.txt")
         golden = run_host(a.host, host_args, golden_path)

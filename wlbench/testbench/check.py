@@ -192,6 +192,26 @@ def selftest(host, host_args):
     return 0 if ok else 1
 
 
+def _glue_args_option(argv):
+    """把 ``--args <以 - 开头的值>`` 合并为 ``--args=<值>``。
+
+    argparse 会把 ``--args --smoke`` 里的 ``--smoke`` 当成新选项，导致
+    ``--args: expected one argument``；合并后 ``--args "--smoke"`` 可用。
+    """
+    glued = []
+    i = 0
+    while i < len(argv):
+        nxt = argv[i + 1] if i + 1 < len(argv) else None
+        numeric = nxt is not None and nxt.lstrip("-").replace(".", "").isdigit()
+        if argv[i] == "--args" and nxt is not None and nxt.startswith("-") and not numeric:
+            glued.append("--args=" + nxt)
+            i += 2
+        else:
+            glued.append(argv[i])
+            i += 1
+    return glued
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="wlbench-testbench")
     ap.add_argument("--host", default="build/wlbench_host",
@@ -200,13 +220,15 @@ def main(argv=None):
     ap.add_argument("--args", default="--scenario mixed --slots 200 --seed 1",
                     help="传给 host 的场景参数")
     ap.add_argument("--strict", action="store_true", help="所有字段要求逐值相等")
+    ap.add_argument("--smoke", action="store_true",
+                    help="给 host 参考追加 --smoke（最小工作点）")
     ap.add_argument("--tol-scale", type=float, default=1.0, help="容差整体缩放")
     ap.add_argument("--tol-profile", choices=sorted(S.PROFILES),
                     default="default", help="容差档位（默认 default）")
     ap.add_argument("--json", help="把结论写到 JSON")
     ap.add_argument("--selftest", action="store_true", help="跑变异自检")
     ap.add_argument("--print-names", action="store_true", help="打印下标与字段名")
-    a = ap.parse_args(argv)
+    a = ap.parse_args(_glue_args_option(sys.argv[1:] if argv is None else argv))
 
     if a.print_names:
         for idx in range(C.RESULT_WORDS):
@@ -217,6 +239,8 @@ def main(argv=None):
         return selftest(a.host, shlex.split(a.args))
 
     host_args = shlex.split(a.args)
+    if a.smoke and "--smoke" not in host_args:
+        host_args.append("--smoke")
     with tempfile.TemporaryDirectory() as td:
         golden_path = os.path.join(td, "golden.txt")
         golden = run_host(a.host, host_args, golden_path)

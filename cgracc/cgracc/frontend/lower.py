@@ -22,6 +22,7 @@ M6 自动定标
 from __future__ import annotations
 
 import math
+import os
 from dataclasses import dataclass, field
 
 from .build import Expr, FunctionIR
@@ -125,6 +126,17 @@ class Emitter:
                  spad_words: int = 0):
         self.lang = Lang()
         self.hints = hints or {}      # 语义算子编号 -> profile 观测区间
+        # 目标含 div 指令（如 fp32 CGRA）时，fdiv 直接发 div 节点而非定点 Newton 展开。
+        self.has_div = os.environ.get("CGRA_HAS_DIV", "0").strip() in (
+            "1", "true", "on", "yes")
+        # 目标含 min/max 指令时，浮点 triple-min/max（a<b?a:b）直接发 min/max 节点，
+        # 而非展开成通用掩码 select（后者在 fp32 上节点爆炸且语义错）。
+        self.has_minmax = os.environ.get("CGRA_HAS_MINMAX", "0").strip() in (
+            "1", "true", "on", "yes")
+        # fp32 raw 降低模式：所有值按 float32 位型直传（Q0、不做定标/shl/shr、
+        # mul 不降位）。仅对 float32 目标启用；默认关闭，芯片 A 定点路径逐字不变。
+        self.fp32 = os.environ.get("CGRA_FP32_LOWER", "0").strip() in (
+            "1", "true", "on", "yes")
         # 目标 spad 是否支持 imm[13] 间接 ld/st（C-CGRACC-IND@1）。spad_words 是
         # 逻辑地址容量（11 位 → 2048），守卫用它判断"取址一定落在 spad 内"。
         self.indirect_spad = bool(indirect_spad)
@@ -186,7 +198,8 @@ class Emitter:
         if lo is None or hi is None:
             lo, hi = -1.0, 1.0
         site, lo, hi = self._bounds(lo, hi)
-        return self._ld_value(addr, _q_value(max(abs(lo), abs(hi))), lo, hi, site)
+        qq = 0 if getattr(self, "fp32", False) else _q_value(max(abs(lo), abs(hi)))
+        return self._ld_value(addr, qq, lo, hi, site)
 
     def ld_int(self, addr: int, lo: int | None = None, hi: int | None = None) -> V:
         """整数标量：按 Q0（原始整数）解释。范围未知时只允许用于动态下标。"""
@@ -268,15 +281,22 @@ class Emitter:
 
     def const(self, x: float) -> V:
         if x not in self._const_cache:
-            qq = _q_value(abs(x))
-            addr = self._next_const
-            self._next_const += 1
-            self.lang.consts[addr] = x
-            # 常量字的每一位都是已知的：掩码就是整字（低于 2^31 的整值才有意义，
-            # 小数常量按四舍五入后的字给，只用来判断"不重叠"，保守即可）。
-            w = int(round(x * (1 << qq)))
-            self._const_cache[x] = self._ld_value(addr, qq, x, x,
-                                                  mask=w & 0xFFFFFFFF)
+            if getattr(self, "fp32", False):
+                # fp32 raw：常量按 float32 位型直传（host 侧编码），Q0、无掩码。
+                addr = self._next_const
+                self._next_const += 1
+                self.lang.consts[addr] = x
+                self._const_cache[x] = self._ld_value(addr, 0, x, x)
+            else:
+                qq = _q_value(abs(x))
+                addr = self._next_const
+                self._next_const += 1
+                self.lang.consts[addr] = x
+                # 常量字的每一位都是已知的：掩码就是整字（低于 2^31 的整值才有意义，
+                # 小数常量按四舍五入后的字给，只用来判断"不重叠"，保守即可）。
+                w = int(round(x * (1 << qq)))
+                self._const_cache[x] = self._ld_value(addr, qq, x, x,
+                                                      mask=w & 0xFFFFFFFF)
         return self._const_cache[x]
 
     def loaded_const(self, addr: int) -> V:
@@ -361,6 +381,8 @@ class Emitter:
 
     def _binary(self, op: str, a: V, b: V, lo: float, hi: float) -> V:
         site, lo, hi = self._bounds(lo, hi)
+        if getattr(self, "fp32", False):
+            return self._finish(self._node(op, [a.node, b.node]), 0, lo, hi, site)
         qq = self._common_q(a.q, b.q, a.lo, a.hi, b.lo, b.hi, lo, hi)
         a2, b2 = self._rescale(a, qq), self._rescale(b, qq)
         return self._finish(self._node(op, [a2.node, b2.node]), qq, lo, hi, site)
@@ -402,6 +424,10 @@ class Emitter:
         return v if v.q <= cap else self._down(v, v.q - cap)
 
     def mul(self, a: V, b: V) -> V:
+        if getattr(self, "fp32", False):
+            corners = (a.lo * b.lo, a.lo * b.hi, a.hi * b.lo, a.hi * b.hi)
+            site, lo, hi = self._bounds(min(corners), max(corners))
+            return self._finish(self._node("mul", [a.node, b.node]), 0, lo, hi, site)
         a = self._mul_operand(a)
         b = self._mul_operand(b)
         qq = a.q + b.q
@@ -813,7 +839,10 @@ class Emitter:
         return V(out.node, out.q, lo, hi, v.site)
 
     def div(self, a: V, b: V) -> V:
-        """a / b：常量除数折成倒数乘法，运行期除数走钳位 + 两次 Newton。"""
+        """a / b：目标含 div 指令（fp32）时直发 div 节点；否则定点 Newton 展开。"""
+        if self.has_div:
+            site, lo, hi = self._bounds(-math.inf, math.inf)
+            return self._finish(self._node("div", [a.node, b.node]), 0, lo, hi, site)
         if b.lo == b.hi and math.isfinite(b.lo) and b.lo != 0.0:
             # 倒数初值公式只覆盖 [FLOOR, 2]；常量除数（x/3、r/18）直接乘精确倒数，
             # 否则 b >= 2 时初值为负、Newton 会发散。

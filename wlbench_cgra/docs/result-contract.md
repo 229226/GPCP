@@ -136,11 +136,11 @@ UE 分区每 UE 固定 10 字，字段下标为分区内偏移。
 | PHY_OFF + 8 | phy_nmse_mdb | mdb | mdb | s | (int32_t)value / 1000 |
 | PHY_OFF + 9 | phy_snr_est_mdb | mdb | mdb | s | (int32_t)value / 1000 |
 | PHY_OFF + 10 | phy_rate_milli | milli | milli | u | value / 1000 |
-| PHY_OFF + 11 | phy_fft_ops | count | count | u | 整数计数 |
-| PHY_OFF + 12 | phy_ldpc_ops | count | count | u | 整数计数 |
+| PHY_OFF + 11 | phy_fft_ops | count | perf_work | u | 工作量计数（Spec-F 不判定，Spec-P 归一化输入） |
+| PHY_OFF + 12 | phy_ldpc_ops | count | perf_work | u | 工作量计数（Spec-F 不判定，Spec-P 归一化输入） |
 | PHY_OFF + 13 | phy_links | count | count | u | 整数计数 |
 | PHY_OFF + 14 | phy_prb_milli | milli | milli | u | value / 1000 |
-| PHY_OFF + 15 | phy_ldpc_iters | count | count | u | 整数计数 |
+| PHY_OFF + 15 | phy_ldpc_iters | count | perf_work | u | 工作量计数（Spec-F 不判定，Spec-P 归一化输入） |
 
 ## 容量上限（编译期常量）
 

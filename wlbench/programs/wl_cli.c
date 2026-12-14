@@ -232,6 +232,8 @@ void wl_cli_usage(void)
         "  --scenario mixed|nr-only      场景（默认 mixed；nr-only 关闭 WiFi）\n"
         "  --preset NAME                 default|overload|cell-edge|high-mobility|phy-heavy|nr-full|traffic-poisson|traffic-onoff|traffic-mix|channel-tdl-a|channel-tdl-b|channel-tdl-c|interference-mild|interference-strong-irc|multi-cell-2|multi-cell-3|ca-2cc|ca-3cc|mimo-2x2|mimo-4x4|qos-mix|rlc-pdcp|fronthaul|combo-s|combo-m|combo-l\n"
         "                                出现即套用，后续显式参数覆盖\n"
+        "  --lite                        轻量工作点（6 PRB × 2 slot，优先于其它参数）\n"
+        "  --smoke                       极小工作点（1 PRB × 1 slot，LDPC 迭代 1，优先于其它参数）\n"
         "  --slots N --ues N --seed N    时隙数 / UE 数 / 随机种子\n\n"
         "[规模]\n"
         "  --nr-prb N --slot-ms F --lte-prb N --wifi-sta N\n"
@@ -282,6 +284,8 @@ int wl_cli_parse(int argc, char **argv, wl_cli *o)
     wl_config *c;
     wl_heavy_cfg *hc;
     int run;
+    int lite = 0;
+    int smoke = 0;
 
     if (o == 0) return WL_CLI_ERR;
     c = &o->cfg;
@@ -300,6 +304,8 @@ int wl_cli_parse(int argc, char **argv, wl_cli *o)
 
         if (strcmp(k, "--help") == 0 || strcmp(k, "-h") == 0) return WL_CLI_HELP;
         if (strcmp(k, "--quiet") == 0) { o->quiet = 1; continue; }
+        if (strcmp(k, "--lite") == 0) { lite = 1; continue; }
+        if (strcmp(k, "--smoke") == 0) { smoke = 1; continue; }
         if (v == 0) {
             wl_emit_str("缺少参数值: ");
             wl_emit_str(k);
@@ -483,6 +489,41 @@ int wl_cli_parse(int argc, char **argv, wl_cli *o)
     c->phy.neighbor_load_pct = c->neighbor_load_pct;
     c->phy.neighbor_load_var = c->neighbor_load_var;
     c->phy.slot = 0;            /* 调度路径按 slot 覆盖；bench 固定 0 */
+
+    if (lite) {
+        /* lite 轻量工作点（--lite 优先于其它参数）：与 wlbench_cgra --lite 同参，
+         * 供宿主/VP/SoC 快速正确性验证与 VP 周期校准。 */
+        c->nr_prb = 6;
+        c->coreset_rb = 6;
+        c->phy.fixed_prb = 6;
+        c->phy.max_prb = 6;
+        c->n_ue = 1;
+        c->slots = 2;
+        c->carrier_count = 1;
+        c->n_cells = 1;
+        c->channel_model = WL_CH_SIMPLIFIED;
+        c->seed = 1;
+        c->phy.n_cells = c->n_cells;
+    }
+
+    if (smoke) {
+        /* smoke 极小工作点（--smoke 优先于其它参数，含 --lite）：1 PRB × 1 slot
+         * × 1 UE × 1 CC × 1 cell，LDPC 迭代降到 1，供 host/VP/SoC 分钟级快速
+         * 验证与周期对照。rbg_size 随带宽收紧（校验要求 RBG 不大于 PRB 数）。 */
+        c->nr_prb = 1;
+        c->phy.fixed_prb = 1;
+        c->phy.max_prb = 1;
+        c->coreset_rb = 1;
+        c->n_ue = 1;
+        c->slots = 1;
+        c->carrier_count = 1;
+        c->n_cells = 1;
+        c->channel_model = WL_CH_SIMPLIFIED;
+        c->phy.ldpc_iter = 1;
+        c->seed = 1;
+        c->phy.n_cells = c->n_cells;
+        c->rbg_size = 1;
+    }
 
     {
         char err[256];

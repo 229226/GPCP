@@ -4,3 +4,7 @@ __pycache__/
 .pytest_cache/
 *.egg-info/
 dist/
+
+# cgracc emit 落位错误的产物目录（2026-12：--emit-host 传裸名时会被写到这里）。
+# 真正的 emit 目标是 build/wb_cgra_soc（已在 build/ 规则里忽略）。
+wb_cgra_soc/

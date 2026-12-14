@@ -42,6 +42,9 @@ extern void     gpcp_vp_set_ipc(double ipc);
 extern void     gpcp_vp_account_cpu(uint64_t insn);
 extern void     gpcp_vp_set_calib_status(const char *status);
 extern void     gpcp_vp_set_cpu_offload(uint64_t insn);
+/* trace（C-VPTR@1）：--trace/--trace-file/--trace-from/--trace-to。 */
+extern void     gpcp_vp_trace_config(const char *mask, const char *file,
+                                     unsigned long long from, unsigned long long to);
 
 /* 编译期指纹注入：Makefile 用 tools/gcda2insn.py --fingerprint 计算
  * wlbench 源清单 digest 后 -DWB_CALIB_DIGEST 传入。运行期表内 digest
@@ -132,6 +135,10 @@ static void am_usage(void)
         "  --cycles FILE         周期账本落点（64 计数器 + perf_npes/perf_ext + 逐 run 周期）\n"
         "  --host-cpr F          每次阵列 run 的主机周期折算（0 = 不建模，默认）\n"
         "  --ipc F               CPU 折算 IPC（默认 1.0；0/负值 = 参数错误）\n"
+        "  --trace MASK          结构化 trace：run,spad,dma（空 = 关，默认关）\n"
+        "  --trace-file FILE     trace 落点文件（缺省 stderr）\n"
+        "  --trace-from N        trace 起始周期（默认 0）\n"
+        "  --trace-to N          trace 结束周期（默认不限）\n"
         "  --gate                查表未命中硬失败 exit 3（或环境 GPCP_VP_GATE=1）\n"
         "  --calib FILE          CPU 指令数标定表（默认 " WB_CALIB_TABLE "）\n"
         "  --am-help             打印本帮助并退出 0\n\n"
@@ -146,6 +153,8 @@ static int vp_args(int *argc, char ***argv)
 {
     char **a;
     int n, i, keep = 1;
+    const char *tr_mask = 0, *tr_file = 0;
+    unsigned long long tr_from = 0, tr_to = 0;
 
     if (argc == 0 || argv == 0 || *argv == 0) return 0;
     n = *argc;
@@ -176,6 +185,22 @@ static int vp_args(int *argc, char ***argv)
             if (i + 1 >= n) { a[keep++] = a[i]; i++; continue; }
             g_calib_path = a[i + 1];
             i += 2;
+        } else if (strcmp(k, "--trace") == 0) {
+            if (i + 1 >= n) { a[keep++] = a[i]; i++; continue; }
+            tr_mask = a[i + 1];
+            i += 2;
+        } else if (strcmp(k, "--trace-file") == 0) {
+            if (i + 1 >= n) { a[keep++] = a[i]; i++; continue; }
+            tr_file = a[i + 1];
+            i += 2;
+        } else if (strcmp(k, "--trace-from") == 0) {
+            if (i + 1 >= n) { a[keep++] = a[i]; i++; continue; }
+            tr_from = strtoull(a[i + 1], 0, 0);
+            i += 2;
+        } else if (strcmp(k, "--trace-to") == 0) {
+            if (i + 1 >= n) { a[keep++] = a[i]; i++; continue; }
+            tr_to = strtoull(a[i + 1], 0, 0);
+            i += 2;
         } else {
             /* 查表键 peek（不摘除，程序层照常解析；last-wins 与 wl_cli 一致） */
             const char *v = (i + 1 < n) ? a[i + 1] : 0;
@@ -197,6 +222,7 @@ static int vp_args(int *argc, char ***argv)
     }
     a[keep] = 0;
     *argc = keep;
+    if (tr_mask != 0) gpcp_vp_trace_config(tr_mask, tr_file, tr_from, tr_to);
     return 0;
 }
 

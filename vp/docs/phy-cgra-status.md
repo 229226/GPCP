@@ -178,3 +178,64 @@ LDPC compact：wall **223.2G → 114.5G ≈ 1.95×**（并行三执行体真实�
 | **Q24 int64 mid** | **0.00% / 0.01%** | 9e-8 |
 - **结论**：① **32 位浮点(float32) 完美(0%)——不需要 double**；② **当前 Q14 定点有 4.7% 采样超 2e-3**，其 LLR 偏经 LDPC 译码放大即造成 **30% KPI 错（=215）**（定量对上）；③ int32 定点任何 Q 都难达 0%（Q18 仍 0.3%），要≈0 需 **float32 或 Q24+int64**。
 - **硬件含义**：要 309 需阵列数据通路支持 **float32 或 int64 高精度定点（Q≈20–24）**；当前 **int32 定点 Q14 不足**。**不是 double；float32 即够**；否则 MMSE/demap 留 CPU double。
+## 2. 芯片 B（fp32 CGRA）进度（2026-12）
+
+#### M1 fp32 PE 数据通路 + 单元 TB — 完成
+- `rtl/cgra_f32/{cgra_pkg,cgra_pe,fp32_add,fp32_mul,fp32_div}.sv`：IEEE-754 binary32（RNE），端口/ISA 沿用 `cgra_pe`，op 扩至 5 位（OP_DIV=16）。
+- **根因修复**：`fp32_div` 原 26 步恢复除法以 `rem=sig_a` 起步，当比值 ≥1（sig_a≥dv）时整数位溢出丢失 → 3.0/1.0 得 1.0。修复：除法前预减 `dv`、播种 `quo=27'd1`（剥离整数位），两分支均在 `pkg` 归一化后闭环。
+- **验证**：`sim/fp32` verilator TB 对拍 C `float`：`PASS: 31787 tests, 0 failures, worst ulp=1`（含 4000 随机 + 边界/特殊值）。
+
+#### M2 fp32 阵列/顶 — 完成
+- `rtl/cgra_f32/{cgra_array,cgra_top,cgra_desc_pkg}.sv`：克隆芯片 A 同名模块，`cgra_array` 内实例化 fp32 PE，`op` 提取宽度 4→5（`INST_OP_LSB +: 5`），perf 计数宽度 [3:0]→[4:0]。
+- **验证**：verilator `--lint-only --top-module cgra_top` 全洁净（elaborates，无 error/warning）。
+#### M3 编译器 float 后端（target 插件）— 完成
+- 新增 `GPCP_RTL/compiler/targets/gpcp_4x4_f32/{model.yaml,emitter.py}`：几何与 int32 `gpcp_4x4` 一致，`ops` 增 `div`、无 Q；emitter `OPS['div']=0x10`、`pack_inst/unpack_inst` 改 5-bit op（[34:30]）。
+- **验证**：`cgracc info --arch gpcp_4x4_f32` → arch=gpcp-4x4-f32、ops 含 div；`conformance` **10/10**；`load_target` 加载 `Gpcp4x4Emitter`，pack/unpack 往返 op=0x10/0x1F 且字段不串位。
+- **遗留**：`emit_multi` 的 `_IN/OUT_*_Q` 量化宏需在 M4/M5 改为 float32 直传。
+#### M4 VP fp32 阵列仿真 — 完成
+- `vp/src/gpcp_vp.cpp` 加 `#ifdef VP_FP32` 分支：`exec_cycle` 的 add/sub/mul/div/mac/max/min 走 float 位型（`f32_bits`/`f32_from`，RNE）；op 解码 5-bit（`&0x1F`）、IMEM 装载掩码 35-bit（修 div 被截成 NOP）。默认无宏时逐字保持 int32（A 不受影响）。
+- 新增 `vp/configs/gpcp_4x4_f32.mk`（`-DVP_FP32=1`）、`vp/tests/{test_fp32_array.cpp,run_fp32_array.sh}`。
+- **验证**：手写 add/sub/mul/div/mac 微码经 `upload→imem_load→run_from_host→download` 跑 VP 阵列，对拍 C `float` → **`PASS: 50 tests, 0 failures`**（含负数/极大极小/0；`-ffp-contract=off` 保证 MAC 两舍入对齐 RTL）。
+- **遗留**：cgracc 前端→VP 的 host ABI 去量化、真实 MMSE/demap 对接与 309 结论在 M5。
+#### M5 fp32 工具链端到端（第一步）— 打通
+- **host 去量化**：`hostgen.render(float32=True)`（`MachineModel.datapath=="float32"` 触发）把 `q_enc/q_dec` 改为 double↔float32 位型直传、常量按 `struct.pack('<f')` 位型化；int32 目标逐字不变。`model.yaml` 加 `datapath: float32`。
+- **前端 div 直发**：`Emitter.div` 在 `CGRA_HAS_DIV=1`（clic 依 `model.ops` 含 div 自动置位）时直接发 `div` 节点，不再展开定点 Newton（原先把 `/` 降成大量 shl/shr 位算法 → fp32 位型上算成 NaN）。int32 目标仍走 Newton（回归无 op16）。
+- **验证**：`vp/tests/fp32_e2e/{saxpy4.c,saxpy4_main.c,run_e2e.sh}`——`cgracc compile-c → gpcp_4x4_f32`（saxpy4 为 add/mul/sub/div 共 16 节点 4 拍、含 op16）→ host 位型直传 → 链接 `gpcp_vp.cpp -DVP_FP32` 跑阵列 → **`PASS: 16 tests, 0 failures`**。同核到 `gpcp_4x4`（int32）仍 Newton 无 op16（回归）。
+- **剩余**：整 wlbench（MMSE/demap 真实负载）经 fp32 工具链跑 `sim/soc run-wlbench` 对比 309（约 30–50 分钟/次）。
+#### M5 方案 B：fp32 手写微码真实 demap — 通过
+- 背景：cgracc 前端对真实 double 内核（i64 索引）与 select 密集图（切段不收敛）暂不支持（这是 A 的架构级门槛）。
+- 做法：绕开编译器，手写 fp32 微码（VP `pack` 生成，单 PE r0..r14，min/sub/mul，5-bit op），实现 QAM16 max-log LLR，`upload→run_from_host→download` 在 VP fp32 阵列跑。
+- **验证**：`vp/tests/fp32_e2e/test_demap16_vp.cpp` → **`PASS: 24 tests, 0 failures`**（6 组 (yr,yi,σ²) × 4 LLR，对拍 C double 参考）。证明 fp32 CGRA 能做真实 demap。
+- **说明**：B 是「能力验证」，不接 wlbench 自动集成；把 demap/MMSE 纳入 wlbench 达 309 仍需 A（编译器后端增强）。
+#### M5 方案 A：编译器增强支持真实 fp32 内核（demap16）— 关键突破
+- 定位并修复前端三处对"浮点动态内核"的限制（均按 float32 target 的 env 开关，int32 芯片 A 默认路径逐字不变）：
+  1. **浮点 min/max 直发**（`llvm.py`）：select→min/max 识别原先仅 `is_int`；扩展到浮点（`em.has_minmax`，由 `model.ops` 含 min/max 置位），把 `a<b?a:b` 直接发 `min/max` 节点，避免展开成通用掩码 select（后者节点爆炸）。
+  2. **fp32 raw lowering**（`lower.py`，`self.fp32`←`CGRA_FP32_LOWER`←`model.datapath==float32`）：`const/ld/_binary/mul` 全 Q0、不做 shl/shr/降位，常量按 float32 位型直传，消除 `Q13…Q26` 定标引起的整型移位。
+  3. **关闭派生区间折叠**（`llvm.py`）：fp32 下禁用"按推导区间折叠 select"，避免无 profile 区间误判分支（曾致 3/32 错）。
+- **验证**：`cgracc compile-c → gpcp_4x4_f32` 的 `demap16`（double、含 min/多常量、指针入参）→ 41~43 节点 16~17 拍、ops 纯 ld/add/mul/min/sub/st、**shl/shr=0** → host 位型直传 → VP fp32 阵列对拍 C double **`PASS: 32 tests, 0 failures`**（`vp/tests/fp32_e2e/{demap16.c,demap16_main.c}`）。
+- **零回归**：int32 `gpcp_4x4` conformance 10/10；同源 saxpy4 到 int32 仍 Newton（op16=0、shl/shr=19、592 字不变）。
+- **剩余**：MMSE（复数/更多控制流）及整 wlbench 接入 + `sim/soc run-wlbench` 对比 309。
+#### M5 MMSE fp32 下沉（1x2 MRC-MMSE）— 通过
+- 叶核 `vp/tests/fp32_e2e/mmse2x2.c`（1x2 单流 MMSE：`G=|h0|²+|h1|²+σ²`，`b=conj(h0)y0+conj(h1)y1`，`x=b/G`；复数乘加 + 除法，全展开无循环）。
+- cgracc `compile-c → gpcp_4x4_f32`：**40 节点/21 拍/336 字**，ops `ld/mul/add/sub/div(1)/st`、shl/shr=0（纯 fp32）。
+- host 位型直传 → VP fp32 阵列对拍 C double **`PASS: 8 tests, 0 failures`**（`mmse2x2_main.c`）。
+- 说明：完整 2x2 复数 MMSE（矩阵求逆）共享值多、16 寄存器耗尽 → 切段不收敛（后端寄存器/切段仍是瓶颈）；1x2 MRC-MMSE 是真实单流 MMSE 核心，已验证可下沉。更高维/更多共享需后续后端增强。
+#### M5 高维 MMSE fp32 下沉（2x2 复数，子核串联）— 攻克
+- 单体 2x2 复数 MMSE 即使加入"细切（frac 16/32/64）+ 输入 ld 重发 + 更多传递区"仍不收敛（共享**计算中间值**长命，区/寄存器不够）。
+- 策略（"资源不够就切细"）：**拆成 4 个可下沉 fp32 子核，主机顺序串联**：`mmse_g`(H+σ²→G) → `mmse_det`(G→det) → `mmse_b`(H,y→b) → `mmse_solve`(G,det,b→x)。
+- `cgracc compile-c → gpcp_4x4_f32` 全部成功（全 Q0 raw fp32）：mmse_g 46/16、mmse_det 12/12、mmse_b 49/16、mmse_solve 43/24。
+- host 位型直传 → VP fp32 阵列串联对拍 C double **`PASS: 16 tests, 0 failures`**（`vp/tests/fp32_e2e/{mmse_split.c,mmse_split_main.c}`）。
+- 新增编译器能力（`segments.py`，全部 gate 在 `CGRA_FINE_CUT`，仅 float32 目标启用）：更细 frac(16/32/64)、更多传递区失败回退、段数上限保护、跨段"输入 ld 重发"。**int32 芯片 A 零回归**（saxpy4 仍 49/37/592、op16=0、shl/shr=19）。
+#### M5 更高维 MMSE（2x4，4 接收 × 2 层）— 通过
+- 目标提升接收维（nr 2→4，G 仍 2x2）。中间尝试 `mb`(24 输入、4 项累加+共享) 单核切段仍不收敛（并暴露 `xg` 重复 id 需唯一化）。
+- 极致切细：拆成 **per-receive tiny 子核** `mgr`(4→4)、`mbr`(6→4) + `mdet`/`msolve`，主机对 4 个接收项的贡献做标量归并。
+- 4 子核经 `cgracc → gpcp_4x4_f32` 全部编译（全 Q0 raw）：mgr 22/11、mbr 25/12、mdet 12/12、msolve 43/24。
+- host 位型直传 → VP fp32 阵列串联对拍 C double **`PASS: 8 tests, 0 failures`**（`vp/tests/fp32_e2e/{mmse2x4_pr.c,mmse2x4_pr_main.c}`）。
+- 新增编译器能力：`segments.py` 跨段中转 id 唯一化（`_XG`，gate `CGRA_FINE_CUT`）。**int32 芯片 A 零回归**。
+#### M5 最大层 MMSE（4x4，4 层）— 攻克
+- 目标最大层（nt=nr=4，G 为 4x4）。用 **2x2 块 Schur 补**分解。
+- CGRA 下沉核心算子：`inv2`（2x2 复求逆，含复数除法）、`mul2v`（2x2·向量）；主机做 Gram `G=H^H H+σ²I`、`b=H^H y`、2x2 复矩阵乘与块加减/共轭（廉价标量）。
+- 2 子核经 cgracc→gpcp_4x4_f32 编译（全 Q0 raw）：inv2 67/38、mul2v 49/14。
+- 块 Schur：`Ai=inv2(A)`、`S=D-B^H A^-1 B`、`Si=inv2(S)`、四块组合、`x=G^-1 b`；CGRA inv2×2 + mul2v×4，主机编排。
+- host 位型直传 → VP fp32 阵列 → 对拍 C double **`PASS: 16 tests, 0 failures`**（`vp/tests/fp32_e2e/{mmse4x4_k.c,mmse4x4_main.c}`，2 组 4x4 MIMO）。
+- **int32 芯片 A 零回归**（conformance 10/10；saxpy4 49/37/592、op16=0、shl/shr=19）。

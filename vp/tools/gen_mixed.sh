@@ -55,10 +55,15 @@ WB_DEFS=${WB_DEFS:-}
 LDPC_MIXED=0
 if [ -f "$WB/core/wl_ldpc_cgra_decode42.c" ] && [ -f "$WB/core/wl_ldpc_cgra.c" ]; then
   LDPC_MIXED=1
-  case " $WB_DEFS " in
-    *" -DWL_CGRA_LEAF=1 "*) ;;
-    *) WB_DEFS="$WB_DEFS -DWL_CGRA_LEAF=1" ;;
-  esac
+  if [ "${WL_CGRA_LEAF:-1}" = "0" ]; then
+    # 显式要求纯 CPU 基线（关闭 MMSE/demap/解码叶核入口，全走 CPU）。
+    WB_DEFS="$WB_DEFS -DWL_CGRA_LEAF=0"
+  else
+    case " $WB_DEFS " in
+      *" -DWL_CGRA_LEAF=1 "*) ;;
+      *) WB_DEFS="$WB_DEFS -DWL_CGRA_LEAF=1" ;;
+    esac
+  fi
 fi
 CORE_CFLAGS="-O2 -std=c11 -Wall -Wextra -ffp-contract=off -I$WB/include -I$WB/core $WB_DEFS"
 
@@ -319,6 +324,12 @@ if [ -f "$GEN/manifest.json" ] && [ ${#REQ_KERNELS[@]} -gt 0 ]; then
       [ "$found" -eq 0 ] && missing+=("$k")
     done
     [ ${#missing[@]} -eq 0 ] && break
+    if [ "${CGRACC_STRICT_FALLBACK:-}" = "1" ]; then
+      for m in "${missing[@]}"; do
+        echo "[gen_mixed] STRICT FAIL: kernel '$m' 未生成微码/桩（请求下沉但 cgracc 未产出）" >&2
+      done
+      exit 3
+    fi
     for m in "${missing[@]}"; do
       echo "[gen_mixed] 警告: kernel '$m' 未生成微码/桩，并入 --exclude 保留纯 C" >&2
       EXCLUDES+=("$m")
@@ -350,7 +361,7 @@ PY
   )
 fi
 
-CORE_SRC="wl_config wl_rng wl_channel wl_mac wl_result wl_bench wl_crc wl_ldpc wl_phy wl_heavy wl_map_blk"
+CORE_SRC="wl_config wl_rng wl_channel wl_mac wl_result wl_bench wl_crc wl_ldpc wl_phy wl_heavy wl_map_blk wl_bitops wl_viterbi"
 # 变体可选源（wlbench_cgra 的定点/块核实现 + 42 层 LDPC 打包/集成）：
 # 存在则编译并参与 weaken，缺失则跳过（兼容原 wlbench）。
 OPT_CORE_SRC="wl_fixed wl_fft_blk wl_scalar_blk wl_fft_cgra wl_mmse_cgra wl_demap_cgra wl_ldpc_cgra wl_ldpc_cgra_compact42 wl_ldpc_cgra_compact42_host wl_ldpc_cgra_decode42"
@@ -397,7 +408,8 @@ done
 # ---------- 4. host 强符号桩 ----------
 STUBS_OBJ=()
 if [ -f "$GEN/host_stubs.c" ]; then
-  $CC $CORE_CFLAGS -I"$GEN" -c "$GEN/host_stubs.c" -o "$OBJ/host_stubs.o"
+  # 混合构建打开内核 busy 归账；纯 C baseline 不定义该宏（桩行为等价旧版）。
+  $CC $CORE_CFLAGS -DCGRA_KERNEL_PROFILE -I"$GEN" -c "$GEN/host_stubs.c" -o "$OBJ/host_stubs.o"
   STUBS_OBJ=("$OBJ/host_stubs.o")
 else
   echo "[gen_mixed] 警告: 未生成 host_stubs.c（无可下沉内核），本次为纯 C 混合构建" >&2

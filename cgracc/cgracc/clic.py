@@ -430,6 +430,25 @@ def _split_func_bound(spec: str) -> tuple[str | None, str]:
     return fn.strip(), rest
 
 
+def _failure_note(e: RuntimeError) -> "tuple[str, str]":
+    """按异常类型归类内核编译失败（C-CLIC@1）。
+
+    返回 `(failures 记录文案, 打印说明)`：`ResourceInfeasible` 表示细化后仍资源
+    不可行、`SearchBudgetExceeded` 表示搜索预算耗尽，两者都判主机；其它
+    `RuntimeError` 保持原有的“调度失败”语义。
+    """
+    from .sched.base import ResourceInfeasible, SearchBudgetExceeded
+
+    detail = str(e).split("；")[0][:120]
+    if isinstance(e, ResourceInfeasible):
+        return ("资源不足，已尝试细化仍不可行：%s" % detail,
+                "保留主机（资源不足）：%s" % detail)
+    if isinstance(e, SearchBudgetExceeded):
+        return ("资源不足，已尝试细化仍不可行：%s" % detail,
+                "保留主机（搜索预算耗尽）：%s" % detail)
+    return str(e), "调度失败：%s" % e
+
+
 def _compile_c_auto(args) -> int:
     """M7：扫描整个 C 文件，自动划分主机/内核并产出多内核头文件。
 
@@ -478,7 +497,15 @@ def _compile_c_auto(args) -> int:
         except ValueError:
             raise SystemExit("--outline-inwords 字数不是整数：%s" % spec_)
     # 扫描/补充 lowering 之前先按目标模型打开 spad 间接寻址（见 cmd_compile_c）
-    _enable_spad_indirect(load_arch(args.arch, _roots(args))[0])
+    _m0 = load_arch(args.arch, _roots(args))[0]
+    _enable_spad_indirect(_m0)
+    os.environ["CGRA_HAS_DIV"] = "1" if "div" in _m0.compute.ops else "0"
+    os.environ["CGRA_HAS_MINMAX"] = (
+        "1" if ("min" in _m0.compute.ops and "max" in _m0.compute.ops) else "0")
+    os.environ["CGRA_FP32_LOWER"] = (
+        "1" if str(getattr(_m0, "datapath", "int")) == "float32" else "0")
+    os.environ["CGRA_FINE_CUT"] = (
+        "1" if str(getattr(_m0, "datapath", "int")) == "float32" else "0")
     kernels, hosts, meta = compile_c_scan(
         args.src, args.ll, includes,
         max_unroll=getattr(args, "max_unroll", 64),
@@ -608,8 +635,8 @@ def _compile_c_auto(args) -> int:
                                            const_addrs=lang.consts,
                                            trip_count=trip)
             except RuntimeError as e:
-                failures[name] = str(e)
-                print(f"    内核 {name + '()':<20} 调度失败：{e}")
+                failures[name], note = _failure_note(e)
+                print(f"    内核 {name + '()':<20} {note}")
                 continue
 
         cyc = [p.cycles for p in parts]
@@ -756,7 +783,8 @@ def _compile_c_auto(args) -> int:
         spad_words = (spad.banks * spad.words_per_bank) if spad else 2048
         stubs = hostgen.render(
             [{"name": b["name"], "lang": b["lang"], "parts": b["parts"]} for b in built],
-            spad_words=spad_words)
+            spad_words=spad_words,
+            float32=(getattr(model, "datapath", "int") == "float32"))
         with open(os.path.join(hdir, "host_stubs.c"), "w", encoding="utf-8") as f:
             f.write(stubs)
         with open(os.path.join(hdir, hostgen.RUNTIME_HEADER), "w", encoding="utf-8") as f:

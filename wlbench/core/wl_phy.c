@@ -527,10 +527,12 @@ static int ph_cb_tx(wl_phy_ctx *p, const uint8_t *payload_bits, int bits,
 }
 
 /* 单 CB 收端：LLR 合并(含打孔位置置零) -> LDPC 译码 -> CRC24B。 */
-static int ph_cb_rx(wl_phy_ctx *p, wl_cb_meta *m, uint8_t *info_out)
+static int ph_cb_rx(wl_phy_ctx *p, const wl_phy_cfg *c, wl_cb_meta *m,
+                    uint8_t *info_out)
 {
     int32_t rx = 0;
     int i, j, iters, ok;
+    int max_iter = (c->ldpc_iter > 0) ? c->ldpc_iter : WL_PHY_LDPC_ITER;
 
     for (i = 0; i < WL_LDPC_N_HOST; i++)
         p->llr_cb[i] = 0;
@@ -542,7 +544,7 @@ static int ph_cb_rx(wl_phy_ctx *p, wl_cb_meta *m, uint8_t *info_out)
         p->llr_cb[idx] = v;
     }
 
-    iters = wl_ldpc_decode(WL_LDPC_Z_HOST, p->llr_cb, WL_PHY_LDPC_ITER, 1,
+    iters = wl_ldpc_decode(WL_LDPC_Z_HOST, p->llr_cb, max_iter, 1,
                            p->cw_cb);
     m->iters = iters;
     p->st.ldpc_iters += iters;
@@ -994,7 +996,7 @@ rx_block:
     /* ---- 解速率匹配 + LDPC 译码：逐 CB 合并到该码块的 LLR 向量 ---- */
     for (cb = 0; cb < n_cb; cb++) {
         wl_cb_meta *m = &p->cb_meta[cb];
-        ph_cb_rx(p, m, p->rx_info + m->start);
+        ph_cb_rx(p, c, m, p->rx_info + m->start);
     }
     PROF_MARK(6);
 

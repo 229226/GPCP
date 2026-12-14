@@ -11,10 +11,14 @@ DFG 的跨度由关键路径决定；关键路径超过上限时，任何映射�
 """
 from __future__ import annotations
 
+
+import os
+import time
 from dataclasses import dataclass
 
 from ..ir.dfg import DFG, Node
 from ..ir.schedule import Schedule
+from ..sched.base import ResourceInfeasible, SearchBudgetExceeded
 from ..sched.list_sched import ListScheduler
 from ..sched.mesh import MeshScheduler
 from ..sched.modulo import ModuloScheduler
@@ -24,6 +28,16 @@ from .route import BASE_ROUTE, _topo, coarse_map, insert_routes, route_slots
 from .split import node_depth
 
 BASE_CUT = 1536          # 段间传递用的 spad 区（字索引；输入/常量 <1 KB、切分 256、路由 512..1536）
+
+# 跨段"输入 ld 重发"的全局唯一序号（见 cut_by_topo）。输入/常量 spad 跨段常驻，
+# 长命输入可在每段直接重读，避免占用段间传递区（MMSE 等共享重的图必需）。
+_RL = [0]
+
+# 跨段 spad 中转节点的全局唯一序号（gate 在 CGRA_FINE_CUT，仅 fp32 启用）：
+# 多轮/多段切段时 spad 地址会复用，仅用 addr 命名会产生重复 node id（被误判为环）。
+_XG = [0]
+
+
 
 
 
@@ -170,7 +184,13 @@ def cut_by_depth(nodes: list[dict], cut: int, addr: int, limit: int,
                                  dict(__import__("collections").Counter(
                                      by_op.get(s, "?") for s in spill))), flush=True)
                     return None
-                st_id, ld_id = "xg%d_st" % addr, "xg%d_ld" % addr
+                if __import__("os").environ.get("CGRA_FINE_CUT") == "1":
+                    _XG[0] += 1
+                    _sfx = "_%d" % _XG[0]
+                else:
+                    _sfx = ""
+                st_id, ld_id = ("xg%d%s_st" % (addr, _sfx),
+                                "xg%d%s_ld" % (addr, _sfx))
                 head.append({"id": st_id, "op": "st", "inputs": [s], "imm": addr})
                 tail.append({"id": ld_id, "op": "ld", "inputs": [], "imm": addr})
                 spill[s] = ld_id
@@ -200,6 +220,8 @@ def cut_by_topo(nodes: list[dict], n_head: int, addr: int, limit: int):
     nodes = _topo(nodes) if len(nodes) == len({n["id"] for n in nodes}) else nodes
     head_ids = {n["id"] for n in nodes[:n_head]}
     by_op = {n["id"]: n["op"] for n in nodes}
+    by_node = {n["id"]: n for n in nodes}
+    reload: dict[str, str] = {}
 
     head: list[dict] = []
     tail: list[dict] = []
@@ -217,6 +239,20 @@ def cut_by_topo(nodes: list[dict], n_head: int, addr: int, limit: int):
                 continue
             if by_op.get(s) == "st":
                 continue
+            if (__import__("os").environ.get("CGRA_FINE_CUT") == "1"
+                    and by_op.get(s) == "ld"
+                    and not str(s).startswith(("xg", "rl"))):
+                # 原始输入/常量 ld：spad 跨段常驻，后段直接重读，避免落传递区。
+                _sn = by_node.get(s)
+                if _sn is not None and not _sn.get("inputs"):
+                    if s not in reload:
+                        _RL[0] += 1
+                        _nid = "rl%d_%s" % (_RL[0], s)
+                        tail.append({"id": _nid, "op": "ld", "inputs": [],
+                                     "imm": _sn.get("imm")})
+                        reload[s] = _nid
+                    params.append(reload[s])
+                    continue
             if s not in spill:
                 if addr + 1 > limit:
                     if __import__("os").environ.get("CGRA_DBG_CUT"):
@@ -225,7 +261,13 @@ def cut_by_topo(nodes: list[dict], n_head: int, addr: int, limit: int):
                                  dict(__import__("collections").Counter(
                                      by_op.get(s, "?") for s in spill))), flush=True)
                     return None
-                st_id, ld_id = "xg%d_st" % addr, "xg%d_ld" % addr
+                if __import__("os").environ.get("CGRA_FINE_CUT") == "1":
+                    _XG[0] += 1
+                    _sfx = "_%d" % _XG[0]
+                else:
+                    _sfx = ""
+                st_id, ld_id = ("xg%d%s_st" % (addr, _sfx),
+                                "xg%d%s_ld" % (addr, _sfx))
                 head.append({"id": st_id, "op": "st", "inputs": [s], "imm": addr})
                 tail.append({"id": ld_id, "op": "ld", "inputs": [], "imm": addr})
                 spill[s] = ld_id
@@ -284,10 +326,60 @@ def _mesh_alloc(dfg, model, fixed, min_cycle: dict[str, int], rounds: int,
     return sched, last
 
 
+def _env_int(name: str, default: int) -> int:
+    try:
+        return int(os.environ.get(name, default))
+    except (TypeError, ValueError):
+        return default
+
+
+def _env_float(name: str, default: float) -> float:
+    try:
+        return float(os.environ.get(name, default))
+    except (TypeError, ValueError):
+        return default
+
+
+class _AttemptsExhausted(ResourceInfeasible):
+    """单档 _attempt 次数超限（CGRA_CUT_MAX_TRIES）：交由上层细化切段，不被单点失败吞掉。"""
+
+
+class _CutBudgetExceeded(ResourceInfeasible):
+    """切段墙钟预算耗尽（CGRA_CUT_BUDGET_S）：必须穿透单点失败检查，直接中止搜索。"""
+
+
+# 同一内核的多次 split_into_runs 调用（clic 的 route/list 回退与候选取优）共享
+# 一个总预算窗口：key 为内核名。只有远超预算的空闲（10×，进程长驻场景）才重置。
+_BUDGET_START: dict[str, float] = {}
+
+
+def _cut_deadline(budget_s: float, name: str) -> float | None:
+    if budget_s <= 0:
+        return None
+    now = time.monotonic()
+    start = _BUDGET_START.get(name)
+    if start is None or now - start >= budget_s * 10:
+        start = now
+        _BUDGET_START[name] = start
+    return start + budget_s
+
+
 def _attempt(nodes: list[dict], model, route: bool, scheduler: str, name: str,
              route_base: int = BASE_ROUTE, route_cap: int = 1024,
              trip_count: int = 1, max_gap: int | None = None,
              capmul: float = 1.3, order_mode: str | None = None) -> Part:
+    # 调度工作量/时间超预算说明该图/该档太贵，按资源不可行让上层细化切段。
+    try:
+        return _attempt_impl(nodes, model, route, scheduler, name, route_base,
+                             route_cap, trip_count, max_gap, capmul, order_mode)
+    except SearchBudgetExceeded as e:
+        raise ResourceInfeasible(str(e)) from e
+
+
+def _attempt_impl(nodes: list[dict], model, route: bool, scheduler: str, name: str,
+                  route_base: int = BASE_ROUTE, route_cap: int = 1024,
+                  trip_count: int = 1, max_gap: int | None = None,
+                  capmul: float = 1.3, order_mode: str | None = None) -> Part:
     work = _copy(nodes)
     dfg = _dfg(work, name, trip_count)
     fixed = None
@@ -499,13 +591,31 @@ def _split_into_runs_gap(nodes: list[dict], model, route: bool = True,
                          trip_count: int = 1,
                          max_gap: int | None = None,
                          capmul: float = 1.3,
-                         order_mode: str | None = None) -> list[Part]:
+                         order_mode: str | None = None,
+                         deadline: float | None = None) -> list[Part]:
     """切到每段都装得下一次 run（拍数与寄存器都要装得下）；返回按执行顺序排列的段。
 
     max_gap：跨 PE 中转的活跃深度阈值（None = 模型默认 registers；4 = 更激进地把
     长命边落到 spad，压缩寄存器活期）。由 split_into_runs 双档取优调用。
+    deadline：time.monotonic() 绝对截止时刻（None = 不限）；每个热循环上都检查，
+    超过即抛 `_CutBudgetExceeded`（ResourceInfeasible 子类）。
     """
     max_run = model.time.max_run_cycles
+    _max_tries = _env_int("CGRA_CUT_MAX_TRIES", 600)
+    _tries = [0]
+
+    def _check_deadline():
+        if deadline is not None and time.monotonic() >= deadline:
+            raise _CutBudgetExceeded(
+                "切段搜索超过预算（CGRA_CUT_BUDGET_S，name=%s）" % name)
+
+    def _try_attempt(*a, **kw):
+        _check_deadline()
+        if _tries[0] >= _max_tries:
+            raise _AttemptsExhausted(
+                "切段单档尝试次数超过上限 %d（%s）" % (_max_tries, name))
+        _tries[0] += 1
+        return _attempt(*a, **kw)
     spad = model.store.get("spad")
     spad_words = spad.banks * spad.words_per_bank if spad else BASE_CUT + 512
     # 数据区（输入/输出/常量/返回值）实际用到哪：路由中转与段间传递都排在它后面，
@@ -533,15 +643,15 @@ def _split_into_runs_gap(nodes: list[dict], model, route: bool = True,
     if trip_count > 1:
         single_cap = limit - route_base
         if single_cap <= 0:
-            raise RuntimeError(
+            raise ResourceInfeasible(
                 "spad 容量不足：数据到 %d 字，单页窗口 %d 字已被数据区占满"
                 % (data_end, limit))
-        p = _attempt(_copy(nodes), model, route, scheduler, name + "_s0",
-                     route_base, single_cap, trip_count=trip_count,
-                     max_gap=max_gap, capmul=capmul, order_mode=order_mode)
+        p = _try_attempt(_copy(nodes), model, route, scheduler, name + "_s0",
+                         route_base, single_cap, trip_count=trip_count,
+                         max_gap=max_gap, capmul=capmul, order_mode=order_mode)
         cyc = p.sched.per_run_cycles(1)
         if cyc > max_run:
-            raise RuntimeError(
+            raise ResourceInfeasible(
                 "硬件循环单轮需要 %d 拍，超过单次 run 上限 %d（循环体不得跨段）"
                 % (cyc, max_run))
         p.note = "单段硬件循环（%d 轮，单轮 %d 拍）" % (trip_count, cyc)
@@ -574,7 +684,7 @@ def _split_into_runs_gap(nodes: list[dict], model, route: bool = True,
                                        limit - route_base - reserve))
     cut_base = route_base + route_cap
     if cut_base + 8 > limit:
-        raise RuntimeError(
+        raise ResourceInfeasible(
             "spad 容量不足以同时容纳路由中转区与段间传递区"
             "（数据到 %d 字，spad 共 %d 字）" % (data_end, limit))
     # 单段快路径：先按「不预留段间传递区」的满窗口试一次整图。
@@ -587,15 +697,17 @@ def _split_into_runs_gap(nodes: list[dict], model, route: bool = True,
     single_cap = max(64, limit - route_base)
 
     try:
-        p1 = _attempt(_copy(nodes), model, route, scheduler, name + "_s0",
-                      route_base, single_cap, max_gap=max_gap, capmul=capmul,
-                      order_mode=order_mode)
+        p1 = _try_attempt(_copy(nodes), model, route, scheduler, name + "_s0",
+                          route_base, single_cap, max_gap=max_gap, capmul=capmul,
+                          order_mode=order_mode)
         if p1.sched.cycles() <= max_run:
             p1.note = "单段整图（不切段）"
             return [p1]
         _single_err = RuntimeError(
             "整图需要 %d 拍，超过单次 run 上限 %d" % (p1.sched.cycles(), max_run))
     except RuntimeError as e:
+        if isinstance(e, (_AttemptsExhausted, _CutBudgetExceeded)):
+            raise
         _single_err = e
     if __import__("os").environ.get("CGRA_DBG_CUT"):
         print("[single] 整图不成立：%s" % _single_err, flush=True)
@@ -619,24 +731,32 @@ def _split_into_runs_gap(nodes: list[dict], model, route: bool = True,
     if _spc:
         half = min(half, int(_spc))
     if half < 8:
-        raise RuntimeError(
+        raise ResourceInfeasible(
             "spad 段间传递区只剩 %d 字，无法切段（数据到 %d 字）"
             % (limit - cut_base, data_end))
 
+    _seg_cap = (8000 if __import__("os").environ.get("CGRA_FINE_CUT") == "1"
+                else 1000000000)
     while queue:
+        _check_deadline()
+        if seg_i > _seg_cap:
+            raise ResourceInfeasible(
+                "切段不收敛：段数超过上限 %d（%s）" % (_seg_cap, name))
         seg, seg_reads = queue.pop(0)
         label = "%s_s%d" % (name, seg_i)
         seg_i += 1
         try:
-            part = _attempt(seg, model, route, scheduler, label,
-                            route_base, route_cap, max_gap=max_gap,
-                            capmul=capmul, order_mode=order_mode)
+            part = _try_attempt(seg, model, route, scheduler, label,
+                                route_base, route_cap, max_gap=max_gap,
+                                capmul=capmul, order_mode=order_mode)
             if part.sched.cycles() <= max_run:
                 parts.append(part)
                 continue
             err = RuntimeError(f"段 {label} 需要 {part.sched.cycles()} 拍，"
                                f"超过单次 run 上限 {max_run}")
         except RuntimeError as e:
+            if isinstance(e, _AttemptsExhausted):
+                raise
             err = e
 
         depth = node_depth(seg)
@@ -662,6 +782,7 @@ def _split_into_runs_gap(nodes: list[dict], model, route: bool = True,
             order = sorted(range(n_regions),
                            key=lambda r_: (r_ != len(parts) % n_regions, r_))
             for r in order:
+                _check_deadline()
                 lo_r = cut_base + r * half
                 res = cut_fn(seg, lo_r, lo_r + half)
                 if res is None:
@@ -691,11 +812,13 @@ def _split_into_runs_gap(nodes: list[dict], model, route: bool = True,
                         print("[cut] 区%d 不安全：old=%s" % (r, old), flush=True)
                     continue
                 try:
-                    hp = _attempt(head, model, route, scheduler,
-                                  label + "_" + tag, route_base, route_cap,
-                                  max_gap=max_gap, capmul=capmul,
-                                  order_mode=order_mode)
+                    hp = _try_attempt(head, model, route, scheduler,
+                                      label + "_" + tag, route_base, route_cap,
+                                      max_gap=max_gap, capmul=capmul,
+                                      order_mode=order_mode)
                 except RuntimeError as e:
+                    if isinstance(e, (_AttemptsExhausted, _CutBudgetExceeded)):
+                        raise
                     set_last(e)
                     continue
                 if hp.sched.cycles() > max_run:
@@ -715,6 +838,7 @@ def _split_into_runs_gap(nodes: list[dict], model, route: bool = True,
         done = False
         last_box = [None]
         for cut in cuts:
+            _check_deadline()
             if _try_cut(lambda s, lo, hi, _c=cut: cut_by_depth(s, _c, lo, hi,
                                                                const_addrs),
                         "h", "切在深度 %d" % cut, last_box):
@@ -725,7 +849,9 @@ def _split_into_runs_gap(nodes: list[dict], model, route: bool = True,
             # 长命值（基址/标量/跨块中间值）一直压着 8 个寄存器。按拓扑
             # 位置把并行块对半/四分/八分——长命值的消费者跟着后段走，
             # 前段里它们没有消费者就不再占寄存器。
-            for frac in (2, 4, 8):
+            _fine = __import__("os").environ.get("CGRA_FINE_CUT") == "1"
+            for frac in ((2, 4, 8, 16, 32, 64) if _fine else (2, 4, 8)):
+                _check_deadline()
                 if _try_cut(lambda s, lo, hi, _f=frac: cut_by_topo(
                         s, max(1, len(s) // _f), lo, hi),
                         "t", "按拓扑 1/%d 切" % frac, last_box):
@@ -749,40 +875,79 @@ def split_into_runs(nodes: list[dict], model, route: bool = True,
       热点 PE 多承负载、减少零 hop 边溢出，对 mmse/qam64 降拍显著，但对
       qam16/qpsk 略增——故逐核取更小者。
     每一版各自 check() 合法，取 min 保证**任何内核都不退化**（有效性护栏）。
+    整个搜索受 CGRA_CUT_BUDGET_S 墙钟封顶：超时即停止开新档，返回当前最优；
+    常规档全部失败时按 n_regions 4→8→12→16（≤CGRA_CUT_MAX_REGIONS）细化重试。
     硬件循环（trip_count>1）与不可路由内核只按默认档，避免破坏跨迭代语义。
     """
-    best = None
+    budget_s = _env_float("CGRA_CUT_BUDGET_S", 20.0)
+    max_regions = _env_int("CGRA_CUT_MAX_REGIONS", 16)
+    deadline = _cut_deadline(budget_s, name)
     _orders = ("dfs", "cp")
-    # 第一层：每种放置顺序的默认档（gap=None,capmul=1.3），对无路由/硬件循环
-    # 也生效——mesh 的 cp（关键路径优先）顺序对宽图/归约树明显更省拍，dfs 兜底。
-    for _ord in _orders:
+    state = {"best": None, "last_err": None, "timed_out": False}
+
+    def _expired() -> bool:
+        if deadline is not None and time.monotonic() >= deadline:
+            state["timed_out"] = True
+            return True
+        return False
+
+    def _try(nr: int, gap: int | None, mul: float, ord_: str) -> None:
+        if _expired():
+            return
         try:
             cand = _split_into_runs_gap(
                 nodes, model, route, scheduler, name, const_addrs,
-                n_regions, trip_count, max_gap=None, capmul=1.3,
-                order_mode=_ord)
-        except RuntimeError:
-            continue
+                nr, trip_count, max_gap=gap, capmul=mul, order_mode=ord_,
+                deadline=deadline)
+        except SearchBudgetExceeded:
+            state["timed_out"] = True
+            return
+        except _CutBudgetExceeded:
+            state["timed_out"] = True
+            return
+        except RuntimeError as e:
+            state["last_err"] = e
+            return
+        best = state["best"]
         if best is None or sum(p.cycles for p in cand) < sum(p.cycles for p in best):
-            best = cand
-    if best is None:
-        # 全部失败时按默认顺序再跑一次，让真实异常向上传播。
-        best = _split_into_runs_gap(nodes, model, route, scheduler, name,
-                                    const_addrs, n_regions, trip_count,
-                                    max_gap=None, capmul=1.3, order_mode="dfs")
-    if route and trip_count <= 1:
+            state["best"] = cand
+
+    # 第一层：每种放置顺序的默认档（gap=None,capmul=1.3），对无路由/硬件循环
+    # 也生效——mesh 的 cp（关键路径优先）顺序对宽图/归约树明显更省拍，dfs 兜底。
+    for _ord in _orders:
+        _try(n_regions, None, 1.3, _ord)
+    if route and trip_count <= 1 and not state["timed_out"]:
         for _ord in _orders:
-            for _mul in (0.02, 0.03, 0.05, 0.08, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.5, 0.55, 0.7, 0.85, 1.0, 1.3, 1.6):
+            for _mul in (0.02, 0.03, 0.05, 0.08, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35,
+                         0.4, 0.5, 0.55, 0.7, 0.85, 1.0, 1.3, 1.6):
                 for _gap in (None, 3, 4, 8):
                     if _mul == 1.3 and _gap is None:
                         continue                    # 默认档已作为基线
-                    try:
-                        alt = _split_into_runs_gap(
-                            nodes, model, route, scheduler, name, const_addrs,
-                            n_regions, trip_count, max_gap=_gap, capmul=_mul,
-                            order_mode=_ord)
-                    except RuntimeError:
-                        continue
-                    if sum(p.cycles for p in alt) < sum(p.cycles for p in best):
-                        best = alt
-    return best
+                    _try(n_regions, _gap, _mul, _ord)
+                    if state["timed_out"]:
+                        break
+                if state["timed_out"]:
+                    break
+            if state["timed_out"]:
+                break
+    if state["best"] is None and not state["timed_out"]:
+        # 细化回退：常规档全败说明段间传递区/中转区在默认区数下不够，按
+        # n_regions 递增细化（更多、更小的传递区）重试，受同一总预算约束。
+        for _nr in (4, 8, 12, 16):
+            if _nr > max_regions:
+                continue
+            for _ord in _orders:
+                _try(_nr, None, 1.3, _ord)
+                if state["timed_out"]:
+                    break
+            if state["timed_out"]:
+                break
+    if state["best"] is not None:
+        return state["best"]
+    last_err = state["last_err"]
+    if last_err is not None:
+        raise last_err
+    if state["timed_out"]:
+        raise _CutBudgetExceeded(
+            "切段搜索超过预算（CGRA_CUT_BUDGET_S，name=%s）" % name)
+    raise ResourceInfeasible("切段搜索在预算内未找到可行方案（name=%s）" % name)
