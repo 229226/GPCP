@@ -39,7 +39,13 @@ module cgra_pe (
     output logic [10:0] spad_waddr,
     output logic [31:0] spad_wdata,
     // emitted value for neighbours
-    output logic [31:0] link_out
+    output logic [31:0] link_out,
+    // 仿真用寄存器堆观测端口：值 = rf[0..15]（不改功能逻辑）
+    output logic [15:0][31:0] dbg_rf,
+    // 仿真用状态观测端口：值 = 当前 acc / link / 状态标志（不改功能逻辑）
+    output logic [31:0] dbg_acc,
+    output logic [31:0] dbg_link,
+    output logic [31:0] dbg_flags
 );
 
   import cgra_pkg::*;
@@ -180,6 +186,18 @@ module cgra_pe (
 
   assign host_rdata = host_raddr[4] ? acc : rf[host_raddr[3:0]];
   assign link_out   = link;
+
+  // 把 16 个寄存器导出给 cgra_array 的每拍 rf trace（纯观测）
+  generate
+    genvar gi;
+    for (gi = 0; gi < 16; gi++) assign dbg_rf[gi] = rf[gi];
+  endgenerate
+
+  // acc/link/状态标志的纯观测导出。PE 没有架构可见的状态标志寄存器，
+  // dbg_flags 恒 0，供 co-sim 与 VP 参考模型对齐；不影响任何功能逻辑。
+  assign dbg_acc   = acc;
+  assign dbg_link  = link;
+  assign dbg_flags = 32'b0;
 
 endmodule
 

@@ -17,6 +17,7 @@
 #include <cstdlib>
 #include <cstdint>
 #include <cstdio>
+#include <map>
 #include <queue>
 #include <string>
 #include <vector>
@@ -197,6 +198,12 @@ public:
     uint64_t overlap_saved() const;
     uint64_t array_busy_total() const { return array_busy_total_; }
     uint64_t dma_busy_total() const { return dma_busy_total_; }
+
+    /* per-kernel busy 归集（C-KBUSY@1）：设置"当前 kernel"，随后 array_begin/
+     * array_run/dma_start 的 busy 同步累加到该名字名下；dump 追加
+     * `kernel_busy <name> <array_busy> <dma_busy> <runs>` 行。 */
+    void enter_kernel(const std::string &name);
+    void dump_kernel_busy(FILE *f) const;
     uint64_t bank_conflict() const { return bank_conflict_; }
     uint64_t port_conflict() const { return port_conflict_; }
 
@@ -216,6 +223,32 @@ public:
 
     int run_from_host(const uint64_t *prog, uint32_t prog_words, uint32_t cycles);
     void forget_prog() { loaded_prog_ = nullptr; loaded_words_ = 0; }
+
+    /* ---- C-VPSTEP@1：co-sim 单拍步进与状态访问（未使用时零影响） ----
+     * 一次 step() = exec_cycle 的一个物理拍，与 RTL 一次阵列执行拍同口径。
+     * co-sim 只做功能推进：不推进 CPU 时间轴、不记 run/busy 账本，故
+     * array_run/array_begin 的整跑行为与账本不受影响。 */
+    /* 配置一个即将被逐步执行的 run（page/cycles 上限），并装入 bank0 IMEM：
+     * 位宽掩码与 imem_load 一致，但不记 DMA 装载账本（tb 以同源 prog 直接
+     * 注入 DUT，故不走装载事务）。 */
+    void co_sim_begin(uint32_t page, uint32_t cycles, const uint64_t *prog,
+                      uint32_t prog_words);
+    /* 执行一拍（含硬件循环回跳的物理拍）。run 已到 cycles 上限（无拍可执行）
+     * 时返回 false，否则执行一拍并返回 true。 */
+    bool co_sim_step();
+    /* 注入 spad 初值（逻辑地址，与 DUT 装载同源；纯数据，不记 DMA 账本）。 */
+    void co_sim_init_spad(uint32_t addr, uint32_t words, const uint32_t *data);
+    /* 注入每 PE 初值（rf/acc/link；NULL 视为全 0）。 */
+    void co_sim_init_regs(const uint32_t rf[16][16], const uint32_t acc[16],
+                          const uint32_t link[16]);
+    /* 读某 PE 当前状态（step 后可见）；返回值是该 PE 的 flags 位向量。
+     * VP 数据通路不维护独立状态标志，flags 恒为 0（供 mask=flags 时解释）。 */
+    uint16_t co_sim_get_pe(int pe, uint32_t rf_out[16], uint32_t *acc,
+                           uint32_t *link, uint32_t *flags);
+    void co_sim_get_spad(uint32_t addr, uint32_t words, uint32_t *out);
+    /* DMA 观测：返回 1=busy；done_cycle/starts/beats 可为 NULL。 */
+    uint32_t co_sim_get_dma(uint64_t *done_cycle, uint32_t *starts,
+                            uint32_t *beats);
 
     /* ---- 观测 ---- */
     uint64_t cycles() const { return static_cast<uint64_t>(wall_clock()); }
@@ -245,6 +278,12 @@ public:
     /* 出错计数：地址越界、run 超长等；生成的桩会读 cgracc_stub_err */
     uint32_t errors() const { return errors_; }
 
+    /* C-VPTR@1 / C-TRACE@1：运行期 trace 配置。mask 为逗号列表
+     * run,spad,dma,rf（reg/commit 可解析但 VP 不产出）；空/缺省 = 关。
+     * file 为 NULL 时写 stderr；from/to 是周期窗口（to==0 视为不限）。 */
+    void trace_configure(const char *mask, const char *file,
+                         uint64_t from, uint64_t to);
+
 private:
     struct PeState {
         std::array<uint32_t, kRegs> r{};
@@ -254,6 +293,35 @@ private:
         uint32_t link = 0;
         uint32_t nlink = 0;
     };
+
+    /* ---- trace 状态与发射（默认关，零影响） ---- */
+    enum TraceBit : uint32_t {
+        kTraceRun = 1u, kTraceSpad = 2u, kTraceDma = 4u,
+        kTraceReg = 8u, kTraceCommit = 16u, kTraceRf = 32u
+    };
+    struct TraceSpadRec {
+        uint64_t cyc;    /* 事件全局周期 = run 起始周期 + run 内拍号 */
+        uint32_t pe;
+        uint32_t addr;   /* page 位 + 页相对逻辑字（bank*32+word） */
+        uint32_t data;
+        bool is_rd;
+    };
+    FILE *trace_out() const { return trace_fp_ ? trace_fp_ : stderr; }
+    bool trace_in_window(uint64_t cyc) const {
+        return cyc >= trace_from_ && cyc <= trace_to_;
+    }
+    void trace_run_begin(uint32_t page, uint32_t cycles);
+    void trace_run_end(uint32_t page);
+    void trace_dma(const char *dir, uint32_t addr, uint32_t nwords);
+    uint32_t trace_mask_ = 0;
+    uint64_t trace_from_ = 0;
+    uint64_t trace_to_ = ~0ull;
+    FILE *trace_fp_ = nullptr;
+    bool trace_fp_owned_ = false;
+    uint64_t trace_run_ = 0;                       /* run 计数，从 0 与 DUT 对齐 */
+    uint64_t trace_run_start_cyc_ = 0;             /* 本次 run 起始全局周期 */
+    uint32_t trace_cycle_off_ = 0;                 /* 本次 run 当前逻辑拍号 */
+    std::vector<TraceSpadRec> trace_pending_;      /* 本次 run 内的 spad_rd/spad_wr */
 
     uint64_t st_commits_ = 0;   /* 阵列 st 写 spad 累计（no-op 断言用） */
     static uint32_t sx16(uint32_t x);
@@ -335,6 +403,11 @@ private:
     uint64_t cpu_busy_ = 0;
     uint64_t array_busy_total_ = 0;
     uint64_t dma_busy_total_ = 0;
+    /* per-kernel busy 归集（C-KBUSY@1）；未 enter 时记到 __unattributed__。 */
+    std::string cur_kernel_ = "__unattributed__";
+    std::map<std::string, uint64_t> kb_array_;
+    std::map<std::string, uint64_t> kb_dma_;
+    std::map<std::string, uint64_t> kb_runs_;
     /* AXI-Lite 总线 / spad 页冲突串行化状态。 */
     uint64_t axilite_busy_until_ = 0;
     std::array<uint64_t, 2> spad_page_busy_until_{};
@@ -346,6 +419,17 @@ private:
     std::priority_queue<Event, std::vector<Event>, EventGreater> events_;
     /* 每个 slot 结束时的周期戳（T13 跨 slot 流水记账）。 */
     std::vector<uint64_t> slot_marks_;
+
+    /* co-sim 步进会话（co_sim_begin 配置，co_sim_step 逐拍推进）。
+     * cs_cyc_ = 逻辑拍号（含硬件循环回跳的圈内位置），
+     * cs_off_ = 相对 run 起始行的执行行，cs_loop_left_ = 剩余回跳次数。 */
+    bool cs_active_ = false;
+    uint32_t cs_page_ = 0;
+    uint32_t cs_cycles_ = 0;
+    uint32_t cs_cyc_ = 0;
+    uint32_t cs_off_ = 0;
+    uint32_t cs_loop_left_ = 0;
+    uint64_t cs_phys_ = 0;
 
     /* run 的 IMEM 镜像缓存（与真实 HAL 相同的语义） */
     const uint64_t *loaded_prog_ = nullptr;
@@ -403,6 +487,27 @@ uint32_t gpcp_vp_run_count(void);
 void gpcp_vp_perf_clear(void);
 void gpcp_vp_account_array(uint32_t cycles, uint32_t runs);
 void gpcp_vp_dump(const char *path);      /* 64 计数器 + 每次 run 的周期 */
+
+/* C-VPSTEP@1：co-sim 单拍步进的 C 包装（供 C/C++ tb 调用；语义见 Vp 同名方法）。
+ * 未调用时对 array_run/array_begin 整跑与账本零影响。 */
+void co_sim_begin(uint32_t page, uint32_t cycles, const uint64_t *prog,
+                  uint32_t prog_words);
+bool co_sim_step(void);
+void co_sim_init_spad(uint32_t addr, uint32_t words, const uint32_t *data);
+void co_sim_init_regs(const uint32_t rf[16][16], const uint32_t acc[16],
+                      const uint32_t link[16]);
+uint16_t co_sim_get_pe(int pe, uint32_t rf_out[16], uint32_t *acc,
+                       uint32_t *link, uint32_t *flags);
+void co_sim_get_spad(uint32_t addr, uint32_t words, uint32_t *out);
+uint32_t co_sim_get_dma(uint64_t *done_cycle, uint32_t *starts,
+                        uint32_t *beats);
+/* VP trace 配置（C-VPTR@1 / C-TRACE@1）：mask 为 run,spad,dma 逗号列表（空=关）；
+ * file 为 NULL 写 stderr；from/to 周期窗口（to==0 视为不限）。默认关零影响。 */
+void gpcp_vp_trace_config(const char *mask, const char *file,
+                          unsigned long long from, unsigned long long to);
+/* per-kernel busy 归集（C-KBUSY@1）：设置当前 kernel 名（>63 字节截断，
+ * NULL/空串 -> "__unattributed__"）；dump 追加 kernel_busy 行。 */
+void gpcp_vp_enter_kernel(const char *name);
 /* CPU 指令周期折算（查表路线）：dump 在 errors 行后追加
  * cpu_insn / cpu_cycles / calib_status 三行；总账 = CGRA 事务 + CPU 单行。 */
 void gpcp_vp_set_ipc(double ipc);

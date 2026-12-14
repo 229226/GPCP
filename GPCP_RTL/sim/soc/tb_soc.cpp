@@ -23,8 +23,527 @@
 #include <string>
 #include <vector>
 #include <utility>
+#include <array>
+#include <deque>
+#include <map>
+#include <algorithm>
+
+// VP reference model header (C-VPSTEP@1). Single-step co-sim API is declared
+// locally below because it may not yet be present in the installed header.
+#include "../../../vp/include/gpcp_vp.h"
+// MVP microcode for the tb-controlled cgracc_dot bench (C-COSIMINIT@1).
+#include "../../sw/soc/gen/cgracc_dot_prog.h"
 
 static Vgpcp_soc* dut = nullptr;
+
+// -----------------------------------------------------------------------------
+// Structured trace (C-TRACE@1)
+//
+// The RTL calls these hooks unconditionally (inside `ifndef SYNTHESIS); the mask,
+// the cycle window and the output file all live here, so a trace mask of 0 costs
+// one empty function call per event and prints/behaves exactly as before.
+// -----------------------------------------------------------------------------
+enum : uint32_t {
+    TRACE_RUN    = 1u << 0,   // run_begin / run_end
+    TRACE_SPAD   = 1u << 1,   // spad_wr / spad_rd
+    TRACE_DMA    = 1u << 2,   // dma
+    TRACE_REG    = 1u << 3,   // reg_wr
+    TRACE_COMMIT = 1u << 4,   // commit
+    TRACE_RF     = 1u << 5,   // rf (per-cycle, per-PE register file)
+    TRACE_ALL    = 0x3fu
+};
+
+static uint32_t trace_mask = 0;
+static uint64_t trace_from = 0;
+static uint64_t trace_to   = ~0ull;
+static FILE*    trace_fp   = nullptr;
+// 0-based id of the current array run; advanced by run_end so both the DUT and
+// the VP reference number runs identically even when only some kinds are on.
+static uint64_t trace_run  = 0;
+
+static bool trace_emit(uint32_t bit, long long cyc) {
+    if (!(trace_mask & bit) || cyc < 0) return false;
+    const uint64_t c = (uint64_t)cyc;
+    return c >= trace_from && c <= trace_to;
+}
+
+extern "C" void tb_trace_run(int is_end, long long cyc, int page, int cycles) {
+    if (!is_end) {
+        if (trace_emit(TRACE_RUN, cyc))
+            std::fprintf(trace_fp, "TRACE kind=run_begin cyc=%llu run=%llu page=%d cycles=%d\n",
+                         (unsigned long long)cyc, (unsigned long long)trace_run, page, cycles);
+    } else {
+        if (trace_emit(TRACE_RUN, cyc))
+            std::fprintf(trace_fp, "TRACE kind=run_end cyc=%llu run=%llu page=%d\n",
+                         (unsigned long long)cyc, (unsigned long long)trace_run, page);
+        trace_run++;
+    }
+}
+
+extern "C" void tb_trace_spad(int is_wr, long long cyc, int page, int pe,
+                              int addr, int data) {
+    if (!trace_emit(TRACE_SPAD, cyc)) return;
+    std::fprintf(trace_fp,
+                 "TRACE kind=spad_%s cyc=%llu run=%llu page=%d pe=%d addr=%d data=0x%08x\n",
+                 is_wr ? "wr" : "rd", (unsigned long long)cyc,
+                 (unsigned long long)trace_run, page, pe, addr, (unsigned)data);
+}
+
+extern "C" void tb_trace_dma(int dir_in, long long cyc, int addr, int nwords) {
+    if (!trace_emit(TRACE_DMA, cyc)) return;
+    std::fprintf(trace_fp, "TRACE kind=dma cyc=%llu run=%llu dir=%s addr=%d nwords=%d\n",
+                 (unsigned long long)cyc, (unsigned long long)trace_run,
+                 dir_in ? "in" : "out", addr, nwords);
+}
+
+extern "C" void tb_trace_reg(long long cyc, int reg_addr, int data) {
+    if (!trace_emit(TRACE_REG, cyc)) return;
+    std::fprintf(trace_fp, "TRACE kind=reg_wr cyc=%llu reg=0x%x data=0x%08x\n",
+                 (unsigned long long)cyc, (unsigned)reg_addr, (unsigned)data);
+}
+
+extern "C" void tb_trace_commit(long long cyc, long long pc, int inst) {
+    if (!trace_emit(TRACE_COMMIT, cyc)) return;
+    std::fprintf(trace_fp, "TRACE kind=commit cyc=%llu pc=0x%016llx inst=0x%08x valid=1\n",
+                 (unsigned long long)cyc, (unsigned long long)pc, (unsigned)inst);
+}
+
+// C-RFTRACE@1: 每 PE 每执行拍一行，值=执行后 rf[0..15]；run/toff 由 RTL 提供
+// （toff 为 run 内拍号，0-based）。rf 事件不带 cyc，故不做 --trace-from/to 的
+// 周期窗口过滤（默认窗口即全通过）。
+extern "C" void tb_trace_rf(int run, int toff, int pe,
+                            int r0, int r1, int r2, int r3,
+                            int r4, int r5, int r6, int r7,
+                            int r8, int r9, int r10, int r11,
+                            int r12, int r13, int r14, int r15) {
+    if (!(trace_mask & TRACE_RF)) return;
+    std::fprintf(trace_fp,
+                 "TRACE kind=rf run=%d toff=%d pe=%d "
+                 "r0=0x%08x r1=0x%08x r2=0x%08x r3=0x%08x "
+                 "r4=0x%08x r5=0x%08x r6=0x%08x r7=0x%08x "
+                 "r8=0x%08x r9=0x%08x r10=0x%08x r11=0x%08x "
+                 "r12=0x%08x r13=0x%08x r14=0x%08x r15=0x%08x\n",
+                 run, toff, pe,
+                 (unsigned)r0, (unsigned)r1, (unsigned)r2, (unsigned)r3,
+                 (unsigned)r4, (unsigned)r5, (unsigned)r6, (unsigned)r7,
+                 (unsigned)r8, (unsigned)r9, (unsigned)r10, (unsigned)r11,
+                 (unsigned)r12, (unsigned)r13, (unsigned)r14, (unsigned)r15);
+}
+
+static uint32_t parse_trace_mask(const std::string& spec) {
+    uint32_t m = 0;
+    size_t pos = 0;
+    while (true) {
+        size_t comma = spec.find(',', pos);
+        std::string tok = spec.substr(pos, comma == std::string::npos ? std::string::npos
+                                                                      : comma - pos);
+        while (!tok.empty() && (tok.front() == ' ' || tok.front() == '\t')) tok.erase(tok.begin());
+        while (!tok.empty() && (tok.back() == ' ' || tok.back() == '\t')) tok.pop_back();
+        if (!tok.empty()) {
+            if      (tok == "run")    m |= TRACE_RUN;
+            else if (tok == "spad")   m |= TRACE_SPAD;
+            else if (tok == "dma")    m |= TRACE_DMA;
+            else if (tok == "reg")    m |= TRACE_REG;
+            else if (tok == "commit") m |= TRACE_COMMIT;
+            else if (tok == "rf")     m |= TRACE_RF;
+            else if (tok == "all")    m |= TRACE_ALL;
+            else if (tok == "none")   m = 0;
+            else {
+                char* end = nullptr;
+                unsigned long v = std::strtoul(tok.c_str(), &end, 0);
+                if (end == tok.c_str() || !end || *end != '\0') {
+                    std::fprintf(stderr, "bad --trace token '%s' (want run|spad|dma|reg|commit|rf|all|mask)\n",
+                                 tok.c_str());
+                    std::exit(1);
+                }
+                m |= (uint32_t)v;
+            }
+        }
+        if (comma == std::string::npos) break;
+        pos = comma + 1;
+    }
+    return m;
+}
+
+// =============================================================================
+// Co-simulation difftest (C-COSIM@1 / C-COSIMINIT@1)
+//
+// Lockstep: on every DUT CGRA array execution cycle the RTL (C-DUTDBG2@1) pushes
+// the per-PE state to the tb via tb_cosim_* ; the tb then advances the VP one
+// cycle (co_sim_step, C-VPSTEP@1) and compares the masked fields. The first
+// mismatch aborts with the offending pe/field/idx/exp/got plus the last N
+// cycles of context; a clean run prints "[COSIM] PASS".
+//
+// When --co-sim is absent (cosim_mask == 0) every hook returns immediately, so
+// the default run and the existing `run-cgracc-dot` are byte-for-byte unchanged.
+// =============================================================================
+enum : uint32_t {
+    COSIM_RF     = 1u << 0,
+    COSIM_ACC    = 1u << 1,
+    COSIM_SPAD   = 1u << 2,
+    COSIM_DMA    = 1u << 3,
+    COSIM_COMMIT = 1u << 4,
+    COSIM_ALL    = 0x1fu,
+};
+
+// VP single-step reference API (C-VPSTEP@1). Weak references keep this tb
+// linkable before the VP objects define these symbols; once gpcp_vp.o carries
+// them (T1 landed) the calls bind to the strong definitions.
+extern "C" {
+void     co_sim_begin(uint32_t page, uint32_t cycles, const uint64_t* prog, uint32_t prog_words);
+bool     co_sim_step(void);
+void     co_sim_init_spad(uint32_t addr, uint32_t words, const uint32_t* data);
+void     co_sim_init_regs(const uint32_t rf[16][16], const uint32_t acc[16], const uint32_t link[16]);
+uint16_t co_sim_get_pe(int pe, uint32_t rf_out[16], uint32_t* acc, uint32_t* link, uint32_t* flags);
+void     co_sim_get_spad(uint32_t addr, uint32_t words, uint32_t* out);
+}
+#pragma weak co_sim_begin
+#pragma weak co_sim_step
+#pragma weak co_sim_init_spad
+#pragma weak co_sim_init_regs
+#pragma weak co_sim_get_pe
+#pragma weak co_sim_get_spad
+
+static const int CS_MAX_PE = 16;
+
+// COSIM_MIRROR_CGRACC_DOT is the pre-C-COSIMMIRROR@1 compatibility path: it
+// injects the tb-known cgracc_dot prog/inputs when the RTL does not hand over a
+// run-boundary mirror. The normal path is the RTL snapshot below.
+enum CosimMirror { COSIM_MIRROR_NONE = 0, COSIM_MIRROR_CGRACC_DOT = 1 };
+
+struct CosimPeState { uint32_t rf[16]; uint32_t acc, link, flags; };
+struct CosimSpadEv  { int is_wr, pe, addr; uint32_t data; };
+struct CosimCtx     { int run, toff; CosimPeState dut[CS_MAX_PE]; };
+
+static uint32_t     cosim_mask = 0;
+static int          cosim_context = 4;
+static CosimMirror  cosim_mirror = COSIM_MIRROR_NONE;
+static bool         cosim_synth = false;   // synthetic self-test reference
+
+static int          cs_run = -1;
+static bool         cs_pe_seen[CS_MAX_PE];
+static CosimPeState cs_dut_cur[CS_MAX_PE];
+static std::vector<CosimSpadEv> cs_spad_cur;
+static std::deque<CosimCtx>     cs_ring;
+
+static uint64_t     cs_cycles_total = 0;
+static uint64_t     cs_runs_total = 0;
+
+static int          cs_synth_run = -1;
+static int          cs_synth_toff = -1;
+
+// C-COSIMMIRROR@1: run-boundary snapshot handed over by the RTL. The setup for
+// the current run primes the VP session directly; while it is missing, runs
+// fall back to the --co-sim-mirror compat injection (see tb_cosim_run_begin).
+static int          cs_mirror_run_ready = -1;
+static bool         cs_vp_not_primed = false;
+
+static uint32_t cs_parse_mask(const std::string& spec) {
+    uint32_t m = 0;
+    size_t pos = 0;
+    while (true) {
+        size_t comma = spec.find(',', pos);
+        std::string tok = spec.substr(pos, comma == std::string::npos ? std::string::npos
+                                                                     : comma - pos);
+        while (!tok.empty() && (tok.front() == ' ' || tok.front() == '\t')) tok.erase(tok.begin());
+        while (!tok.empty() && (tok.back() == ' ' || tok.back() == '\t')) tok.pop_back();
+        if (!tok.empty()) {
+            if      (tok == "rf")     m |= COSIM_RF;
+            else if (tok == "acc")    m |= COSIM_ACC;
+            else if (tok == "spad")   m |= COSIM_SPAD;
+            else if (tok == "dma")    m |= COSIM_DMA;
+            else if (tok == "commit") m |= COSIM_COMMIT;
+            else if (tok == "all")    m |= COSIM_ALL;
+            else if (tok == "none")   m = 0;
+            else {
+                std::fprintf(stderr, "bad --co-sim token '%s' (want rf|acc|spad|dma|commit|all)\n",
+                             tok.c_str());
+                std::exit(1);
+            }
+        }
+        if (comma == std::string::npos) break;
+        pos = comma + 1;
+    }
+    return m;
+}
+
+static uint32_t cs_synth_reg(int run, int toff, int pe, int r) {
+    return 0x10000000u ^ ((uint32_t)run * 0x1000u) ^ ((uint32_t)toff * 0x100u)
+         ^ ((uint32_t)pe * 0x10u) ^ (uint32_t)r;
+}
+
+static void cs_synth_get(int pe, CosimPeState& s) {
+    for (int r = 0; r < 16; r++) s.rf[r] = cs_synth_reg(cs_synth_run, cs_synth_toff, pe, r);
+    s.acc   = (uint32_t)(pe * 3 + cs_synth_toff);
+    s.link  = (uint32_t)pe;
+    s.flags = (uint32_t)(pe & 1);
+}
+
+static void cs_ref_get(int pe, CosimPeState& s) {
+    std::memset(&s, 0, sizeof(s));
+    if (cosim_synth) { cs_synth_get(pe, s); return; }
+    uint32_t acc = 0, link = 0, flags = 0;
+    co_sim_get_pe(pe, s.rf, &acc, &link, &flags);
+    s.acc = acc; s.link = link; s.flags = flags;
+}
+
+static void cs_push_ctx(int run, int toff) {
+    if (cosim_context <= 0) return;
+    CosimCtx c;
+    c.run = run; c.toff = toff;
+    for (int pe = 0; pe < CS_MAX_PE; pe++) c.dut[pe] = cs_dut_cur[pe];
+    cs_ring.push_back(c);
+    while ((int)cs_ring.size() > cosim_context) cs_ring.pop_front();
+}
+
+// Print the first mismatch in the contract format, dump the last N cycles of
+// DUT state for the offending PE, then exit non-zero.
+static void cs_report(int run, int toff, int pe, const char* field,
+                      int idx, uint32_t exp, uint32_t got) {
+    std::fprintf(stderr,
+                 "[COSIM] mismatch run=%d ct=%d pe=%d field=%s idx/addr=%d exp=0x%08x got=0x%08x\n",
+                 run, toff, pe, field, idx, (unsigned)exp, (unsigned)got);
+    std::fprintf(stderr, "[COSIM] context: last %zu cycle(s)\n", cs_ring.size());
+    for (const auto& c : cs_ring) {
+        const CosimPeState& s = c.dut[pe];
+        std::fprintf(stderr, "[COSIM]   ctx run=%d ct=%d pe=%d rf=", c.run, c.toff, pe);
+        for (int r = 0; r < 16; r++)
+            std::fprintf(stderr, "%s0x%08x", r ? "," : "", (unsigned)s.rf[r]);
+        std::fprintf(stderr, " acc=0x%08x link=0x%08x flags=0x%08x\n",
+                     (unsigned)s.acc, (unsigned)s.link, (unsigned)s.flags);
+    }
+    std::fflush(stderr);
+    std::exit(1);
+}
+
+// One lockstep step: gather the DUT cycle (already pushed by tb_cosim_pe/spad),
+// advance the reference one cycle, then compare the masked fields per PE.
+static void cs_cycle_end(int run, int toff) {
+    if (cs_vp_not_primed) {
+        std::fprintf(stderr,
+                     "[COSIM] ERROR: no run-boundary mirror for run=%d and no --co-sim-mirror compat\n", run);
+        std::fflush(stderr);
+        std::exit(1);
+    }
+    if (!cosim_synth) {
+        if (!co_sim_step || !co_sim_get_pe) {
+            std::fprintf(stderr, "[COSIM] ERROR: VP co_sim symbols not linked (build with gpcp_vp.o)\n");
+            std::fflush(stderr);
+            std::exit(1);
+        }
+        if (!co_sim_step()) {
+            std::fprintf(stderr, "[COSIM] ERROR: VP co_sim_step ended before DUT (run=%d ct=%d)\n", run, toff);
+            std::fflush(stderr);
+            std::exit(1);
+        }
+    } else {
+        cs_synth_toff = toff;
+    }
+
+    cs_push_ctx(run, toff);
+
+    for (int pe = 0; pe < CS_MAX_PE; pe++) {
+        if (!cs_pe_seen[pe]) continue;
+        CosimPeState ref;
+        cs_ref_get(pe, ref);
+        const CosimPeState& d = cs_dut_cur[pe];
+        if (cosim_mask & COSIM_RF) {
+            for (int r = 0; r < 16; r++)
+                if (d.rf[r] != ref.rf[r]) cs_report(run, toff, pe, "rf", r, ref.rf[r], d.rf[r]);
+        }
+        if (cosim_mask & COSIM_ACC) {
+            if (d.acc   != ref.acc)   cs_report(run, toff, pe, "acc",   0, ref.acc,   d.acc);
+            if (d.link  != ref.link)  cs_report(run, toff, pe, "link",  0, ref.link,  d.link);
+            if (d.flags != ref.flags) cs_report(run, toff, pe, "flags", 0, ref.flags, d.flags);
+        }
+    }
+
+    // spad: compare each DUT access's data against the VP spad memory (golden).
+    // Only when the VP exposes co_sim_get_spad; DMA/commit have no VP reference
+    // in this MVP, so their mask bits only gate event recording.
+    if ((cosim_mask & COSIM_SPAD) && co_sim_get_spad) {
+        for (const auto& ev : cs_spad_cur) {
+            uint32_t v = 0;
+            co_sim_get_spad((uint32_t)ev.addr, 1u, &v);
+            if (v != ev.data) cs_report(run, toff, ev.pe, "spad", ev.addr, v, ev.data);
+        }
+    }
+
+    cs_spad_cur.clear();
+    for (int pe = 0; pe < CS_MAX_PE; pe++) cs_pe_seen[pe] = false;
+    cs_cycles_total++;
+}
+
+// ---- C-COSIMMIRROR@1: run-boundary snapshot from the RTL ----
+// The RTL reports, once per run, the IMEM words this run executes (cycles*16,
+// page bit already resolved into each instruction), the full 1024-word spad
+// page it runs on, and every PE's rf/acc/link. The tb primes the VP session
+// from that same snapshot so FFT/DMA-loaded benches need no tb-side knowledge.
+extern "C" void tb_cosim_run_setup(uint32_t run, uint32_t page, uint32_t cycles,
+                                   const uint64_t* prog, uint32_t prog_words,
+                                   const uint32_t* spad_page, uint32_t spad_words,
+                                   const uint32_t* rf, const uint32_t* acc,
+                                   const uint32_t* link) {
+    if (cosim_mask == 0 || cosim_synth) return;
+    if (!co_sim_begin || !co_sim_init_spad || !co_sim_init_regs) {
+        std::fprintf(stderr, "[COSIM] ERROR: VP co_sim symbols not linked (build with gpcp_vp.o)\n");
+        std::fflush(stderr);
+        std::exit(1);
+    }
+    if (!prog || prog_words == 0u || cycles == 0u) {
+        std::fprintf(stderr,
+                     "[COSIM] ERROR: run=%u mirror missing prog/cycles (prog=%p words=%u cycles=%u)\n",
+                     run, (const void*)prog, prog_words, cycles);
+        std::fflush(stderr);
+        std::exit(1);
+    }
+
+    // The DUT executes {imem[W-1:11], buf_page, imem[9:0]} (cgra_top's
+    // inst_flat_pg), so force the page bit into the mirrored words: this is a
+    // no-op if the snapshot already carries it and fixes a raw-IMEM snapshot.
+    static std::vector<uint64_t> mp;
+    mp.assign(prog, prog + prog_words);
+    for (auto& w : mp) w = (w & ~(1ull << 10)) | ((uint64_t)(page & 1u) << 10);
+    co_sim_begin(page, cycles, mp.data(), prog_words);
+
+    // The mirrored spad is page-relative (bank*32+word); VP keeps pages at
+    // page*1024 in its flat logical space, so a run on page 1 must land there.
+    if (spad_page && spad_words) {
+        const uint32_t n = (spad_words > 1024u) ? 1024u : spad_words;
+        co_sim_init_spad((page & 1u) * 1024u, n, spad_page);
+    }
+
+    static uint32_t mrf[16][16], macc[16], mlink[16];
+    std::memset(mrf, 0, sizeof(mrf));
+    std::memset(macc, 0, sizeof(macc));
+    std::memset(mlink, 0, sizeof(mlink));
+    if (rf)
+        for (int pe = 0; pe < 16; pe++)
+            for (int r = 0; r < 16; r++) mrf[pe][r] = rf[pe * 16 + r];
+    if (acc) std::memcpy(macc, acc, sizeof(macc));
+    if (link) std::memcpy(mlink, link, sizeof(mlink));
+    co_sim_init_regs(mrf, macc, mlink);
+
+    cs_mirror_run_ready = (int)run;
+    cs_vp_not_primed = false;
+}
+
+// ---- DPI callbacks the RTL (C-DUTDBG2@1) invokes each array execution cycle ----
+extern "C" void tb_cosim_run_begin(int run, int page, int cycles) {
+    if (cosim_mask == 0) return;
+    cs_run = run;
+    cs_runs_total++;
+    for (int pe = 0; pe < CS_MAX_PE; pe++) cs_pe_seen[pe] = false;
+    cs_spad_cur.clear();
+
+    if (cosim_synth) { cs_synth_run = run; cs_synth_toff = -1; return; }
+
+    if (cs_mirror_run_ready == run) return;   // tb_cosim_run_setup already primed VP
+
+    if (cosim_mirror == COSIM_MIRROR_CGRACC_DOT) {
+        // Compatibility: mirror the tb-known cgracc_dot prog/inputs into VP.
+        if (!co_sim_begin) {
+            std::fprintf(stderr, "[COSIM] ERROR: VP co_sim symbols not linked (build with gpcp_vp.o)\n");
+            std::fflush(stderr);
+            std::exit(1);
+        }
+        const uint32_t ncyc = (cycles > 0) ? (uint32_t)cycles : (uint32_t)IMEM_DOT_PROG_CYCLES;
+        co_sim_begin((uint32_t)page, ncyc, imem_dot_prog,
+                     (uint32_t)(IMEM_DOT_PROG_CYCLES * IMEM_DOT_PROG_PES));
+        static uint32_t rf[16][16];
+        std::memset(rf, 0, sizeof(rf));
+        for (int pe = 0; pe < 16; pe++) { rf[pe][0] = 3u; rf[pe][1] = 5u; }
+        uint32_t acc[16] = {0}, link[16] = {0};
+        co_sim_init_regs(rf, acc, link);
+        static uint32_t zspad[16] = {0};
+        co_sim_init_spad(0u, 16u, zspad);
+        cs_mirror_run_ready = run;
+    } else {
+        // No mirror yet; tb_cosim_run_setup may still follow in this run.
+        cs_vp_not_primed = true;
+    }
+}
+
+extern "C" void tb_cosim_pe(int run, int toff, int pe,
+                            int r0, int r1, int r2, int r3,
+                            int r4, int r5, int r6, int r7,
+                            int r8, int r9, int r10, int r11,
+                            int r12, int r13, int r14, int r15,
+                            int acc, int link, int flags) {
+    if (cosim_mask == 0) return;
+    if (pe < 0 || pe >= CS_MAX_PE) return;
+    CosimPeState& s = cs_dut_cur[pe];
+    s.rf[0]  = (uint32_t)r0;  s.rf[1]  = (uint32_t)r1;
+    s.rf[2]  = (uint32_t)r2;  s.rf[3]  = (uint32_t)r3;
+    s.rf[4]  = (uint32_t)r4;  s.rf[5]  = (uint32_t)r5;
+    s.rf[6]  = (uint32_t)r6;  s.rf[7]  = (uint32_t)r7;
+    s.rf[8]  = (uint32_t)r8;  s.rf[9]  = (uint32_t)r9;
+    s.rf[10] = (uint32_t)r10; s.rf[11] = (uint32_t)r11;
+    s.rf[12] = (uint32_t)r12; s.rf[13] = (uint32_t)r13;
+    s.rf[14] = (uint32_t)r14; s.rf[15] = (uint32_t)r15;
+    s.acc = (uint32_t)acc; s.link = (uint32_t)link; s.flags = (uint32_t)flags;
+    cs_pe_seen[pe] = true;
+}
+
+extern "C" void tb_cosim_spad(int run, int toff, int is_wr, int pe, int addr, int data) {
+    if ((cosim_mask & COSIM_SPAD) == 0) return;
+    cs_spad_cur.push_back(CosimSpadEv{is_wr, pe, addr, (uint32_t)data});
+}
+
+extern "C" void tb_cosim_cycle_end(int run, int toff) {
+    if (cosim_mask == 0) return;
+    cs_cycle_end(run, toff);
+}
+
+extern "C" void tb_cosim_run_end(int run) {
+    if (cosim_mask == 0) return;
+    cs_run = -1;
+}
+
+extern "C" void tb_cosim_dma(int run, int dir_in, int addr, int nwords) {
+    (void)run; (void)dir_in; (void)addr; (void)nwords;
+    if ((cosim_mask & COSIM_DMA) == 0) return;
+    // No VP DMA reference in this MVP; the mask bit gates recording only.
+}
+
+extern "C" void tb_cosim_commit(long long cyc, long long pc, int inst) {
+    (void)cyc; (void)pc; (void)inst;
+    if ((cosim_mask & COSIM_COMMIT) == 0) return;
+    // No VP commit (ISA) reference in this MVP; gated for future extension.
+}
+
+// Synthetic self-test that exercises the exact gather/step/compare/report path
+// without RTL or VP: feeds known per-PE state through the same tb_cosim_* hooks
+// and uses a deterministic synthetic reference. `pass` -> [COSIM] PASS ;
+// `mismatch` -> injects one wrong rf[2] on pe 5, ct 1 and reports it.
+static int cs_selftest(const std::string& mode) {
+    cosim_synth = true;
+    cosim_mask = COSIM_RF | COSIM_ACC;
+    const bool inject = (mode == "mismatch");
+    std::fprintf(stderr, "[COSIM] selftest mode=%s mask=0x%x context=%d\n",
+                 mode.c_str(), cosim_mask, cosim_context);
+
+    tb_cosim_run_begin(0, 0, 3);
+    for (int toff = 0; toff < 3; toff++) {
+        for (int pe = 0; pe < CS_MAX_PE; pe++) {
+            uint32_t rf[16];
+            for (int r = 0; r < 16; r++) rf[r] = cs_synth_reg(0, toff, pe, r);
+            if (inject && toff == 1 && pe == 5) rf[2] ^= 0xdeadbeefu;
+            tb_cosim_pe(0, toff, pe,
+                        (int)rf[0], (int)rf[1], (int)rf[2], (int)rf[3],
+                        (int)rf[4], (int)rf[5], (int)rf[6], (int)rf[7],
+                        (int)rf[8], (int)rf[9], (int)rf[10], (int)rf[11],
+                        (int)rf[12], (int)rf[13], (int)rf[14], (int)rf[15],
+                        (int)(uint32_t)(pe * 3 + toff), pe, (pe & 1));
+        }
+        tb_cosim_cycle_end(0, toff);
+    }
+    tb_cosim_run_end(0);
+
+    std::fprintf(stderr, "[COSIM] PASS runs=%llu cycles=%llu\n",
+                 (unsigned long long)cs_runs_total, (unsigned long long)cs_cycles_total);
+    return 0;
+}
 
 static void tick() {
     dut->clk_i = 0;
@@ -49,8 +568,13 @@ int main(int argc, char** argv) {
     std::string dump_path;
     uint64_t max_cycles = 200000000ull;
     uint64_t trace_every = 0;
+    uint64_t pc_hist_every = 0;   // --pc-hist N：每 N 拍采样一次 PC
     uint32_t results_addr = 0x80002000u;
     uint32_t nwords = 0;
+    std::string trace_spec;
+    std::string trace_path;
+    std::string co_sim_spec;
+    std::string co_sim_selftest;
 
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
@@ -68,10 +592,50 @@ int main(int argc, char** argv) {
         else if (a == "--results") results_addr = (uint32_t)std::strtoul(next().c_str(), nullptr, 0);
         else if (a == "--nwords") nwords = (uint32_t)std::strtoul(next().c_str(), nullptr, 0);
         else if (a == "--trace-pc") trace_every = std::strtoull(next().c_str(), nullptr, 0);
+        else if (a == "--pc-hist") pc_hist_every = std::strtoull(next().c_str(), nullptr, 0);
+        else if (a == "--trace") trace_spec = next();
+        else if (a == "--trace-file") trace_path = next();
+        else if (a == "--trace-from") trace_from = std::strtoull(next().c_str(), nullptr, 0);
+        else if (a == "--trace-to") trace_to = std::strtoull(next().c_str(), nullptr, 0);
+        else if (a == "--co-sim") co_sim_spec = next();
+        else if (a == "--co-sim-context") cosim_context = (int)std::strtol(next().c_str(), nullptr, 0);
+        else if (a == "--co-sim-mirror") {
+            std::string m = next();
+            if (m == "cgracc_dot" || m == "cgracc-dot") cosim_mirror = COSIM_MIRROR_CGRACC_DOT;
+            else { std::fprintf(stderr, "bad --co-sim-mirror '%s' (want cgracc_dot)\n", m.c_str()); return 1; }
+        }
+        else if (a == "--co-sim-selftest") co_sim_selftest = next();
     }
+
+    if (cosim_context < 0) cosim_context = 0;
+    if (!co_sim_selftest.empty()) return cs_selftest(co_sim_selftest);
+    if (!co_sim_spec.empty()) {
+        cosim_mask = cs_parse_mask(co_sim_spec);
+        if (cosim_mask != 0)
+            std::fprintf(stderr, "[tb] co-sim mask=0x%x context=%d mirror=%s\n",
+                         cosim_mask, cosim_context,
+                         cosim_mirror == COSIM_MIRROR_CGRACC_DOT ? "cgracc_dot" : "none");
+    }
+
     if (images.empty()) {
         std::fprintf(stderr, "no images; use --load file@addr\n");
         return 1;
+    }
+
+    if (!trace_spec.empty()) trace_mask = parse_trace_mask(trace_spec);
+    if (trace_mask != 0) {
+        trace_fp = trace_path.empty() ? stderr : std::fopen(trace_path.c_str(), "w");
+        if (!trace_fp) {
+            std::fprintf(stderr, "cannot open trace file %s\n", trace_path.c_str());
+            return 1;
+        }
+        std::setvbuf(trace_fp, nullptr, _IOLBF, 0);
+        std::fprintf(stderr, "[tb] trace mask=0x%x from=%llu to=%llu -> %s\n",
+                     trace_mask, (unsigned long long)trace_from,
+                     (unsigned long long)trace_to,
+                     trace_path.empty() ? "stderr" : trace_path.c_str());
+    } else if (!trace_path.empty()) {
+        std::fprintf(stderr, "[tb] --trace-file ignored: --trace mask is empty\n");
     }
 
     dut = new Vgpcp_soc;
@@ -110,6 +674,12 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 4; i++) tick();
 
     uint64_t cycles = 0;
+    // ---- PC 采样直方图（--pc-hist N）：每 N 拍取一次 PC 累加计数
+    // 目的：给“周期都花在哪个函数”一个可量化的答案，而不必开全量指令 trace
+    // （全量 trace 每条指令一次 $fwrite，本身就把仿真拖慢 ~1.7x）。
+    // 输出按次数降序的 (count, pc) 行到 stderr 与 <dump>.pchist，配合
+    // `riscv64-linux-gnu-nm -n` 即可归属到函数。
+    std::map<uint64_t, uint64_t> pc_hist;   // pc -> 采样次数
     while (!dut->exit_o && cycles < max_cycles) {
         tick();
         cycles++;
@@ -118,6 +688,28 @@ int main(int argc, char** argv) {
         if (trace_every && (cycles % trace_every) == 0)
             std::fprintf(stderr, "[pc] cyc=%llu pc=0x%016llx\n",
                          (unsigned long long)cycles, (unsigned long long)dut->dbg_pc_o);
+        if (pc_hist_every && (cycles % pc_hist_every) == 0)
+            pc_hist[(uint64_t)dut->dbg_pc_o]++;
+    }
+
+    // 采样直方图落盘：每行 "count pc"，按次数降序（与 dump 同目录，.pchist 后缀）
+    if (pc_hist_every && !pc_hist.empty() && !dump_path.empty()) {
+        std::vector<std::pair<uint64_t, uint64_t>> rows;   // (count, pc)
+        for (const auto& kv : pc_hist) rows.emplace_back(kv.second, kv.first);
+        std::sort(rows.begin(), rows.end(),
+                  [](const std::pair<uint64_t, uint64_t>& a,
+                     const std::pair<uint64_t, uint64_t>& b) { return a.first > b.first; });
+        std::ofstream hp(dump_path + ".pchist");
+        hp << "# pc-hist every " << pc_hist_every << " cycles, "
+           << rows.size() << " distinct pcs\n";
+        for (const auto& r : rows)
+            hp << r.first << " 0x" << std::hex << r.second << std::dec << "\n";
+        std::fprintf(stderr, "\n[tb] pc-hist: %zu distinct PCs -> %s.pchist\n",
+                     rows.size(), dump_path.c_str());
+        for (size_t i = 0; i < rows.size() && i < 15; i++)
+            std::fprintf(stderr, "[pchist] %8llu  0x%llx\n",
+                         (unsigned long long)rows[i].first,
+                         (unsigned long long)rows[i].second);
     }
 
     std::ostringstream os;
@@ -148,6 +740,12 @@ int main(int argc, char** argv) {
 
     std::fprintf(stderr, "\n[tb] %s after %llu cycles\n",
                  dut->exit_o ? "exit" : "TIMEOUT", (unsigned long long)cycles);
+
+    if (cosim_mask != 0)
+        std::fprintf(stderr, "[COSIM] PASS runs=%llu cycles=%llu\n",
+                     (unsigned long long)cs_runs_total, (unsigned long long)cs_cycles_total);
+
+    if (trace_fp && trace_fp != stderr) std::fclose(trace_fp);
 
     delete dut;
     return 0;

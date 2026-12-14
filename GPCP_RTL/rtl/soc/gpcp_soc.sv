@@ -41,6 +41,36 @@ module gpcp_soc #(
   import ariane_pkg::*;
   import cgra_pkg::*;
 
+`ifndef SYNTHESIS
+  // C-TRACE@1 hooks: implemented in sim/soc/tb_soc.cpp.  The testbench owns the
+  // enable mask, the cycle window and the output file, so the RTL itself never
+  // prints unless a trace was requested on the command line.
+  import "DPI-C" function void tb_trace_run(input int is_end, input longint cyc,
+                                            input int page, input int cycles);
+  import "DPI-C" function void tb_trace_dma(input int dir_in, input longint cyc,
+                                            input int addr, input int nwords);
+  import "DPI-C" function void tb_trace_reg(input longint cyc, input int reg_addr,
+                                            input int data);
+  import "DPI-C" function void tb_trace_commit(input longint cyc, input longint pc,
+                                              input int inst);
+  // C-DUTDBG2@1 co-sim hooks: DMA start/done and RVFI commit events.
+  import "DPI-C" function void tb_cosim_dma(input int run, input int dir_in,
+                                            input int addr, input int nwords);
+  import "DPI-C" function void tb_cosim_commit(input longint cyc, input longint pc,
+                                               input int inst);
+  // C-COSIMMIRROR@1: at each CGRA run boundary the SoC hands the tb this run's
+  // IMEM program (cycles*NPES words, page bit resolved), the full spad page it
+  // runs on (1024 words, logical bank*32+word order) and every PE's rf/acc/link.
+  // The tb primes the in-process VP from this same snapshot (see tb_soc.cpp).
+  import "DPI-C" function void tb_cosim_run_setup(
+      input int run, input int page, input int cycles,
+      input longint unsigned prog[0:CGRA_MAX_CYCLES*CGRA_NPES-1], input int prog_words,
+      input int unsigned spad_page[0:1023], input int spad_words,
+      input int unsigned rf[0:CGRA_NPES*16-1],
+      input int unsigned acc[0:CGRA_NPES-1],
+      input int unsigned link[0:CGRA_NPES-1]);
+`endif
+
   localparam config_pkg::cva6_cfg_t CVA6Cfg =
       build_config_pkg::build_config(cva6_config_pkg::cva6_cfg);
 
@@ -155,6 +185,87 @@ module gpcp_soc #(
       .irq_o  (cgra_irq),
       .dbg_soc_state(4'(astate))
   );
+
+`ifndef SYNTHESIS
+  // C-COSIMMIRROR@1 run-boundary snapshot.  The array (cgra_array) already
+  // reports every execution cycle and the run id via tb_cosim_*; here we emit
+  // the *inputs* of that run exactly once, at the en-rising edge that the array
+  // also treats as the run start, so both calls carry the same run id.  All
+  // state is read straight out of u_cgra (IMEM bank/base/rows, run length, live
+  // spad page, PE debug ports) - no bench-side knowledge of the microcode.
+  localparam int CSX_IMEM_ROWS = CGRA_IMEM_WORDS / CGRA_NPES;
+
+  // Physical spad word (LB,LW) lives at bank {page, LW^M(LB)}, word LB; M is the
+  // same GF(2) map as cgra_array's spad_hash.
+  function automatic logic [4:0] csx_spad_hash(input logic [4:0] lb);
+    csx_spad_hash = (lb[0] ? 5'd14 : 5'd0) ^ (lb[1] ? 5'd25 : 5'd0) ^
+                    (lb[2] ? 5'd1  : 5'd0) ^ (lb[3] ? 5'd20 : 5'd0) ^
+                    (lb[4] ? 5'd11 : 5'd0);
+  endfunction
+
+  longint unsigned csx_prog [0:CGRA_MAX_CYCLES*CGRA_NPES-1];
+  int unsigned     csx_spad [0:1023];
+  int unsigned     csx_rf   [0:CGRA_NPES*16-1];
+  int unsigned     csx_acc  [0:CGRA_NPES-1];
+  int unsigned     csx_link [0:CGRA_NPES-1];
+
+  wire  csx_en      = u_cgra.u_array.en;   // busy && !l1_filling
+  logic csx_en_d, csx_started;
+  logic [31:0] csx_ctr;
+
+  always_ff @(posedge clk_i) begin
+    integer c, p, r, lb, lw, cyc;
+    logic [10:0] row;
+    logic [CGRA_INST_W-1:0] iw;
+    if (!rst_ni) begin
+      csx_en_d    <= 1'b0;
+      csx_started <= 1'b0;
+      csx_ctr     <= 32'd0;
+    end else begin
+      csx_en_d <= csx_en;
+      if (csx_en && !csx_en_d) begin
+        // Mirror cgra_array's run-id assignment (first run 0, then 1,2,...).
+        if (!csx_started) begin
+          csx_started <= 1'b1;
+          csx_ctr     <= 32'd0;
+        end else begin
+          csx_ctr     <= csx_ctr + 32'd1;
+        end
+
+        cyc = int'(u_cgra.num_cycles);
+        if (cyc > CGRA_MAX_CYCLES) cyc = CGRA_MAX_CYCLES;
+
+        for (c = 0; c < cyc; c++) begin
+          row = 11'(u_cgra.imem_base_q + c);
+          for (p = 0; p < CGRA_NPES; p++) begin
+            iw = u_cgra.imem[u_cgra.imem_sel_bank][row][p][CGRA_INST_W-1:0];
+            csx_prog[c*CGRA_NPES + p] =
+                {iw[CGRA_INST_W-1:11], u_cgra.buf_page, iw[9:0]};
+          end
+        end
+
+        for (lb = 0; lb < 32; lb++)
+          for (lw = 0; lw < 32; lw++)
+            csx_spad[lb*32 + lw] =
+                u_cgra.u_array.spad[(u_cgra.buf_page ? 32 : 0) +
+                                    (lw ^ int'(csx_spad_hash(5'(lb))))][lb];
+
+        for (p = 0; p < CGRA_NPES; p++) begin
+          for (r = 0; r < 16; r++)
+            csx_rf[p*16 + r] = u_cgra.u_array.pe_dbg_rf[p][r];
+          csx_acc[p]  = u_cgra.u_array.pe_dbg_acc[p];
+          csx_link[p] = u_cgra.u_array.pe_dbg_link[p];
+        end
+
+        tb_cosim_run_setup(
+            csx_started ? int'(csx_ctr + 32'd1) : 0, 32'(u_cgra.buf_page), cyc,
+            csx_prog, cyc * CGRA_NPES,
+            csx_spad, 1024,
+            csx_rf, csx_acc, csx_link);
+      end
+    end
+  end
+`endif
 
   // ---------------------------------------------------------------- AXI slave FSM
   typedef enum logic [2:0] {
@@ -432,7 +543,12 @@ module gpcp_soc #(
         periph32 = uart_read(rd_addr_q[15:0]);
         periph64 = {periph32, periph32};
       end
-      R_CGRA:  periph64 = cgra_rd;
+      // CGRA 的 host 读口是 64-bit，但寄存器/SPAD 读回只在低 32 位有效。
+      // 4 字节访问落在 offset 4（lane 4..7）时必须把低 32 位复到高半，
+      // 否则 RING_DONE(0x5C)、perf(0x154) 等奇数 4 字节寄存器读回 0。
+      R_CGRA:  periph64 = (rd_addr_q[2] && (rd_bpb <= 8'd4))
+                          ? {cgra_rd[31:0], cgra_rd[31:0]}
+                          : cgra_rd;
       default: periph64 = 64'b0;
     endcase
 
@@ -790,6 +906,15 @@ module gpcp_soc #(
         prev_pc_q <= cur_pc;
       end
       if (rvfi_probes.instr.commit_instr_valid != 0) commit_cnt <= commit_cnt + 1;
+`ifndef SYNTHESIS
+      for (int c = 0; c < CVA6Cfg.NrCommitPorts; c++)
+        if (rvfi_probes.instr.commit_instr_valid[c]) begin
+          tb_trace_commit(dbg_cnt, rvfi_probes.instr.commit_instr_pc[c],
+                          rvfi_probes.instr.instruction[0]);
+          tb_cosim_commit(dbg_cnt, rvfi_probes.instr.commit_instr_pc[c],
+                          rvfi_probes.instr.instruction[c]);
+        end
+`endif
       if (ar_accept) begin ar_cnt <= ar_cnt + 1; last_ar_a <= core_req.ar.addr; end
       if (aw_accept) begin
         aw_cnt  <= aw_cnt + 1;
@@ -803,6 +928,59 @@ module gpcp_soc #(
                  commit_cnt, ar_cnt, aw_cnt, atop_cnt);
     end
   end
+
+`ifndef SYNTHESIS
+  // ---------------------------------------------------------------- trace events
+  // run_begin/run_end follow the array busy signal; `cycles`/`page` come from the
+  // most recent host writes to NUM_CYCLES/BUF_PAGE (ring-driven runs that never
+  // program them report the last programmed value).  The DMA event takes the
+  // start bit of DMA_CTRL plus the latched DST/LEN, i.e. the scratchpad side.
+  // spad_wr/spad_rd are emitted inside cgra_array.
+  logic [15:0] tr_num_cycles_q;
+  logic        tr_page_q;
+  logic [15:0] tr_dma_dst_q;
+  logic [15:0] tr_dma_len_q;
+  logic        tr_busy_q;
+  logic        tr_done_q;
+
+  always_ff @(posedge clk_i or negedge rst_ni) begin
+    if (!rst_ni) begin
+      tr_num_cycles_q <= 16'd0;
+      tr_page_q       <= 1'b0;
+      tr_dma_dst_q    <= 16'd0;
+      tr_dma_len_q    <= 16'd0;
+      tr_busy_q       <= 1'b0;
+      tr_done_q       <= 1'b0;
+    end else begin
+      if (cgra_wr_en) begin
+        tb_trace_reg(dbg_cnt, 32'(cgra_wr_addr), cgra_wr_data[31:0]);
+        case (cgra_wr_addr[15:0])
+          16'h0004: tr_num_cycles_q <= cgra_wr_data[15:0];
+          16'h0014: tr_dma_dst_q    <= cgra_wr_data[15:0];
+          16'h0018: tr_dma_len_q    <= cgra_wr_data[15:0];
+          16'h0020: tr_page_q       <= cgra_wr_data[0];
+          16'h001C: if (cgra_wr_data[0]) begin
+                      tb_trace_dma(cgra_wr_data[1], dbg_cnt,
+                                   32'(tr_dma_dst_q), 32'(tr_dma_len_q));
+                      tb_cosim_dma(32'd0, 32'(cgra_wr_data[1]),
+                                   32'(tr_dma_dst_q), 32'(tr_dma_len_q));
+                    end
+          default: ;
+        endcase
+      end
+
+      tr_busy_q <= cgra_busy;
+      if (cgra_busy && !tr_busy_q)
+        tb_trace_run(1'b0, dbg_cnt, 32'(tr_page_q), 32'(tr_num_cycles_q));
+      else if (!cgra_busy && tr_busy_q)
+        tb_trace_run(1'b1, dbg_cnt, 32'(tr_page_q), 32'd0);
+
+      tr_done_q <= cgra_done;
+      if (cgra_done && !tr_done_q)
+        tb_cosim_dma(32'd0, 32'd0, 32'(tr_dma_dst_q), 32'(tr_dma_len_q));
+    end
+  end
+`endif
 
 endmodule
 

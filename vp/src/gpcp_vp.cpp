@@ -30,6 +30,28 @@ bool trace_imem_enabled() {
     static const bool on = std::getenv("GPCP_VP_TRACE_IMEM") != nullptr;
     return on;
 }
+
+#ifdef VP_FP32
+/* fp32 数据通路辅助：32-bit 位型 <-> float，及与 rtl/cgra_f32/cgra_pkg.sv
+ * 一致的 max/min（NaN -> 另一操作数；双零 -> +0 / -0）。 */
+inline float f32_bits(uint32_t u) { float f; std::memcpy(&f, &u, 4); return f; }
+inline uint32_t f32_from(float f) { uint32_t u; std::memcpy(&u, &f, 4); return u; }
+inline bool f32_isnan(uint32_t u) {
+    return ((u >> 23) & 0xFFu) == 0xFFu && (u & 0x7FFFFFu) != 0u;
+}
+inline uint32_t f32_max(uint32_t ua, uint32_t ub) {
+    if (f32_isnan(ua)) return ub;
+    if (f32_isnan(ub)) return ua;
+    if ((ua & 0x7FFFFFFFu) == 0u && (ub & 0x7FFFFFFFu) == 0u) return 0u;
+    return (f32_bits(ua) > f32_bits(ub)) ? ua : ub;
+}
+inline uint32_t f32_min(uint32_t ua, uint32_t ub) {
+    if (f32_isnan(ua)) return ub;
+    if (f32_isnan(ub)) return ua;
+    if ((ua & 0x7FFFFFFFu) == 0u && (ub & 0x7FFFFFFFu) == 0u) return 0x80000000u;
+    return (f32_bits(ua) < f32_bits(ub)) ? ua : ub;
+}
+#endif
 }
 
 namespace gpcp {
@@ -60,6 +82,10 @@ void Vp::reset() {
     cpu_busy_ = 0;
     array_busy_total_ = 0;
     dma_busy_total_ = 0;
+    cur_kernel_ = "__unattributed__";
+    kb_array_.clear();
+    kb_dma_.clear();
+    kb_runs_.clear();
     axilite_busy_until_ = 0;
     spad_page_busy_until_.fill(0);
     bank_conflict_ = 0;
@@ -73,6 +99,38 @@ void Vp::reset() {
     cpu_offload_insn_ = 0;
     calib_status_ = "none";
     slot_marks_.clear();
+    /* co-sim 步进会话清零（配置只来自 co_sim_begin，不跨 reset 保持）。 */
+    cs_active_ = false;
+    cs_page_ = cs_cycles_ = cs_cyc_ = cs_off_ = cs_loop_left_ = 0;
+    cs_phys_ = 0;
+    /* trace 运行态清零；mask/文件/窗口是运行配置，跨 reset 保持（如 ipc_）。 */
+    trace_run_ = 0;
+    trace_pending_.clear();
+}
+
+/* C-KBUSY@1：当前 kernel 名（>63 字节截断；空 -> __unattributed__）。 */
+void Vp::enter_kernel(const std::string &name) {
+    std::string k = name.substr(0u, 63u);
+    if (k.empty()) k = "__unattributed__";
+    cur_kernel_ = k;
+}
+
+/* 按 kernel 名升序（std::map 顺序）追加 kernel_busy 行；无归集则不输出。 */
+void Vp::dump_kernel_busy(FILE *f) const {
+    if (!f) return;
+    for (const auto &kv : kb_array_) {
+        const std::string &k = kv.first;
+        uint64_t dma = 0;
+        uint64_t runs = 0;
+        auto it_dma = kb_dma_.find(k);
+        if (it_dma != kb_dma_.end()) dma = it_dma->second;
+        auto it_runs = kb_runs_.find(k);
+        if (it_runs != kb_runs_.end()) runs = it_runs->second;
+        std::fprintf(f, "kernel_busy %s %llu %llu %llu\n", k.c_str(),
+                     static_cast<unsigned long long>(kv.second),
+                     static_cast<unsigned long long>(dma),
+                     static_cast<unsigned long long>(runs));
+    }
 }
 
 /* 跨 slot 软件流水开关：与 host 侧 wl_phy.c 相同口径（流水开启即启用）。 */
@@ -185,6 +243,7 @@ uint64_t Vp::dma_start(uint32_t words, bool write, int spad_page) {
     }
     dma_done_ = start + busy;
     dma_busy_total_ += busy;
+    kb_dma_[cur_kernel_] += busy;
     if (write && spad_page >= 0 && spad_page < 2)
         spad_page_busy_until_[spad_page] = dma_done_;
     axilite_busy_until_ = dma_done_;
@@ -397,6 +456,7 @@ int Vp::upload_2d(uint32_t spad_word, const uint32_t *src,
     perf_[P_STATE_DMA_WAIT] += static_cast<uint32_t>(std::min<uint64_t>(2u, busy));
     perf_[P_DMA_STARTS]++;
     perf_[P_DMA_BEATS] += static_cast<uint32_t>((eff + 1u) / 2u);
+    trace_dma("in", spad_word, static_cast<uint32_t>(eff));
     for (uint32_t r = 0; r < n_rows; ++r)
         for (uint32_t c = 0; c < row_words; ++c)
             spad_write_word(spad_word + r * stride + c, src[r * stride + c]);
@@ -426,6 +486,7 @@ int Vp::download_2d(uint32_t spad_word, uint32_t *dst,
     perf_[P_STATE_DMA_WAIT] += static_cast<uint32_t>(std::min<uint64_t>(2u, busy));
     perf_[P_DMA_STARTS]++;
     perf_[P_DMA_BEATS] += static_cast<uint32_t>((eff + 1u) / 2u);
+    trace_dma("out", spad_word, static_cast<uint32_t>(eff));
     dcache_flush_range(n_rows * stride);
     return 0;
 }
@@ -447,6 +508,7 @@ int Vp::upload_2d_async(uint32_t spad_word, const uint32_t *src,
     perf_[P_STATE_DMA_WAIT] += static_cast<uint32_t>(std::min<uint64_t>(2u, busy));
     perf_[P_DMA_STARTS]++;
     perf_[P_DMA_BEATS] += static_cast<uint32_t>((eff + 1u) / 2u);
+    trace_dma("in", spad_word, static_cast<uint32_t>(eff));
     return 0;
 }
 
@@ -466,6 +528,7 @@ int Vp::download_2d_async(uint32_t spad_word, uint32_t *dst,
     perf_[P_STATE_DMA_WAIT] += static_cast<uint32_t>(std::min<uint64_t>(2u, busy));
     perf_[P_DMA_STARTS]++;
     perf_[P_DMA_BEATS] += static_cast<uint32_t>((eff + 1u) / 2u);
+    trace_dma("out", spad_word, static_cast<uint32_t>(eff));
     dcache_flush_range(n_rows * stride);
     return 0;
 }
@@ -501,6 +564,7 @@ void Vp::dma_begin_write(uint32_t spad_word, const uint32_t *src, uint32_t words
 
     uint64_t busy = dma_busy_cycles(words);
     dma_start(words, true, static_cast<int>(spad_page_of(spad_word)));
+    trace_dma("in", spad_word, words);
     perf_[P_DMA_STARTS]++;
     perf_[P_DMA_BEATS] += (words + 1u) / 2u;
     perf_[P_DMA_BUSY] += static_cast<uint32_t>(busy);   /* 真实忙碌时长 */
@@ -512,6 +576,7 @@ void Vp::dma_begin_read(uint32_t spad_word, uint32_t *dst, uint32_t words) {
 
     uint64_t busy = dma_busy_cycles(words);
     dma_start(words, false, -1);
+    trace_dma("out", spad_word, words);
     perf_[P_DMA_STARTS]++;
     perf_[P_DMA_BEATS] += (words + 1u) / 2u;
     perf_[P_DMA_BUSY] += static_cast<uint32_t>(busy);
@@ -528,7 +593,7 @@ void Vp::array_begin(uint32_t row, uint32_t cycles, uint32_t bank, uint32_t page
     if (cycles == 0u || cycles > kMaxRunCycles) { errors_++; return; }
     const uint64_t st0_ab = st_commits_;
     account_host_run();                          /* 主机 C 代码周期（异步路径） */
-    for (auto &p : pe_) p = PeState{};
+    /* 同上：PE 状态跨 run 保持（与 RTL 一致），仅 reset() 清零。 */
     /* 硬件循环（C-LOOP-REG@1）：与 array_run 同口径展开回跳，使异步发起
      * （run_row_page(_async)）也能执行 LDPC 层 hw-loop 微码。回跳那一拍也
      * 视为一个物理拍，故一次 array 的物理拍数 = cycles + 回跳次数。
@@ -541,8 +606,10 @@ void Vp::array_begin(uint32_t row, uint32_t cycles, uint32_t bank, uint32_t page
     /* 回跳拍不推进 cyc，最多 cycles*(count+1) 个物理拍；+16 是收尾余量 */
     const uint64_t max_phys = static_cast<uint64_t>(cycles) *
                                   (static_cast<uint64_t>(g_loop.count) + 1u) + 16u;
+    trace_run_begin(page, cycles);
     while (true) {
         g_loop_idx = g_loop.count - loop_left;
+        trace_cycle_off_ = off;
         exec_cycle(row + off, 0u, bank, page);
         physical++;
         if (loop_left != 0u && off == g_loop.end) {
@@ -557,6 +624,7 @@ void Vp::array_begin(uint32_t row, uint32_t cycles, uint32_t bank, uint32_t page
         }
         if (++phys > max_phys) { errors_++; break; }
     }
+    trace_run_end(page);
     perf_[P_ARRAY_BUSY] += physical;
     perf_[P_ARRAY_RUNS]++;
     /* 防静默 no-op：跑了 cycles>0 的整段微码却无任何 spad st 提交，说明该内核
@@ -579,6 +647,8 @@ void Vp::array_begin(uint32_t row, uint32_t cycles, uint32_t bank, uint32_t page
                           static_cast<uint64_t>(physical * cfg_.array_cycles_per_slot + 0.5);
     array_done_ = start + busy;
     array_busy_total_ += busy;
+    kb_array_[cur_kernel_] += busy;
+    kb_runs_[cur_kernel_]++;
     spad_page_busy_until_[pidx] = array_done_;
     array_registered_ = true;
     push_event(array_done_, 1);
@@ -598,6 +668,7 @@ void Vp::dma_spad_write(uint32_t spad_word, const uint32_t *src, uint32_t words)
                                                 cfg_.dma_cycles_per_word * words + 0.5);
     cpu_axilite(9.0 * cfg_.axilite_write_cycles + 0.5 * cfg_.fence_cycles);
     dma_start(words, true, static_cast<int>(spad_page_of(spad_word)));
+    trace_dma("in", spad_word, words);
     dma_wait();
     perf_[P_DMA_BUSY] += static_cast<uint32_t>(std::min<uint64_t>(busy, 0xFFFFFFFFull));
     perf_[P_STATE_DMA] += static_cast<uint32_t>(std::min<uint64_t>(busy, 0xFFFFFFFFull));
@@ -619,6 +690,7 @@ void Vp::dma_spad_read(uint32_t spad_word, uint32_t *dst, uint32_t words) {
                                                 cfg_.dma_cycles_per_word * words + 0.5);
     cpu_axilite(9.0 * cfg_.axilite_write_cycles + 0.5 * cfg_.fence_cycles);
     dma_start(words, false, -1);
+    trace_dma("out", spad_word, words);
     dma_wait();
     perf_[P_DMA_BUSY] += static_cast<uint32_t>(std::min<uint64_t>(busy, 0xFFFFFFFFull));
     perf_[P_STATE_DMA] += static_cast<uint32_t>(std::min<uint64_t>(busy, 0xFFFFFFFFull));
@@ -660,7 +732,11 @@ int Vp::imem_load(const uint64_t *prog, uint32_t words, uint32_t word_offset,
     perf_[P_DMA_STARTS]++;
     perf_[P_DMA_BEATS] += static_cast<uint32_t>((words + 1u) / 2u);
     for (uint32_t i = 0; i < words; ++i)
+#ifdef VP_FP32
+        imem_[bank & 1u][word_offset + i] = prog[i] & 0x7FFFFFFFFull;   /* fp32: 35 位指令（op 5-bit，含 DIV=16） */
+#else
         imem_[bank & 1u][word_offset + i] = prog[i] & 0x3FFFFFFFFull;   /* L2: 34 位指令 */
+#endif
     return 0;
 }
 
@@ -690,6 +766,7 @@ void Vp::exec_cycle(uint32_t row, uint32_t cycle, uint32_t bank, uint32_t page) 
 
     std::array<uint32_t, kNPES> st_values{};
     std::array<uint32_t, kNPES> st_addrs{};
+    std::array<uint32_t, kNPES> st_logical{};
     std::array<uint8_t, kNPES> st_valid{};
     /* RTL 的 1R1W spad 是「仲裁 + 广播」：同一物理 bank 只选一个读地址，
      * 所有请求该 bank 的 PE 都拿到该地址的数据（cgra_array.sv:536-538）。
@@ -697,6 +774,7 @@ void Vp::exec_cycle(uint32_t row, uint32_t cycle, uint32_t bank, uint32_t page) 
     std::array<uint32_t, kNPES> ld_phys{};
     std::array<uint8_t, kNPES> ld_req{};
     std::array<uint32_t, kNPES> ld_dst{};
+    std::array<uint32_t, kNPES> ld_logical{};
 
     for (uint32_t u = 0; u < kNPES; ++u) {
         /* IMEM 一行 = 16 个 32-bit 字（一个 cycle 的全部 PE 指令）。
@@ -715,7 +793,11 @@ void Vp::exec_cycle(uint32_t row, uint32_t cycle, uint32_t bank, uint32_t page) 
 
         /* C-ISA40@1（cgra_pkg.sv）：op@[33:30] sa@[29:25] sb@[24:20]
          * dst@[19:16] imm@[15:0]，各字段 4/5/5/4/16 位。 */
+        #ifdef VP_FP32
+        uint32_t op = static_cast<uint32_t>((w >> 30) & 0x1Fu);   /* fp32: op 5-bit（含 DIV=16） */
+#else
         uint32_t op = static_cast<uint32_t>((w >> 30) & 0xFu);
+#endif
         uint32_t sa = static_cast<uint32_t>((w >> 25) & 0x1Fu);
         uint32_t sb = static_cast<uint32_t>((w >> 20) & 0x1Fu);
         uint32_t dst = static_cast<uint32_t>((w >> 16) & 0xFu);
@@ -744,24 +826,47 @@ void Vp::exec_cycle(uint32_t row, uint32_t cycle, uint32_t bank, uint32_t page) 
 
         uint32_t a = src(sa), b = src(sb);
         uint32_t prod = sx16(a) * sx16(b);
+#ifdef VP_FP32
+        const float fa = f32_bits(a);
+        const float fb = f32_bits(b);
+        const float facc = f32_bits(static_cast<uint32_t>(p.acc));
+#endif
         bool wr = false, acc_wr = false, link_wr = false;
         uint32_t v = 0u, acc_nxt = static_cast<uint32_t>(p.acc),
                  link_nxt = p.link;
 
         switch (op) {
         case 1:  v = a; wr = true; break;
+        #ifdef VP_FP32
+        case 2:  v = f32_from(fa + fb); wr = true; break;
+        case 3:  v = f32_from(fa - fb); wr = true; break;
+        case 4:  v = f32_from(fa * fb); wr = true; break;
+        case 16: v = f32_from(fa / fb); wr = true; break;
+#else
         case 2:  v = static_cast<uint32_t>(static_cast<int32_t>(a) + static_cast<int32_t>(b)); wr = true; break;
         case 3:  v = static_cast<uint32_t>(static_cast<int32_t>(a) - static_cast<int32_t>(b)); wr = true; break;
         case 4:  v = prod; wr = true; break;
+#endif
         case 7:  v = static_cast<uint32_t>(static_cast<int32_t>(a) >> (imm & 0x1Fu)); wr = true; break;
         case 8:  v = a << (imm & 0x1Fu); wr = true; break;
         case 9:  v = a & b; wr = true; break;
         case 10: v = a ^ b; wr = true; break;
+        #ifdef VP_FP32
+        case 11: v = f32_max(a, b); wr = true; break;
+        case 12: v = f32_min(a, b); wr = true; break;
+#else
         case 11: v = static_cast<int32_t>(a) > static_cast<int32_t>(b) ? a : b; wr = true; break;
         case 12: v = static_cast<int32_t>(a) < static_cast<int32_t>(b) ? a : b; wr = true; break;
+#endif
+#ifdef VP_FP32
+        case 5:  acc_wr = true; acc_nxt = f32_from(facc + fa * fb); break;
+        case 13: acc_wr = true; acc_nxt = f32_from(facc + fa * fb);
+                 link_wr = true; link_nxt = acc_nxt; break;
+#else
         case 5:  acc_wr = true; acc_nxt = static_cast<uint32_t>(static_cast<int32_t>(p.acc) + static_cast<int32_t>(prod)); break;
         case 13: acc_wr = true; acc_nxt = static_cast<uint32_t>(static_cast<int32_t>(p.acc) + static_cast<int32_t>(prod));
                  link_wr = true; link_nxt = acc_nxt; break;
+#endif
         case 6:  acc_wr = true; acc_nxt = a; link_wr = true; link_nxt = a; break;
         case 14: case 15: {
             bool rot = (imm & 0x8000u) != 0u;
@@ -788,12 +893,16 @@ void Vp::exec_cycle(uint32_t row, uint32_t cycle, uint32_t bank, uint32_t page) 
             uint32_t a2 = addr + run_view_off_;
             uint32_t pg = (a2 >> 10) & 3u;
             uint32_t phys = ((pg & 3u) << 10) | (spad_swz(lb, lw) << 5) | lb;
+            /* trace 的逻辑地址与 RTL pe_r/waddr_eff[9:0] 同口径：bank 用逻辑值，
+             * word 用旋转后的有效值（page 位保留在 addr 高位，输出时单列）。 */
+            uint32_t laddr = (a2 & ~0x3FFu) | ((lb & 0x1Fu) << 5) | (lw & 0x1Fu);
             if (op == 14) {
                 if (!(rot && re.invalid)) {
                     /* 具体读值在 PE 循环后按 bank 仲裁 + 广播决定 */
                     ld_req[u] = 1u;
                     ld_phys[u] = phys;
                     ld_dst[u] = dst;
+                    ld_logical[u] = laddr;
                     wr = true;
                     if (rd_n < kNPES) {
                         rd_q_phys[rd_n] = phys;
@@ -805,6 +914,7 @@ void Vp::exec_cycle(uint32_t row, uint32_t cycle, uint32_t bank, uint32_t page) 
                 if (!(rot && re.keep)) {
                     st_valid[u] = 1u;
                     st_addrs[u] = phys;
+                    st_logical[u] = laddr;
                     st_values[u] = a;
                     if (wr_n < kNPES) {
                         wr_q_phys[wr_n] = phys;
@@ -839,6 +949,10 @@ void Vp::exec_cycle(uint32_t row, uint32_t cycle, uint32_t bank, uint32_t page) 
         pe_[u].nr[ld_dst[u]] = rd;
         /* 与 cgra_pe.sv 一致：LD 写寄存器的同时写 link，邻居下一拍可见 */
         pe_[u].nlink = rd;
+        /* LD 提交（含冲突广播后的读值）即一条 spad_rd，与 RTL 每拍每 PE 一条同口径。 */
+        if ((trace_mask_ & kTraceSpad) != 0u)
+            trace_pending_.push_back(TraceSpadRec{
+                trace_run_start_cyc_ + trace_cycle_off_, u, ld_logical[u], rd, true});
         if (trace_hal_enabled() && win >= 1024u && cycle < 2u)
             std::fprintf(stderr, "LD c%u pe%u phys=%u -> %u (arb win=%u)\n",
                          cycle, u, ld_phys[u], rd, win);
@@ -897,9 +1011,128 @@ void Vp::exec_cycle(uint32_t row, uint32_t cycle, uint32_t bank, uint32_t page) 
                     std::fprintf(stderr, "ST phys=%u <- %u\n", st_addrs[u], st_values[u]);
                 spad_mem_[st_addrs[u]] = st_values[u];
                 st_commits_++;
+                if ((trace_mask_ & kTraceSpad) != 0u)
+                    trace_pending_.push_back(TraceSpadRec{
+                        trace_run_start_cyc_ + trace_cycle_off_, u, st_logical[u],
+                        st_values[u], false});
             }
         }
     }
+
+    /* C-RFTRACE@1 / C-VPRF@1：每拍每 PE 输出执行后寄存器堆 rf[0..15]，
+     * toff = 本 run 内拍号（对齐键）；mask rf 默认关，不打乱既有账本。 */
+    if ((trace_mask_ & kTraceRf) != 0u &&
+        trace_in_window(trace_run_start_cyc_ + trace_cycle_off_)) {
+        char line[512];
+        for (uint32_t u = 0; u < kNPES; ++u) {
+            int n = std::snprintf(line, sizeof(line),
+                                  "TRACE kind=rf run=%llu toff=%u pe=%u",
+                                  static_cast<unsigned long long>(trace_run_),
+                                  trace_cycle_off_, u);
+            for (uint32_t k = 0; k < kRegs; ++k) {
+                if (n < 0 || static_cast<size_t>(n) >= sizeof(line)) break;
+                n += std::snprintf(line + n, sizeof(line) - static_cast<size_t>(n),
+                                   " r%u=0x%08x", k, pe_[u].r[k]);
+            }
+            std::fprintf(trace_out(), "%s\n", line);
+        }
+    }
+}
+
+/* ---------------- C-VPTR@1 / C-TRACE@1：同格式 trace ---------------- */
+
+void Vp::trace_configure(const char *mask, const char *file,
+                         uint64_t from, uint64_t to) {
+    uint32_t bits = 0u;
+    if (mask) {
+        const char *p = mask;
+        while (*p) {
+            while (*p == ',' || *p == ' ' || *p == '\t') ++p;
+            const char *q = p;
+            while (*q && *q != ',' && *q != ' ' && *q != '\t') ++q;
+            const size_t len = static_cast<size_t>(q - p);
+            auto eq = [&](const char *s) {
+                return std::strlen(s) == len && std::strncmp(p, s, len) == 0;
+            };
+            if (eq("run")) bits |= kTraceRun;
+            else if (eq("spad")) bits |= kTraceSpad;
+            else if (eq("dma")) bits |= kTraceDma;
+            else if (eq("rf")) bits |= kTraceRf;
+            else if (eq("reg")) bits |= kTraceReg;
+            else if (eq("commit")) bits |= kTraceCommit;
+            p = q;
+        }
+    }
+    if (trace_fp_ && trace_fp_owned_) std::fclose(trace_fp_);
+    trace_fp_ = nullptr;
+    trace_fp_owned_ = false;
+    trace_mask_ = bits;
+    trace_from_ = from;
+    trace_to_ = (to == 0ull) ? ~0ull : to;
+    trace_run_ = 0;
+    trace_pending_.clear();
+    if (bits == 0u) return;                    /* 关：不建文件，零输出 */
+    if (file && file[0]) {
+        FILE *f = std::fopen(file, "w");
+        if (f) { trace_fp_ = f; trace_fp_owned_ = true; }
+    }
+}
+
+void Vp::trace_run_begin(uint32_t page, uint32_t cycles) {
+    if (trace_mask_ == 0u) return;
+    const uint64_t cyc = static_cast<uint64_t>(cycle_);
+    /* spad 事件的 cyc 基准（即使只开了 spad 位也要记），本 run 起始周期。 */
+    trace_run_start_cyc_ = cyc;
+    trace_cycle_off_ = 0u;
+    trace_pending_.clear();
+    if (!(trace_mask_ & kTraceRun) || !trace_in_window(cyc)) return;
+    std::fprintf(trace_out(),
+                 "TRACE kind=run_begin cyc=%llu run=%llu page=%u cycles=%u\n",
+                 static_cast<unsigned long long>(cyc),
+                 static_cast<unsigned long long>(trace_run_), page, cycles);
+}
+
+void Vp::trace_run_end(uint32_t page) {
+    if (trace_mask_ == 0u) return;
+    const uint64_t cyc = static_cast<uint64_t>(cycle_);
+    /* C-VPSEQ@1：本 run 的 spad 事件必须先于 run_end 输出，按 cyc 升序、
+     * 同 cyc 按 PE 升序；同 (cyc,pe) 只有一条（LD 或 ST），stable 保持
+     * rd/wr 发生先后。addr 输出 page 相对逻辑字，page 单独给。 */
+    if ((trace_mask_ & kTraceSpad) != 0u) {
+        std::stable_sort(trace_pending_.begin(), trace_pending_.end(),
+                         [](const TraceSpadRec &a, const TraceSpadRec &b) {
+                             if (a.cyc != b.cyc) return a.cyc < b.cyc;
+                             return a.pe < b.pe;
+                         });
+        for (const TraceSpadRec &e : trace_pending_) {
+            if (!trace_in_window(e.cyc)) continue;
+            std::fprintf(trace_out(),
+                         "TRACE kind=spad_%s cyc=%llu run=%llu page=%u "
+                         "pe=%u addr=%u data=0x%08x\n",
+                         e.is_rd ? "rd" : "wr",
+                         static_cast<unsigned long long>(e.cyc),
+                         static_cast<unsigned long long>(trace_run_),
+                         (e.addr >> 10) & 3u, e.pe, e.addr & 0x3FFu, e.data);
+        }
+    }
+    if ((trace_mask_ & kTraceRun) && trace_in_window(cyc)) {
+        std::fprintf(trace_out(),
+                     "TRACE kind=run_end cyc=%llu run=%llu page=%u\n",
+                     static_cast<unsigned long long>(cyc),
+                     static_cast<unsigned long long>(trace_run_), page);
+    }
+    trace_pending_.clear();
+    trace_run_++;
+}
+
+void Vp::trace_dma(const char *dir, uint32_t addr, uint32_t nwords) {
+    if (!(trace_mask_ & kTraceDma)) return;
+    const uint64_t cyc = static_cast<uint64_t>(cycle_);
+    if (!trace_in_window(cyc)) return;
+    std::fprintf(trace_out(),
+                 "TRACE kind=dma cyc=%llu run=%llu dir=%s addr=%u nwords=%u\n",
+                 static_cast<unsigned long long>(cyc),
+                 static_cast<unsigned long long>(trace_run_), dir, addr, nwords);
 }
 
 int Vp::array_run(uint32_t row, uint32_t cycles, uint32_t bank, uint32_t page) {
@@ -913,7 +1146,8 @@ int Vp::array_run(uint32_t row, uint32_t cycles, uint32_t bank, uint32_t page) {
         return 1;
     }
 
-    for (auto &p : pe_) { p = PeState{}; }   /* 每段运行复位寄存器/acc/link */
+    /* RTL 的 PE 寄存器堆/acc/link 只在 rst_n 复位时清零（cgra_pe.sv），run 之间
+     * 保持；VP 曾在此每 run 清零，导致金标 rf 与 DUT 不一致。清零只留 reset()。 */
 
     uint64_t start = cycle_;
     account_host_run();                          /* 主机 C 代码：准备/收尾该段的周期 */
@@ -930,8 +1164,10 @@ int Vp::array_run(uint32_t row, uint32_t cycles, uint32_t bank, uint32_t page) {
     /* 回跳拍不推进 cyc，最多 cycles*(count+1) 个物理拍；+16 是收尾余量 */
     const uint64_t max_phys = static_cast<uint64_t>(cycles) *
                                   (static_cast<uint64_t>(g_loop.count) + 1u) + 16u;
+    trace_run_begin(page, cycles);
     while (true) {
         g_loop_idx = g_loop.count - loop_left;
+        trace_cycle_off_ = off;
         exec_cycle(row + off, 0u, bank, page);
         perf_[P_ARRAY_BUSY]++;
         physical++;
@@ -947,6 +1183,7 @@ int Vp::array_run(uint32_t row, uint32_t cycles, uint32_t bank, uint32_t page) {
         }
         if (++phys > max_phys) { errors_++; break; }
     }
+    trace_run_end(page);
     perf_[P_ARRAY_RUNS]++;
     if (cycles > 0u && st_commits_ == st0_ar) {
         errors_++;
@@ -963,6 +1200,8 @@ int Vp::array_run(uint32_t row, uint32_t cycles, uint32_t bank, uint32_t page) {
     const uint64_t busy = static_cast<uint64_t>(physical * cfg_.array_cycles_per_slot + 0.5);
     array_done_ = astart + busy;
     array_busy_total_ += busy;
+    kb_array_[cur_kernel_] += busy;
+    kb_runs_[cur_kernel_]++;
     spad_page_busy_until_[pidx] = array_done_;
     array_registered_ = true;
     push_event(array_done_, 1);
@@ -985,6 +1224,125 @@ int Vp::run_from_host(const uint64_t *prog, uint32_t prog_words, uint32_t cycles
     }
     mmio_write(0x04u, cycles);              /* NUM_CYCLES: 一次 store 启动 */
     return array_run(0u, cycles, 0u, reg_buf_page_);
+}
+
+/* ---------------- C-VPSTEP@1：co-sim 单拍步进与状态访问 ----------------
+ * 与 array_run 的功能语义逐拍对齐（exec_cycle 一拍 = RTL 一次阵列执行拍），
+ * 但不进时间账本：CPU 时间轴/array busy/run 记录由 tb 的 DUT 时钟负责。 */
+
+void Vp::co_sim_begin(uint32_t page, uint32_t cycles, const uint64_t *prog,
+                      uint32_t prog_words) {
+    cs_active_ = false;
+    if (!prog || cycles == 0u || cycles > kMaxRunCycles || prog_words == 0u) {
+        errors_++;
+        return;
+    }
+    const uint64_t need = static_cast<uint64_t>(cycles) * kNPES;
+    if (prog_words > kImemWords || need > kImemWords) {
+        errors_++;
+        return;
+    }
+    /* 与 imem_load 相同的槽位与位宽掩码（bank0、字偏移 0），但不记装载
+     * 事务账本：co-sim 的 prog 由 tb 同源注入 DUT，VP 侧只镜像微码。
+     * prog 未覆盖的执行区清零为 NOP，避免读到上一 run 的残留指令。 */
+    for (uint32_t i = 0; i < prog_words; ++i)
+#ifdef VP_FP32
+        imem_[0][i] = prog[i] & 0x7FFFFFFFFull;   /* fp32: 35 位指令 */
+#else
+        imem_[0][i] = prog[i] & 0x3FFFFFFFFull;   /* L2: 34 位指令 */
+#endif
+    for (uint32_t i = prog_words; i < static_cast<uint32_t>(need); ++i)
+        imem_[0][i] = 0ull;
+
+    cs_page_ = page & 1u;
+    cs_cycles_ = cycles;
+    cs_cyc_ = 0u;
+    cs_off_ = 0u;
+    cs_loop_left_ = g_loop.count;
+    cs_phys_ = 0ull;
+    cs_active_ = true;
+}
+
+bool Vp::co_sim_step() {
+    if (!cs_active_) return false;
+    /* 回跳拍不推进逻辑拍号，物理拍上限与 array_run 同口径（cycles*(count+1)+16）。 */
+    const uint64_t max_phys = static_cast<uint64_t>(cs_cycles_) *
+                                  (static_cast<uint64_t>(g_loop.count) + 1u) + 16u;
+    if (cs_phys_ >= max_phys) {
+        errors_++;
+        cs_active_ = false;
+        return false;
+    }
+    g_loop_idx = g_loop.count - cs_loop_left_;
+    exec_cycle(cs_off_, 0u, 0u, cs_page_);
+    ++cs_phys_;
+    if (cs_loop_left_ != 0u && cs_off_ == g_loop.end) {
+        cs_off_ = g_loop.start;
+        cs_cyc_ = g_loop.start;
+        --cs_loop_left_;
+    } else if (cs_cyc_ == cs_cycles_ - 1u) {
+        cs_active_ = false;
+    } else {
+        ++cs_cyc_;
+        cs_off_ = cs_cyc_;
+    }
+    return true;
+}
+
+void Vp::co_sim_init_spad(uint32_t addr, uint32_t words, const uint32_t *data) {
+    if (!data || words == 0u || addr >= kSpadWords ||
+        static_cast<uint64_t>(addr) + words > kSpadWords) {
+        errors_++;
+        return;
+    }
+    for (uint32_t i = 0; i < words; ++i) spad_write_word(addr + i, data[i]);
+}
+
+void Vp::co_sim_init_regs(const uint32_t rf[16][16], const uint32_t acc[16],
+                          const uint32_t link[16]) {
+    for (uint32_t u = 0; u < kNPES; ++u) {
+        PeState &p = pe_[u];
+        for (uint32_t k = 0; k < kRegs; ++k) {
+            const uint32_t v = (rf && k < 16u) ? rf[u][k] : 0u;
+            p.r[k] = v;
+            p.nr[k] = v;
+        }
+        const int32_t a = acc ? static_cast<int32_t>(acc[u]) : 0;
+        p.acc = a;
+        p.nacc = a;
+        const uint32_t l = link ? link[u] : 0u;
+        p.link = l;
+        p.nlink = l;
+    }
+}
+
+uint16_t Vp::co_sim_get_pe(int pe, uint32_t rf_out[16], uint32_t *acc,
+                           uint32_t *link, uint32_t *flags) {
+    if (acc) *acc = 0u;
+    if (link) *link = 0u;
+    if (flags) *flags = 0u;
+    if (rf_out)
+        for (uint32_t k = 0; k < 16u; ++k) rf_out[k] = 0u;
+    if (pe < 0 || static_cast<uint32_t>(pe) >= kNPES) return 0u;
+    const PeState &p = pe_[static_cast<uint32_t>(pe)];
+    if (rf_out)
+        for (uint32_t k = 0; k < 16u; ++k) rf_out[k] = (k < kRegs) ? p.r[k] : 0u;
+    if (acc) *acc = static_cast<uint32_t>(p.acc);
+    if (link) *link = p.link;
+    return 0u;
+}
+
+void Vp::co_sim_get_spad(uint32_t addr, uint32_t words, uint32_t *out) {
+    if (!out) { errors_++; return; }
+    for (uint32_t i = 0; i < words; ++i) out[i] = spad_read_word(addr + i);
+}
+
+uint32_t Vp::co_sim_get_dma(uint64_t *done_cycle, uint32_t *starts,
+                            uint32_t *beats) {
+    if (done_cycle) *done_cycle = dma_done_;
+    if (starts) *starts = perf_[P_DMA_STARTS];
+    if (beats) *beats = perf_[P_DMA_BEATS];
+    return (dma_done_ > cycle_) ? 1u : 0u;
 }
 
 }  /* namespace gpcp */
@@ -1160,6 +1518,11 @@ void cgracc_target_forget_prog(void) {
 }
 
 void gpcp_vp_reset(void) { g_vp.reset(); }
+void gpcp_vp_trace_config(const char *mask, const char *file,
+                          unsigned long long from, unsigned long long to) {
+    g_vp.trace_configure(mask, file, static_cast<uint64_t>(from),
+                         static_cast<uint64_t>(to));
+}
 uint64_t gpcp_vp_cycles(void) { return g_vp.cycles(); }
 uint32_t gpcp_vp_perf(uint32_t idx) { return g_vp.perf(idx); }
 uint32_t gpcp_vp_errors(void) { return g_vp.errors(); }
@@ -1168,6 +1531,7 @@ uint32_t gpcp_vp_run_count(void) {
 }
 void gpcp_vp_perf_clear(void) { g_vp.clear_perf(); }
 void gpcp_vp_account_array(uint32_t cycles, uint32_t runs) { g_vp.account_array(cycles, runs); }
+void gpcp_vp_enter_kernel(const char *name) { g_vp.enter_kernel(name ? name : ""); }
 
 void gpcp_vp_dump(const char *path) {
     if (!path) return;
@@ -1180,6 +1544,8 @@ void gpcp_vp_dump(const char *path) {
                  static_cast<unsigned long long>(g_vp.array_busy_total()));
     std::fprintf(f, "dma_busy %llu\n",
                  static_cast<unsigned long long>(g_vp.dma_busy_total()));
+    /* per-kernel busy 分解（C-KBUSY@1）：仅追加，不改既有行。 */
+    g_vp.dump_kernel_busy(f);
     std::fprintf(f, "bank_conflict %llu\n",
                  static_cast<unsigned long long>(g_vp.bank_conflict()));
     std::fprintf(f, "port_conflict %llu\n",
@@ -1234,6 +1600,31 @@ void gpcp_vp_dump(const char *path) {
                      r.bank, r.row);
     }
     std::fclose(f);
+}
+
+/* C-VPSTEP@1：co-sim 单拍步进的 C 包装（语义见 Vp 同名方法）。 */
+void co_sim_begin(uint32_t page, uint32_t cycles, const uint64_t *prog,
+                  uint32_t prog_words) {
+    g_vp.co_sim_begin(page, cycles, prog, prog_words);
+}
+bool co_sim_step(void) { return g_vp.co_sim_step(); }
+void co_sim_init_spad(uint32_t addr, uint32_t words, const uint32_t *data) {
+    g_vp.co_sim_init_spad(addr, words, data);
+}
+void co_sim_init_regs(const uint32_t rf[16][16], const uint32_t acc[16],
+                      const uint32_t link[16]) {
+    g_vp.co_sim_init_regs(rf, acc, link);
+}
+uint16_t co_sim_get_pe(int pe, uint32_t rf_out[16], uint32_t *acc,
+                       uint32_t *link, uint32_t *flags) {
+    return g_vp.co_sim_get_pe(pe, rf_out, acc, link, flags);
+}
+void co_sim_get_spad(uint32_t addr, uint32_t words, uint32_t *out) {
+    g_vp.co_sim_get_spad(addr, words, out);
+}
+uint32_t co_sim_get_dma(uint64_t *done_cycle, uint32_t *starts,
+                        uint32_t *beats) {
+    return g_vp.co_sim_get_dma(done_cycle, starts, beats);
 }
 
 /* 异步/重叠接口：供生成的双页流水桩使用 */

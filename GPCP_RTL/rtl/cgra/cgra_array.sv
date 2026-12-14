@@ -78,6 +78,10 @@ module cgra_array (
 
   logic [31:0] links [0:N-1][0:N-1];           // link outputs of each PE
   logic [31:0] pe_rdata [0:NPES-1];            // host readback of each PE
+  logic [15:0][31:0] pe_dbg_rf [0:NPES-1];     // each PE's rf[0..15] for rf trace
+  logic [31:0]        pe_dbg_acc   [0:NPES-1]; // each PE's accumulator   (co-sim)
+  logic [31:0]        pe_dbg_link  [0:NPES-1]; // each PE's link register (co-sim)
+  logic [31:0]        pe_dbg_flags [0:NPES-1]; // each PE's status flags  (co-sim)
 
   // ---------------- scratchpad ----------------
   // 物理布局（转置 + GF(2) 散列）：
@@ -450,17 +454,210 @@ module cgra_array (
   // 1R1W 端口超预算：静态调度必须避免；仿真直接报错（硬件不能暂停）。
   logic [31:0] dbg_cyc;
   always_ff @(posedge clk) dbg_cyc <= !rst_n ? 32'd0 : dbg_cyc + 32'd1;
+
+  // C-TRACE@1 spad 事件：按 PE 升序、每 PE 每拍最多一条（LD 或 ST）。
+  // addr 是页相对逻辑字地址（bank*32+word），page 单独给出；mask/窗口/文件
+  // 都在 testbench 里，trace 关闭时这里只是几次空函数调用。
+  import "DPI-C" function void tb_trace_spad(input int is_wr, input longint cyc,
+                                             input int page, input int pe,
+                                             input int addr, input int data);
+  always_ff @(posedge clk) begin
+    if (rst_n) begin
+      for (int p = 0; p < NPES; p++) begin
+        if (pe_wr_v[p])
+          tb_trace_spad(1'b1, 64'(dbg_cyc), 32'(pe_wr_pg[p]), 32'(p),
+                        32'(pe_waddr_eff[p][9:0]), pe_wdata[p]);
+        else if (pe_rd_v[p])
+          tb_trace_spad(1'b0, 64'(dbg_cyc), 32'(pe_rd_pg[p]), 32'(p),
+                        32'(pe_raddr_eff[p][9:0]), pe_rdata_sp[p]);
+      end
+    end
+  end
+
+  // C-RFTRACE@1 rf 事件：每个执行拍（en=1）结束后、按 PE 升序输出 rf[0..15]。
+  // PE 的 rf 在执行拍的 posedge 更新，故在其后的 posedge 读 dbg_rf 得到“执行后”
+  // 值；exec_d/toff_d/run_d 把该结果贴回它所属的 run 内拍号 toff（run 首拍起 0）。
+  // mask/文件/窗口都在 testbench 里，trace 关闭时这里只剩空函数调用，不改变结果。
+  import "DPI-C" function void tb_trace_rf(input int run, input int toff, input int pe,
+      input int r0, input int r1, input int r2, input int r3,
+      input int r4, input int r5, input int r6, input int r7,
+      input int r8, input int r9, input int r10, input int r11,
+      input int r12, input int r13, input int r14, input int r15);
+
+  logic        rf_exec_d;
+  logic [31:0] rf_toff_d;
+  logic [31:0] rf_run_d;
+  logic [31:0] rf_run_ctr;
+  logic        rf_started;
+
+  always_ff @(posedge clk) begin
+    if (!rst_n) begin
+      rf_exec_d  <= 1'b0;
+      rf_toff_d  <= 32'd0;
+      rf_run_d   <= 32'd0;
+      rf_run_ctr <= 32'd0;
+      rf_started <= 1'b0;
+    end else begin
+      // 发射上一个执行拍的结果（此刻 dbg_rf 正是该拍执行后的值）
+      if (rf_exec_d) begin
+        for (int p = 0; p < NPES; p++)
+          tb_trace_rf(32'(rf_run_d), 32'(rf_toff_d), 32'(p),
+                      32'(pe_dbg_rf[p][ 0]), 32'(pe_dbg_rf[p][ 1]),
+                      32'(pe_dbg_rf[p][ 2]), 32'(pe_dbg_rf[p][ 3]),
+                      32'(pe_dbg_rf[p][ 4]), 32'(pe_dbg_rf[p][ 5]),
+                      32'(pe_dbg_rf[p][ 6]), 32'(pe_dbg_rf[p][ 7]),
+                      32'(pe_dbg_rf[p][ 8]), 32'(pe_dbg_rf[p][ 9]),
+                      32'(pe_dbg_rf[p][10]), 32'(pe_dbg_rf[p][11]),
+                      32'(pe_dbg_rf[p][12]), 32'(pe_dbg_rf[p][13]),
+                      32'(pe_dbg_rf[p][14]), 32'(pe_dbg_rf[p][15]));
+      end
+      // 维护下个执行拍的 run/toff（en 上升沿=run 开始，toff=0）
+      if (en) begin
+        if (rf_exec_d) begin
+          rf_toff_d <= rf_toff_d + 32'd1;
+        end else begin
+          rf_toff_d <= 32'd0;
+          if (!rf_started) begin
+            rf_started <= 1'b1;
+            rf_run_ctr <= 32'd0;
+            rf_run_d   <= 32'd0;
+          end else begin
+            rf_run_ctr <= rf_run_ctr + 32'd1;
+            rf_run_d   <= rf_run_ctr + 32'd1;
+          end
+        end
+      end else begin
+        rf_toff_d <= 32'd0;
+      end
+      rf_exec_d <= en;
+    end
+  end
+
   always_ff @(posedge clk) begin
     if (rst_n && spad_rd_conflict) begin
-      $display("[rd-conflict] cyc=%0d", dbg_cyc);
+      $display("[rd-conflict] cyc=%0d loop_idx=%0d", dbg_cyc, loop_idx);
       for (int p = 0; p < NPES; p++)
         if (pe_rd_v[p])
-          $display("   pe%0d ld addr=%0d pb=%0d pw=%0d", p, pe_raddr[p],
-                   pe_rd_pb[p], pe_rd_pw[p]);
+          $display("   pe%0d ld addr=%0d pb=%0d pw=%0d shift=%0d imm=%0d op=%0d", p, pe_raddr[p],
+                   pe_rd_pb[p], pe_rd_pw[p], inst[p][14], inst[p][15:0], inst[p][33:30]);
       $error("[cgra] spad 读口冲突：同一物理 bank 两个不同字");
     end
-    if (rst_n && spad_wr_conflict)
+    if (rst_n && spad_wr_conflict) begin
+      $display("[wr-conflict] cyc=%0d loop_idx=%0d", dbg_cyc, loop_idx);
+      for (int p = 0; p < NPES; p++)
+        if (pe_wr_v[p])
+          $display("   pe%0d st addr=%0d eff=%0d pg=%0d pb=%0d pw=%0d", p, pe_waddr[p],
+                   pe_waddr_eff[p], pe_wr_pg[p], pe_wr_pb[p], pe_wr_pw[p]);
       $error("[cgra] spad 写口冲突：同一物理 bank 两个不同字");
+    end
+  end
+
+  // C-DUTDBG2@1 co-sim 状态导出：每个执行拍把每 PE 的 {rf[16],acc,link,flags}、
+  // 该拍 spad 读写 (pe,addr,data,is_wr) 与 run 边界 (run id/begin/end,ct) 经 DPI
+  // 传给 tb（hook 实现见 sim/soc/tb_soc.cpp）。mask/比较都在 tb 里，RTL 侧无条件
+  // 调用（tb 内 mask=0 立即返回，零格式化开销）；exec/toff/run 与 C-RFTRACE@1 相同
+  // 的编号规则，故每拍事件都能贴回同一 run 内的同一拍号 toff。
+  //
+  // tb 每拍顺序：先 tb_cosim_pe / tb_cosim_spad 推该拍 DUT 状态，再由
+  // tb_cosim_cycle_end 触发一次 VP 单拍步进 + 比较；run 首尾用
+  // tb_cosim_run_begin / tb_cosim_run_end 界定。
+  import "DPI-C" function void tb_cosim_run_begin(input int run, input int page,
+                                                  input int cycles);
+  import "DPI-C" function void tb_cosim_pe(input int run, input int toff, input int pe,
+      input int r0, input int r1, input int r2, input int r3,
+      input int r4, input int r5, input int r6, input int r7,
+      input int r8, input int r9, input int r10, input int r11,
+      input int r12, input int r13, input int r14, input int r15,
+      input int acc, input int link, input int flags);
+  import "DPI-C" function void tb_cosim_spad(input int run, input int toff,
+      input int is_wr, input int pe, input int addr, input int data);
+  import "DPI-C" function void tb_cosim_cycle_end(input int run, input int toff);
+  import "DPI-C" function void tb_cosim_run_end(input int run);
+
+  // 执行拍的 spad 访问在下一拍才随 PE 状态一起发射，故先锁存。
+  // addr 为页内逻辑字地址（bank*32+word），page 取 pe_*_eff 的 bit10。
+  logic        cs_spad_v    [0:NPES-1];
+  logic        cs_spad_wr   [0:NPES-1];
+  logic [10:0] cs_spad_addr [0:NPES-1];
+  logic [31:0] cs_spad_data [0:NPES-1];
+
+  always_ff @(posedge clk) begin
+    if (!rst_n) begin
+      for (int p = 0; p < NPES; p++) cs_spad_v[p] <= 1'b0;
+    end else begin
+      for (int p = 0; p < NPES; p++) begin
+        if (pe_wr_v[p]) begin
+          cs_spad_v[p]    <= 1'b1;
+          cs_spad_wr[p]   <= 1'b1;
+          cs_spad_addr[p] <= pe_waddr_eff[p][10:0];
+          cs_spad_data[p] <= pe_wdata[p];
+        end else if (pe_rd_v[p]) begin
+          cs_spad_v[p]    <= 1'b1;
+          cs_spad_wr[p]   <= 1'b0;
+          cs_spad_addr[p] <= pe_raddr_eff[p][10:0];
+          cs_spad_data[p] <= pe_rdata_sp[p];
+        end else begin
+          cs_spad_v[p]    <= 1'b0;
+        end
+      end
+    end
+  end
+
+  logic        cs_exec_d;
+  logic [31:0] cs_toff, cs_run, cs_ctr;
+  logic        cs_started;
+
+  always_ff @(posedge clk) begin
+    if (!rst_n) begin
+      cs_exec_d  <= 1'b0;
+      cs_toff    <= 32'd0;
+      cs_run     <= 32'd0;
+      cs_ctr     <= 32'd0;
+      cs_started <= 1'b0;
+    end else begin
+      // 发射上一个执行拍（此刻 pe_dbg_* 正是该拍执行后的值，cs_spad_* 是该拍锁存的 spad 访问）。
+      if (cs_exec_d) begin
+        for (int p = 0; p < NPES; p++) begin
+          tb_cosim_pe(32'(cs_run), 32'(cs_toff), 32'(p),
+                      32'(pe_dbg_rf[p][ 0]), 32'(pe_dbg_rf[p][ 1]),
+                      32'(pe_dbg_rf[p][ 2]), 32'(pe_dbg_rf[p][ 3]),
+                      32'(pe_dbg_rf[p][ 4]), 32'(pe_dbg_rf[p][ 5]),
+                      32'(pe_dbg_rf[p][ 6]), 32'(pe_dbg_rf[p][ 7]),
+                      32'(pe_dbg_rf[p][ 8]), 32'(pe_dbg_rf[p][ 9]),
+                      32'(pe_dbg_rf[p][10]), 32'(pe_dbg_rf[p][11]),
+                      32'(pe_dbg_rf[p][12]), 32'(pe_dbg_rf[p][13]),
+                      32'(pe_dbg_rf[p][14]), 32'(pe_dbg_rf[p][15]),
+                      32'(pe_dbg_acc[p]), 32'(pe_dbg_link[p]), 32'(pe_dbg_flags[p]));
+          if (cs_spad_v[p])
+            tb_cosim_spad(32'(cs_run), 32'(cs_toff), 32'(cs_spad_wr[p]), 32'(p),
+                          32'(cs_spad_addr[p]), cs_spad_data[p]);
+        end
+        tb_cosim_cycle_end(32'(cs_run), 32'(cs_toff));
+      end
+      // run/toff 维护（与 C-RFTRACE@1 相同：en 上升沿=run 开始 toff=0）。
+      if (en) begin
+        if (cs_exec_d) begin
+          cs_toff <= cs_toff + 32'd1;
+        end else begin
+          cs_toff <= 32'd0;
+          if (!cs_started) begin
+            cs_started <= 1'b1;
+            cs_ctr     <= 32'd0;
+            cs_run     <= 32'd0;
+            tb_cosim_run_begin(32'd0, 32'(buf_page), 32'd0);
+          end else begin
+            cs_ctr <= cs_ctr + 32'd1;
+            cs_run <= cs_ctr + 32'd1;
+            tb_cosim_run_begin(32'(cs_ctr + 32'd1), 32'(buf_page), 32'd0);
+          end
+        end
+      end else begin
+        if (cs_exec_d)
+          tb_cosim_run_end(32'(cs_run));
+        cs_toff <= 32'd0;
+      end
+      cs_exec_d <= en;
+    end
   end
 `endif
 
@@ -546,7 +743,11 @@ module cgra_array (
             .spad_we   (pe_we[PE_ID]),
             .spad_waddr(pe_waddr[PE_ID]),
             .spad_wdata(pe_wdata[PE_ID]),
-            .link_out  (links[gi][gj])
+            .link_out  (links[gi][gj]),
+            .dbg_rf    (pe_dbg_rf[PE_ID]),
+            .dbg_acc   (pe_dbg_acc[PE_ID]),
+            .dbg_link  (pe_dbg_link[PE_ID]),
+            .dbg_flags (pe_dbg_flags[PE_ID])
         );
 
         // combinational scratchpad read (one read port per PE)
