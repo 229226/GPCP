@@ -1,0 +1,67 @@
+%% SoC 通道（WLKB@1）类图 —— 与 docs/soc-wlbench-cgra-channel.md §5.8 同源
+classDiagram
+    class WlCgraKbBench {
+        +uint32_t out[194]
+        +int wlkb_run(uint32_t *out)
+        +uint32_t wlkb_prbs(uint32_t *s)
+        +uint32_t wlkb_crc24a(const uint8_t *bits, int n)
+        +uint32_t wlkb_crc24b(const uint8_t *bits, int n)
+        -wlkb_emit_result(uint32_t *out)
+    }
+    class KernelDriverCrc {
+        +crc24_step(uint32_t crc, uint32_t word) uint32_t
+        +crc24_tail(uint32_t crc) uint32_t
+        +crc24b_step(uint32_t crc, uint32_t word) uint32_t
+        +crc24b_tail(uint32_t crc) uint32_t
+    }
+    class CgraccStub {
+        +uint32_t cgracc_stub_err
+        +uint32_t cgracc_stub_sat
+        -int cgracc_spad_owner
+        -int cgracc_imem_owner
+        +cgracc_spad_invalidate()
+    }
+    class CgraccTargetHal {
+        <<interface>>
+        +upload(uintptr_t base, uint32_t spad_word, const uint32_t *src, uint32_t words) int
+        +load_segment(uintptr_t base, const uint64_t *seg, uint32_t words, uint32_t off) int
+        +run_row(uintptr_t base, uint32_t row, uint32_t cycles) int
+        +download(uintptr_t base, uint32_t spad_word, uint32_t *dst, uint32_t words) int
+    }
+    class RtlHal {
+        +rt_dma_run()
+        +rt_array_run()
+        +rt_wait_array()
+        +rt_dcache_flush()
+    }
+    class ResultArea {
+        +uint32_t MAGIC
+        +uint32_t SCHEMA
+        +uint32_t SEL
+        +uint32_t A_N
+        +uint32_t A_CRC
+        +uint32_t B_N
+        +uint32_t B_CRC
+        +uint32_t STUB_ERR
+        +uint32_t PERF[64]
+        +uint32_t MINSTRET[2]
+    }
+    class GoldenCheck {
+        +parse_dump(path) dict
+        +words32(st) list
+        +check(dump, golden, max_cycles) int
+        +report(w, st)
+    }
+    class EmitPipeline {
+        +compile_c(src_dir, arch, emit_dir)
+        +partition_mk: CGRACC_WEAK
+        +check_stub_contract(emit_dir) int
+    }
+
+    WlCgraKbBench --> KernelDriverCrc : 调用（host 真实 C / SoC 桩）
+    KernelDriverCrc <|-- CgraccStub : SoC 侧同名强符号接管
+    CgraccStub --> CgraccTargetHal : 只用 4 个同步 HAL
+    CgraccTargetHal <|-- RtlHal : GPCP_RTL runtime 实现
+    WlCgraKbBench --> ResultArea : 填 194 字
+    ResultArea --> GoldenCheck : dump 后逐字比
+    EmitPipeline --> CgraccStub : 生成 stubs + partition.mk
