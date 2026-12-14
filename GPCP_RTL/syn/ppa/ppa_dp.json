@@ -1,6 +1,6 @@
 {
  "meta": {
-  "generated": "2026-12-14T20:57:38",
+  "generated": "2026-12-14T21:44:29",
   "pdk": "nangate45",
   "lib": "GPCP_RTL/third_party/pdk/nangate45/lib/NangateOpenCellLibrary_typical.lib",
   "abc_d": "2",
@@ -9,6 +9,7 @@
   "flow": "hier",
   "retime": "1",
   "abc_fast": "0",
+  "sta_tool": "opensta",
   "spad_area_um2": 500000.0,
   "macro_area_um2": 17301.438,
   "note": "pre-layout (no placement/CTS/RC); ARRAY logic area = std-cell Chip area, excludes fakeram45 macros; SPAD is blackboxed and added as a separate register-file estimate; fmax is logic-only (SPAD read delay not modeled)"
@@ -19,28 +20,28 @@
    "rtl_dir": "rtl/cgra",
    "pe_status": "OK",
    "pe_area_um2": 15895.628,
-   "pe_fmax_mhz": 685.3,
+   "pe_fmax_mhz": 660.2177563647266,
    "pe_cells": 10736,
-   "arr_status": "FAIL:sta (see sta.log)",
+   "arr_status": "OK",
    "arr_area_um2": 1239600.697996,
    "arr_logic_um2": 1239600.697996,
    "arr_spad_um2": 500000.0,
    "arr_total_um2": 1739600.697996,
    "arr_macro_area_um2": 2768230.0799999996,
    "arr_total_all_um2": 4507830.777996,
-   "arr_fmax_mhz": "FAIL:sta (see sta.log)",
+   "arr_fmax_mhz": 46.4854566285718,
    "arr_macro_cnt": 160,
    "x_area_pe": 1.0,
    "x_fmax_pe": 1.0,
    "x_area_arr": 1.0,
-   "x_fmax_arr": null
+   "x_fmax_arr": 1.0
   },
   {
    "dp": "fp32",
    "rtl_dir": "rtl/cgra_f32",
    "pe_status": "OK",
    "pe_area_um2": 46903.514,
-   "pe_fmax_mhz": 63.624,
+   "pe_fmax_mhz": 59.93853198785626,
    "pe_cells": 32915,
    "arr_status": "FAIL:no status.txt (driver did not run)",
    "arr_area_um2": "FAIL:no status.txt (driver did not run)",
@@ -52,7 +53,7 @@
    "arr_fmax_mhz": "FAIL:no status.txt (driver did not run)",
    "arr_macro_cnt": 0,
    "x_area_pe": 2.950717895511898,
-   "x_fmax_pe": 0.09284109149277689,
+   "x_fmax_pe": 0.09078600417820963,
    "x_area_arr": null,
    "x_fmax_arr": null
   },
@@ -61,7 +62,7 @@
    "rtl_dir": "rtl/cgra_i64",
    "pe_status": "OK",
    "pe_area_um2": 47217.128,
-   "pe_fmax_mhz": 524.747,
+   "pe_fmax_mhz": 500.12676409196933,
    "pe_cells": 34682,
    "arr_status": "FAIL:rtl dir missing: rtl/cgra_i64",
    "arr_area_um2": "FAIL:rtl dir missing: rtl/cgra_i64",
@@ -73,7 +74,7 @@
    "arr_fmax_mhz": "FAIL:rtl dir missing: rtl/cgra_i64",
    "arr_macro_cnt": 0,
    "x_area_pe": 2.970447471468255,
-   "x_fmax_pe": 0.7657186633591128,
+   "x_fmax_pe": 0.7575178935594734,
    "x_area_arr": null,
    "x_fmax_arr": null
   }

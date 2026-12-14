@@ -36,6 +36,7 @@ MACRO_AREA_UM2 = 17301.438
 AREA_RE = re.compile(r"Chip area for module '[^']*'\s*:\s*([0-9.eE+\-]+)")
 CELLS_RE = re.compile(r"Number of cells:\s*(\d+)")
 MACRO_RE = re.compile(r"^\s+(fakeram45_\w+)\s+(\d+)\s*$", re.MULTILINE)
+OPENSTA_FREQ_RE = re.compile(r"Freq\(MHz\)\s+([0-9.eE+\-]+)")
 
 
 def read_status(out_dir):
@@ -92,8 +93,14 @@ def _freqs_from(path):
 
 
 def parse_fmax(out_dir, design):
-    # sta.tcl prints report_timing to stdout; iEDA may also write <design>.rpt.
-    freqs = _freqs_from(out_dir / "sta.log")
+    # OpenSTA: sta_opensta.tcl prints a single "Freq(MHz) <value>" line.
+    sta_log = out_dir / "sta.log"
+    if sta_log.is_file():
+        m = OPENSTA_FREQ_RE.search(sta_log.read_text(errors="ignore"))
+        if m:
+            return float(m.group(1))
+    # iEDA: sta.tcl prints report_timing stdout; iEDA may also write <design>.rpt.
+    freqs = _freqs_from(sta_log)
     if not freqs:
         freqs = _freqs_from(out_dir / f"{design}.rpt")
     # The critical (slowest) setup path is the smallest frequency in the table.
@@ -163,6 +170,8 @@ def main():
                     help="ABC retime flag used by syn_dp.tcl (0|1)")
     ap.add_argument("--abc-fast", default="0",
                     help="1 if syn_dp.tcl used `abc -fast` (not timing-driven)")
+    ap.add_argument("--sta-tool", default="opensta",
+                    help="opensta or ieda")
     args = ap.parse_args()
 
     out_root = Path(args.out_root)
@@ -235,6 +244,7 @@ def main():
             "flow": args.flow,
             "retime": args.retime,
             "abc_fast": args.abc_fast,
+            "sta_tool": args.sta_tool,
             "spad_area_um2": args.spad_area_um2,
             "macro_area_um2": MACRO_AREA_UM2,
             "note": "pre-layout (no placement/CTS/RC); ARRAY logic area = "
@@ -258,11 +268,17 @@ def main():
         *(["- `ABC_FAST=1`：ABC 只做快速映射，fmax 不是 timing-driven；"
            "仅用于低内存跑通，不能与 PE 的 timing-driven 结果直接横比。"]
           if args.abc_fast == "1" else []),
-        f"- STA: iEDA pre-layout（无布局/CTS/RC），时钟约束 `{args.clk_mhz} MHz`",
+        f"- STA: {args.sta_tool} pre-layout（无布局/CTS/RC、无 buffer 插入/扇出修复），"
+        f"时钟约束 `{args.clk_mhz} MHz`",
         f"- 基线: int32；生成时间: {doc['meta']['generated']}",
         "- ARRAY 逻辑面积取 `synth_stat.txt` 的 `Chip area`（std cell，不含 "
         "fakeram45 宏）；spad 为 blackbox，按 64-bank 寄存器堆估算单独记账；"
-        "fmax 取 `report_timing` 最差 setup 路径（logic-only，spad 读延迟未建模）",
+        "fmax 取 STA 最差 setup 路径（OpenSTA `report_checks` / iEDA "
+        "`report_timing`，logic-only，spad 读延迟未建模）",
+        *(["- fmax 为 compute 口径：L1 填充路径（`l1_filling` / "
+           "`l1_fill_bank`）已 false-path；原始最差路径约 7.8 MHz"
+           "（46.8 pF 写 mask 扇出）。"]
+          if args.sta_tool == "opensta" else []),
         "",
         "| DP | PE 面积 um² | PE fmax MHz | PE cells | ARRAY 逻辑 um² "
         "| ARRAY spad um² | ARRAY 逻辑+spad um² | ARRAY fmax MHz | ARRAY 宏数 "

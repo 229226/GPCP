@@ -16,7 +16,8 @@
 # Optional env: CLK_FREQ_MHZ (default 500, same as syn/Makefile), OUT_ROOT,
 # STA_JOBS (default 4; 16 threads OOM the 226k-cell array in 10 GB WSL),
 # SPAD_MACRO (default 1: blackbox spad, area added by ppa_report.py),
-# FLOW (default hier for ARRAY; synth = historical flat flow).
+# FLOW (default hier for ARRAY; synth = historical flat flow),
+# STA_TOOL (opensta default, or ieda).
 #
 # Exit code is non-zero only if all three datapaths fail.
 
@@ -32,6 +33,10 @@ JOBS=${JOBS:-$(nproc 2>/dev/null || echo 4)}
 # iEDA's timing/power graph is memory-hungry; 16 threads on the 226k-cell
 # array hit ~9.7 GB RSS and get OOM-killed under the 10 GB WSL limit.
 STA_JOBS=${STA_JOBS:-4}
+# opensta (default) or ieda.  OpenSTA handles the hier netlist that iEDA's
+# link_design panics on; SPAD blackboxes are stripped before OpenSTA.
+STA_TOOL=${STA_TOOL:-opensta}
+OPENSTA=${OPENSTA:-sta}
 OUT_ROOT=${OUT_ROOT:-$ROOT/build/ppa}
 # PPA view: spad is a blackbox; area is added separately by ppa_report.py.
 SPAD_MACRO=${SPAD_MACRO:-1}
@@ -121,14 +126,40 @@ run_one() {
   fi
 
   echo "== [$dp/$top] sta (${sdc#$ROOT/}) =="
-  if ! env -u LD_LIBRARY_PATH CLK_FREQ_MHZ="$CLK_FREQ_MHZ" \
-        OMP_NUM_THREADS="$STA_JOBS" \
-        "$IEDA" -thread_number "$STA_JOBS" -script "$ROOT/syn/sta.tcl" \
-        "$sdc" "$netlist" "$top" "$LIB" "$macrolib" \
-        > "$out/sta.log" 2>&1; then
-    echo "FAIL:sta (see sta.log)" > "$out/status.txt"
-    echo "== [$dp/$top] FAIL: STA =="
-    return 1
+  if [ "$STA_TOOL" = "opensta" ]; then
+    if ! command -v "$OPENSTA" >/dev/null 2>&1; then
+      echo "FAIL:missing OpenSTA ($OPENSTA)" > "$out/status.txt"
+      echo "== [$dp/$top] FAIL: OpenSTA not found =="
+      return 1
+    fi
+    # iEDA/OpenSTA cannot link the SPAD blackbox; timing excludes it.
+    if [ "$spad" = "1" ]; then
+      python3 "$PPA_DIR/strip_spad_bb.py" "$netlist"
+    fi
+    PERIOD=$(awk "BEGIN{printf \"%.6f\", 1000.0/$CLK_FREQ_MHZ}")
+    if ! env -u LD_LIBRARY_PATH NETLIST="$netlist" TOP="$top" LIB="$LIB" \
+          MACRO_LIB="$macrolib" PERIOD="$PERIOD" \
+          "$OPENSTA" -no_splash -threads "$STA_JOBS" -exit "$PPA_DIR/sta_opensta.tcl" \
+          > "$out/sta.log" 2>&1; then
+      echo "FAIL:opensta (see sta.log)" > "$out/status.txt"
+      echo "== [$dp/$top] FAIL: OpenSTA =="
+      return 1
+    fi
+  else
+    if [ ! -x "$IEDA" ]; then
+      echo "FAIL:missing iEDA ($IEDA)" > "$out/status.txt"
+      echo "== [$dp/$top] FAIL: iEDA not found =="
+      return 1
+    fi
+    if ! env -u LD_LIBRARY_PATH CLK_FREQ_MHZ="$CLK_FREQ_MHZ" \
+          OMP_NUM_THREADS="$STA_JOBS" \
+          "$IEDA" -thread_number "$STA_JOBS" -script "$ROOT/syn/sta.tcl" \
+          "$sdc" "$netlist" "$top" "$LIB" "$macrolib" \
+          > "$out/sta.log" 2>&1; then
+      echo "FAIL:sta (see sta.log)" > "$out/status.txt"
+      echo "== [$dp/$top] FAIL: STA =="
+      return 1
+    fi
   fi
 
   echo "OK" > "$out/status.txt"
@@ -154,7 +185,8 @@ python3 "$PPA_DIR/ppa_report.py" \
   --clk-mhz "$CLK_FREQ_MHZ" \
   --abc-d "$ABC_D" \
   --lib "$LIB" \
-  --flow "$FLOW"
+  --flow "$FLOW" \
+  --sta-tool "$STA_TOOL"
 
 # Non-zero only when all three datapaths have no usable result at all.
 [ "$ok_dp" -gt 0 ]
