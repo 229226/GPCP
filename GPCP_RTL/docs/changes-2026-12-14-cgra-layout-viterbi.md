@@ -2,10 +2,12 @@
 
 本文记录本次工作的全部改动、实测证据与遗留项。
 
-> ⚠ **提交范围说明**：当前工作区有 235+ 个改动文件，其中相当一部分是**本次工作之前**就存在的
-> 在途改动（如 `cgracc_target.c` 的 async/2D HAL、`hostgen.py` 的 profile 支持、`sw/soc/Makefile`
-> 的大幅调整）。为避免把无关在途改动混入，本次只提交**完全属于本次工作**的文件；
-> 三个混有他人改动的文件（见 §8）未提交，其属于本次的部分在 §8 给出了逐段摘录。
+> ⚠ **提交范围说明**：当前工作区有 235+ 个改动文件，其中一部分是**本次工作之前**就存在的在途改动。
+> 首个提交（405bb35）只含完全属于本次的文件；随后按确认把承载本次修复的 5 个**混合文件**也一并提交
+> （见 §8）——它们除本次改动外还含此前在途改动（`cgracc_target.c` 的 async/2D/view HAL、
+> `hostgen.py` 的 profile 支持、`sw/soc/Makefile` 与 `wlbench_cgra/Makefile` 的构建调整）。
+> 一并提交是为了让 commit 自洽：布局修复与按页重叠开关的代码正是落在这些文件里。
+> 提交前已验证：42 层 LDPC 42/42 PASS、CRC 通道 PASS、Viterbi 台架 0 mismatch。
 
 ## 1. 概述
 
@@ -110,10 +112,10 @@
 
 PAR>10 后 gcc/cache/IO 争用反超（user 91m→145m），因此脚本默认 `PAR=10`。
 
-## 8. 未提交文件（含本次之外的本地改动）
+## 8. 一并提交的混合文件（含本次之外的本地改动）
 
-以下文件同时含**本次改动**与**在途改动**，为避免混提交，本次未纳入 commit。
-本次属于它们的内容如下，可单独筛选后提交：
+以下 5 个文件同时含**本次改动**与**在途改动**，已按确认一并提交（第二个提交）。
+本次属于它们的内容如下，便于 review 时区分责任：
 
 ### 8.1 `cgracc/cgracc/frontend/llvm.py`（约 14 行）
 
@@ -174,7 +176,7 @@ if (!(dma_overlap_enabled() && (g_dma_pages & (1u << (page & 1u))) == 0u)) {
        include/wl_bitops.h include/wl_viterbi.h \
 ```
 
-（同文件里还有 `GOLDEN_LITE`/`GOLDEN_SMOKE`/`check.py` 等**非本次**改动，故未整体提交。）
+（同文件里还有 `GOLDEN_LITE`/`GOLDEN_SMOKE`/`check.py` 等**非本次**改动，一并提交。）
 
 ## 9. RTL 实测：Viterbi serial vs overlap
 

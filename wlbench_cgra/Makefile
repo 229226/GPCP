@@ -36,7 +36,8 @@ CORE_SRC := core/wl_config.c core/wl_rng.c core/wl_channel.c core/wl_mac.c \
             core/wl_result.c core/wl_bench.c core/wl_crc.c core/wl_ldpc.c \
             core/wl_phy.c core/wl_fixed.c core/wl_fft_cgra.c \
             core/wl_ldpc_cgra.c core/wl_mmse_cgra.c core/wl_demap_cgra.c \
-            core/wl_fft_blk.c core/wl_scalar_blk.c core/wl_map_blk.c
+            core/wl_fft_blk.c core/wl_scalar_blk.c core/wl_map_blk.c \
+            core/wl_bitops.c core/wl_bitops_blk.c core/wl_viterbi.c core/wl_viterbi_blk.c
 
 PROG_SRC := programs/wl_run.c programs/wl_cli.c programs/wl_report.c \
             programs/wl_emit.c programs/wl_fmt.c
@@ -49,6 +50,7 @@ HDR := include/wlbench.h include/wl_phy.h include/wl_ldpc.h \
        include/wl_compat.h include/wl_am.h include/wl_program.h \
        include/wl_fixed.h include/wl_fft_cgra.h include/wl_ldpc_cgra.h \
        include/wl_mmse_cgra.h include/wl_demap_cgra.h include/wl_cgra_blk.h \
+       include/wl_bitops.h include/wl_viterbi.h \
        core/wl_internal.h core/wl_math.h \
        programs/wl_cli.h programs/wl_report.h programs/wl_emit.h \
        programs/wl_fmt.h programs/wl_prog_internal.h am/common/am_sink.h
@@ -102,14 +104,18 @@ GOLDEN_DIR     := testbench/golden
 GOLDEN_DEFAULT := $(GOLDEN_DIR)/default_s20_seed1.txt
 GOLDEN_COMBO   := $(GOLDEN_DIR)/combo-s_s20_seed1.txt
 GOLDEN_MIMO    := $(GOLDEN_DIR)/mimo-4x4_s20_seed1.txt
+GOLDEN_LITE    := $(GOLDEN_DIR)/lite_s2_seed1.txt
+GOLDEN_SMOKE   := $(GOLDEN_DIR)/smoke_s1_seed1.txt
 GOLDEN_SCHEMA  := $(shell cd $(CURDIR) && $(PY) -c \
     "import sys; sys.path.insert(0, 'testbench'); import result_spec as S; print(S.C.SCHEMA)")
 
 golden: $(HOST)
 	@mkdir -p $(GOLDEN_DIR)
-	@for spec in default:20 combo-s:20 mimo-4x4:20; do \
+	@for spec in default:20 combo-s:20 mimo-4x4:20 lite:2 smoke:1; do \
 	  p=$${spec%%:*}; s=$${spec##*:}; \
-	  $(HOST) --preset $$p --slots $$s --seed 1 --quiet \
+	  case $$p in lite) args="--lite" ;; smoke) args="--smoke" ;; \
+	    *) args="--preset $$p --slots $$s" ;; esac; \
+	  $(HOST) $$args --seed 1 --quiet \
 	      --result $(BUILD)/golden_$$p.txt || exit 1; \
 	  { echo "# wlbench result golden: preset=$$p slots=$$s seed=1 schema=$(GOLDEN_SCHEMA)"; \
 	    grep -v '^#' $(BUILD)/golden_$$p.txt; } > $(GOLDEN_DIR)/$${p}_s$${s}_seed1.txt; \
@@ -123,6 +129,10 @@ golden-check: $(HOST)
 	    --args "--preset combo-s --slots 20 --seed 1" --against $(GOLDEN_COMBO)
 	$(PY) testbench/check.py --host $(HOST) \
 	    --args "--preset mimo-4x4 --slots 20 --seed 1" --against $(GOLDEN_MIMO)
+	$(PY) testbench/check.py --host $(HOST) \
+	    --args "--lite" --against $(GOLDEN_LITE)
+	$(PY) testbench/check.py --host $(HOST) \
+	    --args "--smoke" --against $(GOLDEN_SMOKE)
 
 # ---------------------------------------------------------------- v5 preset 门禁
 # 每个真实化维度至少一个代表 preset；combo-s/m/l 覆盖全维度组合（规模递增）。

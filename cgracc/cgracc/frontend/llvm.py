@@ -1116,6 +1116,25 @@ def lower_function(sig: str, body: list[str], name: str,
         if ty.endswith("*") and ty[:-1] in (types or {}):
             struct_words["%" + str(idx)] = type_words((types or {})[ty[:-1]], types or {})
             struct_types["%" + str(idx)] = ty[:-1]
+    # ---- 布局前预扫：常量下标 GEP 的跨度 ----
+    # 主遍历要到布局之后才登记 max_idx，导致「只被常量下标写」的输出参数跨度算成 0 字，
+    # 于是常量区/标量区被排在输出区上（in/out 分离内核必踩：out 与 const 同址）。
+    # 这里在布局前先把参数上的常量 GEP 偏移扫一遍，保证 addr 正确前进。
+    _prescan_hits = 0
+    _param_keys = {"%" + str(_i) for _ty, _i in ptr_params}
+    _gep_re = re.compile(r"getelementptr inbounds (?:double|i32), "
+                         r"(?:double|i32)\* (%[\w.]+), i64 (\d+)")
+    for _blk_lines in blocks.values():
+        for _ln in _blk_lines:
+            _m = _gep_re.search(_ln)
+            if _m is None:
+                continue
+            _pk, _off = _m.group(1), int(_m.group(2))
+            _root = resolve(_pk)          # 参数常被溢出到 alloca，GEP 用的是 load 值
+            if _root in _param_keys:
+                max_idx[_root] = max(max_idx.get(_root, 0), _off)
+                _prescan_hits += 1
+
     addr = BASE_IN
     _regions: list[tuple[int, int]] = []
     for ty, idx in ptr_params:
@@ -1135,6 +1154,10 @@ def lower_function(sig: str, body: list[str], name: str,
         # 记录参数区（st 的 ld 缓存按区失效用：不同参数区不可能别名，
         # 同区内的读写保守失效）
         _regions.append((_base0, addr))
+    if __import__("os").environ.get("CGRA_DBG_LAYOUT"):
+        print("[layout-early] prescan_hits=%d in_base=%s out_base=%s addr_after_params=%d param_keys=%s max_idx=%s"
+              % (_prescan_hits, in_base, out_base, addr, sorted(_param_keys),
+                 {k: v for k, v in max_idx.items() if k in _param_keys}), flush=True)
     saddr = addr
     addr += max(len(scalar_params), 1)
     # 局部数组（alloca）落到参数之后的 spad 暂存区，全局常量表再排后面
@@ -2357,7 +2380,7 @@ def lower_function(sig: str, body: list[str], name: str,
             # `pa[22]+x > pa[23]+y ? ...` 折成单边，换一组输入就错
             # （实测 acs_ab 64 个 max 折丢 6 个，pb[43/49/51] 反相）。
             # 只有无 profile 的推导区间才允许按区间判定比较结果。
-            if info is not None and not hints:
+            if info is not None and not hints and not getattr(em, "fp32", False):
                 va, vb = _operand_v(info[1], vals), _operand_v(info[2], vals)
                 truth = None if va is None or vb is None else _cmp_scan(info[0], va, vb)
                 if truth is not None:
@@ -2396,18 +2419,18 @@ def lower_function(sig: str, body: list[str], name: str,
                     if _ia == _nb and _ib == _na:
                         vals[dst] = em.min(_va, _vb)
                         return
-            if info is not None and is_int:
+            if info is not None and (is_int or getattr(em, "has_minmax", False)):
                 pred, xa, xb = info
                 xa, xb = xa.strip(), xb.strip()
                 ta_, tb_ = tok_a, tok_b
-                if pred in ("sgt", "sge", "ugt", "uge"):
+                if pred in ("sgt", "sge", "ugt", "uge", "ogt", "oge"):
                     if xa == ta_ and xb == tb_:
                         vals[dst] = em.max(pick(ta_), pick(tb_))
                         return
                     if xa == tb_ and xb == ta_:
                         vals[dst] = em.min(pick(ta_), pick(tb_))
                         return
-                elif pred in ("slt", "sle", "ult", "ule"):
+                elif pred in ("slt", "sle", "ult", "ule", "olt", "ole"):
                     if xb == ta_ and xa == tb_:
                         vals[dst] = em.max(pick(ta_), pick(tb_))
                         return

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import os
 import re
+import struct
 
 from .frontend.llvm import _params
 
@@ -46,6 +47,17 @@ def _sym(name: str) -> str:
 def _ptag(key: str) -> str:
     d = "".join(c for c in key if c.isdigit())
     return "P" + (d or "0")
+
+
+def _enter_kernel_lines(name: str) -> list[str]:
+    """CGRA_KERNEL_PROFILE 下把「当前内核」告诉 VP，供 busy 分解归账；
+    未定义宏时生成物与旧版逐字相同。"""
+    return [
+        "#ifdef CGRA_KERNEL_PROFILE",
+        '    { extern void gpcp_vp_enter_kernel(const char *); '
+        'gpcp_vp_enter_kernel("%s"); }' % name,
+        "#endif",
+    ]
 
 
 def _ret_type(sig: str) -> str:
@@ -92,6 +104,10 @@ def _layout(lang) -> dict:
     dyn_end = in_base
     for k, b in lang.inputs.items():
         dyn_end = max(dyn_end, b + lang.input_words.get(k, 0))
+    # 输出区也在动态前缀里：in/out 分离的内核若只算 inputs，常量区会从 in_end
+    # 开始，正好压在输出区上（out 与 const 同址 → 输出逐字覆盖常量）。
+    for k, b in lang.outputs.items():
+        dyn_end = max(dyn_end, b + lang.output_words.get(k, 0))
     if lang.scalars:
         dyn_end = max(dyn_end, max(lang.scalars.values()) + 1)
     # 局部数组每次调用前清零（旧行为是整块缓冲清零）；把它并入动态前缀。
@@ -519,7 +535,7 @@ def _emit_output_writeback(out: list[str], lang, sym: str, param_types: dict,
 
 
 def render(kernels: list[dict], header: str = "kernels.h",
-           spad_words: int = DEFAULT_SPAD_WORDS) -> str:
+           spad_words: int = DEFAULT_SPAD_WORDS, float32: bool = False) -> str:
     """生成主机桩。
 
     `spad_words` 来自目标模型（spad 总字数），只用于校验内核 ABI 是否越界。
@@ -585,6 +601,48 @@ def render(kernels: list[dict], header: str = "kernels.h",
         _rt_lines.append(" * 未填则内核读到 0，结果会静默出错。")
         _rt_lines.append(" */")
         _rt_lines.append("")
+
+    if float32:
+        # fp32 数据通路：host ABI 位型直传（double↔float32），忽略 Q。
+        _qenc_lines = [
+            "static uint32_t q_enc(double x, int q)",
+            "{",
+            "    float f = (float)x;",
+            "    uint32_t u;",
+            "    (void)q;",
+            "    memcpy(&u, &f, sizeof f);",
+            "    return u;",
+            "}",
+            "static double q_dec(uint32_t u, int q)",
+            "{",
+            "    float f;",
+            "    (void)q;",
+            "    memcpy(&f, &u, sizeof f);",
+            "    return (double)f;",
+            "}",
+            "",
+        ]
+    else:
+        _qenc_lines = [
+            "static uint32_t q_enc(double x, int q)",
+            "{",
+            "    double v = x * q_pow2(q), r;",
+            "    r = (v >= 0.0) ? (v + 0.5) : (v - 0.5);",
+            "    if (r > 2147483647.0) { cgracc_stub_sat++; return 0x7FFFFFFFu; }",
+            "    if (r < -2147483648.0) { cgracc_stub_sat++; return 0x80000000u; }",
+            "    {",
+            "        int32_t iv = (int32_t)r;",
+            "        uint32_t a = (iv < 0) ? (uint32_t)(-(int64_t)iv) : (uint32_t)iv;",
+            "        if (a > cgracc_stub_max) cgracc_stub_max = a;",
+            "        return (uint32_t)iv;",
+            "    }",
+            "}",
+            "static double q_dec(uint32_t u, int q)",
+            "{",
+            "    return (double)(int32_t)u * q_pow2(-q);",
+            "}",
+            "",
+        ]
 
     out = [
         "/* 由 cgracc 生成，勿手改：内核的主机调用桩。",
@@ -661,25 +719,7 @@ def render(kernels: list[dict], header: str = "kernels.h",
         "    return c.d;",
         "}",
         "",
-        "static uint32_t q_enc(double x, int q)",
-        "{",
-        "    double v = x * q_pow2(q), r;",
-        "    r = (v >= 0.0) ? (v + 0.5) : (v - 0.5);",
-        "    if (r > 2147483647.0) { cgracc_stub_sat++; return 0x7FFFFFFFu; }",
-        "    if (r < -2147483648.0) { cgracc_stub_sat++; return 0x80000000u; }",
-        "    {",
-        "        int32_t iv = (int32_t)r;",
-        "        uint32_t a = (iv < 0) ? (uint32_t)(-(int64_t)iv) : (uint32_t)iv;",
-        "        if (a > cgracc_stub_max) cgracc_stub_max = a;",
-        "        return (uint32_t)iv;",
-        "    }",
-        "}",
-        "",
-        "static double q_dec(uint32_t u, int q)",
-        "{",
-        "    return (double)(int32_t)u * q_pow2(-q);",
-        "}",
-        "",
+        *_qenc_lines,
         "/* 运行期全局表按字节地址取值（表在源码里是 double/结构体数组，",
         " * 桩只知道 spad 字布局，用 memcpy 避免对齐/别名问题）。 */",
         "static double q_rd_f64(const void *p)",
@@ -761,10 +801,17 @@ def render(kernels: list[dict], header: str = "kernels.h",
             out.append("static const uint32_t cgracc_const_%s[%d]"
                        " __attribute__((aligned(8))) = {" % (sym, const_span))
             for a in range(split, split + const_span):
-                qq = lang.scales.get(a) if a in lang.consts else None
-                raw = (int(round(lang.consts[a] * (1 << qq))) & 0xFFFFFFFF
-                       if qq is not None else 0)
-                note = ("const Q%d" % qq) if qq is not None else "零填充/输出区"
+                if a in lang.consts and float32:
+                    raw = struct.unpack("<I", struct.pack(
+                        "<f", float(lang.consts[a])))[0]
+                    note = "const fp32"
+                elif a in lang.consts:
+                    qq = lang.scales.get(a)
+                    raw = int(round(lang.consts[a] * (1 << qq))) & 0xFFFFFFFF
+                    note = "const Q%d" % qq
+                else:
+                    raw = 0
+                    note = "零填充/输出区"
                 out.append("    0x%08xu,   /* spad[%d] %s */" % (raw, a, note))
             out.append("};")
             out.append("")
@@ -792,6 +839,7 @@ def render(kernels: list[dict], header: str = "kernels.h",
                    if c_ret == "void" else
                    "%s %s(%s)" % (c_ret, name, ", ".join(decl)))
         out.append("{")
+        out.extend(_enter_kernel_lines(name))
         out.append("    int i, s;")
         rt_expr = getattr(lang, "trip_expr", None)
         if rt_expr:
@@ -1169,6 +1217,7 @@ def render(kernels: list[dict], header: str = "kernels.h",
             # ---- upload：常量/IMEM/输入搬运（不启动阵列）----
             out.append("int %s_async_upload(%s)" % (sym, async_sig))
             out.append("{")
+            out.extend(_enter_kernel_lines(name))
             out.append("    int i;")
             out.append("    uint32_t pg = (uint32_t)(page & 1);")
             out.append("    uint32_t *cin = cgracc_async_%s_in[pg];" % sym)
@@ -1223,6 +1272,7 @@ def render(kernels: list[dict], header: str = "kernels.h",
             # ---- run：非阻塞启动阵列（输入已在 spad 本页）----
             out.append("int %s_async_run(int page)" % sym)
             out.append("{")
+            out.extend(_enter_kernel_lines(name))
             out.append("    uint32_t pg = (uint32_t)(page & 1);")
             out.append("    cgracc_target_set_view(CGRA_TARGET_BASE, pg);")
             if hw_loop:
@@ -1241,6 +1291,7 @@ def render(kernels: list[dict], header: str = "kernels.h",
             # ---- wait：收敛阵列与 DMA ----
             out.append("int %s_async_wait(int page)" % sym)
             out.append("{")
+            out.extend(_enter_kernel_lines(name))
             out.append("    cgracc_target_set_view(CGRA_TARGET_BASE, (uint32_t)(page & 1));")
             out.append("    if (cgracc_target_wait(CGRA_TARGET_BASE))")
             out.append("        { cgracc_stub_err++; return -1; }")
@@ -1253,6 +1304,7 @@ def render(kernels: list[dict], header: str = "kernels.h",
             # ---- fetch：DMA 下载本页输出并回写调用者参数 ----
             out.append("int %s_async_fetch(%s)" % (sym, async_sig))
             out.append("{")
+            out.extend(_enter_kernel_lines(name))
             out.append("    int i;")
             out.append("    uint32_t pg = (uint32_t)(page & 1);")
             out.append("    uint32_t *cout = cgracc_async_%s_out[pg];" % sym)
@@ -1330,6 +1382,7 @@ def render(kernels: list[dict], header: str = "kernels.h",
             out.append(" * DMA 预取第 k+1 批（另一页）与第 k 批的阵列计算重叠。 */")
             out.append("void %s_stream(%s)" % (sym, sig))
             out.append("{")
+            out.extend(_enter_kernel_lines(name))
             out.append("    static uint32_t st_in[2][%d] __attribute__((aligned(8)));"
                        % max(dyn_span, 1))
             out.append("    static uint32_t st_out[2][%d] __attribute__((aligned(8)));"
