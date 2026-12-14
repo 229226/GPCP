@@ -38,7 +38,7 @@
 
 typedef struct {
     uint32_t bg, zc, rows, cols, kb, nb;
-    const uint32_t *prog;
+    const unsigned long long *prog;  /* 生成头用 unsigned long long；与 uint64_t 同宽 */
     uint32_t cycles, in_flat, in_words, cw_flat, cw_words, syn_flat, syn_words,
              out_words;
 } enc_img_t;
@@ -98,7 +98,7 @@ static int dma_wait(void)
 static void array_run(const enc_img_t *im)
 {
     uint32_t g = 0;
-    if (gpcp_cgra_imem_load(CGRA_BASE, im->prog, im->cycles * 16u) != 0) {
+    if (gpcp_cgra_imem_load(CGRA_BASE, (const uint64_t *)im->prog, im->cycles * 16u) != 0) {
         errors++;
         return;
     }

@@ -434,9 +434,11 @@ def check(mc, bg, zc, seeds=(1, 2, 3), kbu_list=None):
 
 # ---------------------------------------------------------------- 头文件
 def _fmt_words(words):
+    # 指令 > 32 位（LD/ST 的 op 在 bit33:30），必须 64 位字面量 + unsigned long long：
+    # 用 unsigned int 会静默截断高 4 位（实测 -Woverflow：0x203410014 -> 0x03410014）。
     out = []
     for i, w in enumerate(words):
-        out.append(f"0x{w:08x}u,")
+        out.append(f"0x{w:08x}ull,")
         if (i + 1) % 8 == 0:
             out.append("\n")
     return "".join(out)
@@ -480,7 +482,7 @@ def write_header(path, name, mc, lay):
         f.write(f"#define {S}_SYN_WORDS {rows}u\n")
         f.write(f"#define {S}_OUT_WORDS {cols * nb + rows}u\n")
         f.write(f"#define {S}_MASK      0x{lay['mask']:08x}u\n\n")
-        f.write(f"static const unsigned int {S.lower()}_prog[{mc.cycles * NPES}]\n"
+        f.write(f"static const unsigned long long {S.lower()}_prog[{mc.cycles * NPES}]\n"
                 f"    __attribute__((aligned(8))) = {{\n")
         f.write(_fmt_words(mc.build()))
         f.write("\n};\n\n#endif\n")
