@@ -16,9 +16,11 @@ module cgra_spad_rowarch (
     input  logic        rst_n,
 
     input  logic        pe_rd_v [0:15],
+    input  logic        pe_rd_pg [0:15],
     input  logic [4:0]  pe_rd_pb [0:15],
     input  logic [4:0]  pe_rd_pw [0:15],
     input  logic        pe_wr_v [0:15],
+    input  logic        pe_wr_pg [0:15],
     input  logic [4:0]  pe_wr_pb [0:15],
     input  logic [4:0]  pe_wr_pw [0:15],
     input  logic [31:0] pe_wdata [0:15],
@@ -68,94 +70,94 @@ module cgra_spad_rowarch (
   logic [31:0] bank_wr_data [0:COPIES-1][0:31];
   logic        bank_wr_en   [0:COPIES-1][0:31];
 
-  // Registered read grant (stage 1) and stage-2 PE read data.
-  logic [3:0]  rd_sel_q [0:ROWS-1][0:LBANKS-1];
-  logic [31:0] rd_data_q [0:ROWS-1][0:LBANKS-1];
+  // Registered read grant (stage 1), indexed by page/row/local-bank/q.
+  logic [3:0]  rd_sel_q [0:1][0:ROWS-1][0:LBANKS-1];
+  logic [31:0] rd_data_q [0:1][0:ROWS-1][0:LBANKS-1];
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
-      for (int r = 0; r < ROWS; r++)
-        for (int b = 0; b < LBANKS; b++) begin
-          rd_sel_q[r][b]  <= 4'd0;
-          rd_data_q[r][b] <= 32'd0;
-        end
+      for (int p = 0; p < 2; p++)
+        for (int r = 0; r < ROWS; r++)
+          for (int b = 0; b < LBANKS; b++) begin
+            rd_sel_q[p][r][b]  <= 4'd0;
+            rd_data_q[p][r][b] <= 32'd0;
+          end
     end else begin
-      for (int r = 0; r < ROWS; r++)
-        for (int b = 0; b < LBANKS; b++) begin
-          rd_sel_q[r][b] <= 4'd0;
-          for (int q = 0; q < 4; q++)
-            if (pe_rd_v[r*4+q] && (pe_rd_pb[r*4+q][3:2] == 2'(r)) &&
-                (pe_rd_pb[r*4+q][1:0] == 2'(b)))
-              rd_sel_q[r][b] <= 4'(1 << q);
-        end
+      for (int p = 0; p < 2; p++)
+        for (int r = 0; r < ROWS; r++)
+          for (int b = 0; b < LBANKS; b++) begin
+            rd_sel_q[p][r][b] <= 4'd0;
+            for (int q = 0; q < 4; q++)
+              if (pe_rd_v[r*4+q] && (pe_rd_pg[r*4+q] == 1'(p)) &&
+                  (pe_rd_pb[r*4+q][3:2] == 2'(r)) &&
+                  (pe_rd_pb[r*4+q][1:0] == 2'(b)))
+                rd_sel_q[p][r][b] <= 4'(1 << q);
+          end
     end
   end
 
-  // Per row, per local bank: 4:1 priority read/write arbitration.
+  // Per page, per row, per local bank: 4:1 priority read/write arbitration.
   generate
-    for (genvar r = 0; r < ROWS; r++) begin : g_row
-      for (genvar b = 0; b < LBANKS; b++) begin : g_bank
-        logic [5:0] rd_word;
-        logic       rd_v;
-        logic [5:0] wr_word;
-        logic       wr_v;
-        logic [31:0] wr_data_b;
-        logic [3:0]  rq;
-        always_comb begin
-          rd_word = 6'd0;
-          rd_v    = 1'b0;
-          wr_word = 6'd0;
-          wr_v    = 1'b0;
-          wr_data_b = 32'd0;
-          // read: fixed PE priority q=0..3
-          for (int q = 0; q < 4; q++) begin
-            if (!rd_v && pe_rd_v[r*4+q] &&
-                (pe_rd_pb[r*4+q][3:2] == 2'(r)) &&
-                (pe_rd_pb[r*4+q][1:0] == 2'(b))) begin
-              rd_v = 1'b1;
-              rd_word = {pe_rd_pb[r*4+q][4], pe_rd_pw[r*4+q]};
+    for (genvar pg = 0; pg < 2; pg++) begin : g_page
+      for (genvar r = 0; r < ROWS; r++) begin : g_row
+        for (genvar b = 0; b < LBANKS; b++) begin : g_bank
+          localparam int BIDX = pg*16 + r*LBANKS + b;
+          logic [5:0] rd_word;
+          logic       rd_v;
+          logic [5:0] wr_word;
+          logic       wr_v;
+          logic [31:0] wr_data_b;
+          always_comb begin
+            rd_word = 6'd0;
+            rd_v    = 1'b0;
+            wr_word = 6'd0;
+            wr_v    = 1'b0;
+            wr_data_b = 32'd0;
+            for (int q = 0; q < 4; q++) begin
+              if (!rd_v && pe_rd_v[r*4+q] && (pe_rd_pg[r*4+q] == 1'(pg)) &&
+                  (pe_rd_pb[r*4+q][3:2] == 2'(r)) &&
+                  (pe_rd_pb[r*4+q][1:0] == 2'(b))) begin
+                rd_v = 1'b1;
+                rd_word = {pe_rd_pb[r*4+q][4], pe_rd_pw[r*4+q]};
+              end
             end
-          end
-          // write: fixed PE priority q=0..3
-          for (int q = 0; q < 4; q++) begin
-            if (!wr_v && pe_wr_v[r*4+q] &&
-                (pe_wr_pb[r*4+q][3:2] == 2'(r)) &&
-                (pe_wr_pb[r*4+q][1:0] == 2'(b))) begin
+            for (int q = 0; q < 4; q++) begin
+              if (!wr_v && pe_wr_v[r*4+q] && (pe_wr_pg[r*4+q] == 1'(pg)) &&
+                  (pe_wr_pb[r*4+q][3:2] == 2'(r)) &&
+                  (pe_wr_pb[r*4+q][1:0] == 2'(b))) begin
+                wr_v = 1'b1;
+                wr_word = {pe_wr_pb[r*4+q][4], pe_wr_pw[r*4+q]};
+                wr_data_b = pe_wdata[r*4+q];
+              end
+            end
+            // Host/DMA write ports: page/row/local bank decode.
+            if (host_sp_we && (host_bank[5] == 1'(pg)) &&
+                (host_bank[3:2] == 2'(r)) && (host_bank[1:0] == 2'(b))) begin
               wr_v = 1'b1;
-              wr_word = {pe_wr_pb[r*4+q][4], pe_wr_pw[r*4+q]};
-              wr_data_b = pe_wdata[r*4+q];
+              wr_word = {host_bank[4], host_word};
+              wr_data_b = wr_data;
+            end
+            if (dma_we0 && (dma_page == 1'(pg)) &&
+                (dma_wr_pb0[3:2] == 2'(r)) && (dma_wr_pb0[1:0] == 2'(b))) begin
+              wr_v = 1'b1;
+              wr_word = {dma_wr_pb0[4], dma_wr_pw0};
+              wr_data_b = dma_wdata0;
+            end
+            if (dma_we1 && (dma_page == 1'(pg)) &&
+                (dma_wr_pb1[3:2] == 2'(r)) && (dma_wr_pb1[1:0] == 2'(b))) begin
+              wr_v = 1'b1;
+              wr_word = {dma_wr_pb1[4], dma_wr_pw1};
+              wr_data_b = dma_wdata1;
             end
           end
-          // host/DMA are serialized to row 0 only in this synthesis PoC;
-          // each row still has its own local write port.
-          if (r == 0 && host_sp_we && (host_bank[3:2] == 2'(r)) &&
-              (host_bank[1:0] == 2'(b))) begin
-            wr_v = 1'b1;
-            wr_word = {host_bank[4], host_word};
-            wr_data_b = wr_data;
-          end
-          if (r == 0 && dma_we0 && (dma_page == 1'b0) &&
-              (dma_wr_pb0[3:2] == 2'(r)) &&
-              (dma_wr_pb0[1:0] == 2'(b))) begin
-            wr_v = 1'b1;
-            wr_word = {dma_wr_pb0[4], dma_wr_pw0};
-            wr_data_b = dma_wdata0;
-          end
-          if (r == 0 && dma_we1 && (dma_page == 1'b0) &&
-              (dma_wr_pb1[3:2] == 2'(r)) &&
-              (dma_wr_pb1[1:0] == 2'(b))) begin
-            wr_v = 1'b1;
-            wr_word = {dma_wr_pb1[4], dma_wr_pw1};
-            wr_data_b = dma_wdata1;
-          end
+          assign bank_rd_addr[0][BIDX] = {26'd0, rd_word};
+          assign bank_rd_addr[1][BIDX] = {26'd0, rd_word};
+          assign bank_wr_addr[0][BIDX] = {26'd0, wr_word};
+          assign bank_wr_addr[1][BIDX] = {26'd0, wr_word};
+          assign bank_wr_data[0][BIDX] = wr_data_b;
+          assign bank_wr_data[1][BIDX] = wr_data_b;
+          assign bank_wr_en[0][BIDX]   = wr_v;
+          assign bank_wr_en[1][BIDX]   = wr_v;
         end
-        assign bank_rd_addr[0][r*LBANKS+b] = {26'd0, rd_word};
-        assign bank_rd_addr[1][r*LBANKS+b] = {26'd0, rd_word};
-        assign bank_wr_addr[0][r*LBANKS+b] = {26'd0, wr_word};
-        assign bank_wr_addr[1][r*LBANKS+b] = {26'd0, wr_word};
-        assign bank_wr_data[0][r*LBANKS+b] = wr_data_b;
-        assign bank_wr_data[1][r*LBANKS+b] = wr_data_b;
-        assign bank_wr_en[0][r*LBANKS+b]   = wr_v;
-        assign bank_wr_en[1][r*LBANKS+b]   = wr_v;
       end
     end
   endgenerate
@@ -183,8 +185,8 @@ module cgra_spad_rowarch (
     for (int p = 0; p < 16; p++) begin
       pe_rdata_sp[p] = 32'd0;
       for (int b = 0; b < LBANKS; b++)
-        if (rd_sel_q[p/4][b][p%4])
-          pe_rdata_sp[p] = bank_rd_data[p%2][(p/4)*LBANKS+b];
+        if (rd_sel_q[pe_rd_pg[p]][p/4][b][p%4])
+          pe_rdata_sp[p] = bank_rd_data[p%2][pe_rd_pg[p]*16 + (p/4)*LBANKS+b];
     end
   end
 
@@ -193,7 +195,7 @@ module cgra_spad_rowarch (
     host_rd_data = 32'd0;
     if (host_rd_v && (host_rd_bank[3:2] < 2'(ROWS)) &&
         (host_rd_bank[1:0] < 2'(LBANKS)))
-      host_rd_data = bank_rd_data[0][{host_rd_bank[3:2], host_rd_bank[1:0]}];
+      host_rd_data = bank_rd_data[0][host_rd_bank[5]*16 + host_rd_bank[3:2]*4 + host_rd_bank[1:0]];
   end
 
   assign dma_rd_data0 = 32'd0;

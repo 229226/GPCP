@@ -334,8 +334,8 @@ module cgra_array (
   cgra_spad_rowarch u_spad_rowarch (
       .clk(clk),
       .rst_n(rst_n),
-      .pe_rd_v(pe_rd_v), .pe_rd_pb(pe_rd_pb), .pe_rd_pw(pe_rd_pw),
-      .pe_wr_v(pe_wr_v), .pe_wr_pb(pe_wr_pb), .pe_wr_pw(pe_wr_pw),
+      .pe_rd_v(pe_rd_v), .pe_rd_pg(pe_rd_pg), .pe_rd_pb(pe_rd_pb), .pe_rd_pw(pe_rd_pw),
+      .pe_wr_v(pe_wr_v), .pe_wr_pg(pe_wr_pg), .pe_wr_pb(pe_wr_pb), .pe_wr_pw(pe_wr_pw),
       .pe_wdata(pe_wdata), .pe_rdata_sp(pe_rdata_sp),
       .dma_re(dma_re), .dma_page(dma_page),
       .dma_rd_pb0(dma_rd_pb0), .dma_rd_pw0(dma_rd_pw0),
