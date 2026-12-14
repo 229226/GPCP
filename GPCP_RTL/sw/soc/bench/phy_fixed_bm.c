@@ -1,5 +1,10 @@
 /* phy_fixed_bm.c —— 定点 PHY 链路在 GPCP 上的运行验证（正式 bench）。
  *
+ * ⚠ 当前不可构建：本台架调用 wl_phy_link_fx()（定点整链入口），该函数已随
+ *   float/fixed 拆分从 wlbench/core/wl_phy_fixed.c 中移除，现只剩 wl_phy_fft_fx /
+ *   wl_phy_init_fx。要恢复需按 wl_phy_link()/wl_phy_rx() 的新接口重写整链。
+ *   因此已从 PROGS 移出，避免 make all 长期断在这一个文件上。
+ *
  * 链路：CRC24 -> 卷积编码 -> 速率匹配 -> Gold 加扰 -> 16QAM
  *       -> IFFT -> CP -> TDL 三径 -> 噪声 -> FFT -> DMRS LS 估计
  *       -> MMSE 均衡 -> LLR -> 解扰 -> 解速率匹配 -> Viterbi -> CRC
@@ -13,9 +18,10 @@
 #include <stdint.h>
 #include <stddef.h>
 
-/* Makefile 的规则只编译单个 .c，所以把定点实现直接包含进来。
+/* Makefile 的规则只编译单个 .c，所以把定点实现直接包含进来（实现位于 wlbench/core/，
+ * 变体 wlbench_cgra/core/ 下有逐字相同的副本）。
  * 它只依赖 wl_math.h（static inline），不需要 libm。 */
-#include "../../../wlbench/src/wl_phy_fixed.c"
+#include "../../../wlbench/core/wl_phy_fixed.c"
 
 #define RESULT_BASE 0x80300000u
 #define EXIT_ADDR   0x40010000u

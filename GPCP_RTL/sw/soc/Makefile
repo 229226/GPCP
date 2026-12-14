@@ -28,7 +28,8 @@ BUILD ?= ../../build/sw
 BENCH := bench
 VPATH := bench:gen:stages:ops:lib
 
-PROGS := cgra_bm dma_bm irq_bm ring_bm parallel_bm rxchain_bm fft_bm slot_rtos sync_bm sss_bm polar_sc_bm ssb_bm ssb_fft_bm ssb_slot_bm fftprobe_bm ssb_fid_bm pdsch_bm pdsch_bg2_bm pdsch_bn1_bm pdsch_gather_bm pdsch_iter_bm pdsch_full_bm pdsch_harq_bm pdcch_bm pdcch_loop_bm link_e2e_bm pusch_bm sib1_bm pucch_bm prach_bm pdsch_16qam_bm pdsch_64qam_bm pusch_tp_bm csi_bm mimo_ce_bm mimo_bm prach_cgra_bm pdsch_zc64_bm pdsch_bg1_bm pbch_tx_bm pbch_pack_bm ifft_bm overhead_bm ssb_tx_bm ldpc_enc_bm ldpc_enc_cgra_bm dl_mod_bm pdcch_tx_bm pdsch_loop_bm new_kernels_bm cgracc_dot_bm phy_fixed_bm wl_blkops_bm wl_vitovl_bm
+PROGS := cgra_bm dma_bm irq_bm ring_bm parallel_bm rxchain_bm fft_bm slot_rtos sync_bm sss_bm polar_sc_bm ssb_bm ssb_fft_bm ssb_slot_bm fftprobe_bm ssb_fid_bm pdsch_bm pdsch_bg2_bm pdsch_bn1_bm pdsch_gather_bm pdsch_iter_bm pdsch_full_bm pdsch_harq_bm pdcch_bm pdcch_loop_bm link_e2e_bm pusch_bm sib1_bm pucch_bm prach_bm pdsch_16qam_bm pdsch_64qam_bm pusch_tp_bm csi_bm mimo_ce_bm mimo_bm prach_cgra_bm pdsch_zc64_bm pdsch_bg1_bm pbch_tx_bm pbch_pack_bm ifft_bm overhead_bm ssb_tx_bm ldpc_enc_bm ldpc_enc_cgra_bm dl_mod_bm pdcch_tx_bm pdsch_loop_bm new_kernels_bm cgracc_dot_bm wl_blkops_bm wl_vitovl_bm
+# 注：phy_fixed_bm 已移出 —— 它调用的 wl_phy_link_fx 已从 wl_phy_fixed.c 移除（见该文件头）。
 
 # ---- wlbench 混合构建：cgracc 产物 + 弱符号替换 ----
 # 编译器（cgracc）先跑：
