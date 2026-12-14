@@ -93,7 +93,12 @@ module cgra_array (
   // 物理 bank；M 把跨逻辑 bank 的固定步长访问打散。M 由
   // FFT / PDSCH-full / pss_corr / sss_corr 的真实访问序列求解得到
   // （每个物理 bank 每拍 <=1 个不同字），仿真断言见文件末尾。
+`ifndef SPAD_MACRO
+  // Functional / simulation view: the real 64-bank array.
+  // PPA view (SPAD_MACRO=1) replaces it with spad_bank_bb instances so that
+  // storage is accounted separately and never expanded by proc_mux.
   logic [31:0] spad [0:BANKS-1][0:SW-1];
+`endif
 
   function automatic logic [4:0] spad_hash(input logic [4:0] lb);
     spad_hash = (lb[0] ? 5'd14 : 5'd0) ^ (lb[1] ? 5'd25 : 5'd0) ^
@@ -320,41 +325,61 @@ module cgra_array (
   logic [31:0] bank_wr_data [0:BANKS-1];
   logic        bank_wr_en   [0:BANKS-1];
 
+  logic bank_rd_conflict [0:BANKS-1];
+  logic bank_wr_conflict [0:BANKS-1];
+  logic bank_same_word_wr [0:BANKS-1];
+
   always_comb begin
     spad_rd_conflict  = 1'b0;
     spad_wr_conflict  = 1'b0;
     spad_same_word_wr = 1'b0;
-
     for (int b = 0; b < BANKS; b++) begin
-      automatic logic [5:0] bb = b[5:0];
-      automatic logic [4:0] pb = b[4:0];
-      automatic logic       pg = b[5];
+      spad_rd_conflict  |= bank_rd_conflict[b];
+      spad_wr_conflict  |= bank_wr_conflict[b];
+      spad_same_word_wr |= bank_same_word_wr[b];
+    end
+  end
+
+  // One always_comb per physical bank.  A single 64-iteration always_comb
+  // became a 51k-signal process in Yosys proc_mux (quadratic in process
+  // size), which dominated array synthesis time.  Per-bank blocks are
+  // electrically identical and keep every process small.
+  generate
+    for (genvar gb = 0; gb < BANKS; gb++) begin : g_bank_port
+      always_comb begin
+      automatic logic [5:0] bb = gb[5:0];
+      automatic logic [4:0] pb = gb[4:0];
+      automatic logic       pg = gb[5];
       automatic logic       found;
       automatic logic [4:0] rw;
       automatic logic       rv;
       automatic logic [4:0] ww;
       automatic logic       wv;
 
+      bank_rd_conflict[gb]  = 1'b0;
+      bank_wr_conflict[gb]  = 1'b0;
+      bank_same_word_wr[gb] = 1'b0;
+
       // ---- read port ----
       // 优先级：DMA/PE 先，主机调试读最后（主机读是 best-effort，不能抢
       // 阵列/拷贝引擎的读口；阵列运行时 CPU 读 spad 会读到当前端口的数据）。
       rv = 1'b0;
       rw = 5'd0;
-      bank_rd_addr[b] = 5'd0;
+      bank_rd_addr[gb] = 5'd0;
       if (dma_re && (dma_page == pg) && (dma_rd_pb0 == pb)) begin
-        if (rv && (dma_rd_pw0 != rw)) spad_rd_conflict = 1'b1;
+        if (rv && (dma_rd_pw0 != rw)) bank_rd_conflict[gb] = 1'b1;
         else begin
           rv = 1'b1;
           rw = dma_rd_pw0;
-          bank_rd_addr[b] = dma_rd_pw0;
+          bank_rd_addr[gb] = dma_rd_pw0;
         end
       end
       if (dma_re && (dma_page == pg) && (dma_rd_pb1 == pb)) begin
-        if (rv && (dma_rd_pw1 != rw)) spad_rd_conflict = 1'b1;
+        if (rv && (dma_rd_pw1 != rw)) bank_rd_conflict[gb] = 1'b1;
         else begin
           rv = 1'b1;
           rw = dma_rd_pw1;
-          bank_rd_addr[b] = dma_rd_pw1;
+          bank_rd_addr[gb] = dma_rd_pw1;
         end
       end
       found = 1'b0;
@@ -362,55 +387,55 @@ module cgra_array (
         if ((pe_rd_pg[p] == pg) && pe_rd_v[p] && (pe_rd_pb[p] == pb)) begin
           if (!found) begin
             found = 1'b1;
-            if (rv && (pe_rd_pw[p] != rw)) spad_rd_conflict = 1'b1;
+            if (rv && (pe_rd_pw[p] != rw)) bank_rd_conflict[gb] = 1'b1;
             else begin
               rv = 1'b1;
               rw = pe_rd_pw[p];
-              bank_rd_addr[b] = pe_rd_pw[p];
+              bank_rd_addr[gb] = pe_rd_pw[p];
             end
           end else if (pe_rd_pw[p] != rw) begin
-            spad_rd_conflict = 1'b1;
+            bank_rd_conflict[gb] = 1'b1;
           end
         end
       if (!rv && host_rd_v && (host_rd_bank == bb)) begin
         rv = 1'b1;
         rw = host_rd_word;
-        bank_rd_addr[b] = host_rd_word;
+        bank_rd_addr[gb] = host_rd_word;
       end
 
       // ---- write port ----
       wv = 1'b0;
       ww = 5'd0;
-      bank_wr_en[b]   = 1'b0;
-      bank_wr_addr[b] = 5'd0;
-      bank_wr_data[b] = 32'd0;
+      bank_wr_en[gb]   = 1'b0;
+      bank_wr_addr[gb] = 5'd0;
+      bank_wr_data[gb] = 32'd0;
       if (host_sp_we && (host_bank == bb)) begin
         wv = 1'b1;
         ww = host_word;
-        bank_wr_en[b]   = 1'b1;
-        bank_wr_addr[b] = host_word;
-        bank_wr_data[b] = wr_data;
+        bank_wr_en[gb]   = 1'b1;
+        bank_wr_addr[gb] = host_word;
+        bank_wr_data[gb] = wr_data;
       end
       if (dma_we0 && (dma_page == pg) && (dma_wr_pb0 == pb)) begin
-        if (wv && (dma_wr_pw0 != ww)) spad_wr_conflict = 1'b1;
-        else if (wv) spad_same_word_wr = 1'b1;
+        if (wv && (dma_wr_pw0 != ww)) bank_wr_conflict[gb] = 1'b1;
+        else if (wv) bank_same_word_wr[gb] = 1'b1;
         else begin
           wv = 1'b1;
           ww = dma_wr_pw0;
-          bank_wr_en[b]   = 1'b1;
-          bank_wr_addr[b] = dma_wr_pw0;
-          bank_wr_data[b] = dma_wdata0;
+          bank_wr_en[gb]   = 1'b1;
+          bank_wr_addr[gb] = dma_wr_pw0;
+          bank_wr_data[gb] = dma_wdata0;
         end
       end
       if (dma_we1 && (dma_page == pg) && (dma_wr_pb1 == pb)) begin
-        if (wv && (dma_wr_pw1 != ww)) spad_wr_conflict = 1'b1;
-        else if (wv) spad_same_word_wr = 1'b1;
+        if (wv && (dma_wr_pw1 != ww)) bank_wr_conflict[gb] = 1'b1;
+        else if (wv) bank_same_word_wr[gb] = 1'b1;
         else begin
           wv = 1'b1;
           ww = dma_wr_pw1;
-          bank_wr_en[b]   = 1'b1;
-          bank_wr_addr[b] = dma_wr_pw1;
-          bank_wr_data[b] = dma_wdata1;
+          bank_wr_en[gb]   = 1'b1;
+          bank_wr_addr[gb] = dma_wr_pw1;
+          bank_wr_data[gb] = dma_wdata1;
         end
       end
       found = 1'b0;
@@ -418,24 +443,42 @@ module cgra_array (
         if ((pe_wr_pg[p] == pg) && pe_wr_v[p] && (pe_wr_pb[p] == pb)) begin
           if (!found) begin
             found = 1'b1;
-            if (wv && (pe_wr_pw[p] != ww)) spad_wr_conflict = 1'b1;
-            else if (wv) spad_same_word_wr = 1'b1;
+            if (wv && (pe_wr_pw[p] != ww)) bank_wr_conflict[gb] = 1'b1;
+            else if (wv) bank_same_word_wr[gb] = 1'b1;
             else begin
               wv = 1'b1;
               ww = pe_wr_pw[p];
-              bank_wr_en[b]   = 1'b1;
-              bank_wr_addr[b] = pe_wr_pw[p];
-              bank_wr_data[b] = pe_wdata[p];
+              bank_wr_en[gb]   = 1'b1;
+              bank_wr_addr[gb] = pe_wr_pw[p];
+              bank_wr_data[gb] = pe_wdata[p];
             end
           end else if (pe_wr_pw[p] != ww) begin
-            spad_wr_conflict = 1'b1;
+            bank_wr_conflict[gb] = 1'b1;
           end else begin
-            spad_same_word_wr = 1'b1;
+            bank_same_word_wr[gb] = 1'b1;
           end
         end
+      end
     end
-  end
+  endgenerate
 
+
+`ifdef SPAD_MACRO
+  // PPA view: one blackbox bank per physical bank (1R1W).  Area is added
+  // separately by syn/ppa/ppa_report.py; Yosys sees only the port structure.
+  generate
+    for (genvar b = 0; b < BANKS; b++) begin : g_spad_bb
+      spad_bank_bb u_spad_bank (
+          .clk   (clk),
+          .we    (bank_wr_en[b]),
+          .waddr (bank_wr_addr[b]),
+          .wdata (bank_wr_data[b]),
+          .raddr (bank_rd_addr[b]),
+          .rdata (bank_rd_data[b])
+      );
+    end
+  endgenerate
+`else
   // 单写者时钟块 + 每 bank 一个组合读口（1R1W）
   always_ff @(posedge clk) begin
     for (int b = 0; b < BANKS; b++)
@@ -446,6 +489,7 @@ module cgra_array (
     for (int b = 0; b < BANKS; b++)
       bank_rd_data[b] = spad[b][bank_rd_addr[b]];
   end
+`endif
 
   assign dma_rd_data0 = bank_rd_data[{dma_page, dma_rd_pb0}];
   assign dma_rd_data1 = bank_rd_data[{dma_page, dma_rd_pb1}];

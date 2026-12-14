@@ -12,6 +12,8 @@
 #   ABC_D      - ABC delay target (matches syn/Makefile: 1000 / CLK_FREQ_MHZ)
 #   MACRO_LIB  - optional SRAM macro liberty, read as a blackbox library
 #   IMEM_MACRO - 1 to select the explicit fakeram45 IMEM instances
+#   SPAD_MACRO - 1 to replace the inferred spad array with spad_bank_bb
+#                blackboxes (area is added separately by ppa_report.py)
 #
 # Only the *.sv files present in RTL are read: the i64 clone is allowed to
 # drop optional top-level files, and the fixed directory mapping in
@@ -24,6 +26,9 @@ set OUT      $::env(OUT)
 set ABC_D    $::env(ABC_D)
 set MACRO_LIB [expr {[info exists ::env(MACRO_LIB)] ? $::env(MACRO_LIB) : ""}]
 set IMEM_MACRO [expr {[info exists ::env(IMEM_MACRO)] ? $::env(IMEM_MACRO) : 0}]
+# SPAD_MACRO=1 replaces the inferred 64-bank array with spad_bank_bb
+# blackboxes; storage area is accounted separately in ppa_report.py.
+set SPAD_MACRO [expr {[info exists ::env(SPAD_MACRO)] ? $::env(SPAD_MACRO) : 0}]
 
 set SV_FILES [lsort [glob -nocomplain -directory $RTL *.sv]]
 if {[llength $SV_FILES] == 0} {
@@ -36,11 +41,10 @@ if {[llength $SV_FILES] == 0} {
 if {$MACRO_LIB ne ""} {
   yosys read_liberty -lib $MACRO_LIB
 }
-if {$IMEM_MACRO eq "1"} {
-  yosys read_slang --top $DESIGN -DSYNTHESIS -DIMEM_MACRO {*}$SV_FILES
-} else {
-  yosys read_slang --top $DESIGN -DSYNTHESIS {*}$SV_FILES
-}
+set DEFS [list -DSYNTHESIS]
+if {$IMEM_MACRO eq "1"} { lappend DEFS -DIMEM_MACRO }
+if {$SPAD_MACRO eq "1"} { lappend DEFS -DSPAD_MACRO }
+yosys read_slang --top $DESIGN --ignore-initial {*}$DEFS {*}$SV_FILES
 
 yosys proc
 yosys opt

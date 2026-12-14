@@ -13,7 +13,9 @@
 # status.txt - never dropped and never filled with 0.
 #
 # Usage:  bash GPCP_RTL/syn/ppa/run_dp_ppa.sh
-# Optional env: CLK_FREQ_MHZ (default 500, same as syn/Makefile), OUT_ROOT.
+# Optional env: CLK_FREQ_MHZ (default 500, same as syn/Makefile), OUT_ROOT,
+# STA_JOBS (default 4; 16 threads OOM the 226k-cell array in 10 GB WSL),
+# SPAD_MACRO (default 1: blackbox spad, area added by ppa_report.py).
 #
 # Exit code is non-zero only if all three datapaths fail.
 
@@ -26,7 +28,16 @@ PPA_DIR=$SCRIPT_DIR
 CLK_FREQ_MHZ=${CLK_FREQ_MHZ:-500}
 ABC_D=$((1000 / CLK_FREQ_MHZ))
 JOBS=${JOBS:-$(nproc 2>/dev/null || echo 4)}
+# iEDA's timing/power graph is memory-hungry; 16 threads on the 226k-cell
+# array hit ~9.7 GB RSS and get OOM-killed under the 10 GB WSL limit.
+STA_JOBS=${STA_JOBS:-4}
 OUT_ROOT=${OUT_ROOT:-$ROOT/build/ppa}
+# PPA view: spad is a blackbox; area is added separately by ppa_report.py.
+SPAD_MACRO=${SPAD_MACRO:-1}
+# Optional filters: DP_FILTER="i32" RUN_ARR=0 runs only the PE cells.
+DP_FILTER=${DP_FILTER:-"i32 fp32 i64"}
+RUN_PE=${RUN_PE:-1}
+RUN_ARR=${RUN_ARR:-1}
 
 PDK=$ROOT/third_party/pdk/nangate45
 LIB=$PDK/lib/NangateOpenCellLibrary_typical.lib
@@ -59,7 +70,7 @@ EOF
 }
 
 run_one() {
-  local dp=$1 top_key=$2 top=$3 macrolib=$4 imem=$5
+  local dp=$1 top_key=$2 top=$3 macrolib=$4 imem=$5 spad=${6:-0}
   local rtl
   rtl=$(rtl_dir_for "$dp")
   local out=$OUT_ROOT/${dp}_${top_key}
@@ -76,6 +87,7 @@ run_one() {
   echo "== [$dp/$top] synth (${rtl#$ROOT/}) =="
   if ! env -u LD_LIBRARY_PATH DESIGN="$top" RTL="$rtl" LIB="$LIB" OUT="$out" \
         ABC_D="$ABC_D" MACRO_LIB="$macrolib" IMEM_MACRO="$imem" \
+        SPAD_MACRO="$spad" \
         "$YOSYS" -m slang -c "$PPA_DIR/syn_dp.tcl" -l "$out/yosys.log"; then
     echo "FAIL:synth (see yosys.log)" > "$out/status.txt"
     echo "== [$dp/$top] FAIL: synthesis =="
@@ -105,8 +117,8 @@ run_one() {
 
   echo "== [$dp/$top] sta (${sdc#$ROOT/}) =="
   if ! env -u LD_LIBRARY_PATH CLK_FREQ_MHZ="$CLK_FREQ_MHZ" \
-        OMP_NUM_THREADS="$JOBS" \
-        "$IEDA" -thread_number "$JOBS" -script "$ROOT/syn/sta.tcl" \
+        OMP_NUM_THREADS="$STA_JOBS" \
+        "$IEDA" -thread_number "$STA_JOBS" -script "$ROOT/syn/sta.tcl" \
         "$sdc" "$netlist" "$top" "$LIB" "$macrolib" \
         > "$out/sta.log" 2>&1; then
     echo "FAIL:sta (see sta.log)" > "$out/status.txt"
@@ -120,12 +132,12 @@ run_one() {
 }
 
 ok_dp=0
-for dp in i32 fp32 i64; do
+for dp in $DP_FILTER; do
   dp_ok=0
-  # PE: a bare datapath, no IMEM macro library.
-  if run_one "$dp" pe cgra_pe "" 0; then dp_ok=1; fi
-  # ARRAY: cgra_top with the explicit fakeram45 512x64 IMEM instances.
-  if run_one "$dp" arr cgra_top "$MACRO_LIB" 1; then dp_ok=1; fi
+  # PE: a bare datapath, no IMEM macro library and no spad.
+  if [ "$RUN_PE" = 1 ] && run_one "$dp" pe cgra_pe "" 0 0; then dp_ok=1; fi
+  # ARRAY: cgra_top with explicit fakeram45 IMEM/L1 macros and a blackboxed spad.
+  if [ "$RUN_ARR" = 1 ] && run_one "$dp" arr cgra_top "$MACRO_LIB" 1 "$SPAD_MACRO"; then dp_ok=1; fi
   if [ "$dp_ok" -eq 1 ]; then ok_dp=$((ok_dp + 1)); fi
 done
 

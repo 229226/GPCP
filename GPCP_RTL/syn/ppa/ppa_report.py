@@ -20,6 +20,19 @@ DATAPATHS = ("i32", "fp32", "i64")
 BASELINE = "i32"
 TOPS = {"pe": "cgra_pe", "arr": "cgra_top"}
 
+# SPAD is blackboxed in the PPA netlist (SPAD_MACRO=1).  Its area is a
+# separate line item because it is a 64-bank 1R1W register file, not a
+# single-ported SRAM macro:
+#   65,536 bit x 4.522 um2 (DFF_X1)            = 296,354 um2
+#   64 x 32 x 31 x 1.862 um2 (32:1 read mux)   = 118,215 um2
+#   write mux / bank decoder (estimate)         ~85,000 um2
+# The default is a deliberately round ~0.50 mm2; override with
+# --spad-area-um2 when a memory-compiler number is available.
+SPAD_BITS = 64 * 32 * 32
+SPAD_AREA_UM2_DEFAULT = 500_000.0
+# fakeram45_512x64 area from the liberty file.
+MACRO_AREA_UM2 = 17301.438
+
 AREA_RE = re.compile(r"Chip area for module '[^']*'\s*:\s*([0-9.eE+\-]+)")
 CELLS_RE = re.compile(r"Number of cells:\s*(\d+)")
 MACRO_RE = re.compile(r"^\s+(fakeram45_\w+)\s+(\d+)\s*$", re.MULTILINE)
@@ -114,6 +127,13 @@ def fmt(value, spec):
     return str(value)
 
 
+def num(value, spec):
+    """Format a number or return the failure string / n/a unchanged."""
+    if isinstance(value, (int, float)):
+        return format(value, spec)
+    return value if value is not None else "n/a"
+
+
 def ratio(value, base):
     if isinstance(value, (int, float)) and isinstance(base, (int, float)) and base:
         return value / base
@@ -131,6 +151,15 @@ def main():
     ap.add_argument("--lib", default=None)
     ap.add_argument("--rtl-root", default=None,
                     help="project RTL root, used for the rtl_dir column")
+    ap.add_argument("--spad-area-um2", type=float, default=SPAD_AREA_UM2_DEFAULT,
+                    help="SPAD area added to ARRAY rows; default %.0f um2 "
+                         "(64-bank FF register-file estimate)" % SPAD_AREA_UM2_DEFAULT)
+    ap.add_argument("--flow", default="synth",
+                    help="synthesis flow used by syn_dp.tcl (synth|lean)")
+    ap.add_argument("--retime", default="1",
+                    help="ABC retime flag used by syn_dp.tcl (0|1)")
+    ap.add_argument("--abc-fast", default="0",
+                    help="1 if syn_dp.tcl used `abc -fast` (not timing-driven)")
     args = ap.parse_args()
 
     out_root = Path(args.out_root)
@@ -158,6 +187,17 @@ def main():
             x_arr_fmax = 1.0 if arr["status"] == "OK" else None
         rtl_dir = f"rtl/cgra" if dp == "i32" else (
             "rtl/cgra_f32" if dp == "fp32" else "rtl/cgra_i64")
+        arr_ok = arr["status"] == "OK"
+        arr_logic = arr["area_um2"] if arr_ok else arr["status"]
+        arr_spad = args.spad_area_um2 if arr_ok else None
+        arr_macro_cnt = arr["macros"] if arr_ok else None
+        arr_macro_area = (arr_macro_cnt * MACRO_AREA_UM2
+                          if isinstance(arr_macro_cnt, int) else None)
+        arr_total = (arr_logic + arr_spad
+                     if arr_ok and isinstance(arr_logic, (int, float)) else None)
+        arr_total_all = (arr_total + arr_macro_area
+                         if isinstance(arr_total, (int, float)) and
+                            isinstance(arr_macro_area, (int, float)) else None)
         out_rows.append({
             "dp": dp,
             "rtl_dir": rtl_dir,
@@ -166,9 +206,14 @@ def main():
             "pe_fmax_mhz": pe["fmax_mhz"] if pe["status"] == "OK" else pe["status"],
             "pe_cells": pe["cells"],
             "arr_status": arr["status"],
-            "arr_area_um2": arr["area_um2"] if arr["status"] == "OK" else arr["status"],
-            "arr_fmax_mhz": arr["fmax_mhz"] if arr["status"] == "OK" else arr["status"],
-            "arr_macro_cnt": arr["macros"] if arr["status"] == "OK" else "n/a",
+            "arr_area_um2": arr_logic,
+            "arr_logic_um2": arr_logic,
+            "arr_spad_um2": arr_spad,
+            "arr_total_um2": arr_total,
+            "arr_macro_area_um2": arr_macro_area,
+            "arr_total_all_um2": arr_total_all,
+            "arr_fmax_mhz": arr["fmax_mhz"] if arr_ok else arr["status"],
+            "arr_macro_cnt": arr_macro_cnt if arr_macro_cnt is not None else "n/a",
             "x_area_pe": x_pe_area,
             "x_fmax_pe": x_pe_fmax,
             "x_area_arr": x_arr_area,
@@ -183,8 +228,15 @@ def main():
             "abc_d": args.abc_d,
             "clk_mhz": args.clk_mhz,
             "baseline": BASELINE,
-            "note": "pre-layout (no placement/CTS/RC); Chip area excludes "
-                    "fakeram45 macros; fmax = critical setup path Freq(MHz)",
+            "flow": args.flow,
+            "retime": args.retime,
+            "abc_fast": args.abc_fast,
+            "spad_area_um2": args.spad_area_um2,
+            "macro_area_um2": MACRO_AREA_UM2,
+            "note": "pre-layout (no placement/CTS/RC); ARRAY logic area = "
+                    "std-cell Chip area, excludes fakeram45 macros; SPAD is "
+                    "blackboxed and added as a separate register-file estimate; "
+                    "fmax is logic-only (SPAD read delay not modeled)",
         },
         "rows": out_rows,
     }
@@ -197,23 +249,31 @@ def main():
         "# 三数据通路 PPA 对比（int32 / float32 / int64）",
         "",
         f"- PDK: nangate45（`{args.lib or 'NangateOpenCellLibrary_typical.lib'}`）",
-        f"- 综合: yosys + slang + ABC，`ABC_D={args.abc_d}`，flatten 流程",
+        f"- 综合: yosys + slang + ABC，`ABC_D={args.abc_d}`，flow=`{args.flow}`，"
+        f"RETIME={args.retime}，ABC_FAST={args.abc_fast}",
+        *(["- `ABC_FAST=1`：ABC 只做快速映射，fmax 不是 timing-driven；"
+           "仅用于低内存跑通，不能与 PE 的 timing-driven 结果直接横比。"]
+          if args.abc_fast == "1" else []),
         f"- STA: iEDA pre-layout（无布局/CTS/RC），时钟约束 `{args.clk_mhz} MHz`",
         f"- 基线: int32；生成时间: {doc['meta']['generated']}",
-        "- 面积取 `synth_stat.txt` 的 `Chip area`（不含 fakeram45 宏）；"
-        "fmax 取 `report_timing` 最差 setup 路径的 `Freq(MHz)`",
+        "- ARRAY 逻辑面积取 `synth_stat.txt` 的 `Chip area`（std cell，不含 "
+        "fakeram45 宏）；spad 为 blackbox，按 64-bank 寄存器堆估算单独记账；"
+        "fmax 取 `report_timing` 最差 setup 路径（logic-only，spad 读延迟未建模）",
         "",
-        "| DP | PE 面积 um² | PE fmax MHz | PE cells | ARRAY 面积 um² "
-        "| ARRAY fmax MHz | ARRAY 宏数 | x面积(PE) | xfmax(PE) | x面积(ARR) | xfmax(ARR) |",
-        "|---|---|---|---|---|---|---|---|---|---|---|",
+        "| DP | PE 面积 um² | PE fmax MHz | PE cells | ARRAY 逻辑 um² "
+        "| ARRAY spad um² | ARRAY 逻辑+spad um² | ARRAY fmax MHz | ARRAY 宏数 "
+        "| x面积(PE) | xfmax(PE) | x面积(ARR) | xfmax(ARR) |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for r in out_rows:
         md.append(
-            f"| {r['dp']} | {fmt(r['pe_area_um2'], ',.1f')} "
-            f"| {fmt(r['pe_fmax_mhz'], '.1f')} "
-            f"| {fmt(r['pe_cells'], ',d') if isinstance(r['pe_cells'], int) else 'n/a'} "
-            f"| {fmt(r['arr_area_um2'], ',.1f')} "
-            f"| {fmt(r['arr_fmax_mhz'], '.1f')} "
+            f"| {r['dp']} | {num(r['pe_area_um2'], ',.1f')} "
+            f"| {num(r['pe_fmax_mhz'], '.1f')} "
+            f"| {num(r['pe_cells'], ',d')} "
+            f"| {num(r['arr_logic_um2'], ',.1f')} "
+            f"| {num(r['arr_spad_um2'], ',.1f')} "
+            f"| {num(r['arr_total_um2'], ',.1f')} "
+            f"| {num(r['arr_fmax_mhz'], '.1f')} "
             f"| {r['arr_macro_cnt']} "
             f"| {fmt(r['x_area_pe'], '.2f') + 'x' if r['x_area_pe'] else 'n/a'} "
             f"| {fmt(r['x_fmax_pe'], '.2f') + 'x' if r['x_fmax_pe'] else 'n/a'} "
@@ -221,6 +281,27 @@ def main():
             f"| {fmt(r['x_fmax_arr'], '.2f') + 'x' if r['x_fmax_arr'] else 'n/a'} |"
         )
     md += [
+        "",
+        "### ARRAY 面积拆分（um²）",
+        "",
+        "| DP | 逻辑（std cell） | spad（寄存器堆估算） | 逻辑+spad "
+        "| fakeram45 宏 | 合计 |",
+        "|---|---:|---:|---:|---:|---:|",
+    ]
+    for r in out_rows:
+        md.append(
+            f"| {r['dp']} | {num(r['arr_logic_um2'], ',.1f')} "
+            f"| {num(r['arr_spad_um2'], ',.1f')} "
+            f"| {num(r['arr_total_um2'], ',.1f')} "
+            f"| {num(r['arr_macro_area_um2'], ',.1f')} "
+            f"| {num(r['arr_total_all_um2'], ',.1f')} |"
+        )
+    md += [
+        "",
+        f"spad 默认按 64-bank FF 寄存器堆估算 {args.spad_area_um2:,.0f} um²，"
+        "可用 `--spad-area-um2` 替换为 memory compiler 数字；fakeram45 宏按 "
+        f"{MACRO_AREA_UM2:,.0f} um²/个计入合计。`x面积(ARR)` 仍基于逻辑面积，"
+        "spad 为三通路共用，不随 DP 变化。",
         "",
         "失败项以 `FAIL:<原因>` 标注，不省略、不填 0。"
         "倍率仅在两个数据通路对应项均成功时给出。",
