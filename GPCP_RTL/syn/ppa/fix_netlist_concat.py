@@ -116,9 +116,10 @@ def main():
     # OpenSTA's parser also trips on `\escaped_name [hi:lo]` (space before
     # the bit-select); remove that space for escaped identifiers.
     text = path.read_text(errors="ignore")
-    norm = re.sub(r"(\\[^\s]+)\s+\[", r"\1[", text)
-    # OpenSTA also rejects some escaped identifiers containing `.`/`[`/`$`;
-    # replace every escaped identifier with a plain `_esc_N` name globally.
+    # Rename escaped identifiers BEFORE removing the space before bit-selects.
+    # `\name [63:0]` -> token `\name` + range; `\bank[0].lane.blk` -> one
+    # full hierarchical token.  The previous order merged the two cases and
+    # produced invalid names like `_esc_0[0].g_imem_lane[0]...`.
     names = {}
 
     def _rename(match):
@@ -127,7 +128,8 @@ def main():
             names[old] = f"_esc_{len(names)}"
         return names[old]
 
-    norm = re.sub(r"\\[^\s(),;]+", _rename, norm)
+    norm = re.sub(r"\\[^\s]+", _rename, text)
+    norm = re.sub(r"(_esc_\d+)\s+\[", r"\1[", norm)
     if norm != text:
         path.write_text(norm)
     print(f"expanded {expanded} concatenation assigns, skipped {skipped}, "
