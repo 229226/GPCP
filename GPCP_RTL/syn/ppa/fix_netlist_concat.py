@@ -130,6 +130,13 @@ def main():
 
     norm = re.sub(r"\\[^\s]+", _rename, text)
     norm = re.sub(r"(_esc_\d+)\s+\[", r"\1[", norm)
+    # Some expanded partial assigns lost their trailing semicolon.
+    fixed = []
+    for line in norm.splitlines(keepends=True):
+        if line.lstrip().startswith("assign ") and not line.rstrip().endswith(";"):
+            line = line.rstrip() + ";\n"
+        fixed.append(line)
+    norm = "".join(fixed)
     if norm != text:
         path.write_text(norm)
     print(f"expanded {expanded} concatenation assigns, skipped {skipped}, "

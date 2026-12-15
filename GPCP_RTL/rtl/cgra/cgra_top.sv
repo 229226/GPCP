@@ -313,37 +313,40 @@ module cgra_top #(
   // 优先级与下面启动分支一致，保证 busy 拉高的那一拍预取的已经是正确 bank 的
   // 第 0 行（否则会先执行旧 bank 的微码再切过去）。
   logic imem_sel_bank;
+  logic imem_sel_bank_lane [0:1][0:15];
   always_comb begin
-    if (l1_filling) imem_sel_bank = l1_fill_bank;
-    else begin
-      imem_sel_bank = imem_run_bank;
-      if (!busy) begin
-        if (wr_en && ((wr_addr == REG_CTRL) || (wr_addr == REG_NUM_CYCLES)))
-          imem_sel_bank = imem_start_bank_q;
-        else if (arr_req)
-          imem_sel_bank = arr_imem_q;
-      end
+    imem_sel_bank = imem_run_bank;
+    if (!busy) begin
+      if (wr_en && ((wr_addr == REG_CTRL) || (wr_addr == REG_NUM_CYCLES)))
+        imem_sel_bank = imem_start_bank_q;
+      else if (arr_req)
+        imem_sel_bank = arr_imem_q;
     end
   end
 
   // 取指源选择（offset 由 fetch_off_q 寄存，见 sequencer 前的 fetch 地址生成）
+  logic [CGRA_NPES-1:0] l1_fetch_use_l1_lane;
   assign l1_fetch_use_l1 = (num_cycles <= 16'(CGRA_L1_ROWS)) &&
                            l1_valid[imem_sel_bank] && !l1_filling;
+  always_comb
+    for (int p = 0; p < NPES; p++)
+      l1_fetch_use_l1_lane[p] = (num_cycles <= 16'(CGRA_L1_ROWS)) &&
+                                l1_valid[imem_sel_bank_lane[0][p]] && !l1_filling;
 `ifdef IMEM_MACRO
   // 宏输出已经寄存（地址在上一时钟沿采样）；每条 lane 承载一个 PE 的 64-bit 槽
   always_comb
     for (int p = 0; p < NPES; p++)
-      inst_flat[p] = l1_fetch_use_l1
-         ? (imem_sel_bank ? l1_mrdata[1][p][CGRA_INST_W-1:0]
-                          : l1_mrdata[0][p][CGRA_INST_W-1:0])
-         : (imem_sel_bank ? imem_mrdata[1][p][CGRA_INST_W-1:0]
-                          : imem_mrdata[0][p][CGRA_INST_W-1:0]);
+      inst_flat[p] = l1_fetch_use_l1_lane[p]
+         ? (imem_sel_bank_lane[0][p] ? l1_mrdata[1][p][CGRA_INST_W-1:0]
+                                     : l1_mrdata[0][p][CGRA_INST_W-1:0])
+         : (imem_sel_bank_lane[0][p] ? imem_mrdata[1][p][CGRA_INST_W-1:0]
+                                     : imem_mrdata[0][p][CGRA_INST_W-1:0]);
 `else
   always_ff @(posedge clk)
     for (int p = 0; p < NPES; p++)
-      inst_flat[p] <= l1_fetch_use_l1
-                    ? l1[imem_sel_bank][fetch_off_q][p][CGRA_INST_W-1:0]
-                    : imem[imem_sel_bank][fetch_row_q][p][CGRA_INST_W-1:0];
+      inst_flat[p] <= l1_fetch_use_l1_lane[p]
+                    ? l1[imem_sel_bank_lane[0][p]][fetch_off_q][p][CGRA_INST_W-1:0]
+                    : imem[imem_sel_bank_lane[0][p]][fetch_row_q][p][CGRA_INST_W-1:0];
 `endif
 
   // 逻辑 spad 地址的 bit10 是页选择。微码 imm 是「页相对」地址（生成器只会
@@ -1499,6 +1502,7 @@ module cgra_top #(
         assign l2_addr_lane   = fill_active_lane ? (l1_fill_src + fill_row_lane)
                                                   : fetch_row_q;
         assign imem_bank_lane = fill_active_lane ? l1_fill_bank : imem_run_bank;
+        assign imem_sel_bank_lane[gb][gm] = imem_bank_lane;
         assign lane_we = imem_mwe_q[gb][gm];
         assign wr_blk  = imem_maddr_q[gb][gm][10:9];
         for (gk = 0; gk < 4; gk++) begin : g_imem_blk
