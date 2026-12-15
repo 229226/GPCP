@@ -164,9 +164,13 @@ run_one() {
     # bit-selects without a space.
     python3 "$PPA_DIR/fix_netlist_concat.py" "$netlist"
     PERIOD=$(awk "BEGIN{printf \"%.6f\", 1000.0/$CLK_FREQ_MHZ}")
+    # OpenSTA 2.0.17 can segfault with -threads >1 on the tiled netlist;
+    # keep the experiment single-threaded unless explicitly overridden.
+    sta_jobs=$STA_JOBS
+    if [ "$top" = "cgra_top_tiled" ]; then sta_jobs=1; fi
     if ! env -u LD_LIBRARY_PATH NETLIST="$netlist" TOP="$top" LIB="$LIB" \
           MACRO_LIB="$macrolib" PERIOD="$PERIOD" \
-          "$OPENSTA" -no_splash -threads "$STA_JOBS" -exit "$PPA_DIR/sta_opensta.tcl" \
+          "$OPENSTA" -no_splash -threads "$sta_jobs" -exit "$PPA_DIR/sta_opensta.tcl" \
           > "$out/sta.log" 2>&1; then
       echo "FAIL:opensta (see sta.log)" > "$out/status.txt"
       echo "== [$dp/$top] FAIL: OpenSTA =="
