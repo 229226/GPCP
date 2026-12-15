@@ -116,7 +116,14 @@ def check(schedule: Schedule, dfg: DFG, model: MachineModel) -> list[Violation]:
         if (s.addr is not None and s.space in model.store
                 and model.store[s.space].private):
             sp = model.store[s.space]
-            if 0 <= s.addr < sp.banks * sp.words_per_bank:
+            if getattr(sp, "addressing", "partition") == "replicate":
+                # 复制语义：每个 tile 存全量副本，任意 PE 都能读到偏移 [0, wpt)
+                if not (0 <= s.addr < sp.words_per_tile):
+                    out.append(Violation(
+                        "R11",
+                        f"私有 {s.space}（复制）：地址 {s.addr} 超出每 tile 的 "
+                        f"{sp.words_per_tile} 字", s.node))
+            elif 0 <= s.addr < sp.banks * sp.words_per_bank:
                 owner = sp.tile_of(s.addr)
                 if owner != s.unit:
                     out.append(Violation(

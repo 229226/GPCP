@@ -86,7 +86,9 @@ class ListScheduler(Scheduler):
                     addr = imm
                     bank = pword = None
                 else:
-                    addr = int(imm) + (sp.words_per_tile * unit if sp.private else 0)
+                    addr = int(imm) + (sp.words_per_tile * unit
+                                      if (sp.private and getattr(sp, "addressing", "partition") == "partition")
+                                      else 0)
                     bank = sp.phys_bank(addr)
                     pword = sp.phys_word(addr)
                 if bank is not None:

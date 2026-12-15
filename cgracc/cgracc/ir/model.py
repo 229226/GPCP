@@ -65,6 +65,12 @@ class Space:
     indirect: bool = False            # 该空间支持 ISA 间接寻址（imm[13]）
     tiles: int = 1                    # >1：空间按 tile 切分，每 tile 有独立的 bank 组
     private: bool = False             # True：一个 PE 只能访问自己 tile 的那一段
+    # private 空间的编址语义：
+    #   partition — 逻辑地址按 tile 切分，addr // words_per_tile 就是所属 tile，
+    #               编译期必须把访存节点绑到该 PE（旧行为）
+    #   replicate — 每个 tile 存全量副本，任意 PE 可读任意偏移（< words_per_tile），
+    #               主机把整幅数据复制进每个 tile；空间调度不绑 PE
+    addressing: str = "partition"
 
     def _logical(self, addr: int) -> tuple[int, int]:
         return addr // self.words_per_bank, addr % self.words_per_bank
@@ -278,6 +284,7 @@ def load_model(path: str | Path) -> MachineModel:
             indirect=bool(s.get("indirect", False)),
             tiles=int(s.get("tiles", 1)),
             private=bool(s.get("private", False)),
+            addressing=str(s.get("addressing", "partition")),
         )
         if store[name].banks <= 0 or store[name].words_per_bank <= 0:
             raise ModelError(f"store.{name} 的 banks / words_per_bank 必须 > 0")

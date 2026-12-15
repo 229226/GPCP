@@ -172,7 +172,9 @@ class ModuloScheduler(Scheduler):
                 if imm is None or sp is None:
                     addr, bank, pword = imm, None, None
                 else:
-                    addr = int(imm) + (sp.words_per_tile * unit if sp.private else 0)
+                    addr = int(imm) + (sp.words_per_tile * unit
+                                      if (sp.private and getattr(sp, "addressing", "partition") == "partition")
+                                      else 0)
                     bank = sp.phys_bank(addr)
                     pword = sp.phys_word(addr)
                 if bank is not None:
