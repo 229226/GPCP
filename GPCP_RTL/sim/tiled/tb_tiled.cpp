@@ -147,6 +147,7 @@ static const uint8_t OP_NOP = 0;
 static const uint8_t OP_MOV = 1;
 static const uint8_t OP_ADD = 2;
 static const uint8_t OP_LD  = 14;
+static const uint8_t OP_MUL = 4;
 static const uint8_t OP_ST  = 15;
 
 static const uint8_t SRC_ZERO = 20;
@@ -258,6 +259,13 @@ int main(int argc, char **argv) {
   load_inst(0, 2, enc(OP_ADD, 1, 1, 2, 0, false, 0));   // r2 = r1+r1
   run(6);
   check_rf(0, 2, 0x00000040, "alu forward chain");
+
+  // ---- test 3c: signed multiply（验证乘法器操作数分解的数值正确性） ----
+  load_inst(0, 0, enc(OP_MOV, SRC_IMM, SRC_ZERO, 0, 0x1234, false, 0));
+  load_inst(0, 1, enc(OP_MOV, SRC_IMM, SRC_ZERO, 1, 0xFFFE, false, 0));  // -2
+  load_inst(0, 2, enc(OP_MUL, 0, 1, 2, 0, false, 0));
+  run(6);
+  check_rf(0, 2, (uint32_t)((int32_t)0x1234 * -2), "mul signed");
 
   // ---- test 4: per-tile independence ----
   load_inst(0, 0, enc(OP_MOV, SRC_IMM, SRC_ZERO, 4, 0x1111, false, 0));

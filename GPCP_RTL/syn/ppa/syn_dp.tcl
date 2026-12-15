@@ -132,8 +132,10 @@ if {$FLOW eq "lean"} {
   fast_opt
   yosys dfflibmap -liberty $LIB
   yosys opt -fast -undriven
-  yosys abc -D $ABC_D -liberty $LIB \
-      -script "+strash;map,-p,-M,1,{D},-f;topo;dnsize;buffer,-p,-N,16;upsize;"
+  set _abc "+strash;map,-p,-M,1,{D},-f;topo;dnsize;buffer,-p,-N,16;upsize;"
+  # 可选：额外再跑一轮更激进的缓冲，压制 DFF 输出的大扇出（默认关闭）
+  if {[info exists ::env(ABC_EXTRA)] && $::env(ABC_EXTRA) ne ""} { append _abc $::env(ABC_EXTRA) }
+  yosys abc -D $ABC_D -liberty $LIB -script $_abc
 } elseif {$FLOW eq "hier"} {
   # Hierarchical PPA: ABC sees cgra_pe (10k gates) and cgra_top (routing)
   # separately; flatten the already-mapped netlist only for stat/STA.
