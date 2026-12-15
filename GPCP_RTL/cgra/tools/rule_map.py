@@ -22,6 +22,8 @@ import random
 import re
 import sys
 
+import target as _target
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
 from cgra import (NPES, NREGS, SPAD_HOST_WINDOW, MAX_CYCLES,
                    enc, spad_idx)             # noqa: E402  （复用 ISA 编码，避免两套定义）
@@ -336,7 +338,13 @@ def _neighbour(pe, d, n=4):
 
 
 def simulate(mc, spad, n=4):
-    """按 ISA 语义逐拍执行：寄存器堆 + spad + link（link = 上一拍写出的值，NOP/ST 保持）。"""
+    """按 ISA 语义逐拍执行：寄存器堆 + spad + link（link = 上一拍写出的值，NOP/ST 保持）。
+
+    地址掩码取目标的 flat_max：共享 4x4 是 1023（imm[9:0]），私有 per-tile
+    变体是 2047（16 tile x 128 字，imm[10:0]）。写死 0x3FF 会把 tile 8..15
+    的地址折回 tile 0..7，自检就会误报一半的值不符。
+    """
+    mask = _target.load().flat_max
     regs = [[0] * NREGS for _ in range(NPES)]
     link = [0] * NPES                        # 本拍邻居可见的 link（上一拍写入值）
     for cyc in range(mc.cycles):
@@ -364,10 +372,10 @@ def simulate(mc, spad, n=4):
                 raise SystemExit(f"仿真器不支持源 {s}")
 
             if op == "st":
-                spad[imm & 0x3FF] = regs[pe][a]
+                spad[imm & mask] = regs[pe][a]
                 continue
             if op == "ld":
-                v = spad.get(imm & 0x3FF, 0)
+                v = spad.get(imm & mask, 0)
             else:
                 x, y = val(a), val(b)
                 if op == "mov":
