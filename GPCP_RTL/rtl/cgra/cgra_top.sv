@@ -333,9 +333,17 @@ module cgra_top #(
     for (int p = 0; p < NPES; p++)
       l1_fetch_use_l1_lane[p] = (num_cycles <= 16'(CGRA_L1_ROWS)) &&
                                 l1_valid[imem_sel_bank_lane[0][p]] && !l1_filling;
+`ifdef SYNTHESIS
+  for (genvar gp = 0; gp < NPES; gp++) begin : g_fetch_dff
+    (* keep, dont_touch *) DFFR_X1 u_fetch_dff (
+        .CK(clk), .D(l1_fetch_use_l1_lane[gp]),
+        .Q(l1_fetch_use_l1_q[gp]), .RN(rst_n));
+  end
+`else
   always_ff @(posedge clk or negedge rst_n)
     if (!rst_n) l1_fetch_use_l1_q <= '0;
     else        l1_fetch_use_l1_q <= l1_fetch_use_l1_lane;
+`endif
 `ifdef IMEM_MACRO
   // 宏输出已经寄存（地址在上一时钟沿采样）；每条 lane 承载一个 PE 的 64-bit 槽
   always_comb
@@ -1493,9 +1501,17 @@ module cgra_top #(
         logic        imem_bank_lane;
         assign l2_addr_lane   = l1_filling ? (l1_fill_src + l1_fill_row)
                                            : fetch_row_q;
+`ifdef SYNTHESIS
+        for (genvar gd = 0; gd < 11; gd++) begin : g_addr_dff
+          (* keep, dont_touch *) DFFR_X1 u_addr_dff (
+              .CK(clk), .D(l2_addr_lane[gd]), .Q(l2_addr_lane_q[gd]),
+              .RN(rst_n));
+        end
+`else
         always_ff @(posedge clk or negedge rst_n)
           if (!rst_n) l2_addr_lane_q <= 11'd0;
           else        l2_addr_lane_q <= l2_addr_lane;
+`endif
         assign imem_bank_lane = fill_active_lane ? l1_fill_bank : imem_run_bank;
         assign imem_sel_bank_lane[gb][gm] = imem_bank_lane;
         assign lane_we = imem_mwe_q[gb][gm];
