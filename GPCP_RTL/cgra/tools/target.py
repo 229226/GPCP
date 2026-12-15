@@ -88,6 +88,9 @@ class Target:
         self.src = dict(d["isa"]["src"])
         self.max_cycles = int(d["imem"]["max_cycles"])
         self.timing = dict(d.get("timing", {}))
+        # 每条指令的结果延迟（拍）。缺省 1；LD 在寄存读的 SPAD 上是 2。
+        self.op_latency = {str(k): int(v) for k, v in
+                           (self.timing.get("op_latency") or {}).items()}
         self.regions = {str(k): int(v) for k, v in d["regions"].items()}
         if self.words != 1 << self.word_bits:
             raise ValueError("words_per_bank 必须是 2 的幂")
@@ -100,6 +103,10 @@ class Target:
         if self.private and self.tiles != self.npes:
             raise ValueError(
                 f"spad.private 要求 tiles({self.tiles}) == PE 数({self.npes})")
+
+    def latency(self, op):
+        """算子结果相对发射拍延迟几拍（默认 1）。"""
+        return max(1, self.op_latency.get(op, 1))
 
     @property
     def words_per_tile(self):

@@ -45,6 +45,7 @@ imem:
 
 timing:
   load: combinational
+  op_latency: {ld: 1}            # 组合读：LD 当拍出数，消费者下一拍就能用
   store: synchronous             # 同拍 LD/ST 命中同地址时不可重排，FFT 专用调度器的原因
   default_src: zero
 

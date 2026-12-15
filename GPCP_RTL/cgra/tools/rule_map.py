@@ -258,14 +258,14 @@ def schedule(dfg, instances=16, banks=None, sink_addrs=None, addrs=None,
                 if not free:
                     raise SystemExit(f"寄存器不够：{n} 取 {s} 时无空闲寄存器")
                 r = free.pop()
-                mc.put(cyc, w, "ld", dst=r, imm=imm)
-                _touch(liveness, s, cyc)
-                cyc += 1
-                # 寄存读的 SPAD（tiled 私有变体）：第一条 LD 只是把地址打进
-                # bank（这一拍 rdata 还是上一个地址的数据），第二条在同一地址
-                # 上再发一次，才能捕获到寄存后的值。
-                if _target_hw().timing.get("load") == "registered":
+                # LD 的 latency 来自 cgra/target.yaml 的 timing.op_latency。
+                # 寄存读的 SPAD 上，地址必须在总线上保持到数据出来的那一拍，
+                # 所以按 latency 重复发同地址 LD：第 1 条把地址打进 bank，
+                # 第 n 条在数据有效时写回寄存器。latency=1（组合读）时只发一条，
+                # 共享目标的生成结果与原来逐字一致。
+                for _ in range(target_lat("ld")):
                     mc.put(cyc, w, "ld", dst=r, imm=imm)
+                    _touch(liveness, s, cyc)
                     cyc += 1
                 srcs.append(r)
                 if s in cache_leaves:
@@ -285,7 +285,7 @@ def schedule(dfg, instances=16, banks=None, sink_addrs=None, addrs=None,
             else:
                 mc.put(cyc, w, op, a=a, b=b, dst=dst, imm=imm)
             _touch(liveness, n, cyc)
-            cyc += 1
+            cyc += target_lat(op)
             reg_of[n] = dst
             max_regs = max(max_regs, 8 - len(free))   # 当前活跃寄存器数
             free.extend(tmp)              # 叶子寄存器用完即还
@@ -297,7 +297,7 @@ def schedule(dfg, instances=16, banks=None, sink_addrs=None, addrs=None,
                 imm = (sa[0] + sa[1] * w) if isinstance(sa, tuple) else spad_idx(sa, w)
                 mc.put(cyc, w, "st", a=dst, imm=imm)
                 _touch(liveness, n, cyc)
-                cyc += 1
+                cyc += target_lat("st")
                 free.append(reg_of.pop(n))
         end = max(end, cyc)
     # 叶子常驻 spad 整个程序（输入由外部一次性写入，自检只初始化一次）
@@ -345,6 +345,11 @@ def _target_hw():
     """取当前硬件目标（延迟导入，避免包外引用 rule_map 时找不到 target 模块）。"""
     import target
     return target.load()
+
+
+def target_lat(op):
+    """算子结果延迟（拍），来自 cgra/target.yaml 的 timing.op_latency。"""
+    return _target_hw().latency(op)
 
 
 def simulate(mc, spad, n=4):
