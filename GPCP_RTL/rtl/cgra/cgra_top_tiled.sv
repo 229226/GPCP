@@ -18,7 +18,19 @@ module cgra_top_tiled (
     output logic        done,
     output logic [15:0] cycle_o,
     output logic        irq_o,
-    output logic [31:0] dbg_o
+    output logic [31:0] dbg_o,
+    // Microcode load port: tile index + 9-bit row, one 64-bit slot per write.
+    input  logic        host_imem_we,
+    input  logic [3:0]  host_imem_tile,
+    input  logic [8:0]  host_imem_addr,
+    input  logic [63:0] host_imem_data,
+    // Per-tile PE debug window: preload RF/acc and read it back.
+    input  logic [3:0]  host_dbg_tile,
+    input  logic        host_dbg_we,
+    input  logic [4:0]  host_dbg_waddr,
+    input  logic [31:0] host_dbg_wdata,
+    input  logic [4:0]  host_dbg_raddr,
+    output logic [31:0] host_dbg_rdata
 );
   localparam int N = 4;
 
@@ -31,10 +43,12 @@ module cgra_top_tiled (
   logic [31:0] in_s [0:N-1][0:N-1];
   logic [31:0] in_w [0:N-1][0:N-1];
   logic [N-1:0][N-1:0] tile_jmp;
+  logic [31:0] tile_dbg_rd [0:N-1][0:N-1];
   logic [N-1:0][N-1:0] tile_run;
   logic        jump_any;
   logic        step_en;
   logic        run_any;
+  logic        start_pulse;
 
   // Host control: start on a write to 0x0000, length on 0x0004.
   always_ff @(posedge clk or negedge rst_n) begin
@@ -68,6 +82,7 @@ module cgra_top_tiled (
   end
   assign cycle_o = cycle_cnt;
   assign irq_o   = done;
+  assign host_dbg_rdata = tile_dbg_rd[host_dbg_tile[3:2]][host_dbg_tile[1:0]];
   always_comb begin
     dbg_o = 32'b0;
     for (int r = 0; r < N; r++)
@@ -119,6 +134,8 @@ module cgra_top_tiled (
   // No target value and no target index crosses the array: each tile jumps
   // to the `jtgt` field of its own instruction.
   assign jump_any = |tile_jmp;
+  // A run start resets every tile's PC so back-to-back runs are independent.
+  assign start_pulse = wr_en && (wr_addr == 17'h0000) && wr_data[0];
   assign run_any  = |tile_run;
   assign step_en  = 1'b1;
 
@@ -173,20 +190,37 @@ module cgra_top_tiled (
 
         // Local PC: +1 normally, load own jtgt when the array takes a jump.
         always_ff @(posedge clk or negedge rst_n)
-          if (!rst_n)        pc_q <= 11'd0;
-          else if (jump_any) pc_q <= jtgt_q;
+          if (!rst_n)          pc_q <= 11'd0;
+          else if (start_pulse) pc_q <= 11'd0;
+          else if (jump_any)   pc_q <= jtgt_q;
           else if (tile_run_q) pc_q <= pc_q + 11'd1;
 
         // Per-tile instruction memory: 512 x 64, one read port.
+        // Simulation uses a behavioural array so the testbench can load
+        // microcode; synthesis instantiates the macro.
+        logic        imem_we;
+        logic [8:0]  imem_waddr;
+        logic [63:0] imem_wdata;
+        assign imem_we    = host_imem_we && (host_imem_tile == 4'(ti*N+tj));
+        assign imem_waddr = host_imem_addr;
+        assign imem_wdata = host_imem_data;
+`ifdef IMEM_MACRO
         fakeram45_512x64 u_imem (
             .clk       (clk),
             .ce_in     (1'b1),
-            .we_in     (1'b0),
-            .addr_in   (pc_q[8:0]),
-            .wd_in     (64'b0),
+            .we_in     (imem_we),
+            .addr_in   (imem_we ? imem_waddr : pc_q[8:0]),
+            .wd_in     (imem_wdata),
             .w_mask_in (64'hFFFF_FFFF_FFFF_FFFF),
             .rd_out    (inst_q)
         );
+`else
+        logic [63:0] imem [0:511];
+        always_ff @(posedge clk) begin
+          if (imem_we) imem[imem_waddr] <= imem_wdata;
+          inst_q <= imem[pc_q[8:0]];
+        end
+`endif
 
         assign jmp_q  = inst_q[34];
         assign jtgt_q = inst_q[45:35];
@@ -233,11 +267,11 @@ module cgra_top_tiled (
             .in_e       (in_e[ti][tj]),
             .in_s       (in_s[ti][tj]),
             .in_w       (in_w[ti][tj]),
-            .host_we    (1'b0),
-            .host_waddr (5'b0),
-            .host_wdata (32'b0),
-            .host_raddr (5'b0),
-            .host_rdata (),
+            .host_we    (host_dbg_we && (host_dbg_tile == 4'(ti*N+tj))),
+            .host_waddr (host_dbg_waddr),
+            .host_wdata (host_dbg_wdata),
+            .host_raddr (host_dbg_raddr),
+            .host_rdata (tile_dbg_rd[ti][tj]),
             .spad_rot   (spad_rot),
             .spad_raddr (spad_raddr),
             .spad_rdata (spad_rdata),
