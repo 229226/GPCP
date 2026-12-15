@@ -178,6 +178,13 @@ module cgra_pe_p3 (
       default: ;
     endcase
 
+    // ST 仍在 ID 级完成：地址与数据都来自当前指令
+    if (op == OP_ST) begin
+      spad_we    = 1'b1;
+      spad_waddr = imm[13] ? id_b[10:0] : spad_ea;
+      spad_wdata = id_a;
+    end
+
     if (wr) begin
       link_wr  = 1'b1;
       link_nxt = wval;
@@ -185,18 +192,6 @@ module cgra_pe_p3 (
   end
 
   assign ex_result = wval;
-
-  // ---------------- ST: 仍在 ID 级完成 ----------------
-  always_comb begin
-    spad_we    = 1'b0;
-    spad_waddr = 11'b0;
-    spad_wdata = 32'b0;
-    if (op == OP_ST) begin
-      spad_we    = 1'b1;
-      spad_waddr = imm[13] ? id_b[10:0] : spad_ea;
-      spad_wdata = id_a;
-    end
-  end
 
   // ---------------- state ----------------
   always_ff @(posedge clk or negedge rst_n) begin

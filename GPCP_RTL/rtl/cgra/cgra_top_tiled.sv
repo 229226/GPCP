@@ -140,6 +140,17 @@ module cgra_top_tiled (
   end
   assign cycle_o = cycle_cnt;
   assign irq_o   = done;
+  // DMA write port into the private SPAD arrays (one tile/bank/word per beat).
+  logic        host_dma_we;
+  logic [3:0]  host_dma_tile;
+  logic        host_dma_bank;
+  logic [5:0]  host_dma_word;
+  logic [31:0] host_dma_data;
+
+  // DMA read port into the private SPAD arrays (SPAD -> RAM direction).
+  logic [11:0] dma_rd_word;    // flat word the engine wants to read
+  logic [31:0] dma_rd_data;
+
   assign host_dbg_rdata  = tile_dbg_rd[host_dbg_tile[3:2]][host_dbg_tile[1:0]];
   assign host_spad_rdata = tile_host_rd[host_spad_tile[3:2]][host_spad_tile[1:0]];
   // dma_rd_word is a flat index: [10:7] tile, [6] bank, [5:0] word.
@@ -167,6 +178,20 @@ module cgra_top_tiled (
   // data is not packed (it would not fit); watch it in the trace instead.
   // [31] dma_we, [30:27] dma_tile, [26:23] dma_bank_word[5:2]... keep it simple:
   // expose the resolved write strobes so the testbench can confirm routing.
+  typedef enum logic [2:0] {
+    DMA_IDLE   = 3'd0,
+    DMA_RD_REQ = 3'd1,   // drive AR until accepted
+    DMA_RD_DATA= 3'd2,   // accept R beats until RLAST
+    DMA_WR_REQ = 3'd3,   // drive AW until accepted
+    DMA_WR_DATA= 3'd4,   // drive W beats, WLAST on the final one
+    DMA_WR_RSP = 3'd5,   // wait for B
+    DMA_RD_DRAIN = 3'd6  // let the skid buffer empty before reporting done
+  } dma_state_e;
+
+  dma_state_e  dma_state;
+  logic        dma_done_q;
+  logic [3:0]  skid_cnt;
+
   // Simulation observability: copy-engine status.
   // [8:6] state, [5] wvalid, [4] rvalid, [3] done, [2:0] skid count
   assign dbg_o = {23'b0, dma_state, m_axi_wvalid, m_axi_rvalid, dma_done_q, skid_cnt[2:0]};
@@ -211,13 +236,6 @@ module cgra_top_tiled (
   endgenerate
 
 
-  // DMA write port into the private SPAD arrays (one tile/bank/word per beat).
-  logic        host_dma_we;
-  logic [3:0]  host_dma_tile;
-  logic        host_dma_bank;
-  logic [5:0]  host_dma_word;
-  logic [31:0] host_dma_data;
-
   // ---------------- AXI4 copy engine (RAM <-> private SPAD) ----------------
   //
   // Protocol obligations this engine satisfies (ARM IHI 0022):
@@ -253,24 +271,12 @@ module cgra_top_tiled (
   assign m_axi_arcache = AX_CACHE;
   assign m_axi_arprot  = AX_PROT;
 
-  typedef enum logic [2:0] {
-    DMA_IDLE   = 3'd0,
-    DMA_RD_REQ = 3'd1,   // drive AR until accepted
-    DMA_RD_DATA= 3'd2,   // accept R beats until RLAST
-    DMA_WR_REQ = 3'd3,   // drive AW until accepted
-    DMA_WR_DATA= 3'd4,   // drive W beats, WLAST on the final one
-    DMA_WR_RSP = 3'd5,   // wait for B
-    DMA_RD_DRAIN = 3'd6  // let the skid buffer empty before reporting done
-  } dma_state_e;
-
-  dma_state_e  dma_state;
   logic [31:0] dma_ram_q;      // next RAM byte address
   logic [11:0] dma_word_q;     // next flat SPAD word
   logic [15:0] dma_left_q;     // words still to move
   logic        dma_dir_q;      // 0 = RAM->SPAD, 1 = SPAD->RAM
   logic [8:0]  dma_len_q;      // beats in the current burst
   logic [8:0]  dma_beat_q;     // beats already handshaked in this burst
-  logic        dma_done_q;
 
   assign dma_busy = (dma_state != DMA_IDLE);
   assign dma_done = dma_done_q;
@@ -279,7 +285,7 @@ module cgra_top_tiled (
   // Two 32-bit word slots fed by the 64-bit R channel.  `skid_cnt` is the number
   // of valid words queued; the SPAD drains one per cycle.
   logic [31:0] skid_mem [0:SKID_DEPTH-1];
-  logic [3:0]  skid_wr, skid_rd, skid_cnt;
+  logic [3:0]  skid_wr, skid_rd;
   logic [11:0] dma_wr_word_q;   // SPAD word the drained data lands in
   logic [11:0] dma_rd_addr_q;   // SPAD address presented to the registered bank
   logic        skid_drain;
@@ -316,10 +322,6 @@ module cgra_top_tiled (
     if (beats == 16'd0) beats = 16'd1;
     dma_len_c = beats[8:0];
   end
-
-  // DMA read port into the private SPAD arrays (SPAD -> RAM direction).
-  logic [11:0] dma_rd_word;    // flat word the engine wants to read
-  logic [31:0] dma_rd_data;
 
   // SPAD write port driven by the skid buffer drain (RAM -> SPAD direction).
   assign skid_drain    = (skid_cnt != 4'd0);
