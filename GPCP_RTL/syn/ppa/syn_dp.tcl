@@ -46,6 +46,19 @@ if {[info exists ::env(NO_DFF_MERGE)] && $::env(NO_DFF_MERGE) eq "1"} {
   set FAST_OPT "-fast -noff -purge"
 }
 
+# NO_OPT_MERGE=1: for cgra_top only, use opt_expr + opt_clean instead of
+# `opt -fast`, so opt_merge cannot collapse the per-lane fill DFF copies.
+proc fast_opt {} {
+  global DESIGN FAST_OPT
+  if {[info exists ::env(NO_OPT_MERGE)] && $::env(NO_OPT_MERGE) eq "1" &&
+      $DESIGN eq "cgra_top"} {
+    yosys opt_expr
+    yosys opt_clean -purge
+  } else {
+    yosys opt {*}$FAST_OPT
+  }
+}
+
 set SV_FILES [lsort [glob -nocomplain -directory $RTL *.sv]]
 if {[llength $SV_FILES] == 0} {
   error "no SystemVerilog sources under $RTL"
@@ -98,9 +111,9 @@ if {$FLOW eq "lean"} {
   # compile/function sanity before a final `hier` run.
   yosys hierarchy -check -top $DESIGN
   yosys proc
-  yosys opt {*}$FAST_OPT
+  fast_opt
   yosys techmap
-  yosys opt {*}$FAST_OPT
+  fast_opt
   yosys dfflibmap -liberty $LIB
   yosys opt -fast -undriven
   yosys abc -fast -liberty $LIB
@@ -114,9 +127,9 @@ if {$FLOW eq "lean"} {
   # Inline the many tiny cgra_buf wrappers; leave the cgra_pe blackboxes.
   yosys flatten
   yosys proc
-  yosys opt {*}$FAST_OPT
+  fast_opt
   yosys techmap
-  yosys opt {*}$FAST_OPT
+  fast_opt
   yosys dfflibmap -liberty $LIB
   yosys opt -fast -undriven
   yosys abc -D $ABC_D -liberty $LIB \
@@ -126,9 +139,9 @@ if {$FLOW eq "lean"} {
   # separately; flatten the already-mapped netlist only for stat/STA.
   yosys hierarchy -check -top $DESIGN
   yosys proc
-  yosys opt {*}$FAST_OPT
+  fast_opt
   yosys techmap
-  yosys opt {*}$FAST_OPT
+  fast_opt
   yosys dfflibmap -liberty $LIB
   yosys opt -fast -undriven
   # No retime/dch here: they dominate ABC time on the 550k-gate top even
