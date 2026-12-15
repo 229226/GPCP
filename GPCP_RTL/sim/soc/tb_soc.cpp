@@ -690,6 +690,16 @@ int main(int argc, char** argv) {
                          (unsigned long long)cycles, (unsigned long long)dut->dbg_pc_o);
         if (pc_hist_every && (cycles % pc_hist_every) == 0)
             pc_hist[(uint64_t)dut->dbg_pc_o]++;
+        {
+            static uint32_t last_snap = 0xFFFFFFFFu;
+            uint32_t snap = dut->dbg_cgra_o;
+            if (std::getenv("CGRA_DMA_TRACE") && snap != last_snap) {
+                std::fprintf(stderr, "[cgdbg] snap=%08x len=%u beat=%u left=%u\n",
+                             snap, (snap >> 22) & 0x1FF, (snap >> 9) & 0x1FF, snap & 0xFFFF);
+                last_snap = snap;
+            }
+        }
+
     }
 
     // 采样直方图落盘：每行 "count pc"，按次数降序（与 dump 同目录，.pchist 后缀）

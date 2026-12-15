@@ -50,12 +50,15 @@ SRCS := rtl/cgra/cgra_pkg.sv \
 	rtl/cgra/cgra_spad_rowarch.sv \
 	rtl/cgra/spad_bank_bb64.sv \
 	rtl/cgra/cgra_top.sv \
+	rtl/cgra/cgra_top_tiled.sv \
 	rtl/soc/gpcp_soc.sv \
 	sim/soc/tb_soc.cpp
 
 VFLAGS := --cc --exe --build -O3 --build-jobs 4 --threads 1 \
 	--CFLAGS "-O3 -march=native" \
 	--top-module gpcp_soc \
+	$(if $(CGRA_TILED),-GCGRA_TILED=$(CGRA_TILED) -DCGRA_TILED=$(CGRA_TILED),) \
+	$(if $(GPCP_DBG),-GGPCP_DBG=$(GPCP_DBG),) \
 	-Wno-fatal -Wno-BLKANDNBLK -Wno-UNOPTFLAT -Wno-WIDTH -Wno-WIDTHTRUNC \
 	-Wno-WIDTHEXPAND -Wno-CASEINCOMPLETE -Wno-LATCH -Wno-UNUSEDSIGNAL \
 	-Wno-UNUSEDPARAM -Wno-DECLFILENAME -Wno-INITIALDLY
@@ -107,6 +110,13 @@ run: all
 	env -u LD_LIBRARY_PATH $(BIN) --load $(ROOT)/build/sw/cgra_bm.bin@0x80000000 --results 0x80002000 --nwords 24 \
 		--dump $(ROOT)/$(OBJ)/soc_dump.txt
 	python3 $(ROOT)/tools/checks/check_soc.py $(ROOT)/$(OBJ)/soc_dump.txt
+
+# Tiled CGRA copy engine: RAM <-> private per-tile SPAD through the real AXI
+# slave in this SoC.  Builds with CGRA_TILED=1 so the DUT is cgra_top_tiled.
+run-tiled-dma: all
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc ../../build/sw/tiled_dma_bm.bin
+	env -u LD_LIBRARY_PATH $(BIN) --load $(ROOT)/build/sw/tiled_dma_bm.bin@0x80000000 --results 0x80002000 --nwords 40 \
+		--dump $(ROOT)/$(OBJ)/tiled_dma_dump.txt
 
 # DMA + double buffering: CVA6 streams three slots through the two scratchpad
 # pages while the array computes on the other page

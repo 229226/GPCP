@@ -21,7 +21,11 @@
 
 module gpcp_soc #(
     // set to 1 (Verilator -GGPCP_DBG=1) to print PC / AXI / atomic traces
-    parameter bit GPCP_DBG = 1'b0
+    parameter bit GPCP_DBG = 1'b0,
+    // 0 = original cgra_top (shared 64-bank SPAD), 1 = cgra_top_tiled
+    // (private per-tile SPAD + copy engine).  Both share the host register
+    // window; the tiled variant adds IMEM/SPAD/DMA ports.
+    parameter bit CGRA_TILED = 1'b0
 ) (
     input  logic        clk_i,
     input  logic        rst_ni,
@@ -35,7 +39,9 @@ module gpcp_soc #(
     output logic        exit_o,
     output logic [31:0] exit_code_o,
     // last committed PC (testbench-side tracing, avoids $display in RTL)
-    output logic [63:0] dbg_pc_o
+    output logic [63:0] dbg_pc_o,
+    // tiled copy-engine state (simulation observability)
+    output logic [31:0] dbg_cgra_o
 );
 
   import ariane_pkg::*;
@@ -147,6 +153,31 @@ module gpcp_soc #(
   // slave #1) always wins the arbitration.
   logic        cg_awvalid, cg_awready, cg_wvalid, cg_wready;
   logic [31:0] cg_awaddr;
+
+  // ---- tiled-only ports ----
+  logic        t_imem_we;
+  logic [3:0]  t_imem_tile;
+  logic [8:0]  t_imem_addr;
+  logic [63:0] t_imem_data;
+  logic [3:0]  t_dbg_tile;
+  logic        t_dbg_we;
+  logic [4:0]  t_dbg_waddr;
+  logic [31:0] t_dbg_wdata;
+  logic [4:0]  t_dbg_raddr;
+  logic [31:0] t_dbg_rdata;
+  logic        t_spad_we;
+  logic [3:0]  t_spad_tile;
+  logic        t_spad_bank;
+  logic [5:0]  t_spad_word;
+  logic [31:0] t_spad_wdata;
+  logic        t_spad_re;
+  logic [31:0] t_spad_rdata;
+  logic        t_dma_start, t_dma_dir, t_dma_busy, t_dma_done;
+  logic [31:0] t_dbg_o;
+  assign dbg_cgra_o = t_dbg_o;
+  logic [31:0] t_dma_ram;
+  logic [11:0] t_dma_word;
+  logic [15:0] t_dma_words;
   logic [7:0]  cg_awlen, cg_arlen;
   logic [63:0] cg_wdata;
   logic [7:0]  cg_wstrb;
@@ -157,36 +188,102 @@ module gpcp_soc #(
   logic        cg_rvalid, cg_rready, cg_rlast;
   logic [63:0] cg_rdata;
 
-  cgra_top #(.DBG(GPCP_DBG)) u_cgra (
-      .clk    (clk_i),
-      .rst_n  (rst_ni),
-      .wr_en  (cgra_wr_en),
-      .wr_addr(cgra_wr_addr),
-      .wr_data(cgra_wr_data),
-      .rd_addr(cgra_rd_addr),
-      .rd_data(cgra_rd),
-      .din    (32'b0),
-      .m_axi_awvalid(cg_awvalid), .m_axi_awready(cg_awready),
-      .m_axi_awid(), .m_axi_awaddr(cg_awaddr),
-      .m_axi_awlen(cg_awlen), .m_axi_awsize(), .m_axi_awburst(),
-      .m_axi_wvalid(cg_wvalid), .m_axi_wready(cg_wready),
-      .m_axi_wdata(cg_wdata), .m_axi_wstrb(cg_wstrb), .m_axi_wlast(cg_wlast),
-      .m_axi_bvalid(cg_bvalid), .m_axi_bready(cg_bready),
-      .m_axi_bid(4'd0), .m_axi_bresp(2'd0),
-      .m_axi_arvalid(cg_arvalid), .m_axi_arready(cg_arready),
-      .m_axi_arid(), .m_axi_araddr(cg_araddr),
-      .m_axi_arlen(cg_arlen), .m_axi_arsize(), .m_axi_arburst(),
-      .m_axi_rvalid(cg_rvalid), .m_axi_rready(cg_rready),
-      .m_axi_rdata(cg_rdata), .m_axi_rlast(cg_rlast),
-      .m_axi_rid(4'd0), .m_axi_rresp(2'd0),
-      .busy   (cgra_busy),
-      .done   (cgra_done),
-      .cycle_o(cgra_cycle),
-      .irq_o  (cgra_irq),
-      .dbg_soc_state(4'(astate))
-  );
+  generate
+  if (!CGRA_TILED) begin : g_cgra_orig
+    cgra_top #(.DBG(GPCP_DBG)) u_cgra (
+        .clk    (clk_i),
+        .rst_n  (rst_ni),
+        .wr_en  (cgra_wr_en),
+        .wr_addr(cgra_wr_addr),
+        .wr_data(cgra_wr_data),
+        .rd_addr(cgra_rd_addr),
+        .rd_data(cgra_rd),
+        .din    (32'b0),
+        .m_axi_awvalid(cg_awvalid), .m_axi_awready(cg_awready),
+        .m_axi_awid(), .m_axi_awaddr(cg_awaddr),
+        .m_axi_awlen(cg_awlen), .m_axi_awsize(), .m_axi_awburst(),
+        .m_axi_wvalid(cg_wvalid), .m_axi_wready(cg_wready),
+        .m_axi_wdata(cg_wdata), .m_axi_wstrb(cg_wstrb), .m_axi_wlast(cg_wlast),
+        .m_axi_bvalid(cg_bvalid), .m_axi_bready(cg_bready),
+        .m_axi_bid(4'd0), .m_axi_bresp(2'd0),
+        .m_axi_arvalid(cg_arvalid), .m_axi_arready(cg_arready),
+        .m_axi_arid(), .m_axi_araddr(cg_araddr),
+        .m_axi_arlen(cg_arlen), .m_axi_arsize(), .m_axi_arburst(),
+        .m_axi_rvalid(cg_rvalid), .m_axi_rready(cg_rready),
+        .m_axi_rdata(cg_rdata), .m_axi_rlast(cg_rlast),
+        .m_axi_rid(4'd0), .m_axi_rresp(2'd0),
+        .busy   (cgra_busy),
+        .done   (cgra_done),
+        .cycle_o(cgra_cycle),
+        .irq_o  (cgra_irq),
+        .dbg_soc_state(4'(astate))
+    );
+  end else begin : g_cgra_tiled
+    cgra_top_tiled u_cgra (
+        .clk            (clk_i),
+        .rst_n          (rst_ni),
+        .wr_en          (cgra_wr_en),
+        .wr_addr        (cgra_wr_addr),
+        .wr_data        (cgra_wr_data),
+        .rd_addr        (cgra_rd_addr),
+        .rd_data        (cgra_rd),
+        .din            (32'b0),
+        .busy           (cgra_busy),
+        .done           (cgra_done),
+        .cycle_o        (cgra_cycle),
+        .irq_o          (cgra_irq),
+        .dbg_o          (t_dbg_o),
+        .host_imem_we   (t_imem_we),
+        .host_imem_tile (t_imem_tile),
+        .host_imem_addr (t_imem_addr),
+        .host_imem_data (t_imem_data),
+        .host_dbg_tile  (t_dbg_tile),
+        .host_dbg_we    (t_dbg_we),
+        .host_dbg_waddr (t_dbg_waddr),
+        .host_dbg_wdata (t_dbg_wdata),
+        .host_dbg_raddr (t_dbg_raddr),
+        .host_dbg_rdata (t_dbg_rdata),
+        .host_spad_we   (t_spad_we),
+        .host_spad_tile (t_spad_tile),
+        .host_spad_bank (t_spad_bank),
+        .host_spad_word (t_spad_word),
+        .host_spad_wdata(t_spad_wdata),
+        .host_spad_re   (t_spad_re),
+        .host_spad_rdata(t_spad_rdata),
+        .m_axi_awvalid  (cg_awvalid), .m_axi_awready(cg_awready),
+        .m_axi_awid     (),           .m_axi_awaddr (cg_awaddr),
+        .m_axi_awlen    (cg_awlen),   .m_axi_awsize (),
+        .m_axi_awburst  (),           .m_axi_awcache(),
+        .m_axi_awprot   (),
+        .m_axi_wvalid   (cg_wvalid),  .m_axi_wready (cg_wready),
+        .m_axi_wdata    (cg_wdata),   .m_axi_wstrb  (cg_wstrb),
+        .m_axi_wlast    (cg_wlast),
+        .m_axi_bvalid   (cg_bvalid),  .m_axi_bready (cg_bready),
+        .m_axi_bid      (4'd0),       .m_axi_bresp  (2'd0),
+        .m_axi_arvalid  (cg_arvalid), .m_axi_arready(cg_arready),
+        .m_axi_arid     (),           .m_axi_araddr (cg_araddr),
+        .m_axi_arlen    (cg_arlen),   .m_axi_arsize (),
+        .m_axi_arburst  (),           .m_axi_arcache(),
+        .m_axi_arprot   (),
+        .m_axi_rvalid   (cg_rvalid),  .m_axi_rready (cg_rready),
+        .m_axi_rdata    (cg_rdata),   .m_axi_rlast  (cg_rlast),
+        .m_axi_rid      (4'd0),       .m_axi_rresp  (2'd0),
+        .dma_start      (t_dma_start),
+        .dma_dir        (t_dma_dir),
+        .dma_ram_addr   (t_dma_ram),
+        .dma_word       (t_dma_word),
+        .dma_words      (t_dma_words),
+        .dma_busy       (t_dma_busy),
+        .dma_done       (t_dma_done)
+    );
+  end
+  endgenerate
+
 
 `ifndef SYNTHESIS
+  // The cosim mirror reaches into cgra_top internals; it only exists for the
+  // shared-SPAD variant, which is the one the VP co-simulation targets.
+`ifndef CGRA_TILED
   // C-COSIMMIRROR@1 run-boundary snapshot.  The array (cgra_array) already
   // reports every execution cycle and the run id via tb_cosim_*; here we emit
   // the *inputs* of that run exactly once, at the en-rising edge that the array
@@ -209,7 +306,7 @@ module gpcp_soc #(
   int unsigned     csx_acc  [0:CGRA_NPES-1];
   int unsigned     csx_link [0:CGRA_NPES-1];
 
-  wire  csx_en      = u_cgra.u_array.en;   // busy && !l1_filling
+  wire  csx_en      = g_cgra_orig.u_cgra.u_array.en;   // busy && !l1_filling
   logic csx_en_d, csx_started;
   logic [31:0] csx_ctr;
 
@@ -232,39 +329,40 @@ module gpcp_soc #(
           csx_ctr     <= csx_ctr + 32'd1;
         end
 
-        cyc = int'(u_cgra.num_cycles);
+        cyc = int'(g_cgra_orig.u_cgra.num_cycles);
         if (cyc > CGRA_MAX_CYCLES) cyc = CGRA_MAX_CYCLES;
 
         for (c = 0; c < cyc; c++) begin
-          row = 11'(u_cgra.imem_base_q + c);
+          row = 11'(g_cgra_orig.u_cgra.imem_base_q + c);
           for (p = 0; p < CGRA_NPES; p++) begin
-            iw = u_cgra.imem[u_cgra.imem_sel_bank][row][p][CGRA_INST_W-1:0];
+            iw = g_cgra_orig.u_cgra.imem[g_cgra_orig.u_cgra.imem_sel_bank][row][p][CGRA_INST_W-1:0];
             csx_prog[c*CGRA_NPES + p] =
-                {iw[CGRA_INST_W-1:11], u_cgra.buf_page, iw[9:0]};
+                {iw[CGRA_INST_W-1:11], g_cgra_orig.u_cgra.buf_page, iw[9:0]};
           end
         end
 
         for (lb = 0; lb < 32; lb++)
           for (lw = 0; lw < 32; lw++)
             csx_spad[lb*32 + lw] =
-                u_cgra.u_array.spad[(u_cgra.buf_page ? 32 : 0) +
+                g_cgra_orig.u_cgra.u_array.spad[(g_cgra_orig.u_cgra.buf_page ? 32 : 0) +
                                     (lw ^ int'(csx_spad_hash(5'(lb))))][lb];
 
         for (p = 0; p < CGRA_NPES; p++) begin
           for (r = 0; r < 16; r++)
-            csx_rf[p*16 + r] = u_cgra.u_array.pe_dbg_rf[p][r];
-          csx_acc[p]  = u_cgra.u_array.pe_dbg_acc[p];
-          csx_link[p] = u_cgra.u_array.pe_dbg_link[p];
+            csx_rf[p*16 + r] = g_cgra_orig.u_cgra.u_array.pe_dbg_rf[p][r];
+          csx_acc[p]  = g_cgra_orig.u_cgra.u_array.pe_dbg_acc[p];
+          csx_link[p] = g_cgra_orig.u_cgra.u_array.pe_dbg_link[p];
         end
 
         tb_cosim_run_setup(
-            csx_started ? int'(csx_ctr + 32'd1) : 0, 32'(u_cgra.buf_page), cyc,
+            csx_started ? int'(csx_ctr + 32'd1) : 0, 32'(g_cgra_orig.u_cgra.buf_page), cyc,
             csx_prog, cyc * CGRA_NPES,
             csx_spad, 1024,
             csx_rf, csx_acc, csx_link);
       end
     end
   end
+`endif
 `endif
 
   // ---------------------------------------------------------------- AXI slave FSM
@@ -374,7 +472,7 @@ module gpcp_soc #(
         if (cg_awvalid && cg_awready) $display("[cg-axi] AW addr=%h len=%0d", cg_awaddr, cg_awlen);
         if (cg_wvalid && cg_wready)   $display("[cg-axi] W  addr=%h last=%b", a_addr_q, cg_wlast);
         if (cg_arvalid && cg_arready) $display("[cg-axi] AR addr=%h len=%0d", cg_araddr, cg_arlen);
-        if (cg_rvalid && cg_rready)   $display("[cg-axi] R  addr=%h last=%b", a_addr_q, cg_rlast);
+        if (cg_rvalid && cg_rready)   $display("[cg-axi] R  addr=%h last=%b rr=%b", a_addr_q, cg_rlast, cg_rready);
         if (cg_bvalid && cg_bready)   $display("[cg-axi] B");
       end
       unique case (astate)
@@ -546,9 +644,21 @@ module gpcp_soc #(
       // CGRA 的 host 读口是 64-bit，但寄存器/SPAD 读回只在低 32 位有效。
       // 4 字节访问落在 offset 4（lane 4..7）时必须把低 32 位复到高半，
       // 否则 RING_DONE(0x5C)、perf(0x154) 等奇数 4 字节寄存器读回 0。
-      R_CGRA:  periph64 = (rd_addr_q[2] && (rd_bpb <= 8'd4))
-                          ? {cgra_rd[31:0], cgra_rd[31:0]}
-                          : cgra_rd;
+      R_CGRA:  begin
+        logic [63:0] cg_view;
+        cg_view = cgra_rd;
+        if (CGRA_TILED) begin
+          unique case (rd_addr_q[8:0])
+            9'h120: cg_view = {32'b0, t_dbg_rdata};
+            9'h140: cg_view = {32'b0, t_spad_rdata};
+            9'h168: cg_view = {62'b0, t_dma_busy, t_dma_done};
+            default: ;
+          endcase
+        end
+        periph64 = (rd_addr_q[2] && (rd_bpb <= 8'd4))
+                   ? {cg_view[31:0], cg_view[31:0]}
+                   : cg_view;
+      end
       default: periph64 = 64'b0;
     endcase
 
@@ -582,6 +692,123 @@ module gpcp_soc #(
                  core_req.aw.size, core_req.w.strb, core_req.w.data);
     end
   end
+
+  // ---------------------------------------------------------------- tiled CGRA host bridge
+  // The tiled array keeps the same 0x0000/0x0004 control words but exposes
+  // microcode, PE registers and the private scratchpads through a small
+  // indirect port set:
+  //   0x0100  W: {tile[3:0], addr[8:0]}      IMEM slot select
+  //   0x0108  W: slot data (64-bit)
+  //   0x0110  W: {tile[3:0], reg[4:0], we}   PE register write (data on 0x0118)
+  //   0x0118  W: PE write data
+  //   0x0120  R: PE read data                (select via 0x0110)
+  //   0x0130  W: {tile[3:0], bank, word[5:0]} SPAD word select
+  //   0x0138  W: SPAD write data
+  //   0x0140  R: SPAD read data
+  //   0x0150  W: DMA {start, dir, word[11:0]}
+  //   0x0158  W: DMA RAM byte address
+  //   0x0160  W: DMA word count
+  //   0x0168  R: {dma_busy, dma_done}
+  generate
+  if (CGRA_TILED) begin : g_tiled_bridge
+    logic [3:0]  sel_imem_tile;
+    logic [8:0]  sel_imem_addr;
+    logic [63:0] slot_data;
+    logic [3:0]  sel_dbg_tile;
+    logic [4:0]  sel_dbg_addr;
+    logic [31:0] dbg_wdata;
+    logic [3:0]  sel_spad_tile;
+    logic        sel_spad_bank;
+    logic [5:0]  sel_spad_word;
+    logic [31:0] spad_wdata;
+    logic        dma_start_q, dma_dir_q;
+    logic [11:0] dma_word_q;
+    logic [31:0] dma_ram_q;
+    logic [15:0] dma_words_q;
+
+    always_ff @(posedge clk_i or negedge rst_ni) begin
+      if (!rst_ni) begin
+        sel_imem_tile <= 4'd0;
+        sel_imem_addr <= 9'd0;
+        slot_data     <= 64'd0;
+        sel_dbg_tile  <= 4'd0;
+        sel_dbg_addr  <= 5'd0;
+        dbg_wdata     <= 32'd0;
+        sel_spad_tile <= 4'd0;
+        sel_spad_bank <= 1'b0;
+        sel_spad_word <= 6'd0;
+        spad_wdata    <= 32'd0;
+        dma_start_q   <= 1'b0;
+        dma_dir_q     <= 1'b0;
+        dma_word_q    <= 12'd0;
+        dma_ram_q     <= 32'd0;
+        dma_words_q   <= 16'd0;
+        t_imem_we     <= 1'b0;
+        t_dbg_we      <= 1'b0;
+        t_spad_we     <= 1'b0;
+        t_spad_re     <= 1'b0;
+      end else begin
+        t_imem_we   <= 1'b0;
+        t_dbg_we    <= 1'b0;
+        t_spad_we   <= 1'b0;
+        t_spad_re   <= 1'b0;
+        dma_start_q <= 1'b0;
+
+        if (cgra_wr_en) begin
+          unique case (cgra_wr_addr[8:0])
+            9'h100: begin sel_imem_tile <= cgra_wr_data[12:9];
+                           sel_imem_addr <= cgra_wr_data[8:0]; end
+            9'h108: begin slot_data <= cgra_wr_data;
+                           t_imem_we <= 1'b1; end
+            9'h110: begin sel_dbg_tile <= cgra_wr_data[8:5];
+                           sel_dbg_addr <= cgra_wr_data[4:0]; end
+            9'h118: begin dbg_wdata <= cgra_wr_data[31:0];
+                           t_dbg_we <= 1'b1; end
+            9'h130: begin sel_spad_tile <= cgra_wr_data[10:7];
+                           sel_spad_bank <= cgra_wr_data[6];
+                           sel_spad_word <= cgra_wr_data[5:0]; end
+            9'h138: begin spad_wdata <= cgra_wr_data[31:0];
+                           t_spad_we <= 1'b1; end
+            9'h150: begin dma_start_q <= cgra_wr_data[0];
+                           dma_dir_q   <= cgra_wr_data[1];
+                           dma_word_q  <= cgra_wr_data[13:2]; end
+            9'h158: dma_ram_q   <= cgra_wr_data[31:0];
+            9'h160: dma_words_q <= cgra_wr_data[15:0];
+            default: ;
+          endcase
+        end
+        // a read from the SPAD window requests one word
+        if ((core_req.ar.addr[16:0] == 17'h140) && ar_accept)
+          t_spad_re <= 1'b1;
+      end
+    end
+
+    assign t_imem_tile = sel_imem_tile;
+    assign t_imem_addr = sel_imem_addr;
+    assign t_imem_data = slot_data;
+    assign t_dbg_tile  = sel_dbg_tile;
+    assign t_dbg_waddr = sel_dbg_addr;
+    assign t_dbg_wdata = dbg_wdata;
+    assign t_dbg_raddr = sel_dbg_addr;
+    assign t_spad_tile = sel_spad_tile;
+    assign t_spad_bank = sel_spad_bank;
+    assign t_spad_word = sel_spad_word;
+    assign t_spad_wdata= spad_wdata;
+    assign t_dma_start = dma_start_q;
+    assign t_dma_dir   = dma_dir_q;
+    assign t_dma_word  = dma_word_q;
+    assign t_dma_ram   = dma_ram_q;
+    assign t_dma_words = dma_words_q;
+  end else begin : g_tiled_off
+    assign t_imem_we = 1'b0; assign t_imem_tile = 4'd0; assign t_imem_addr = 9'd0;
+    assign t_imem_data = 64'd0; assign t_dbg_tile = 4'd0; assign t_dbg_we = 1'b0;
+    assign t_dbg_waddr = 5'd0; assign t_dbg_wdata = 32'd0; assign t_dbg_raddr = 5'd0;
+    assign t_spad_we = 1'b0; assign t_spad_tile = 4'd0; assign t_spad_bank = 1'b0;
+    assign t_spad_word = 6'd0; assign t_spad_wdata = 32'd0; assign t_spad_re = 1'b0;
+    assign t_dma_start = 1'b0; assign t_dma_dir = 1'b0; assign t_dma_word = 12'd0;
+    assign t_dma_ram = 32'd0; assign t_dma_words = 16'd0;
+  end
+  endgenerate
 
   // ---------------------------------------------------------------- exit
   logic        exit_q;

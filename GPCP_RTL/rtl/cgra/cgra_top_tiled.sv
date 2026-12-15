@@ -30,7 +30,59 @@ module cgra_top_tiled (
     input  logic [4:0]  host_dbg_waddr,
     input  logic [31:0] host_dbg_wdata,
     input  logic [4:0]  host_dbg_raddr,
-    output logic [31:0] host_dbg_rdata
+    output logic [31:0] host_dbg_rdata,
+    // Host SPAD window: tile/bank/word addressed, one 32-bit word per access.
+    input  logic        host_spad_we,
+    input  logic [3:0]  host_spad_tile,
+    input  logic        host_spad_bank,
+    input  logic [5:0]  host_spad_word,
+    input  logic [31:0] host_spad_wdata,
+    input  logic        host_spad_re,
+    output logic [31:0] host_spad_rdata,
+    // AXI4 master: linear copy engine, 64-bit data, INCR bursts.
+    // Every signal AXI4 marks mandatory is present even where the SoC slave
+    // ignores it, so the port can be attached to a real interconnect.
+    output logic        m_axi_awvalid,
+    input  logic        m_axi_awready,
+    output logic [3:0]  m_axi_awid,
+    output logic [31:0] m_axi_awaddr,
+    output logic [7:0]  m_axi_awlen,
+    output logic [2:0]  m_axi_awsize,
+    output logic [1:0]  m_axi_awburst,
+    output logic [3:0]  m_axi_awcache,
+    output logic [2:0]  m_axi_awprot,
+    output logic        m_axi_wvalid,
+    input  logic        m_axi_wready,
+    output logic [63:0] m_axi_wdata,
+    output logic [7:0]  m_axi_wstrb,
+    output logic        m_axi_wlast,
+    input  logic        m_axi_bvalid,
+    output logic        m_axi_bready,
+    input  logic [3:0]  m_axi_bid,
+    input  logic [1:0]  m_axi_bresp,
+    output logic        m_axi_arvalid,
+    input  logic        m_axi_arready,
+    output logic [3:0]  m_axi_arid,
+    output logic [31:0] m_axi_araddr,
+    output logic [7:0]  m_axi_arlen,
+    output logic [2:0]  m_axi_arsize,
+    output logic [1:0]  m_axi_arburst,
+    output logic [3:0]  m_axi_arcache,
+    output logic [2:0]  m_axi_arprot,
+    input  logic        m_axi_rvalid,
+    output logic        m_axi_rready,
+    input  logic [63:0] m_axi_rdata,
+    input  logic        m_axi_rlast,
+    input  logic [3:0]  m_axi_rid,
+    input  logic [1:0]  m_axi_rresp,
+    // Copy engine descriptor (level-sensitive start; busy/done handshake).
+    input  logic        dma_start,
+    input  logic        dma_dir,        // 0 = RAM->SPAD, 1 = SPAD->RAM
+    input  logic [31:0] dma_ram_addr,   // byte address in SoC RAM
+    input  logic [11:0] dma_word,       // flat SPAD word index (tile*128 + bank*64 + word)
+    input  logic [15:0] dma_words,      // number of 32-bit words
+    output logic        dma_busy,
+    output logic        dma_done
 );
   localparam int N = 4;
 
@@ -44,6 +96,12 @@ module cgra_top_tiled (
   logic [31:0] in_w [0:N-1][0:N-1];
   logic [N-1:0][N-1:0] tile_jmp;
   logic [31:0] tile_dbg_rd [0:N-1][0:N-1];
+  logic [31:0] tile_host_rd [0:N-1][0:N-1];
+  logic [31:0] tile_dma_rd  [0:15];   // flat by tile number
+  // Write strobes resolved at the top level: comparing a 4-bit tile index
+  // against a generate-loop expression is fragile across frontends, so the
+  // one-hot vectors are built here and each tile only reads its own bit.
+  logic [15:0] dma_we_oh, mmio_we_oh, imem_we_oh, dbg_we_oh;
   logic [N-1:0][N-1:0] tile_run;
   logic        jump_any;
   logic        step_en;
@@ -82,13 +140,36 @@ module cgra_top_tiled (
   end
   assign cycle_o = cycle_cnt;
   assign irq_o   = done;
-  assign host_dbg_rdata = tile_dbg_rd[host_dbg_tile[3:2]][host_dbg_tile[1:0]];
+  assign host_dbg_rdata  = tile_dbg_rd[host_dbg_tile[3:2]][host_dbg_tile[1:0]];
+  assign host_spad_rdata = tile_host_rd[host_spad_tile[3:2]][host_spad_tile[1:0]];
+  // dma_rd_word is a flat index: [10:7] tile, [6] bank, [5:0] word.
+  // tile_dma_rd is [row][col] with tile = row*4 + col, so row = tile[3:2]
+  // (bits 9:8 of the flat index) and col = tile[1:0] (bits 8:7).
+  assign dma_rd_data     = tile_dma_rd[dma_rd_word[10:7]];
+
+  // One-hot write strobes per tile (bit i = tile i).
   always_comb begin
-    dbg_o = 32'b0;
-    for (int r = 0; r < N; r++)
-      for (int c = 0; c < N; c++)
-        dbg_o = dbg_o | link_out[r][c];
+    dma_we_oh  = 16'd0;
+    mmio_we_oh = 16'd0;
+    imem_we_oh = 16'd0;
+    dbg_we_oh  = 16'd0;
+    if (host_dma_we)   dma_we_oh[host_dma_tile]   = 1'b1;
+    if (host_spad_we)  mmio_we_oh[host_spad_tile] = 1'b1;
+    if (host_imem_we)  imem_we_oh[host_imem_tile] = 1'b1;
+    if (host_dbg_we)   dbg_we_oh[host_dbg_tile]   = 1'b1;
   end
+  // Simulation observability: pack the copy-engine state so the SoC testbench
+  // can print it without reaching into hierarchy.
+  // [31:29] state, [28:24] beat, [23:19] len, [18:11] left,
+  // [10:7] skid, [6] rready, [5] rvalid, [4] rlast, [3] done
+  // [31:16] host_spad_rdata low half, [15] re, [14:11] tile, [10] bank, [9:4] word
+  // [31] we, [30:27] tile, [26] bank, [25:20] word, [19:0] unused,
+  // data is not packed (it would not fit); watch it in the trace instead.
+  // [31] dma_we, [30:27] dma_tile, [26:23] dma_bank_word[5:2]... keep it simple:
+  // expose the resolved write strobes so the testbench can confirm routing.
+  // Simulation observability: copy-engine status.
+  // [8:6] state, [5] wvalid, [4] rvalid, [3] done, [2:0] skid count
+  assign dbg_o = {23'b0, dma_state, m_axi_wvalid, m_axi_rvalid, dma_done_q, skid_cnt[2:0]};
 
   // Simple host readback: only control/status, keeping the host path small.
   always_comb begin
@@ -128,6 +209,340 @@ module cgra_top_tiled (
       end
     end
   endgenerate
+
+
+  // DMA write port into the private SPAD arrays (one tile/bank/word per beat).
+  logic        host_dma_we;
+  logic [3:0]  host_dma_tile;
+  logic        host_dma_bank;
+  logic [5:0]  host_dma_word;
+  logic [31:0] host_dma_data;
+
+  // ---------------- AXI4 copy engine (RAM <-> private SPAD) ----------------
+  //
+  // Protocol obligations this engine satisfies (ARM IHI 0022):
+  //   A3.2.1  VALID is asserted without waiting for READY and is held until the
+  //           handshake; the payload stays stable while VALID is asserted.
+  //   A3.3.1  No VALID depends on the peer READY (no combinational path from
+  //           an input to an output).
+  //   A3.2.2  The burst runs to completion: the read side accepts beats until
+  //           RLAST, the write side drives WLAST on the final beat.  A burst is
+  //           never truncated (no early termination).
+  //   A5.4    Write data is issued in order, one burst at a time (no
+  //           interleaving), so WID is unnecessary.
+  //
+  // Rate matching: one 64-bit beat carries two 32-bit words while the SPAD has
+  // a single write port, so the read path uses a 2-entry skid buffer instead of
+  // stalling RREADY (stalling would violate the "accept every beat" rule).
+  localparam int SKID_DEPTH = 8;   // four beats in flight, one draining
+
+  // AXI4 constant attributes: INCR bursts of 8-byte beats.
+  localparam logic [2:0] AX_SIZE  = 3'b011;   // 2^3 = 8 bytes per beat
+  localparam logic [1:0] AX_BURST = 2'b01;    // INCR
+  localparam logic [3:0] AX_CACHE = 4'b0010;  // normal, non-cacheable, bufferable
+  localparam logic [2:0] AX_PROT  = 3'b000;   // data, secure, unprivileged
+
+  assign m_axi_awid    = 4'd0;
+  assign m_axi_awsize  = AX_SIZE;
+  assign m_axi_awburst = AX_BURST;
+  assign m_axi_awcache = AX_CACHE;
+  assign m_axi_awprot  = AX_PROT;
+  assign m_axi_arid    = 4'd0;
+  assign m_axi_arsize  = AX_SIZE;
+  assign m_axi_arburst = AX_BURST;
+  assign m_axi_arcache = AX_CACHE;
+  assign m_axi_arprot  = AX_PROT;
+  assign m_axi_wstrb   = 8'hFF;
+
+  typedef enum logic [2:0] {
+    DMA_IDLE   = 3'd0,
+    DMA_RD_REQ = 3'd1,   // drive AR until accepted
+    DMA_RD_DATA= 3'd2,   // accept R beats until RLAST
+    DMA_WR_REQ = 3'd3,   // drive AW until accepted
+    DMA_WR_DATA= 3'd4,   // drive W beats, WLAST on the final one
+    DMA_WR_RSP = 3'd5,   // wait for B
+    DMA_RD_DRAIN = 3'd6  // let the skid buffer empty before reporting done
+  } dma_state_e;
+
+  dma_state_e  dma_state;
+  logic [31:0] dma_ram_q;      // next RAM byte address
+  logic [11:0] dma_word_q;     // next flat SPAD word
+  logic [15:0] dma_left_q;     // words still to move
+  logic        dma_dir_q;      // 0 = RAM->SPAD, 1 = SPAD->RAM
+  logic [8:0]  dma_len_q;      // beats in the current burst
+  logic [8:0]  dma_beat_q;     // beats already handshaked in this burst
+  logic        dma_done_q;
+
+  assign dma_busy = (dma_state != DMA_IDLE);
+  assign dma_done = dma_done_q;
+
+  // ---------------- read path skid buffer ----------------
+  // Two 32-bit word slots fed by the 64-bit R channel.  `skid_cnt` is the number
+  // of valid words queued; the SPAD drains one per cycle.
+  logic [31:0] skid_mem [0:SKID_DEPTH-1];
+  logic [3:0]  skid_wr, skid_rd, skid_cnt;
+  logic [11:0] dma_wr_word_q;   // SPAD word the drained data lands in
+  logic [11:0] dma_rd_addr_q;   // SPAD address presented to the registered bank
+  logic        skid_drain;
+
+  // RREADY is high whenever the buffer can take a full beat (two words).  It is
+  // derived from local state only, never from the peer's RVALID.
+  logic skid_room;
+  assign skid_room    = (skid_cnt <= 4'd4);
+  assign m_axi_rready = (dma_state == DMA_RD_DATA) && skid_room;
+
+  // ---------------- write path pack buffer ----------------
+  // SPAD is read one word per cycle; two words are packed into each 64-bit beat.
+  logic [63:0] pack_q;
+  logic        pack_half_q;    // low word captured, waiting for the high word
+  logic        pack_full_q;    // both halves captured, beat ready to offer
+  // Write-direction micro-phases.  The SPAD bank registers its output, and the
+  // address itself is registered too, so a word takes two cycles from address
+  // to data.  The phases make that latency explicit instead of guessing:
+  //   0 wait for W0, 1 capture W0 + present W1, 2 wait for W1,
+  //   3 capture W1, 4 offer the beat, 5 wait for WREADY.
+  logic [2:0]  wr_ph_q;
+
+  // Burst beats for the next request: 2 words per beat, at most 32 beats, and
+  // never across a 4 KiB boundary (AXI4 rule).
+  logic [8:0] dma_len_c;
+  always_comb begin
+    logic [15:0] to4k, words, beats;
+    to4k  = (16'd4096 - {4'b0, dma_ram_q[11:0]}) >> 3;
+    words = dma_left_q;
+    // ceil(words / 2): a beat carries two words, the last one may be half
+    beats = (words + 16'd1) >> 1;
+    if (beats > 16'd32) beats = 16'd32;
+    if (beats > to4k)   beats = to4k;
+    if (beats == 16'd0) beats = 16'd1;
+    dma_len_c = beats[8:0];
+  end
+
+  // DMA read port into the private SPAD arrays (SPAD -> RAM direction).
+  logic [11:0] dma_rd_word;    // flat word the engine wants to read
+  logic [31:0] dma_rd_data;
+
+  // SPAD write port driven by the skid buffer drain (RAM -> SPAD direction).
+  assign skid_drain    = (skid_cnt != 4'd0);
+  assign host_dma_we   = skid_drain;
+  // The skid buffer holds DATA only; the destination index advances separately
+  // in dma_wr_word_q so each drained word lands in the next SPAD slot.
+  assign host_dma_tile = dma_wr_word_q[10:7];
+  assign host_dma_bank = dma_wr_word_q[6];
+  assign host_dma_word = dma_wr_word_q[5:0];
+  assign host_dma_data = skid_mem[skid_rd[2:0]];   // skid_rd is a 4-bit counter, the array is 8 deep
+
+  // The write direction reads one word per cycle; the bank output is registered,
+  // so the engine presents the address one cycle before consuming the data.
+  // The bank output is registered, so the address must lead the data by one
+  // cycle: dma_rd_addr_q is what the bank sees now, dma_word_q is the word whose
+  // data is available this cycle.  Both advance once per packed word.
+  assign dma_rd_word = dma_rd_addr_q;
+
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      dma_state    <= DMA_IDLE;
+      dma_ram_q    <= 32'd0;
+      dma_word_q   <= 12'd0;
+      dma_left_q   <= 16'd0;
+      dma_dir_q    <= 1'b0;
+      dma_len_q    <= 9'd0;
+      dma_beat_q   <= 9'd0;
+      dma_done_q   <= 1'b0;
+      dma_wr_word_q<= 12'd0;
+      dma_rd_addr_q<= 12'd0;
+      skid_wr      <= 4'd0;
+      skid_rd      <= 4'd0;
+      skid_cnt     <= 4'd0;
+      pack_q       <= 64'd0;
+      pack_half_q  <= 1'b0;
+      pack_full_q  <= 1'b0;
+      wr_ph_q      <= 3'd0;
+      m_axi_awvalid<= 1'b0;
+      m_axi_wvalid <= 1'b0;
+      m_axi_arvalid<= 1'b0;
+      m_axi_bready <= 1'b0;
+      m_axi_awaddr <= 32'd0;
+      m_axi_awlen  <= 8'd0;
+      m_axi_wdata  <= 64'd0;
+      m_axi_wlast  <= 1'b0;
+      m_axi_araddr <= 32'd0;
+      m_axi_arlen  <= 8'd0;
+    end else begin
+      // ---- skid buffer drain (one word per cycle into the SPAD) ----
+      // Skipped on the start cycle so the load below is not overwritten.
+      if (skid_drain && !(dma_start && (dma_state == DMA_IDLE))) begin
+        skid_rd       <= skid_rd + 4'd1;
+        skid_cnt      <= skid_cnt - 4'd1;
+        dma_wr_word_q <= dma_wr_word_q + 12'd1;
+      end
+
+      if (dma_start && (dma_state == DMA_IDLE)) begin
+        dma_ram_q   <= dma_ram_addr;
+        dma_word_q  <= dma_word;
+        dma_wr_word_q <= dma_word;   // load here, next to dma_word_q
+        dma_left_q  <= dma_words;
+        dma_dir_q   <= dma_dir;
+        dma_done_q  <= 1'b0;
+        dma_beat_q  <= 9'd0;
+        skid_wr     <= 4'd0;
+        skid_rd     <= 4'd0;
+        skid_cnt    <= 4'd0;
+        pack_half_q <= 1'b0;
+        pack_full_q <= 1'b0;
+        wr_ph_q     <= 3'd0;
+        if (dma_words == 16'd0) begin
+          dma_state  <= DMA_IDLE;
+          dma_done_q <= 1'b1;
+        end else begin
+          dma_state <= dma_dir ? DMA_WR_REQ : DMA_RD_REQ;
+        end
+      end else begin
+        unique case (dma_state)
+          // ---------------- AR ----------------
+          DMA_RD_REQ: begin
+            // VALID is driven from the state alone; it does not look at ARREADY.
+            m_axi_arvalid <= 1'b1;
+            m_axi_araddr  <= dma_ram_q;
+            m_axi_arlen   <= dma_len_c[7:0] - 8'd1;
+            if (m_axi_arvalid && m_axi_arready) begin
+              m_axi_arvalid <= 1'b0;
+              dma_len_q     <= dma_len_c;
+              dma_beat_q    <= 9'd0;
+              dma_state     <= DMA_RD_DATA;
+            end
+          end
+          // ---------------- R ----------------
+          DMA_RD_DATA: begin
+            if (m_axi_rvalid && m_axi_rready) begin
+              // Both halves of the beat enter the skid buffer in one cycle; the
+              // drain logic above removes one per cycle, so the buffer absorbs
+              // the 2:1 rate difference.
+              // wrap the second slot explicitly: skid_wr=7 must fold to 0
+              skid_mem[skid_wr[2:0]]                    <= m_axi_rdata[31:0];
+              skid_mem[(skid_wr[2:0] + 3'd1) & 3'd7]    <= m_axi_rdata[63:32];
+              skid_wr   <= skid_wr + 4'd2;
+              // push adds two words; if the drain also fired this cycle, its
+              // decrement must be folded in because this assignment wins.
+              skid_cnt  <= skid_cnt + 4'd2 - (skid_drain ? 4'd1 : 4'd0);
+              dma_beat_q<= dma_beat_q + 9'd1;
+              // RLAST is authoritative for the end of the burst.
+              if (m_axi_rlast) begin
+                logic [15:0] moved;
+                moved = {7'd0, dma_len_q} << 1;   // words in this burst
+                dma_ram_q <= dma_ram_q + ({23'd0, dma_len_q} << 3);
+                if (dma_left_q <= moved) begin
+                  dma_left_q <= 16'd0;
+                  // the skid buffer may still hold the last beat's words: drain
+                  // them before the host is told the transfer is complete
+                  dma_state  <= DMA_RD_DRAIN;
+                end else begin
+                  dma_left_q <= dma_left_q - moved;
+                  dma_state  <= DMA_RD_REQ;
+                end
+              end
+            end
+          end
+          // ---------------- AW ----------------
+          DMA_WR_REQ: begin
+            m_axi_awvalid <= 1'b1;
+            m_axi_awaddr  <= dma_ram_q;
+            m_axi_awlen   <= dma_len_c[7:0] - 8'd1;
+            if (m_axi_awvalid && m_axi_awready) begin
+              m_axi_awvalid <= 1'b0;
+              m_axi_wvalid  <= 1'b0;
+              dma_len_q     <= dma_len_c;
+              dma_beat_q    <= 9'd0;
+              pack_half_q   <= 1'b0;
+              pack_full_q   <= 1'b0;
+              // present W0 now; its data arrives two cycles later (phase 1)
+              dma_rd_addr_q <= dma_word_q;
+              dma_word_q    <= dma_word_q + 12'd1;
+              wr_ph_q       <= 3'd0;
+              dma_state     <= DMA_WR_DATA;
+            end
+          end
+          // ---------------- W ----------------
+          // A 64-bit beat needs words W0 and W1.  Each word costs two cycles
+          // because both the address and the bank output are registered, so the
+          // beat is assembled over four phases before it is offered.
+          DMA_WR_DATA: begin
+            unique case (wr_ph_q)
+              3'd0: begin
+                // address W0 was presented at the AW handshake; the bank is
+                // registering it during this cycle
+                wr_ph_q <= 3'd1;
+              end
+              3'd1: begin
+                // dma_rd_data now carries W0
+                pack_q[31:0]  <= dma_rd_data;
+                dma_rd_addr_q <= dma_word_q;          // present W1
+                dma_word_q    <= dma_word_q + 12'd1;
+                wr_ph_q       <= 3'd2;
+              end
+              3'd2: begin
+                // waiting for the registered output of W1
+                wr_ph_q <= 3'd3;
+              end
+              3'd3: begin
+                // dma_rd_data now carries W1: the beat is complete
+                pack_q[63:32] <= dma_rd_data;
+                wr_ph_q       <= 3'd4;
+              end
+              3'd4: begin
+                m_axi_wdata  <= pack_q;
+                m_axi_wlast  <= (dma_beat_q + 9'd1 >= dma_len_q);
+                m_axi_wvalid <= 1'b1;
+                wr_ph_q      <= 3'd5;
+              end
+              default: begin
+                // phase 5: hold WVALID until the beat is accepted
+                if (m_axi_wvalid && m_axi_wready) begin
+                  m_axi_wvalid <= 1'b0;
+                  dma_beat_q   <= dma_beat_q + 9'd1;
+                  if (dma_beat_q + 9'd1 >= dma_len_q) begin
+                    m_axi_bready <= 1'b1;
+                    dma_state    <= DMA_WR_RSP;
+                  end else begin
+                    // start the next beat: present its first word
+                    dma_rd_addr_q <= dma_word_q;
+                    dma_word_q    <= dma_word_q + 12'd1;
+                    wr_ph_q       <= 3'd0;
+                  end
+                end
+              end
+            endcase
+          end
+          // ---------------- drain ----------------
+          DMA_RD_DRAIN: begin
+            // one word leaves the skid buffer per cycle; done only when empty
+            if (skid_cnt == 4'd0) begin
+              dma_state  <= DMA_IDLE;
+              dma_done_q <= 1'b1;
+            end
+          end
+          // ---------------- B ----------------
+          DMA_WR_RSP: begin
+            if (m_axi_bvalid && m_axi_bready) begin
+              logic [15:0] moved;
+              moved = {7'd0, dma_len_q} << 1;   // words in this burst
+              m_axi_bready <= 1'b0;
+              dma_ram_q    <= dma_ram_q + ({23'd0, dma_len_q} << 3);
+              if (dma_left_q <= moved) begin
+                dma_left_q <= 16'd0;
+                dma_state  <= DMA_IDLE;
+                dma_done_q <= 1'b1;
+              end else begin
+                dma_left_q <= dma_left_q - moved;
+                dma_state  <= DMA_WR_REQ;
+              end
+            end
+          end
+          default: dma_state <= DMA_IDLE;
+        endcase
+      end
+    end
+  end
 
   // Global control is action-only: every tile decodes its own microcode
   // `jmp` bit, and the array jumps in lockstep when any tile asks for it.
@@ -201,7 +616,7 @@ module cgra_top_tiled (
         logic        imem_we;
         logic [8:0]  imem_waddr;
         logic [63:0] imem_wdata;
-        assign imem_we    = host_imem_we && (host_imem_tile == 4'(ti*N+tj));
+        assign imem_we    = imem_we_oh[ti*N+tj];
         assign imem_waddr = host_imem_addr;
         assign imem_wdata = host_imem_data;
 `ifdef IMEM_MACRO
@@ -233,25 +648,62 @@ module cgra_top_tiled (
         assign imm   = inst_q[33:18];
 
         // Private local scratchpad: 2 banks x 64 words = 512 B/tile.
-        assign bank0_we = spad_we && (spad_waddr[6] == 1'b0);
-        assign bank1_we = spad_we && (spad_waddr[6] == 1'b1);
+        // Two write sources share the single write port: the PE (ST) and the
+        // host/copy engine.  The PE wins if both target the same bank.
+        logic        dma_sel_tile, mmio_sel_tile, host_sel_tile;
+        logic        host_bank;
+        logic [5:0]  host_word;
+        logic [31:0] host_wdata;
+
+        assign dma_sel_tile  = dma_we_oh[ti*N+tj];
+        assign mmio_sel_tile = mmio_we_oh[ti*N+tj];
+        assign host_sel_tile = dma_sel_tile || mmio_sel_tile;
+        assign host_bank     = dma_sel_tile ? host_dma_bank : host_spad_bank;
+        assign host_word     = dma_sel_tile ? host_dma_word : host_spad_word;
+        assign host_wdata    = dma_sel_tile ? host_dma_data : host_spad_wdata;
+
+        assign bank0_we = (spad_we && (spad_waddr[6] == 1'b0)) ||
+                          (host_sel_tile && (host_bank == 1'b0));
+        assign bank1_we = (spad_we && (spad_waddr[6] == 1'b1)) ||
+                          (host_sel_tile && (host_bank == 1'b1));
+
+        // Write address/data mux: PE ST has priority, host fills otherwise.
+        logic [5:0]  b0_waddr, b1_waddr;
+        logic [31:0] b0_wdata, b1_wdata;
+        assign b0_waddr = (spad_we && (spad_waddr[6] == 1'b0)) ? spad_waddr[5:0] : host_word;
+        assign b1_waddr = (spad_we && (spad_waddr[6] == 1'b1)) ? spad_waddr[5:0] : host_word;
+        assign b0_wdata = (spad_we && (spad_waddr[6] == 1'b0)) ? spad_wdata : host_wdata;
+        assign b1_wdata = (spad_we && (spad_waddr[6] == 1'b1)) ? spad_wdata : host_wdata;
+
+        logic [31:0] host_rd_b0, host_rd_b1;
+        logic [31:0] dma_rd_b0, dma_rd_b1;
         spad_bank_bb64 u_spad_b0 (
             .clk   (clk),
             .we    (bank0_we),
-            .waddr (spad_waddr[5:0]),
-            .wdata (spad_wdata),
+            .waddr (b0_waddr),
+            .wdata (b0_wdata),
             .raddr (spad_raddr[5:0]),
-            .rdata (bank0_rdata)
+            .rdata (bank0_rdata),
+            .raddr2(host_spad_word),
+            .rdata2(host_rd_b0),
+            .raddr3(dma_rd_word[5:0]),
+            .rdata3(dma_rd_b0)
         );
         spad_bank_bb64 u_spad_b1 (
             .clk   (clk),
             .we    (bank1_we),
-            .waddr (spad_waddr[5:0]),
-            .wdata (spad_wdata),
+            .waddr (b1_waddr),
+            .wdata (b1_wdata),
             .raddr (spad_raddr[5:0]),
-            .rdata (bank1_rdata)
+            .rdata (bank1_rdata),
+            .raddr2(host_spad_word),
+            .rdata2(host_rd_b1),
+            .raddr3(dma_rd_word[5:0]),
+            .rdata3(dma_rd_b1)
         );
         assign spad_rdata = spad_raddr[6] ? bank1_rdata : bank0_rdata;
+        assign tile_host_rd[ti][tj] = host_spad_bank ? host_rd_b1 : host_rd_b0;
+        assign tile_dma_rd[ti*N+tj] = dma_rd_word[6] ? dma_rd_b1 : dma_rd_b0;
 
         cgra_pe u_pe (
             .clk        (tile_clk),
@@ -267,7 +719,7 @@ module cgra_top_tiled (
             .in_e       (in_e[ti][tj]),
             .in_s       (in_s[ti][tj]),
             .in_w       (in_w[ti][tj]),
-            .host_we    (host_dbg_we && (host_dbg_tile == 4'(ti*N+tj))),
+            .host_we    (dbg_we_oh[ti*N+tj]),
             .host_waddr (host_dbg_waddr),
             .host_wdata (host_dbg_wdata),
             .host_raddr (host_dbg_raddr),
