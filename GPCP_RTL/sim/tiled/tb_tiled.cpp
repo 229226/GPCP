@@ -252,6 +252,13 @@ int main(int argc, char **argv) {
   check_rf(0, 2, 0x00000055, "jump skips rows 1-2");
   check_rf(0, 3, 0x00000077, "jump lands on row 3");
 
+  // ---- test 3b: ALU forwarding（背靠背依赖不空拍） ----
+  load_inst(0, 0, enc(OP_MOV, SRC_IMM, SRC_ZERO, 0, 0x0010, false, 0));
+  load_inst(0, 1, enc(OP_ADD, 0, 0, 1, 0, false, 0));   // r1 = r0+r0
+  load_inst(0, 2, enc(OP_ADD, 1, 1, 2, 0, false, 0));   // r2 = r1+r1
+  run(6);
+  check_rf(0, 2, 0x00000040, "alu forward chain");
+
   // ---- test 4: per-tile independence ----
   load_inst(0, 0, enc(OP_MOV, SRC_IMM, SRC_ZERO, 4, 0x1111, false, 0));
   load_inst(1, 0, enc(OP_MOV, SRC_IMM, SRC_ZERO, 4, 0x2222, false, 0));

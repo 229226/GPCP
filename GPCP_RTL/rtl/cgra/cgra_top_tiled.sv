@@ -711,7 +711,7 @@ module cgra_top_tiled (
         assign tile_host_rd[ti][tj] = host_spad_bank ? host_rd_b1 : host_rd_b0;
         assign tile_dma_rd[ti*N+tj] = dma_rd_word[6] ? dma_rd_b1 : dma_rd_b0;
 
-        cgra_pe u_pe (
+        cgra_pe_p3 u_pe (
             .clk        (tile_clk),
             .rst_n      (rst_n),
             .en         (1'b1),

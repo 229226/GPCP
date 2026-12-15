@@ -16,6 +16,7 @@ VERILATOR ?= $(if $(LOCAL_VERILATOR),$(LOCAL_VERILATOR),verilator)
 SRCS := \
 	$(RTL)/cgra_pkg.sv \
 	$(RTL)/cgra_pe.sv \
+	$(RTL)/cgra_pe_p3.sv \
 	$(RTL)/cgra_buf.sv \
 	$(RTL)/cgra_dff.sv \
 	$(RTL)/spad_bank_bb64.sv \

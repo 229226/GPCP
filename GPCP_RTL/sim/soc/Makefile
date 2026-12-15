@@ -44,6 +44,7 @@ INC := \
 SRCS := rtl/cgra/cgra_pkg.sv \
 	rtl/cgra/cgra_desc_pkg.sv \
 	rtl/cgra/cgra_pe.sv \
+	rtl/cgra/cgra_pe_p3.sv \
 	rtl/cgra/cgra_array.sv \
 	rtl/cgra/cgra_buf.sv \
 	rtl/cgra/cgra_dff.sv \

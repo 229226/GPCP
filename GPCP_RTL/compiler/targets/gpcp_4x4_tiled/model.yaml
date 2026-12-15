@@ -86,10 +86,10 @@ interconnect:
   rows: 4
   cols: 4
   ports: [north, east, south, west]
-  hop_latency: 1
+  hop_latency: 2               # PE 为 3 级流水：acc/link 在 EX 级更新，邻居下一拍+1 看到
   source: register_only
   out_ports: 1
   link:
     writer: macl
-    latency: 1
+    latency: 2                 # 同上（单周期 cgra_pe 才是 1）
     scope: pe_local
