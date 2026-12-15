@@ -172,6 +172,19 @@ module cgra_top #(
 
   logic             l1_fetch_use_l1;
   logic             l1_filling;
+  logic [1:0][15:0] fill_lane_buf;
+`ifdef SYNTHESIS
+  for (genvar fbi = 0; fbi < 2; fbi++)
+    for (genvar fmi = 0; fmi < 16; fmi++) begin : g_fill_lane_buf
+      (* keep, dont_touch *) BUF_X16 u_fill_lane_buf (
+          .A(l1_filling), .Z(fill_lane_buf[fbi][fmi]));
+    end
+`else
+  always_comb
+    for (int fbi = 0; fbi < 2; fbi++)
+      for (int fmi = 0; fmi < 16; fmi++)
+        fill_lane_buf[fbi][fmi] = l1_filling;
+`endif
   logic [9:0]       l1_fill_row, l1_fill_nrows;
   logic             l1_fill_bank;
   logic [10:0]      l1_fill_src;
@@ -243,7 +256,6 @@ module cgra_top #(
   logic [10:0] fetch_row_q, fetch_row_next;   // L2 行（≡原 imem_raddr）
   logic [8:0]  fetch_off_q,  fetch_off_next;  // L1 偏移（≡ row - win_base）
   logic [10:0] l2_fill_addr_q;                // fill 期 L2 读地址寄存器
-  logic [10:0] l2_rd_addr;                    // = l1_filling ? l2_fill_addr_q : fetch_row_q
   logic [10:0] win_now;                       // = l1_filling ? l1_fill_src : imem_base_q
 
   // The start store must take effect on *this* edge's prefetch, otherwise the
@@ -314,6 +326,7 @@ module cgra_top #(
   // 第 0 行（否则会先执行旧 bank 的微码再切过去）。
   logic imem_sel_bank;
   logic imem_sel_bank_lane [0:1][0:15];
+  (* keep *) logic [10:0] l2_addr_lane_q [0:1][0:15];
   always_comb begin
     imem_sel_bank = imem_run_bank;
     if (!busy) begin
@@ -1218,7 +1231,6 @@ module cgra_top #(
   end
   assign win_now        = l1_filling ? l1_fill_src : imem_base_q;
   assign fetch_off_next = fetch_row_next[8:0] - win_now[8:0];                // 9-bit
-  assign l2_rd_addr     = l1_filling ? l2_fill_addr_q : fetch_row_q;
 
   // DBG_FETCH（errata S2 诊断）：+DBG_FETCH=1 时每个阵列执行拍打一行取指观测。
   // 关键对应关系：inst_flat(c) 是「本拍正在执行」的指令，它来自上一拍的
@@ -1477,7 +1489,7 @@ module cgra_top #(
     end else begin
       for (int b = 0; b < 2; b++)
         for (int m = 0; m < 16; m++)
-          imem_rd_sel_q[b][m] <= 4'b0001 << l2_rd_addr[10:9];
+          imem_rd_sel_q[b][m] <= 4'b0001 << l2_addr_lane_q[b][m][10:9];
     end
   generate
     for (gb = 0; gb < 2; gb++) begin : g_imem_bank
@@ -1495,22 +1507,21 @@ module cgra_top #(
           end
         end
         logic       fill_active_lane;
-        assign fill_active_lane = l1_filling;
+        assign fill_active_lane = fill_lane_buf[gb][gm];
         logic [10:0] l2_addr_lane;
-        (* keep *) logic [10:0] l2_addr_lane_q;
         logic        imem_bank_lane;
-        assign l2_addr_lane   = l1_filling ? (l1_fill_src + l1_fill_row)
+        assign l2_addr_lane   = fill_active_lane ? (l1_fill_src + l1_fill_row)
                                            : fetch_row_q;
 `ifdef SYNTHESIS
         for (genvar gd = 0; gd < 11; gd++) begin : g_addr_dff
           (* keep, dont_touch *) DFFR_X1 u_addr_dff (
-              .CK(clk), .D(l2_addr_lane[gd]), .Q(l2_addr_lane_q[gd]),
+              .CK(clk), .D(l2_addr_lane[gd]), .Q(l2_addr_lane_q[gb][gm][gd]),
               .RN(rst_n));
         end
 `else
         always_ff @(posedge clk or negedge rst_n)
-          if (!rst_n) l2_addr_lane_q <= 11'd0;
-          else        l2_addr_lane_q <= l2_addr_lane;
+          if (!rst_n) l2_addr_lane_q[gb][gm] <= 11'd0;
+          else        l2_addr_lane_q[gb][gm] <= l2_addr_lane;
 `endif
         assign imem_bank_lane = fill_active_lane ? l1_fill_bank : imem_run_bank;
         assign imem_sel_bank_lane[gb][gm] = imem_bank_lane;
@@ -1525,7 +1536,7 @@ module cgra_top #(
               .clk       (clk),
               .ce_in     (blk_ce),
               .we_in     (blk_we),
-              .addr_in   (lane_we ? imem_maddr_q[gb][gm][8:0] : l2_addr_lane_q[8:0]),
+              .addr_in   (lane_we ? imem_maddr_q[gb][gm][8:0] : l2_addr_lane_q[gb][gm][8:0]),
               .wd_in     (imem_mwdata_q[gb][gm]),
               .w_mask_in (64'hFFFF_FFFF_FFFF_FFFF),   // 整槽写：掩码恒全 1，we 门控
               .rd_out    (blk_rd[gk])
@@ -1550,8 +1561,8 @@ module cgra_top #(
     for (lb = 0; lb < 2; lb++) begin : g_l1_bank
       for (lm = 0; lm < 16; lm++) begin : g_l1_lane
         logic       fill_active_lane;
-        assign fill_active_lane = l1_filling;
-        assign l1_mwe[lb][lm]   = l1_filling && (l1_fill_bank == 1'(lb)) &&
+        assign fill_active_lane = fill_lane_buf[lb][lm];
+        assign l1_mwe[lb][lm]   = fill_active_lane && (l1_fill_bank == 1'(lb)) &&
                                   (l1_fill_row >= 10'd2) &&
                                   (l1_fill_row <= l1_fill_nrows + 10'd1);
         assign l1_maddr[lb][lm] = l1_fill_row[8:0] - 9'd2;
