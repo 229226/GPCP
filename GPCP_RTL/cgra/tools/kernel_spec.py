@@ -157,6 +157,39 @@ def expand_addr_mapping(mapping, offset=0, shift=0):
     return out
 
 
+def pack_private(addrs, tiles, words_per_tile):
+    """把一组 (base, stride) 压进私有 SPAD 的每 tile 空间。
+
+    私有 SPAD 里一个 PE 只能访问自己 tile 的 ``words_per_tile`` 字，
+    所以布局必须是 ``offset + words_per_tile * instance``：对本组所有数组
+    依次分配 tile 内偏移，stride 统一改成 words_per_tile。
+
+    返回值 ``(new_addrs, plan)``；``plan`` 是 [(name, offset, words, src_base,
+    src_stride)]，供主机生成搬运（stride=0 的广播项 words=1，需要复制到每个 tile）。
+    与 cgracc.sched.spad_private.pack_private 是同一算法。
+    """
+    tiles = int(tiles)
+    wpt = int(words_per_tile)
+    if tiles <= 1 or wpt <= 0:
+        return dict(addrs), []
+    cursor = 0
+    out, plan = {}, []
+    for name in sorted(addrs):
+        base, stride = addrs[name]
+        stride = int(stride)
+        if stride < 0:
+            raise ValueError(f"{name}: stride 不能为负（{stride}）")
+        words = max(1, stride)
+        if cursor + words > wpt:
+            raise ValueError(
+                f"私有 SPAD 放不下：{name} 需要 {words} 字/tile，"
+                f"已用 {cursor}/{wpt}")
+        out[name] = (cursor, wpt)
+        plan.append((name, cursor, words, int(base), stride))
+        cursor += words
+    return out, plan
+
+
 # ---------------------------------------------------------------- 校验
 IMM_OPS = {"shr", "shl", "ld", "st"}
 

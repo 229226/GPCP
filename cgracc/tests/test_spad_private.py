@@ -104,6 +104,67 @@ def _model(spad: Space):
     )
 
 
+class PrivateHostStub(unittest.TestCase):
+    """host stub：私有 spad 下上传要复制到每个 tile，下载要按产出 tile 合并。"""
+
+    def _render(self):
+        from cgracc.frontend.lower import Lang
+        from cgracc.hostgen import render
+
+        lang = Lang()
+        lang.sig = "define dso_local void @k(double* %0) {"
+        lang.inputs = {"%0": 0}
+        lang.input_words = {"%0": 4}
+        lang.outputs = {"%0": 2}
+        lang.output_words = {"%0": 2}
+        lang.consts = {}
+        lang.scales = {0: 15, 1: 15, 2: 15, 3: 15}
+
+        class Part:
+            cycles = 2
+            # 两个字分别由 PE0(tile0) 与 PE1(tile1) 写出
+            sched = Schedule("p", run_cycles=2, slots=(
+                Slot("a", "st", unit=0, cycle=0, addr=2, space="spad"),
+                Slot("b", "st", unit=1, cycle=1, addr=2 + 128, space="spad"),
+            ))
+
+        return render([{"name": "k", "lang": lang, "parts": [Part()]}],
+                      spad_words=2048, spad_tiles=16, spad_words_per_tile=128)
+
+    def test_upload_replicates_to_every_tile(self):
+        text = self._render()
+        self.assertIn("CGRA_TARGET_BASE, 0,", text)          # tile 0
+        self.assertIn("CGRA_TARGET_BASE, 128,", text)        # tile 1
+        self.assertIn("CGRA_TARGET_BASE, 1920,", text)       # tile 15
+
+    def test_download_merges_by_producing_tile(self):
+        text = self._render()
+        self.assertIn("cgracc_tilemap_k_0", text)
+        self.assertIn("_t * 128u +", text)
+
+    def test_shared_target_output_unchanged(self):
+        from cgracc.frontend.lower import Lang
+        from cgracc.hostgen import render
+
+        lang = Lang()
+        lang.sig = "define dso_local void @k(double* %0) {"
+        lang.inputs = {"%0": 0}
+        lang.input_words = {"%0": 4}
+        lang.outputs = {"%0": 2}
+        lang.output_words = {"%0": 2}
+        lang.consts = {}
+        lang.scales = {0: 15, 1: 15, 2: 15, 3: 15}
+
+        class Part:
+            cycles = 2
+            sched = Schedule("p", run_cycles=2, slots=())
+
+        base = render([{"name": "k", "lang": lang, "parts": [Part()]}], spad_words=2048)
+        tiled = render([{"name": "k", "lang": lang, "parts": [Part()]}],
+                       spad_words=2048, spad_tiles=1, spad_words_per_tile=0)
+        self.assertEqual(base, tiled)
+
+
 class SchedulerHonorsPin(unittest.TestCase):
     def test_pinned_node_lands_on_its_unit(self):
         sp = tiled_spad()

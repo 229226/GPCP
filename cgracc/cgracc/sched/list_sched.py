@@ -63,11 +63,8 @@ class ListScheduler(Scheduler):
             space = node.space
             if space is None and ("mem" in op.writes or "mem" in op.reads):
                 space = next(iter(model.store), None)
-            addr = node.imm if space is not None else None
-            bank = pword = None
-            if space in model.store and addr is not None:
-                bank = model.store[space].phys_bank(addr)
-                pword = model.store[space].phys_word(addr)
+            imm = node.imm if space is not None else None
+            sp = model.store.get(space) if space is not None else None
             is_write = "mem" in op.writes
 
             cycle = earliest
@@ -82,11 +79,21 @@ class ListScheduler(Scheduler):
                 if unit is None:
                     cycle += 1
                     continue
+                # 私有存储：imm 是 tile 内偏移（16 个 tile 同构），真正的访存地址
+                # 由执行该节点的 PE 决定。同一份数据在每个 tile 各存一份，
+                # 因此哪个 PE 执行都能读到同样的值。
+                if imm is None or sp is None:
+                    addr = imm
+                    bank = pword = None
+                else:
+                    addr = int(imm) + (sp.words_per_tile * unit if sp.private else 0)
+                    bank = sp.phys_bank(addr)
+                    pword = sp.phys_word(addr)
                 if bank is not None:
                     key = (space, cycle, bank)
                     table = wr if is_write else rd
-                    cap = (model.store[space].write_ports_per_bank if is_write
-                           else model.store[space].read_ports_per_bank)
+                    cap = (sp.write_ports_per_bank if is_write
+                           else sp.read_ports_per_bank)
                     # 同字多读/多写走广播，不占第二个端口
                     if pword not in table[key] and len(table[key]) >= cap:
                         cycle += 1

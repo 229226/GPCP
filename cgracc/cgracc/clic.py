@@ -784,7 +784,9 @@ def _compile_c_auto(args) -> int:
         stubs = hostgen.render(
             [{"name": b["name"], "lang": b["lang"], "parts": b["parts"]} for b in built],
             spad_words=spad_words,
-            float32=(getattr(model, "datapath", "int") == "float32"))
+            float32=(getattr(model, "datapath", "int") == "float32"),
+            spad_tiles=(spad.tiles if spad else 1),
+            spad_words_per_tile=(spad.words_per_tile if spad and spad.private else 0))
         with open(os.path.join(hdir, "host_stubs.c"), "w", encoding="utf-8") as f:
             f.write(stubs)
         with open(os.path.join(hdir, hostgen.RUNTIME_HEADER), "w", encoding="utf-8") as f:

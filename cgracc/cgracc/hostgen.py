@@ -450,6 +450,36 @@ def _dma_chunks(base: int, span: int) -> list[tuple[int, int]]:
     return chunks
 
 
+def _tile_dsts(base: int, tiles: int, wpt: int) -> list[int]:
+    """私有 spad 下同一段数据要落到每个 tile 的同一偏移；非私有只返回原地址。"""
+    if tiles <= 1 or wpt <= 0:
+        return [base]
+    return [t * wpt + base for t in range(tiles)]
+
+
+def _producer_map(parts, tiles: int, wpt: int, lo: int, span: int) -> list[int] | None:
+    """每个输出字由哪个 tile 产出（-1 = 本轮没人写）。
+
+    私有 spad 里 PE u 的写落在 tile u，所以主机必须知道每个字是谁算的才能
+    把它从对应 tile 读回来。信息来自调度：Slot(space='spad', addr=k) 的
+    unit 就是产出者，addr // words_per_tile 就是 tile 号。
+    """
+    if tiles <= 1 or wpt <= 0:
+        return None
+    tbl = [-1] * span
+    for p in parts:
+        sched = getattr(p, "sched", None)
+        if sched is None:
+            continue
+        for slot in sched.slots:
+            if slot.addr is None or slot.space != "spad":
+                continue
+            local = slot.addr % wpt
+            if lo <= local < lo + span:
+                tbl[local - lo] = slot.addr // wpt
+    return tbl
+
+
 def _chunked_dma(api: str, base: int, span: int, src: str, ret_expr: str,
                  src_multi: str | None = None) -> list[str]:
     """生成按页分块的 upload/download 调用；单块时与原单次调用逐字一致。
@@ -535,7 +565,8 @@ def _emit_output_writeback(out: list[str], lang, sym: str, param_types: dict,
 
 
 def render(kernels: list[dict], header: str = "kernels.h",
-           spad_words: int = DEFAULT_SPAD_WORDS, float32: bool = False) -> str:
+           spad_words: int = DEFAULT_SPAD_WORDS, float32: bool = False,
+           spad_tiles: int = 1, spad_words_per_tile: int = 0) -> str:
     """生成主机桩。
 
     `spad_words` 来自目标模型（spad 总字数），只用于校验内核 ABI 是否越界。
@@ -818,10 +849,11 @@ def render(kernels: list[dict], header: str = "kernels.h",
             out.append("int cgracc_prime_%s(void)" % sym)
             out.append("{")
             out.append("    if (cgracc_spad_owner == %d) return 0;" % idx)
-            out.extend(_chunked_dma(
-                "cgracc_target_upload", split, const_span,
-                "cgracc_const_%s" % sym, "-1",
-                "cgracc_const_%s + {off}" % sym))
+            for _dst in _tile_dsts(split, spad_tiles, spad_words_per_tile):
+                out.extend(_chunked_dma(
+                    "cgracc_target_upload", _dst, const_span,
+                    "cgracc_const_%s" % sym, "-1",
+                    "cgracc_const_%s + {off}" % sym))
             out.append("    cgracc_spad_owner = %d;" % idx)
             out.append("    return 0;")
             out.append("}")
@@ -932,7 +964,8 @@ def render(kernels: list[dict], header: str = "kernels.h",
             n_rows = (view_span // stride) if stride else 0
             if (views > 0 and row_words > 0 and stride >= row_words
                     and view_span * views == dyn_span
-                    and n_rows * stride == view_span):
+                    and n_rows * stride == view_span
+                    and spad_tiles <= 1):
                 emit_2d = True
                 for v in range(views):
                     out.append("    if (cgracc_target_upload_2d(CGRA_TARGET_BASE, %d, "
@@ -941,10 +974,11 @@ def render(kernels: list[dict], header: str = "kernels.h",
                                   row_words, n_rows, stride))
                     out.append("        { cgracc_stub_err++; return %s; }" % ret_zero)
         if dyn_span and not emit_2d:
-            out.extend(_chunked_dma(
-                "cgracc_target_upload", in_base, dyn_span,
-                "cgracc_in_buf", ret_zero,
-                "cgracc_in_buf + {off}"))
+            for _dst in _tile_dsts(in_base, spad_tiles, spad_words_per_tile):
+                out.extend(_chunked_dma(
+                    "cgracc_target_upload", _dst, dyn_span,
+                    "cgracc_in_buf", ret_zero,
+                    "cgracc_in_buf + {off}"))
 
         # 多段内核：各段只装一次到自己的 IMEM word 偏移，之后从自己的行开始跑。
         # 旧做法每段都用 cgracc_target_run（内部 imem_load 固定从 word 0 装）
@@ -1080,11 +1114,36 @@ def render(kernels: list[dict], header: str = "kernels.h",
                               row_words, n_rows, stride))
                 out.append("        { cgracc_stub_err++; return %s; }" % ret_zero)
         else:
-            for lo, span in lay["downloads"]:
-                out.extend(_chunked_dma(
-                    "cgracc_target_download", lo, span,
-                    "cgracc_out_buf + %d" % (lo - lay["buf_base"]), ret_zero,
-                    "cgracc_out_buf + %d + {off}" % (lo - lay["buf_base"])))
+            for di, (lo, span) in enumerate(lay["downloads"]):
+                tmap = _producer_map(k.get("parts") or (), spad_tiles,
+                                     spad_words_per_tile, lo, span)
+                if tmap is None:
+                    out.extend(_chunked_dma(
+                        "cgracc_target_download", lo, span,
+                        "cgracc_out_buf + %d" % (lo - lay["buf_base"]), ret_zero,
+                        "cgracc_out_buf + %d + {off}" % (lo - lay["buf_base"])))
+                    continue
+                # 私有 spad：每个输出字只存在于产出它的那个 tile 里，
+                # 逐 tile 读回后用静态表挑出属于该 tile 的字。
+                tbl = "cgracc_tilemap_%s_%d" % (sym, di)
+                row = "cgracc_tilerow_%s_%d" % (sym, di)
+                out.append("    static const signed char %s[%d] = {"
+                           % (tbl, span))
+                out.append("        " + ",".join(str(v) for v in tmap) + " };")
+                out.append("    {")
+                out.append("        uint32_t _t; int _i;")
+                out.append("        static uint32_t %s[%d];" % (row, span))
+                out.append("        for (_t = 0; _t < %du; _t++) {" % spad_tiles)
+                out.append("            if (cgracc_target_download(CGRA_TARGET_BASE,")
+                out.append("                    _t * %du + %du, %s, %du))"
+                           % (spad_words_per_tile, lo, row, span))
+                out.append("                { cgracc_stub_err++; return %s; }" % ret_zero)
+                out.append("            for (_i = 0; _i < %d; _i++)" % span)
+                out.append("                if (%s[_i] == (signed char)_t)" % tbl)
+                out.append("                    cgracc_out_buf[%d + _i] = %s[_i];"
+                           % (lo - lay["buf_base"], row))
+                out.append("        }")
+                out.append("    }")
         # 回写目标 = 正常 outputs + in-place 写过的 input 参数
         writeback = dict(lang.outputs)
         ip_writes = getattr(lang, "inplace_writes", ()) or ()

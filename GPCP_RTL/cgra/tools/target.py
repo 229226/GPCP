@@ -79,6 +79,9 @@ class Target:
         self.word_bits = int(s.get("word_bits", self.words.bit_length() - 1))
         self.bank_bits = int(s.get("bank_bits", self.banks.bit_length() - 1))
         self.flat_max = int(s.get("flat_max", (1 << (self.word_bits + self.bank_bits)) - 1))
+        # 私有切分：tiles 个独立 bank 组，每个 PE 只能访问自己那一组
+        self.tiles = int(s.get("tiles", 1))
+        self.private = bool(s.get("private", False))
         self.host_window = int(s.get("host_window", 0xA000))
         self.bank_hash = [int(x) for x in s.get("bank_hash", (14, 25, 1, 20, 11))]
         self.ops = dict(d["isa"]["ops"])
@@ -92,6 +95,16 @@ class Target:
             raise ValueError("bank_bits 装不下 banks")
         if any(not (0 <= v < self.banks) for v in self.regions.values()):
             raise ValueError("regions 里有越界的 bank 号")
+        if self.tiles <= 0 or self.banks % self.tiles:
+            raise ValueError(f"spad.tiles={self.tiles} 必须能整除 banks={self.banks}")
+        if self.private and self.tiles != self.npes:
+            raise ValueError(
+                f"spad.private 要求 tiles({self.tiles}) == PE 数({self.npes})")
+
+    @property
+    def words_per_tile(self):
+        """私有切分时每个 tile 的字数。"""
+        return (self.banks // self.tiles) * self.words
 
     def symbols(self, pe=0, k=0, extra=None):
         d = dict(self.regions)
@@ -151,7 +164,8 @@ _LOCK = threading.Lock()
 
 
 def load(path=None):
-    p = path or DEFAULT_PATH
+    # CGRA_TARGET_YAML 让同一套 kernel YAML 编到不同几何的目标上
+    p = path or os.environ.get("CGRA_TARGET_YAML") or DEFAULT_PATH
     with _LOCK:
         if p in _CACHE:
             return _CACHE[p]

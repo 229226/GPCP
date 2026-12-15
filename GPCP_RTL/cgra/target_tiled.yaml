@@ -1,0 +1,69 @@
+# 私有 per-tile SPAD 变体：对应 rtl/cgra/cgra_top_tiled.sv。
+# 与 target.yaml 的差别只在 spad：每个 PE 只能访问自己 tile 的 128 字。
+# 用法：CGRA_TARGET_YAML=cgra/target_tiled.yaml python3 cgra/tools/gen_kernel_prog.py --spec ...
+# GPCP CGRA 硬件目标描述（AGENTS.md 4.19）
+#
+# 这是「硬件长什么样」的唯一真相。cgra/kernels/*.yaml 只允许引用这里的
+# 符号常量与命名区域（IN / REF / OUT / W / NPES / pe_per_bank ...），
+# 不允许再写 spad 平坦坐标、bank 号、PE 数或寄存器数。
+# 换阵列规模或存储几何时只改本文件，编译器重新 lower 全部 kernel。
+
+name: gpcp-cgra-4x4-tiled
+
+# SoC 时钟：周期 <-> 毫秒换算的唯一依据（docs/20 的"按时率"判据用它，
+# proto/emit.py 只从 plan 的 target 字段读，不自己写死）。
+clock_hz: 100000000
+
+array:
+  rows: 4
+  cols: 4                        # npes = rows * cols
+
+pe:
+  regs: 16                       # r0..r15，活跃值超过就报「寄存器不够」
+
+spad:
+  banks: 32                      # 16 tile × 2 bank
+  words_per_bank: 64             # 每 tile 2×64 = 128 字
+  tiles: 16                      # 私有切分：一个 PE 只能访问自己 tile
+  private: true
+  bank_bits: 5
+  word_bits: 6                   # 每 bank 64 字
+  flat_max: 2047                 # 16 tile × 128 字
+  host_window: 0xA000            # AXI4-Lite 主机窗口基址
+  # 私有 tile 内部是线性布局（tile 内 2 bank × 64 字），没有跨 tile 的 XOR 旋转；
+  # 同拍读冲突只在同一 tile 内成立。
+  bank_hash: [14, 25, 1, 20, 11]
+
+isa:
+  op_bits: 5                     # OPS[op] << 27
+  imm_bits: 16
+  ops: {nop: 0, mov: 1, add: 2, sub: 3, mul: 4, mac: 5, lacc: 6,
+        shr: 7, shl: 8, and: 9, xor: 10, max: 11, min: 12, macl: 13,
+        ld: 14, st: 15}
+  src: {r0: 0, r1: 1, r2: 2, r3: 3, r4: 4, r5: 5, r6: 6, r7: 7,
+        r8: 8, r9: 9, r10: 10, r11: 11, r12: 12, r13: 13, r14: 14, r15: 15,
+        n: 16, e: 17, s: 18, w: 19, zero: 20, imm: 21, acc: 22, link: 23}
+
+imem:
+  max_cycles: 512
+
+timing:
+  load: combinational
+  store: synchronous             # 同拍 LD/ST 命中同地址时不可重排，FFT 专用调度器的原因
+  default_src: zero
+
+# 命名区域：kernel 的 at.region / bank 只写这里的名字（或「名字 + k」表达式）。
+# 坐标在这里集中定义，YAML 侧看不到任何物理数字。
+regions:
+  IN: 0
+  CONST: 1
+  DATA: 2
+  REF: 8
+  MIN1: 10
+  MIN2: 11
+  SIGN: 12
+  OUT: 16
+  LLR: 24
+  SCRATCH: 24
+  HARD: 25
+  SENTINEL: 30

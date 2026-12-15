@@ -257,8 +257,9 @@ def case_tile_private(model: MachineModel) -> list[str]:
     sp = model.store[spad]
     if not sp.private:
         return [f"SKIP {spad} 不是私有空间，tile_private 不适用"]
+    # imm 是 tile 内偏移：调度器按执行 PE 加上 tile 基址
     nodes = tuple(
-        Node(f"l{u}", "ld", imm=u * sp.words_per_tile + 3, dst=f"r{u}", space=spad, unit=u)
+        Node(f"l{u}", "ld", imm=3, dst=f"r{u}", space=spad, unit=u)
         for u in range(min(sp.tiles, 4))
     )
     dfg = DFG("conformance_tile_private", nodes)

@@ -152,11 +152,10 @@ class ModuloScheduler(Scheduler):
             space = n.space
             if space is None and ("mem" in model.compute.op(n.op).writes or "mem" in model.compute.op(n.op).reads):
                 space = next(iter(model.store), None)
-            addr = n.imm if space is not None else None
+            imm = n.imm if space is not None else None
+            sp = model.store.get(space) if space is not None else None
+            addr = imm
             bank = pword = None
-            if space in model.store and addr is not None:
-                bank = model.store[space].phys_bank(addr)
-                pword = model.store[space].phys_word(addr)
             is_write = "mem" in model.compute.op(n.op).writes
 
             placed: tuple[int, int] | None = None
@@ -169,6 +168,13 @@ class ModuloScheduler(Scheduler):
                 unit = self._free_unit(slot, model, issue, required)
                 if unit is None:
                     continue
+                # 私有存储：地址随执行 PE 落在各自 tile（见 list_sched 的说明）
+                if imm is None or sp is None:
+                    addr, bank, pword = imm, None, None
+                else:
+                    addr = int(imm) + (sp.words_per_tile * unit if sp.private else 0)
+                    bank = sp.phys_bank(addr)
+                    pword = sp.phys_word(addr)
                 if bank is not None:
                     key = (slot, space, bank)
                     table = wr if is_write else rd

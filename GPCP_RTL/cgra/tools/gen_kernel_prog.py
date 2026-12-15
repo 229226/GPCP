@@ -141,7 +141,8 @@ def _sym(name):
     return re.sub(r"[^A-Za-z0-9]+", "_", name).upper()
 
 def _write_dfg(f, spec, mc, nvals, nops, nleaves, nsinks, instances,
-               leaf_banks=None, sink_banks=None, addrs=None, sink_flat=None):
+               leaf_banks=None, sink_banks=None, addrs=None, sink_flat=None,
+               tile_plan=None):
     sym = _sym(spec.get("name", "kernel"))
     leaf_banks = leaf_banks or {}
     sink_banks = sink_banks or {}
@@ -182,6 +183,27 @@ def _write_dfg(f, spec, mc, nvals, nops, nleaves, nsinks, instances,
         base, stride = sink_flat[n]
         f.write(f"#define {sym}_ADDR_{_sym(n)}_BASE {base}\n")
         f.write(f"#define {sym}_ADDR_{_sym(n)}_STRIDE {stride}\n")
+    # 私有 per-tile SPAD：主机按这张表把每个数组搬进各 tile
+    if tile_plan:
+        tgt = hw.load()
+        f.write(f"#define {sym}_DMA_TILES {tgt.tiles}\n")
+        f.write(f"#define {sym}_DMA_WORDS_PER_TILE {tgt.words_per_tile}\n")
+        rows = []
+        for _n, _off, _words, _sbase, _stride in tile_plan:
+            if _stride == 0:
+                # 广播项：每个 tile 一份相同值
+                for _t in range(tgt.tiles):
+                    rows.append((_t, _sbase, _t * tgt.words_per_tile + _off, 1))
+            else:
+                for _t in range(tgt.tiles):
+                    rows.append((_t, _sbase + _stride * _t,
+                                 _t * tgt.words_per_tile + _off, _words))
+        f.write(f"#define {sym}_DMA_COPIES {len(rows)}\n")
+        f.write(f"/* {{tile, src_word, dst_word, words}}：src 是 SoC RAM 的 32-bit 字下标，\n"
+                f" * dst 是私有 SPAD 的平坦字下标（tile*{tgt.words_per_tile} + offset）。 */\n")
+        f.write(f"static const unsigned int {sym.lower()}_dma_plan[{len(rows)}][4] = {{\n")
+        f.write("".join("    {%d, %d, %d, %d},\n" % r for r in rows))
+        f.write("};\n")
     f.write("\n")
     f.write(f"static const unsigned long long {sym.lower()}_prog[{mc.cycles} * {NPES}]\n"
             f"    __attribute__((aligned(8))) = {{\n")
@@ -425,6 +447,30 @@ def run_spec(spec_path, out=None, rows=None, _variant=None):
     shift = int(spec.get("shift", spec.get("base_offset", 0)))
     leaf_addrs = ks.expand_addr_mapping(spec.get("leaves", {}), shift=shift)
     sink_flat = ks.expand_addr_mapping(spec.get("sinks", {}), shift=shift)
+    # 私有 per-tile SPAD：一个 PE 只能访问自己 tile 的 words_per_tile 字，
+    # 所以把整组 (base, stride) 压成 offset + words_per_tile*i。叶子与汇一起打包，
+    # 否则两边都从 offset 0 开始会互相覆盖。
+    _tgt = hw.load()
+    tile_plan = None
+    if getattr(_tgt, "private", False):
+        # 私有 tile 下「bank 号」没有意义（bank 属于某个 tile，PE 看不到别人的），
+        # 必须用 at: 逻辑地址显式定位，否则布局无法按 tile 落位。
+        _banked = []
+        for _fld in ("leaves", "sinks"):
+            for _n in ks.expand_mapping(spec.get(_fld, {})):
+                if _n not in leaf_addrs and _n not in sink_flat:
+                    _banked.append(f"{_fld}/{_n}")
+        if _banked:
+            raise SystemExit(
+                f"[{spec_path}] 目标 {_tgt.name} 的 spad 是私有 per-tile 空间，"
+                f"不支持 bank 式布局（{', '.join(_banked[:4])}..."
+                f"）；请改用 at: 逻辑地址")
+    if getattr(_tgt, "private", False):
+        _union = dict(leaf_addrs)
+        _union.update(sink_flat)
+        _packed, tile_plan = ks.pack_private(_union, _tgt.tiles, _tgt.words_per_tile)
+        leaf_addrs = {n: v for n, v in _packed.items() if n in leaf_addrs}
+        sink_flat = {n: v for n, v in _packed.items() if n in sink_flat}
     flat = set(leaf_addrs) | set(sink_flat)
     # ---- L2-A：两阶段 bank 分配（淘汰 leaf_banks/sink_bank 硬编码的 6 上限）----
     plan_leaves, plan_sinks = _plan_assign(dfg, skip=flat)
@@ -470,7 +516,7 @@ def run_spec(spec_path, out=None, rows=None, _variant=None):
         _write_dfg(f, spec, mc, nvals, len(dfg.order) - len(dfg.leaves()),
                    len(dfg.leaves()), len(dfg.sinks()), instances,
                    leaf_banks=leaf_banks_final, sink_banks=sink_banks_final,
-                   addrs=leaf_addrs, sink_flat=sink_flat)
+                   addrs=leaf_addrs, sink_flat=sink_flat, tile_plan=tile_plan)
     lc.write_kernel(spec["name"],
                     _dfg_entries(leaf_addrs, leaf_banks_final, sink_flat,
                                  sink_banks_final),
