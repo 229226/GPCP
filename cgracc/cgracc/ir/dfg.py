@@ -23,6 +23,7 @@ class Node:
     imm: int | None = None            # 立即数（LD/ST 的地址、移位的位数）
     dst: str | None = None            # 期望写回的位置：rN / acc / link；None = 由调度器分配
     space: str | None = None          # 逻辑存储空间名（架构无关，物理地址由调度器决定）
+    unit: int | None = None           # 钉到指定 PE；私有 SPAD 下地址属于该 tile，必须钉
     loop_idx: bool = False            # ld/st 地址随硬件循环迭代号平移（仅 ld/st 有意义）
     indirect: bool = False            # ld/st 地址来自操作数寄存器（ISA imm[13]=1）
 
@@ -39,6 +40,8 @@ class Node:
             d["dst"] = self.dst
         if self.space is not None:
             d["space"] = self.space
+        if self.unit is not None:
+            d["unit"] = self.unit
         if self.loop_idx and self.op in ("ld", "st"):
             d["loop_idx"] = True
         if self.indirect and self.op in ("ld", "st"):

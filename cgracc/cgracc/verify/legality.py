@@ -14,6 +14,8 @@
   R8 DFG 节点覆盖（遗漏 / 重复 / 算子不匹配）
   R9 页分离（双缓冲：同拍两个 agent 访问同一空间时必须异页；page 越界）
   R10 私有寄存器堆：有寄存器依赖的节点必须在同一个 unit
+  R11 私有存储：一条 LD/ST 的地址必须落在执行它的那个 unit 自己的 tile 内
+  R12 钉住的 PE：DFG 里声明了 unit 的节点，调度必须把它放在那个 unit 上
 """
 from __future__ import annotations
 
@@ -91,6 +93,15 @@ def check(schedule: Schedule, dfg: DFG, model: MachineModel) -> list[Violation]:
             out.append(Violation(
                 "R3", f"cycle={s.cycle} 越界（0..{model.time.max_run_cycles - 1}）", s.node))
 
+        # R12：节点声明了目标 PE，调度必须一致
+        try:
+            pinned = dfg.node(s.node).unit
+        except KeyError:
+            pinned = None
+        if pinned is not None and s.unit != pinned:
+            out.append(Violation(
+                "R12", f"节点要求放在 PE{pinned}，实际调度到 PE{s.unit}", s.node))
+
         # R4
         issue[(s.unit, slot_of(s.cycle))] += 1
 
@@ -100,6 +111,19 @@ def check(schedule: Schedule, dfg: DFG, model: MachineModel) -> list[Violation]:
             if idx >= model.compute.registers:
                 out.append(Violation(
                     "R5", f"目标寄存器 {s.dst} 越界（只有 r0..r{model.compute.registers - 1}）", s.node))
+
+        # R11：私有存储（per-tile scratchpad）只能访问自己 tile 的地址段
+        if (s.addr is not None and s.space in model.store
+                and model.store[s.space].private):
+            sp = model.store[s.space]
+            if 0 <= s.addr < sp.banks * sp.words_per_bank:
+                owner = sp.tile_of(s.addr)
+                if owner != s.unit:
+                    out.append(Violation(
+                        "R11",
+                        f"私有 {s.space}：地址 {s.addr} 属于 tile {owner}，"
+                        f"PE{s.unit} 只能访问自己的 tile（{sp.words_per_tile} 字）",
+                        s.node))
 
         # R6：按物理 bank 计端口；同字多读走广播，不占第二个端口
         # 间接 ld/st（地址来自操作数）在编译期没有定址：静态 bank/端口记账无意义，跳过。

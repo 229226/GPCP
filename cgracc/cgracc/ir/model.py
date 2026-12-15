@@ -60,12 +60,27 @@ class Space:
     read_timing: str
     write_timing: str
     broadcast: str
-    layout: str = "linear"            # linear | transposed_hash
+    layout: str = "linear"            # linear | transposed_hash | tiled_private
     hash: tuple[int, ...] = ()        # transposed_hash 的 GF(2) 行（5 项）
     indirect: bool = False            # 该空间支持 ISA 间接寻址（imm[13]）
+    tiles: int = 1                    # >1：空间按 tile 切分，每 tile 有独立的 bank 组
+    private: bool = False             # True：一个 PE 只能访问自己 tile 的那一段
 
     def _logical(self, addr: int) -> tuple[int, int]:
         return addr // self.words_per_bank, addr % self.words_per_bank
+
+    @property
+    def words_per_tile(self) -> int:
+        """私有切分时每个 tile 的字数（总容量 / tiles）。"""
+        return (self.banks // max(self.tiles, 1)) * self.words_per_bank
+
+    def tile_of(self, addr: int) -> int:
+        """平坦地址落在哪个 tile。私有空间里这必须等于访问它的 PE 号。"""
+        return addr // self.words_per_tile
+
+    def tile_local(self, addr: int) -> int:
+        """平坦地址在所属 tile 内的偏移。"""
+        return addr % self.words_per_tile
 
     def phys_bank(self, addr: int) -> int:
         """物理 bank 号（端口按它计）。linear = 逻辑 bank；transposed_hash
@@ -261,9 +276,19 @@ def load_model(path: str | Path) -> MachineModel:
             layout=str(s.get("layout", "linear")),
             hash=tuple(int(x) for x in s.get("hash", ())),
             indirect=bool(s.get("indirect", False)),
+            tiles=int(s.get("tiles", 1)),
+            private=bool(s.get("private", False)),
         )
         if store[name].banks <= 0 or store[name].words_per_bank <= 0:
             raise ModelError(f"store.{name} 的 banks / words_per_bank 必须 > 0")
+        if store[name].tiles <= 0:
+            raise ModelError(f"store.{name} 的 tiles 必须 > 0")
+        if store[name].banks % store[name].tiles:
+            raise ModelError(
+                f"store.{name}: banks={store[name].banks} 必须能被 tiles={store[name].tiles} 整除")
+        if store[name].private and store[name].tiles != compute.units:
+            raise ModelError(
+                f"store.{name}: private 空间要求 tiles({store[name].tiles}) == compute.units({compute.units})")
 
     move: dict[str, Engine] = {}
     for name, e in _need(raw, "move", "顶层").get("engines", {}).items():

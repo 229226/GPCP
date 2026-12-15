@@ -71,7 +71,9 @@ class ListScheduler(Scheduler):
             is_write = "mem" in op.writes
 
             cycle = earliest
-            required = unit_of_comp.get(comp.get(node.id, "")) if comp else None
+            # 显式钉住的 PE 优先于分量绑定（私有 SPAD 的地址属于某个 tile）
+            required = node.unit if node.unit is not None else (
+                unit_of_comp.get(comp.get(node.id, "")) if comp else None)
             while True:
                 if cycle >= model.time.max_run_cycles:
                     raise RuntimeError(f"节点 '{node.id}' 在 {model.time.max_run_cycles} 拍内放不下")

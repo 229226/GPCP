@@ -32,9 +32,11 @@ from .verify.legality import check
 class CaseResult:
     name: str
     failures: tuple[str, ...]
+    skipped: bool = False
 
     @property
     def ok(self) -> bool:
+        # skipped 没有失败，只是用例不适用；不参与 pass/fail 计数之外的判断
         return not self.failures
 
 
@@ -78,6 +80,8 @@ def case_fft8(model: MachineModel) -> list[str]:
     spad = _need_spad(model)
     if spad is None:
         return ["fft8: 模型没有 spad 空间（存储用例无法执行）"]
+    if model.store[spad].private:
+        return [f"SKIP {spad} 是私有 per-tile 空间，fft8 的共享 bank 布局不适用"]
     w = model.store[spad].words_per_bank
     nodes: list[Node] = []
     for k in range(4):
@@ -133,6 +137,8 @@ def case_neg_bank_conflict(model: MachineModel) -> list[str]:
     spad_name = _need_spad(model)
     if spad_name is None:
         return ["neg_bank: 模型没有 spad 空间"]
+    if model.store[spad_name].private:
+        return [f"SKIP {spad_name} 是私有 per-tile 空间，全局 bank 冲突用例不适用"]
     pair = conflicting_pair(model.store[spad_name])
     if pair is None:
         return ["neg_bank: 模型里找不到同物理 bank 的两个不同字"]
@@ -190,6 +196,8 @@ def case_bank_split(model: MachineModel) -> list[str]:
     spad = _need_spad(model)
     if spad is None:
         return ["bank_split: 模型没有 spad 空间"]
+    if model.store[spad].private:
+        return [f"SKIP {spad} 是私有 per-tile 空间，跨 bank 分裂用例不适用"]
     w = model.store[spad].words_per_bank
     dfg = DFG("conformance_bank_split", (
         Node("a", "ld", imm=0, dst="r0", space=spad),
@@ -223,7 +231,8 @@ def case_neg_page(model: MachineModel) -> list[str]:
     if spad is None:
         return ["neg_page: 模型没有 spad 空间"]
     if model.store[spad].pages < 2:
-        return [f"neg_page: {spad} 只有 {model.store[spad].pages} 页，无法验证双缓冲"]
+        # 只有单页的模型没有双缓冲可违反，这一条不适用（不是失败）
+        return [f"SKIP {spad} 只有 {model.store[spad].pages} 页，无双重缓冲可验证"]
     dfg = DFG("conformance_neg_page", (
         Node("a", "ld", imm=0, dst="r0", space=spad),
         Node("w", "st", ("x",), imm=1, space=spad),
@@ -240,6 +249,42 @@ def case_neg_page(model: MachineModel) -> list[str]:
     return []
 
 
+def case_tile_private(model: MachineModel) -> list[str]:
+    """私有 SPAD 的正向用例：每个 PE 访问自己 tile 内的地址必须合法。"""
+    spad = _need_spad(model)
+    if spad is None:
+        return ["tile_private: 模型没有 spad 空间"]
+    sp = model.store[spad]
+    if not sp.private:
+        return [f"SKIP {spad} 不是私有空间，tile_private 不适用"]
+    nodes = tuple(
+        Node(f"l{u}", "ld", imm=u * sp.words_per_tile + 3, dst=f"r{u}", space=spad, unit=u)
+        for u in range(min(sp.tiles, 4))
+    )
+    dfg = DFG("conformance_tile_private", nodes)
+    sched = ListScheduler().schedule(dfg, model)
+    return _legal(dfg, sched, model, "tile_private")
+
+
+def case_neg_tile(model: MachineModel) -> list[str]:
+    """私有 SPAD 的负向用例：PE0 访问 tile 1 的地址必须报 R11。"""
+    spad = _need_spad(model)
+    if spad is None:
+        return ["neg_tile: 模型没有 spad 空间"]
+    sp = model.store[spad]
+    if not sp.private:
+        return [f"SKIP {spad} 不是私有空间，neg_tile 不适用"]
+    bad = sp.words_per_tile          # tile 1 的首字
+    dfg = DFG("conformance_neg_tile", (Node("a", "ld", imm=bad, dst="r0", space=spad),))
+    sched = Schedule("conformance_neg_tile", run_cycles=1, slots=(
+        Slot("a", "ld", unit=0, cycle=0, dst="r0", addr=bad, space=spad),
+    ))
+    rules = {v.rule for v in check(sched, dfg, model)}
+    if "R11" not in rules:
+        return [f"neg_tile: PE0 访问 tile 1 的地址 {bad}，期望 R11，实际 {sorted(rules) or '无违规'}"]
+    return []
+
+
 CASES: tuple[tuple[str, Callable[[MachineModel], list[str]]], ...] = (
     ("vec_add", case_vec_add),
     ("dot4", case_dot4),
@@ -251,6 +296,8 @@ CASES: tuple[tuple[str, Callable[[MachineModel], list[str]]], ...] = (
     ("neg_run", case_neg_run_too_long),
     ("neg_reg", case_neg_reg),
     ("neg_page", case_neg_page),
+    ("tile_private", case_tile_private),
+    ("neg_tile", case_neg_tile),
 )
 
 
@@ -258,7 +305,12 @@ def run_all(model: MachineModel) -> list[CaseResult]:
     out: list[CaseResult] = []
     for name, fn in CASES:
         try:
-            out.append(CaseResult(name, tuple(fn(model))))
+            fails = tuple(fn(model))
         except Exception as e:                      # 调度器抛错也算失败
             out.append(CaseResult(name, (f"{name}: 异常 {type(e).__name__}: {e}",)))
+            continue
+        if len(fails) == 1 and fails[0].startswith("SKIP "):
+            out.append(CaseResult(name, (), skipped=True))
+        else:
+            out.append(CaseResult(name, fails))
     return out

@@ -42,15 +42,20 @@ def cmd_conformance(args) -> int:
     model, _ = load_arch(args.arch, _roots(args))
     results = run_all(model)
     bad = 0
+    skipped = 0
     for r in results:
-        if r.ok:
+        if r.skipped:
+            skipped += 1
+            print(f"[SKIP] {r.name}")
+        elif r.ok:
             print(f"[ OK ] {r.name}")
         else:
             bad += 1
             print(f"[FAIL] {r.name}")
             for f in r.failures:
                 print(f"       {f}")
-    print(f"conformance: {len(results) - bad} passed, {bad} failed")
+    tail = f", {skipped} skipped" if skipped else ""
+    print(f"conformance: {len(results) - bad - skipped} passed, {bad} failed{tail}")
     return 1 if bad else 0
 
 

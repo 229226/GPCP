@@ -1,0 +1,95 @@
+# 架构 1：GPCP 4x4 tiled（对应 rtl/cgra/cgra_top_tiled.sv）
+#
+# 与 gpcp_4x4 的差别只在 SPAD：
+#   - 16 个 tile 各自私有 2 bank × 64 字（每 tile 128 字，合计仍 2048 字）
+#   - 一个 PE 只能访问自己 tile 的 128 字：ld/st 的 imm[10:7] 必须等于 PE 号
+#   - bank 输出是寄存的（read_timing=registered），load 结果下一拍可用
+#   - 没有跨 tile 广播：同字多读只在同一 tile 内成立
+#
+# 因此 kernel 里所有 spad 数组的 stride 必须是 128（= words_per_tile），
+# 由 cgracc.sched.spad_private.pack_private 完成重排；跨 PE 的数据依赖只能走
+# link（1 拍寄存），不能指望共享内存。
+api_version: 1
+name: gpcp-4x4-tiled
+
+time_model:
+  kind: synchronous_static
+  max_run_cycles: 2048
+  run_overhead_cycles: 32
+
+compute:
+  units: 16
+  issue_per_unit_per_cycle: 1
+  registers: 16
+  acc: true
+  link: true
+  private_registers: true
+  ops:
+    nop:   {inputs: 0, latency: 1, writes: []}
+    mov:   {inputs: 1, latency: 1, writes: [dst]}
+    add:   {inputs: 2, latency: 1, writes: [dst]}
+    sub:   {inputs: 2, latency: 1, writes: [dst]}
+    mul:   {inputs: 2, latency: 1, writes: [dst]}
+    mac:   {inputs: 2, latency: 1, writes: [acc]}
+    lacc:  {inputs: 1, latency: 1, writes: [acc]}
+    shr:   {inputs: 1, latency: 1, writes: [dst]}
+    shl:   {inputs: 1, latency: 1, writes: [dst]}
+    and:   {inputs: 2, latency: 1, writes: [dst]}
+    xor:   {inputs: 2, latency: 1, writes: [dst]}
+    max:   {inputs: 2, latency: 1, writes: [dst]}
+    min:   {inputs: 2, latency: 1, writes: [dst]}
+    macl:  {inputs: 2, latency: 1, writes: [acc, link]}
+    ld:    {inputs: 0, latency: 2, writes: [dst], reads: [mem]}
+    st:    {inputs: 1, latency: 1, writes: [mem]}
+
+store:
+  spaces:
+    spad:
+      banks: 32                  # 16 tile × 2 bank
+      words_per_bank: 64         # 每 tile 2×64 = 128 字
+      pages: 1
+      tiles: 16
+      private: true
+      read_ports_per_bank: 1
+      write_ports_per_bank: 1
+      read_timing: registered    # spad_bank_bb64: rdata <= mem[raddr]
+      write_timing: next_cycle
+      broadcast: none            # 私有：没有跨 PE 广播
+      layout: linear
+      indirect: true
+    imem:
+      banks: 2
+      words_per_bank: 2048
+      pages: 1
+      read_ports_per_bank: 1
+      write_ports_per_bank: 1
+      read_timing: registered
+      write_timing: next_cycle
+      broadcast: none
+      l1_rows: 512
+      l1_banks: 2
+      l2_rows_per_bank: 2048
+      fetch_from: l1
+      prefetch: single
+
+move:
+  engines:
+    dma:
+      beat_bits: 64
+      max_burst_beats: 32
+      overlap_compute: true
+      targets: [spad]            # 当前 RTL 只做 SPAD <-> RAM
+      sync: polling              # 0x150 start / 0x168 done 寄存器轮询
+
+interconnect:
+  topology: mesh
+  rows: 4
+  cols: 4
+  ports: [north, east, south, west]
+  hop_latency: 1
+  source: register_only
+  out_ports: 1
+  link:
+    writer: macl
+    latency: 1
+    scope: pe_local
