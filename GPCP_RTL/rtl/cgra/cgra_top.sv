@@ -326,17 +326,21 @@ module cgra_top #(
 
   // 取指源选择（offset 由 fetch_off_q 寄存，见 sequencer 前的 fetch 地址生成）
   logic [CGRA_NPES-1:0] l1_fetch_use_l1_lane;
+  (* keep *) logic [CGRA_NPES-1:0] l1_fetch_use_l1_q;
   assign l1_fetch_use_l1 = (num_cycles <= 16'(CGRA_L1_ROWS)) &&
                            l1_valid[imem_sel_bank] && !l1_filling;
   always_comb
     for (int p = 0; p < NPES; p++)
       l1_fetch_use_l1_lane[p] = (num_cycles <= 16'(CGRA_L1_ROWS)) &&
                                 l1_valid[imem_sel_bank_lane[0][p]] && !l1_filling;
+  always_ff @(posedge clk or negedge rst_n)
+    if (!rst_n) l1_fetch_use_l1_q <= '0;
+    else        l1_fetch_use_l1_q <= l1_fetch_use_l1_lane;
 `ifdef IMEM_MACRO
   // 宏输出已经寄存（地址在上一时钟沿采样）；每条 lane 承载一个 PE 的 64-bit 槽
   always_comb
     for (int p = 0; p < NPES; p++)
-      inst_flat[p] = l1_fetch_use_l1_lane[p]
+      inst_flat[p] = l1_fetch_use_l1_q[p]
          ? (imem_sel_bank_lane[0][p] ? l1_mrdata[1][p][CGRA_INST_W-1:0]
                                      : l1_mrdata[0][p][CGRA_INST_W-1:0])
          : (imem_sel_bank_lane[0][p] ? imem_mrdata[1][p][CGRA_INST_W-1:0]
@@ -344,7 +348,7 @@ module cgra_top #(
 `else
   always_ff @(posedge clk)
     for (int p = 0; p < NPES; p++)
-      inst_flat[p] <= l1_fetch_use_l1_lane[p]
+      inst_flat[p] <= l1_fetch_use_l1_q[p]
                     ? l1[imem_sel_bank_lane[0][p]][fetch_off_q][p][CGRA_INST_W-1:0]
                     : imem[imem_sel_bank_lane[0][p]][fetch_row_q][p][CGRA_INST_W-1:0];
 `endif
@@ -1482,25 +1486,16 @@ module cgra_top #(
                                 .Z(sel_b[sb][sg]));
           end
         end
-        logic [9:0] fill_row_lane;
         logic       fill_active_lane;
-        always_ff @(posedge clk or negedge rst_n)
-          if (!rst_n) begin
-            fill_row_lane   <= 10'd0;
-            fill_active_lane <= 1'b0;
-          end else if (fill_start_pulse && (l1_fill_bank == 1'(gb))) begin
-            fill_row_lane   <= 10'd0;
-            fill_active_lane <= 1'b1;
-          end else if (fill_active_lane) begin
-            if (fill_row_lane >= l1_fill_nrows + 10'd1)
-              fill_active_lane <= 1'b0;
-            else
-              fill_row_lane <= fill_row_lane + 10'd1;
-          end
+        assign fill_active_lane = l1_filling;
         logic [10:0] l2_addr_lane;
+        (* keep *) logic [10:0] l2_addr_lane_q;
         logic        imem_bank_lane;
-        assign l2_addr_lane   = fill_active_lane ? (l1_fill_src + fill_row_lane)
-                                                  : fetch_row_q;
+        assign l2_addr_lane   = l1_filling ? (l1_fill_src + l1_fill_row)
+                                           : fetch_row_q;
+        always_ff @(posedge clk or negedge rst_n)
+          if (!rst_n) l2_addr_lane_q <= 11'd0;
+          else        l2_addr_lane_q <= l2_addr_lane;
         assign imem_bank_lane = fill_active_lane ? l1_fill_bank : imem_run_bank;
         assign imem_sel_bank_lane[gb][gm] = imem_bank_lane;
         assign lane_we = imem_mwe_q[gb][gm];
@@ -1514,7 +1509,7 @@ module cgra_top #(
               .clk       (clk),
               .ce_in     (blk_ce),
               .we_in     (blk_we),
-              .addr_in   (lane_we ? imem_maddr_q[gb][gm][8:0] : l2_addr_lane[8:0]),
+              .addr_in   (lane_we ? imem_maddr_q[gb][gm][8:0] : l2_addr_lane_q[8:0]),
               .wd_in     (imem_mwdata_q[gb][gm]),
               .w_mask_in (64'hFFFF_FFFF_FFFF_FFFF),   // 整槽写：掩码恒全 1，we 门控
               .rd_out    (blk_rd[gk])
@@ -1538,25 +1533,12 @@ module cgra_top #(
   generate
     for (lb = 0; lb < 2; lb++) begin : g_l1_bank
       for (lm = 0; lm < 16; lm++) begin : g_l1_lane
-        logic [9:0] fill_row_lane;
         logic       fill_active_lane;
-        always_ff @(posedge clk or negedge rst_n)
-          if (!rst_n) begin
-            fill_row_lane   <= 10'd0;
-            fill_active_lane <= 1'b0;
-          end else if (fill_start_pulse && (l1_fill_bank == 1'(lb))) begin
-            fill_row_lane   <= 10'd0;
-            fill_active_lane <= 1'b1;
-          end else if (fill_active_lane) begin
-            if (fill_row_lane >= l1_fill_nrows + 10'd1)
-              fill_active_lane <= 1'b0;
-            else
-              fill_row_lane <= fill_row_lane + 10'd1;
-          end
-        assign l1_mwe[lb][lm]   = fill_active_lane && (l1_fill_bank == 1'(lb)) &&
-                                  (fill_row_lane >= 10'd2) &&
-                                  (fill_row_lane <= l1_fill_nrows + 10'd1);
-        assign l1_maddr[lb][lm] = fill_row_lane[8:0] - 9'd2;
+        assign fill_active_lane = l1_filling;
+        assign l1_mwe[lb][lm]   = l1_filling && (l1_fill_bank == 1'(lb)) &&
+                                  (l1_fill_row >= 10'd2) &&
+                                  (l1_fill_row <= l1_fill_nrows + 10'd1);
+        assign l1_maddr[lb][lm] = l1_fill_row[8:0] - 9'd2;
         assign l1_mwdata[lb][lm] = imem_mrdata[lb][lm];
         fakeram45_512x64 u_l1 (
             .clk       (clk),
