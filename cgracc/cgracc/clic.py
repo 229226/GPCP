@@ -581,6 +581,12 @@ def _compile_c_auto(args) -> int:
         return True, ""
 
     model, emitter = load_arch(args.arch, _roots(args))
+    mode = getattr(args, "spad_addressing", "") or ""
+    if mode:
+        # Space 是 frozen dataclass：重建 store，而不是就地改字段
+        from dataclasses import replace as _dc_replace
+        model = _dc_replace(model, store={
+            k: _dc_replace(v, addressing=mode) for k, v in model.store.items()})
     focus = focus or (kernels[0][0] if kernels else "")
     built = []
     failures: dict[str, str] = {}
@@ -600,6 +606,14 @@ def _compile_c_auto(args) -> int:
         if not ok:
             print(f"    内核 {name + '()':<20} 保留主机：{why}")
             continue
+        if mode == "replicate":
+            from .frontend.compact import compact_spad
+            try:
+                compact_spad(lang, next(iter(model.store.values())))
+            except RuntimeError as e:
+                failures[name] = str(e)
+                print(f"    内核 {name + '()':<20} 保留主机：{e}")
+                continue
         trip = int(getattr(lang, "trip_count", 1) or 1) if hw_loop else 1
         parts = None
         if trip > 1:
