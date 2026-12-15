@@ -31,6 +31,21 @@ def _write(path, text):
     return True
 
 
+def _global_path(T):
+    """私有 per-tile 目标用自己的布局头，不要覆盖共享架构的 gpcp_layout.h。"""
+    if getattr(T, "private", False):
+        return os.path.join(ROOT, "sw", "include", "gpcp_layout_tiled.h")
+    return GLOBAL_PATH
+
+
+def _kernel_dir(T):
+    if getattr(T, "private", False):
+        d = os.path.join(KERNEL_DIR, "tiled")
+        os.makedirs(d, exist_ok=True)
+        return d
+    return KERNEL_DIR
+
+
 def write_global(T):
     L = ["/* 由 cgra/tools/layout_contract.py 生成，勿手改。",
          f" * 硬件目标：{T.name}；改几何只改 cgra/target.yaml 后重跑 `make kernels`。",
@@ -54,7 +69,7 @@ def write_global(T):
     for name, val in sorted(T.regions.items(), key=lambda kv: (kv[1], kv[0])):
         L.append(f"#define GPCP_LAYOUT_REGION_{sym(name):<12} {val}u")
     L += ["", "#endif /* GPCP_LAYOUT_H */", ""]
-    return _write(GLOBAL_PATH, "\n".join(L))
+    return _write(_global_path(T), "\n".join(L))
 
 
 def write_kernel(name, entries, T, note=""):
@@ -84,4 +99,4 @@ def write_kernel(name, entries, T, note=""):
     if not entries:
         L.append("/* 该 kernel 的布局由专用调度器管理；C 侧用 gpcp_layout.h 的几何宏。 */")
     L += ["", f"#endif /* {S}_LAYOUT_H */", ""]
-    return _write(os.path.join(KERNEL_DIR, f"{name.lower()}_layout.h"), "\n".join(L))
+    return _write(os.path.join(_kernel_dir(T), f"{name.lower()}_layout.h"), "\n".join(L))

@@ -39,3 +39,5 @@ perf-summary.csv
 # 补充：cgracc_dot_prog.h 有脚本 cgracc/build/gen_hw.sh，但其输出路径仍写死为
 # /mnt/d/Data/GPCP/GPCP/sw/soc/gen（实际布局是 GPCP_RTL/sw/soc/gen），等于不可复现。
 sw/soc/gen/*.h
+sw/soc/gen/tiled/
+sw/include/gpcp_layout_tiled.h
