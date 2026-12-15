@@ -207,7 +207,8 @@ for dp in $DP_FILTER; do
   pe_bb=0
   [ "$FLOW" = "peonce" ] && pe_bb=1
   # ARRAY: cgra_top with explicit fakeram45 IMEM/L1 macros and a blackboxed spad.
-  if [ "$RUN_ARR" = 1 ] && run_one "$dp" arr cgra_top "$MACRO_LIB" 1 "$SPAD_MACRO" "$FLOW" "$pe_bb"; then dp_ok=1; fi
+  arr_top=${DP_TOP:-cgra_top}
+  if [ "$RUN_ARR" = 1 ] && run_one "$dp" arr "$arr_top" "$MACRO_LIB" 1 "$SPAD_MACRO" "$FLOW" "$pe_bb"; then dp_ok=1; fi
   if [ "$dp_ok" -eq 1 ]; then ok_dp=$((ok_dp + 1)); fi
 done
 
