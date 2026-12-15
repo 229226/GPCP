@@ -29,8 +29,8 @@ compute:
     mov:   {inputs: 1, latency: 1, writes: [dst]}
     add:   {inputs: 2, latency: 1, writes: [dst]}
     sub:   {inputs: 2, latency: 1, writes: [dst]}
-    mul:   {inputs: 2, latency: 1, writes: [dst]}
-    mac:   {inputs: 2, latency: 1, writes: [acc]}
+    mul:   {inputs: 2, latency: 2, writes: [dst]}   # 乘加两级流水：EX1 部分积 + EX2 求和
+    mac:   {inputs: 2, latency: 2, writes: [acc]}
     lacc:  {inputs: 1, latency: 1, writes: [acc]}
     shr:   {inputs: 1, latency: 1, writes: [dst]}
     shl:   {inputs: 1, latency: 1, writes: [dst]}
@@ -38,7 +38,7 @@ compute:
     xor:   {inputs: 2, latency: 1, writes: [dst]}
     max:   {inputs: 2, latency: 1, writes: [dst]}
     min:   {inputs: 2, latency: 1, writes: [dst]}
-    macl:  {inputs: 2, latency: 1, writes: [acc, link]}
+    macl:  {inputs: 2, latency: 2, writes: [acc, link]}
     ld:    {inputs: 0, latency: 2, writes: [dst], reads: [mem]}
     st:    {inputs: 1, latency: 1, writes: [mem]}
 
@@ -86,10 +86,10 @@ interconnect:
   rows: 4
   cols: 4
   ports: [north, east, south, west]
-  hop_latency: 2               # PE 为 3 级流水：acc/link 在 EX 级更新，邻居下一拍+1 看到
+  hop_latency: 3               # 乘加两级流水：MACL 的 link 在 EX2 更新，邻居再晚一拍
   source: register_only
   out_ports: 1
   link:
     writer: macl
-    latency: 2                 # 同上（单周期 cgra_pe 才是 1）
+    latency: 3                 # 同上（MACL 多一级乘法流水）
     scope: pe_local

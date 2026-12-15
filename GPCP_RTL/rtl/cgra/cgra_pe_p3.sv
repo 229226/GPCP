@@ -76,7 +76,6 @@ module cgra_pe_p3 (
   logic [3:0]  x_op;
   logic [31:0] x_a, x_b;
   logic [15:0] x_imm;
-  logic [31:0] prod;
   logic        wr, acc_wr, link_wr;
   logic [31:0] wval, acc_nxt, link_nxt;
   logic [31:0] ex_result;         // 前递给 ID 的值
@@ -94,12 +93,25 @@ module cgra_pe_p3 (
 
   // ---------------- ID: operand selection + forwarding ----------------
   // EX 级写寄存器且目标号匹配 -> 直接把 EX 的结果接过来，不等写回。
+  // EX1 -> EX2 流水寄存器
+  logic signed [31:0] pp_lo_q, pp_hi_q;
+  logic               m2_valid_q;
+  logic [3:0]         m2_op_q, m2_dst_q;
+  wire  signed [31:0] prod2 = pp_lo_q + (pp_hi_q <<< 8);
+
+  logic        m2_wr, m2_acc_wr, m2_link_wr;
+  logic [31:0] m2_wval, m2_acc_nxt, m2_link_nxt;
+
+  // EX2 的乘加结果（比 EX1 早一拍，优先级低）
+  logic fwd2_a, fwd2_b;
+  assign fwd2_a = m2_valid_q && m2_wr && (m2_dst_q == src_a[3:0]) && (src_a < SRC_N);
+  assign fwd2_b = m2_valid_q && m2_wr && (m2_dst_q == src_b[3:0]) && (src_b < SRC_N);
   assign fwd_a = ex_valid_q && wr && (ex_dst_q == src_a[3:0]) && (src_a < SRC_N);
   assign fwd_b = ex_valid_q && wr && (ex_dst_q == src_b[3:0]) && (src_b < SRC_N);
 
   always_comb begin
     id_a = 32'b0;
-    if (src_a < SRC_N) id_a = fwd_a ? ex_result : rf[src_a[3:0]];
+    if (src_a < SRC_N) id_a = fwd_a ? ex_result : (fwd2_a ? m2_wval : rf[src_a[3:0]]);
     else unique case (src_a)
       SRC_N:    id_a = in_n;
       SRC_E:    id_a = in_e;
@@ -113,7 +125,7 @@ module cgra_pe_p3 (
     endcase
 
     id_b = 32'b0;
-    if (src_b < SRC_N) id_b = fwd_b ? ex_result : rf[src_b[3:0]];
+    if (src_b < SRC_N) id_b = fwd_b ? ex_result : (fwd2_b ? m2_wval : rf[src_b[3:0]]);
     else unique case (src_b)
       SRC_N:    id_b = in_n;
       SRC_E:    id_b = in_e;
@@ -127,8 +139,30 @@ module cgra_pe_p3 (
     endcase
   end
 
-  // ---------------- EX: execution ----------------
-  assign prod = sx16(x_a) * sx16(x_b);
+  // ---------------- 乘加：两级流水 ----------------
+  // 16x16 有符号乘法拆成两个 8x16 部分积（EX1 计算并寄存），再在 EX2 相加。
+  // 目的是把乘法器的长组合路径切成两段，同时操作数扇出减半。
+  logic signed [31:0] pp_lo_raw, pp_hi_raw;
+  logic        [31:0] b16s;
+  assign b16s      = sx16(x_b);
+  assign pp_lo_raw = $signed({24'b0, x_a[7:0]})         * $signed(b16s);
+  assign pp_hi_raw = $signed({{24{x_a[15]}}, x_a[15:8]}) * $signed(b16s);
+
+  // EX2：乘加指令的结果
+  always_comb begin
+    m2_wr = 1'b0; m2_acc_wr = 1'b0; m2_link_wr = 1'b0;
+    m2_wval = 32'b0; m2_acc_nxt = acc; m2_link_nxt = link;
+    unique case (m2_op_q)
+      OP_MUL:  begin m2_wr = 1'b1; m2_wval = prod2; end
+      OP_MAC:  begin m2_acc_wr = 1'b1; m2_acc_nxt = acc + prod2; end
+      OP_MACL: begin
+        m2_acc_wr  = 1'b1; m2_acc_nxt  = acc + prod2;
+        m2_link_wr = 1'b1; m2_link_nxt = acc + prod2;
+      end
+      default: ;
+    endcase
+  end
+
 
   always_comb begin
     wr      = 1'b0;
@@ -147,23 +181,15 @@ module cgra_pe_p3 (
       OP_MOV: begin wr = 1'b1; wval = x_a; end
       OP_ADD: begin wr = 1'b1; wval = x_a + x_b; end
       OP_SUB: begin wr = 1'b1; wval = x_a - x_b; end
-      OP_MUL: begin wr = 1'b1; wval = prod; end
+      OP_MUL: ;                       // 延到 EX2（两级乘法流水）
       OP_SHR: begin wr = 1'b1; wval = $signed(x_a) >>> x_imm[4:0]; end
       OP_SHL: begin wr = 1'b1; wval = x_a << x_imm[4:0]; end
       OP_AND: begin wr = 1'b1; wval = x_a & x_b; end
       OP_XOR: begin wr = 1'b1; wval = x_a ^ x_b; end
       OP_MAX: begin wr = 1'b1; wval = ($signed(x_a) > $signed(x_b)) ? x_a : x_b; end
       OP_MIN: begin wr = 1'b1; wval = ($signed(x_a) < $signed(x_b)) ? x_a : x_b; end
-      OP_MAC: begin
-        acc_wr  = 1'b1;
-        acc_nxt = acc + prod;
-      end
-      OP_MACL: begin
-        acc_wr   = 1'b1;
-        acc_nxt  = acc + prod;
-        link_wr  = 1'b1;
-        link_nxt = acc + prod;
-      end
+      OP_MAC:  ;                      // 延到 EX2
+      OP_MACL: ;                      // 延到 EX2
       OP_LD: begin
         // EX 级这一拍 spad_rdata 正是 ID 级送出的地址的数据
         wr   = 1'b1;
@@ -200,6 +226,7 @@ module cgra_pe_p3 (
       acc       <= 32'b0;
       link      <= 32'b0;
       ex_valid_q <= 1'b0;
+      m2_valid_q <= 1'b0;
       ex_op_q    <= OP_NOP;
       ex_a_q     <= 32'b0;
       ex_b_q     <= 32'b0;
@@ -210,11 +237,24 @@ module cgra_pe_p3 (
         if (host_waddr[4]) acc <= host_wdata;
         else               rf[host_waddr[3:0]] <= host_wdata;
       end
+      // EX2 写回（乘加）
+      if (m2_valid_q) begin
+        if (m2_wr)      rf[m2_dst_q] <= m2_wval;
+        if (m2_acc_wr)  acc          <= m2_acc_nxt;
+        if (m2_link_wr) link         <= m2_link_nxt;
+      end
       if (en) begin
-        // EX 级写回
+        // EX1 写回（其余算子）
         if (wr)     rf[ex_dst_q] <= wval;
         if (acc_wr) acc          <= acc_nxt;
         if (link_wr) link        <= link_nxt;
+        // EX1 -> EX2：由 EX1 级的信号驱动（pp_lo_raw 用的就是 ex_a_q/ex_b_q）
+        m2_valid_q <= ex_valid_q && ((ex_op_q == OP_MUL) ||
+                                     (ex_op_q == OP_MAC) || (ex_op_q == OP_MACL));
+        m2_op_q    <= ex_op_q;
+        m2_dst_q   <= ex_dst_q;
+        pp_lo_q    <= pp_lo_raw;
+        pp_hi_q    <= pp_hi_raw;
         // ID -> EX
         ex_valid_q <= 1'b1;
         ex_op_q    <= op;

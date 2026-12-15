@@ -264,7 +264,7 @@ int main(int argc, char **argv) {
   load_inst(0, 0, enc(OP_MOV, SRC_IMM, SRC_ZERO, 0, 0x1234, false, 0));
   load_inst(0, 1, enc(OP_MOV, SRC_IMM, SRC_ZERO, 1, 0xFFFE, false, 0));  // -2
   load_inst(0, 2, enc(OP_MUL, 0, 1, 2, 0, false, 0));
-  run(6);
+  run(12);
   check_rf(0, 2, (uint32_t)((int32_t)0x1234 * -2), "mul signed");
 
   // ---- test 4: per-tile independence ----
