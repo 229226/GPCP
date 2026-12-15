@@ -630,9 +630,14 @@ def _split_into_runs_gap(nodes: list[dict], model, route: bool = True,
     # 硬件循环（trip_count>1）单段且不切段，同样可以用满 11 位双页窗口：列并行
     # 后中转需求上升，不放开会被 1024 字窗口卡死（DEG5 列并行只差 1 字）。
     _wide = __import__("os").environ.get("CGRA_WIDE_SPAD") == "1"
-    limit = (min(spad_words, 2048)
-             if (data_end > 1024 or trip_count > 1 or _wide)
-             else min(spad_words, 1024))
+    _link_only = __import__("os").environ.get("CGRA_ROUTE_LINK_ONLY") == "1"
+    _priv_rep = (spad is not None and spad.private
+                 and getattr(spad, "addressing", "partition") == "replicate")
+    # 私有 tile：整个 spad 工作集（数据+本地 spill+段间传递）必须落在每 tile 内
+    limit = (spad.words_per_tile if _priv_rep else
+             (min(spad_words, 2048)
+              if (data_end > 1024 or trip_count > 1 or _wide)
+              else min(spad_words, 1024)))
     # 中转区紧贴数据区（原来写死下限 512，白扔 200 多字，正好把段间区顶出窗口）。
     route_base = max(16, (data_end + 15) // 16 * 16)
     # 硬件循环（trip_count>1）：循环体不得跨段（cgracc 禁止 trip>1 切段），
@@ -679,7 +684,8 @@ def _split_into_runs_gap(nodes: list[dict], model, route: bool = True,
     # 至少需要 65 字才装得下中转，固定下限 64 会报「需 65 字 / 容量 64」。
     # data_end>512 的既有内核仍用 64 下限，route_cap 计算与改动前逐字相同，
     # 保证既有内核零退化（route_cap/half 不变，逐核拍数不增）。
-    min_route_cap = 65 if data_end <= 512 else 64
+    # link-only 不再需要大中转区（跨 PE 走 mov 链），只留本地 spill 的少量槽位
+    min_route_cap = 8 if _link_only else (65 if data_end <= 512 else 64)
     route_cap = max(min_route_cap, min(route_slots(nodes, model) + 128,
                                        limit - route_base - reserve))
     cut_base = route_base + route_cap

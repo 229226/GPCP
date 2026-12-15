@@ -423,6 +423,10 @@ def insert_routes(nodes: list[dict], model, units: dict[str, int], tag: str = ""
             _im = _n.get("imm")
             if isinstance(_im, int) and _im < base and _im > _data_end:
                 _data_end = _im
+    if __import__("os").environ.get("CGRA_ROUTE_LINK_ONLY") == "1":
+        # 私有 tile 只有 words_per_tile 字：不预留 512 的路由区，
+        # 本地 spill 紧贴数据区末尾分配
+        base = _data_end + 1
     if base < _data_end + 1:
         base = _data_end + 1
 
@@ -466,14 +470,16 @@ def insert_routes(nodes: list[dict], model, units: dict[str, int], tag: str = ""
                 for _e in lst:
                     by_id[_e[2]]["inputs"][_e[3]] = ld_id
             continue
-        if __import__("os").environ.get("CGRA_ROUTE_LINK_ONLY") == "1":
+        _link_only = __import__("os").environ.get("CGRA_ROUTE_LINK_ONLY") == "1"
+        if _link_only:
             # 私有 per-tile spad：没有共享信箱，跨 PE 只能用 link 逐跳 mov。
             # link 只保留上一拍写入值，每跳正好隔 hop_latency 拍，链式 mov 天然满足。
             ic = model.interconnect
+            _local = {}
             for du, lst in by_du.items():
                 if du == su:
-                    raise RuntimeError(
-                        "同 PE 长命边需要 spad 中转，link-only 模式无解（%s）" % s)
+                    _local[du] = lst          # 同 PE：落本地 spad（自己的 tile）
+                    continue
                 prev = s
                 for k, hop in enumerate(shortest_path(su, du, ic)):
                     mv_id = "rt%s%d_mv%d" % (tag, pairs, k)
@@ -483,7 +489,10 @@ def insert_routes(nodes: list[dict], model, units: dict[str, int], tag: str = ""
                 pairs += 1
                 for _e in lst:
                     by_id[_e[2]]["inputs"][_e[3]] = prev
-            continue
+            if _local:
+                by_du = _local                 # 同 PE 边按本地 spill 落到自己的 tile
+            else:
+                continue
         slot = None
         if not _noreuse:
             for si, end in enumerate(free_at):
