@@ -25,12 +25,16 @@ module cgra_top_tiled (
   logic [15:0] cycle_cnt;
   logic [15:0] num_cycles;
   logic        run_q;
-  logic [63:0] inst [0:N-1][0:N-1];
   logic [31:0] link_out [0:N-1][0:N-1];
   logic [31:0] in_n [0:N-1][0:N-1];
   logic [31:0] in_e [0:N-1][0:N-1];
   logic [31:0] in_s [0:N-1][0:N-1];
   logic [31:0] in_w [0:N-1][0:N-1];
+  logic [N-1:0][N-1:0] tile_jmp;
+  logic [N-1:0][N-1:0] tile_run;
+  logic        jump_any;
+  logic        step_en;
+  logic        run_any;
 
   // Host control: start on a write to 0x0000, length on 0x0004.
   always_ff @(posedge clk or negedge rst_n) begin
@@ -110,6 +114,14 @@ module cgra_top_tiled (
     end
   endgenerate
 
+  // Global control is action-only: every tile decodes its own microcode
+  // `jmp` bit, and the array jumps in lockstep when any tile asks for it.
+  // No target value and no target index crosses the array: each tile jumps
+  // to the `jtgt` field of its own instruction.
+  assign jump_any = |tile_jmp;
+  assign run_any  = |tile_run;
+  assign step_en  = 1'b1;
+
   // 16 tiles: one PE + private 2-bank x 64-word local scratchpad + local IMEM.
   genvar ti, tj;
   generate
@@ -125,22 +137,66 @@ module cgra_top_tiled (
         logic [31:0] bank0_rdata, bank1_rdata;
         logic        bank0_we, bank1_we;
 
-        assign op    = inst[ti][tj][3:0];
-        assign src_a = inst[ti][tj][8:4];
-        assign src_b = inst[ti][tj][13:9];
-        assign dst   = inst[ti][tj][17:14];
-        assign imm   = inst[ti][tj][33:18];
+        // Per-tile program counter and fetched instruction.  The jump target
+        // lives in the instruction word, so nothing about control flow is
+        // broadcast: the only global signal is the 1-bit `jump_any` action.
+        logic [10:0] pc_q;
+        logic [63:0] inst_q;
+        logic        jmp_q;
+        logic [10:0] jtgt_q;
+        (* keep *) logic tile_run_q;
+        (* keep *) logic tile_en_q;
+        logic        tile_clk;
+
+        // Local run/enable: each tile owns its execute flag, so the global
+        // start is a pulse and `en` only fans out inside this tile.
+        always_ff @(posedge clk or negedge rst_n)
+          if (!rst_n) begin
+            tile_run_q <= 1'b0;
+            tile_en_q  <= 1'b0;
+          end else begin
+            if (busy)          tile_run_q <= 1'b1;
+            else if (done)     tile_run_q <= 1'b0;
+            tile_en_q <= tile_run_q;
+          end
+        assign tile_run[ti][tj] = tile_run_q;
+
+        // Clock gating instead of a broadcast enable: `tile_en_q` only drives
+        // one CLKGATE E pin per tile, so the enable net has 16 loads total
+        // instead of 16 x 16 x 32 register enables.
+`ifdef SYNTHESIS
+        (* keep, dont_touch *) CLKGATE_X1 u_cg (
+            .CK(clk), .E(tile_en_q), .GCK(tile_clk));
+`else
+        assign tile_clk = clk & tile_en_q;
+`endif
+
+        // Local PC: +1 normally, load own jtgt when the array takes a jump.
+        always_ff @(posedge clk or negedge rst_n)
+          if (!rst_n)        pc_q <= 11'd0;
+          else if (jump_any) pc_q <= jtgt_q;
+          else if (tile_run_q) pc_q <= pc_q + 11'd1;
 
         // Per-tile instruction memory: 512 x 64, one read port.
         fakeram45_512x64 u_imem (
             .clk       (clk),
             .ce_in     (1'b1),
             .we_in     (1'b0),
-            .addr_in   (cycle_cnt[8:0]),
+            .addr_in   (pc_q[8:0]),
             .wd_in     (64'b0),
             .w_mask_in (64'hFFFF_FFFF_FFFF_FFFF),
-            .rd_out    (inst[ti][tj])
+            .rd_out    (inst_q)
         );
+
+        assign jmp_q  = inst_q[34];
+        assign jtgt_q = inst_q[45:35];
+        assign tile_jmp[ti][tj] = jmp_q;
+
+        assign op    = inst_q[3:0];
+        assign src_a = inst_q[8:4];
+        assign src_b = inst_q[13:9];
+        assign dst   = inst_q[17:14];
+        assign imm   = inst_q[33:18];
 
         // Private local scratchpad: 2 banks x 64 words = 512 B/tile.
         assign bank0_we = spad_we && (spad_waddr[6] == 1'b0);
@@ -164,15 +220,15 @@ module cgra_top_tiled (
         assign spad_rdata = spad_raddr[6] ? bank1_rdata : bank0_rdata;
 
         cgra_pe u_pe (
-            .clk        (clk),
+            .clk        (tile_clk),
             .rst_n      (rst_n),
-            .en         (busy),
+            .en         (1'b1),
             .op         (op),
             .src_a      (src_a),
             .src_b      (src_b),
             .dst        (dst),
             .imm        (imm),
-            .loop_idx   (cycle_cnt),
+            .loop_idx   (pc_q),
             .in_n       (in_n[ti][tj]),
             .in_e       (in_e[ti][tj]),
             .in_s       (in_s[ti][tj]),
