@@ -639,7 +639,8 @@ def _split_into_runs_gap(nodes: list[dict], model, route: bool = True,
               if (data_end > 1024 or trip_count > 1 or _wide)
               else min(spad_words, 1024)))
     # 中转区紧贴数据区（原来写死下限 512，白扔 200 多字，正好把段间区顶出窗口）。
-    route_base = max(16, (data_end + 15) // 16 * 16)
+    # 私有 tile：不做 16 字对齐（浪费 15 字会把段间区挤没），紧跟数据区
+    route_base = (data_end + 1) if _priv_rep else max(16, (data_end + 15) // 16 * 16)
     # 硬件循环（trip_count>1）：循环体不得跨段（cgracc 禁止 trip>1 切段），
     # 因此根本不需要段间传递区。直接按单段尝试：路由中转区用窗口剩余空间
     # （limit - route_base），只要 route_slots 装得下且单轮 cycles ≤ max_run
@@ -685,9 +686,17 @@ def _split_into_runs_gap(nodes: list[dict], model, route: bool = True,
     # data_end>512 的既有内核仍用 64 下限，route_cap 计算与改动前逐字相同，
     # 保证既有内核零退化（route_cap/half 不变，逐核拍数不增）。
     # link-only 不再需要大中转区（跨 PE 走 mov 链），只留本地 spill 的少量槽位
-    min_route_cap = 8 if _link_only else (65 if data_end <= 512 else 64)
-    route_cap = max(min_route_cap, min(route_slots(nodes, model) + 128,
-                                       limit - route_base - reserve))
+    min_route_cap = 2 if _link_only else (65 if data_end <= 512 else 64)
+    if _link_only:
+        # 跨 PE 已走 mov 链，中转区只剩本地 spill：按实际槽位数给，别吃满窗口，
+        # 剩下的留给段间传递区（否则 128 字的 tile 会被挤到只剩 2 字）。
+        _rs = route_slots(nodes, model)
+        # 本地 spill 只要少量槽位；给段间传递区留出大头（枚举 8/16/24 三档）
+        _want = int(__import__("os").environ.get("CGRA_LINK_ROUTE_CAP", "16"))
+        route_cap = max(min_route_cap, min(_rs + 4, _want, limit - route_base - 8))
+    else:
+        route_cap = max(min_route_cap, min(route_slots(nodes, model) + 128,
+                                           limit - route_base - reserve))
     cut_base = route_base + route_cap
     if cut_base + 8 > limit:
         raise ResourceInfeasible(
@@ -775,6 +784,9 @@ def _split_into_runs_gap(nodes: list[dict], model, route: bool = True,
         while c >= 3:
             cuts.append(c)
             c //= 2
+        # 可选：再往下试 2 / 1 的极细切分（私有 tile 只有 128 字，段间区很紧时）
+        if __import__("os").environ.get("CGRA_CUT_FINE") == "1":
+            cuts += [2, 1]
 
         def _try_cut(cut_fn, tag, how, last_box):
             """试一种切法：选一个安全区 → 切 → 编译头段。成功返回 True。"""
