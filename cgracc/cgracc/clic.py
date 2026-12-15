@@ -120,6 +120,32 @@ def _lower_with_cases(src: str, entry: str, ll: str, data, limit: int,
     return lang
 
 
+def _with_route_cap_tries(fn):
+    """link-only 模式下按 kernel 自动试路由区容量：小的给段间区留空间，
+    大的能装下更多本地 spill。哪个成功用哪个（CGRA_LINK_ROUTE_CAP=auto）。"""
+    import os
+    if os.environ.get("CGRA_ROUTE_LINK_ONLY") != "1":
+        return fn()
+    want = os.environ.get("CGRA_LINK_ROUTE_CAP", "")
+    if want not in ("", "auto"):
+        return fn()
+    prev = os.environ.get("CGRA_LINK_ROUTE_CAP")
+    last = None
+    try:
+        for cap in ("2", "4", "8", "16", "32", "64"):
+            os.environ["CGRA_LINK_ROUTE_CAP"] = cap
+            try:
+                return fn()
+            except RuntimeError as e:
+                last = e
+    finally:
+        if prev is None:
+            os.environ.pop("CGRA_LINK_ROUTE_CAP", None)
+        else:
+            os.environ["CGRA_LINK_ROUTE_CAP"] = prev
+    raise last
+
+
 def _split_runs_one(nodes, model, route, scheduler, name, const_addrs=None,
                     trip_count: int = 1):
     """切段 + 调度；寄存器压力过大时退回两阶段路由重试。
@@ -135,8 +161,9 @@ def _split_runs_one(nodes, model, route, scheduler, name, const_addrs=None,
                                name=name, const_addrs=const_addrs,
                                trip_count=trip_count), route
     try:
-        return split_into_runs(nodes, model, route=route, scheduler=scheduler,
-                               name=name, const_addrs=const_addrs), route
+        return _with_route_cap_tries(lambda: split_into_runs(
+            nodes, model, route=route, scheduler=scheduler,
+            name=name, const_addrs=const_addrs)), route
     except RuntimeError as e4:
         # 长串行链（如 wl_sqrt 的 48 次 Newton 迭代，深度 1245 拍）级联切段
         # 需要 >4 段，4 个段间传递区会被祖先段的值全部占死（区不安全）。
