@@ -113,6 +113,13 @@ run: all
 
 # Tiled CGRA copy engine: RAM <-> private per-tile SPAD through the real AXI
 # slave in this SoC.  Builds with CGRA_TILED=1 so the DUT is cgra_top_tiled.
+run-tiled-e2e: all
+	cd $(ROOT) && CGRA_TARGET_YAML=cgra/target_tiled.yaml python3 cgra/tools/gen_kernel_prog.py \
+		--spec cgra/kernels/tiled_add16.yaml --out sw/soc/gen/tiled_add16_prog.h
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc ../../build/sw/tiled_e2e_bm.bin
+	env -u LD_LIBRARY_PATH $(BIN) --load $(ROOT)/build/sw/tiled_e2e_bm.bin@0x80000000 --results 0x80002000 --nwords 24 \
+		--dump $(ROOT)/$(OBJ)/tiled_e2e_dump.txt
+
 run-tiled-dma: all
 	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc ../../build/sw/tiled_dma_bm.bin
 	env -u LD_LIBRARY_PATH $(BIN) --load $(ROOT)/build/sw/tiled_dma_bm.bin@0x80000000 --results 0x80002000 --nwords 40 \

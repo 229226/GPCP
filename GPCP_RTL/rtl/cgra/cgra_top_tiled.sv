@@ -252,7 +252,6 @@ module cgra_top_tiled (
   assign m_axi_arburst = AX_BURST;
   assign m_axi_arcache = AX_CACHE;
   assign m_axi_arprot  = AX_PROT;
-  assign m_axi_wstrb   = 8'hFF;
 
   typedef enum logic [2:0] {
     DMA_IDLE   = 3'd0,
@@ -366,6 +365,7 @@ module cgra_top_tiled (
       m_axi_awlen  <= 8'd0;
       m_axi_wdata  <= 64'd0;
       m_axi_wlast  <= 1'b0;
+      m_axi_wstrb  <= 8'hFF;
       m_axi_araddr <= 32'd0;
       m_axi_arlen  <= 8'd0;
     end else begin
@@ -492,6 +492,10 @@ module cgra_top_tiled (
               3'd4: begin
                 m_axi_wdata  <= pack_q;
                 m_axi_wlast  <= (dma_beat_q + 9'd1 >= dma_len_q);
+                // 最后一个 beat 若只剩单数字（dma_left_q 为奇数），高半字是
+                // SPAD 里的无效数据，用 WSTRB 屏蔽，避免多写一个字。
+                m_axi_wstrb  <= (dma_left_q[0] && (dma_beat_q + 9'd1 >= dma_len_q))
+                                ? 8'h0F : 8'hFF;
                 m_axi_wvalid <= 1'b1;
                 wr_ph_q      <= 3'd5;
               end
@@ -641,11 +645,13 @@ module cgra_top_tiled (
         assign jtgt_q = inst_q[45:35];
         assign tile_jmp[ti][tj] = jmp_q;
 
-        assign op    = inst_q[3:0];
-        assign src_a = inst_q[8:4];
-        assign src_b = inst_q[13:9];
-        assign dst   = inst_q[17:14];
-        assign imm   = inst_q[33:18];
+        // 与 cgra_pkg.pack_inst / cgra_array 的 INST_* 位域一致：
+        //   [33:30] op  [29:25] src_a  [24:20] src_b  [19:16] dst  [15:0] imm
+        assign op    = inst_q[33:30];
+        assign src_a = inst_q[29:25];
+        assign src_b = inst_q[24:20];
+        assign dst   = inst_q[19:16];
+        assign imm   = inst_q[15:0];
 
         // Private local scratchpad: 2 banks x 64 words = 512 B/tile.
         // Two write sources share the single write port: the PE (ST) and the

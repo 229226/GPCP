@@ -48,7 +48,7 @@ imem:
   max_cycles: 512
 
 timing:
-  load: combinational
+  load: registered               # spad_bank_bb64: rdata <= mem[raddr]，LD 结果下一拍才可用
   store: synchronous             # 同拍 LD/ST 命中同地址时不可重排，FFT 专用调度器的原因
   default_src: zero
 

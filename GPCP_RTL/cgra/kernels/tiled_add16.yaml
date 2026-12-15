@@ -1,0 +1,15 @@
+# 端到端冒烟：s = a + b，16 个实例（每个 PE 一份）。
+# 用于验证「kernel YAML -> 私有 SPAD 微码 -> DMA 搬运表 -> SoC 实跑」整条链路。
+# pe_per_bank=32 让每个实例占 2 个字（一个 64-bit beat），搬运表每 tile 一条、
+# 2 个字：DMA 按 64 位 beat 访问 RAM，源地址必须 8 字节对齐，单字传输会截断。
+name: tiled_add16
+kind: dfg
+desc: "s = a + b（16 实例，端到端冒烟）"
+leaves:
+  a: {at: {region: IN, slot: 0, pe_per_bank: 32}}
+  b: {at: {region: IN, slot: 2, pe_per_bank: 32}}
+ops:
+  - {name: s, op: add, a: a, b: b}
+sinks:
+  s: {at: {region: OUT, slot: 0, pe_per_bank: 32}}
+parallelism: full

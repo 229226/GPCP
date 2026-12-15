@@ -22,8 +22,6 @@ import random
 import re
 import sys
 
-import target as _target
-
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
 from cgra import (NPES, NREGS, SPAD_HOST_WINDOW, MAX_CYCLES,
                    enc, spad_idx)             # noqa: E402  （复用 ISA 编码，避免两套定义）
@@ -263,6 +261,12 @@ def schedule(dfg, instances=16, banks=None, sink_addrs=None, addrs=None,
                 mc.put(cyc, w, "ld", dst=r, imm=imm)
                 _touch(liveness, s, cyc)
                 cyc += 1
+                # 寄存读的 SPAD（tiled 私有变体）：第一条 LD 只是把地址打进
+                # bank（这一拍 rdata 还是上一个地址的数据），第二条在同一地址
+                # 上再发一次，才能捕获到寄存后的值。
+                if _target_hw().timing.get("load") == "registered":
+                    mc.put(cyc, w, "ld", dst=r, imm=imm)
+                    cyc += 1
                 srcs.append(r)
                 if s in cache_leaves:
                     reg_of[s] = r          # 保活，由 lastuse 释放
@@ -337,6 +341,12 @@ def _neighbour(pe, d, n=4):
     return r * n + c
 
 
+def _target_hw():
+    """取当前硬件目标（延迟导入，避免包外引用 rule_map 时找不到 target 模块）。"""
+    import target
+    return target.load()
+
+
 def simulate(mc, spad, n=4):
     """按 ISA 语义逐拍执行：寄存器堆 + spad + link（link = 上一拍写出的值，NOP/ST 保持）。
 
@@ -344,7 +354,7 @@ def simulate(mc, spad, n=4):
     变体是 2047（16 tile x 128 字，imm[10:0]）。写死 0x3FF 会把 tile 8..15
     的地址折回 tile 0..7，自检就会误报一半的值不符。
     """
-    mask = _target.load().flat_max
+    mask = _target_hw().flat_max
     regs = [[0] * NREGS for _ in range(NPES)]
     link = [0] * NPES                        # 本拍邻居可见的 link（上一拍写入值）
     for cyc in range(mc.cycles):

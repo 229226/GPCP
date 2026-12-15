@@ -62,11 +62,12 @@ static u32 ram_buf[NCHK] __attribute__((aligned(64)));
 static u64 enc(u32 op, u32 sa, u32 sb, u32 dst, u32 imm, u32 jmp, u32 jtgt)
 {
     u64 w = 0;
-    w |= (u64)(op  & 0xFu);
-    w |= (u64)(sa  & 0x1Fu) << 4;
-    w |= (u64)(sb  & 0x1Fu) << 9;
-    w |= (u64)(dst & 0xFu)  << 14;
-    w |= (u64)(imm & 0xFFFFu) << 18;
+    /* 与 cgra_pkg.pack_inst 一致：[33:30] op [29:25] a [24:20] b [19:16] dst [15:0] imm */
+    w |= (u64)(op  & 0xFu)  << 30;
+    w |= (u64)(sa  & 0x1Fu) << 25;
+    w |= (u64)(sb  & 0x1Fu) << 20;
+    w |= (u64)(dst & 0xFu)  << 16;
+    w |= (u64)(imm & 0xFFFFu);
     w |= (u64)(jmp ? 1u : 0u) << 34;
     w |= (u64)(jtgt & 0x7FFu) << 35;
     return w;

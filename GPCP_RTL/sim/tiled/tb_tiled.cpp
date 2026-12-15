@@ -155,11 +155,12 @@ static const uint8_t SRC_IMM  = 21;
 static uint64_t enc(uint8_t op, uint8_t sa, uint8_t sb, uint8_t dst,
                     uint16_t imm, bool jmp, uint16_t jtgt) {
   uint64_t w = 0;
-  w |= (uint64_t)(op  & 0xF);
-  w |= (uint64_t)(sa  & 0x1F) << 4;
-  w |= (uint64_t)(sb  & 0x1F) << 9;
-  w |= (uint64_t)(dst & 0xF)  << 14;
-  w |= (uint64_t)imm          << 18;
+  /* 与 cgra_pkg.pack_inst 一致：[33:30] op [29:25] a [24:20] b [19:16] dst [15:0] imm */
+  w |= (uint64_t)(op  & 0xF)  << 30;
+  w |= (uint64_t)(sa  & 0x1F) << 25;
+  w |= (uint64_t)(sb  & 0x1F) << 20;
+  w |= (uint64_t)(dst & 0xF)  << 16;
+  w |= (uint64_t)imm;
   w |= (uint64_t)(jmp ? 1 : 0) << 34;
   w |= (uint64_t)(jtgt & 0x7FF) << 35;
   return w;
