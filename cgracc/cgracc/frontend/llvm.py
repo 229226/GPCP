@@ -3924,9 +3924,24 @@ def compile_c(src: str, name: str, out_ll: str,
     types = parse_types(text)
     funcs = {n: (s, b) for s, b, n in iter_functions(text)}
     body = inline_calls(body, funcs, types, {name})
-    lang = lower_function(sig, body, name, ranges, hints, lenient,
-                          types=types, globals=parse_globals(text, types),
-                          max_unroll=max_unroll, hw_loop=hw_loop)
+    _globals = parse_globals(text, types)
+
+    def _once(iw=None):
+        return lower_function(sig, body, name, ranges, hints, lenient,
+                              types=types, globals=_globals,
+                              max_unroll=max_unroll, inwords=iw,
+                              hw_loop=hw_loop)
+
+    lang = _once()
+    # 两遍布局：第一遍的 input_words 才是数组真实跨度（运行期下标在布局时
+    # 无法从 max_idx 推出）。若输出区压进输入区，带 inwords 重新 lower，让
+    # 布局一次算对——绝不做事后地址改写（会破坏 scales/测试的地址契约）。
+    _in_end = max((b + lang.input_words.get(k, 0)
+                   for k, b in lang.inputs.items()), default=0)
+    if any(b < _in_end for b in lang.outputs.values()):
+        iw = {k: v for k, v in lang.input_words.items() if v > 0}
+        if iw:
+            lang = _once(iw)
     return postprocess_lang(lang)
 
 
