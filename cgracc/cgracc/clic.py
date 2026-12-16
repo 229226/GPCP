@@ -146,6 +146,21 @@ def _with_route_cap_tries(fn):
     raise last
 
 
+def _branch_loop_ok(model) -> bool:
+    """目标是否支持分支循环（jmp/jtgt 逐 tile PC，无共享 LOOP_CTRL）。
+
+    CGRA_BRANCH_LOOP=1/0 可强制开/关（A/B 对比用）；否则看架构的 branch 能力。
+    """
+    import os
+
+    env = os.environ.get("CGRA_BRANCH_LOOP", "")
+    if env == "1":
+        return True
+    if env == "0":
+        return False
+    return bool(getattr(model, "branch", False))
+
+
 def _loop_struct_parts(lang, model, name):
     """尝试把内核的归约循环卷回成 prologue/body/epilogue 三段 Part。
 
@@ -172,27 +187,29 @@ def _loop_struct_parts(lang, model, name):
     if carry >= sp.words_per_tile:
         return None
     out_addr = min(lang.outputs.values())
+    branch_ok = _branch_loop_ok(model)
     from .frontend.loopstruct import _all_chains, reroll_multi
     if len(_all_chains(lang.nodes)) >= 2:
-        if carry + 6 >= sp.words_per_tile:
+        # 多链卷回只有分支循环形态（jump=True）：无分支能力的目标回退展开路径
+        if not branch_ok or carry + 6 >= sp.words_per_tile:
             return None
         plan = reroll_multi(lang.nodes, carry, carry + 2, out_addr)
         parts = [Part([], dfg, sched, "") for dfg, sched in loop_parts(plan, model)]
         return parts if len(parts) == 3 else None
     # FIR（多 tap + 步长）：Q 归一化版本，trip>=2 才算真循环
-    try:
-        from .frontend.loopstruct import reroll_fir
-        if carry + 2 < sp.words_per_tile:
-            fp = reroll_fir(lang.nodes, carry, carry + 1, out_addr,
-                            scales=lang.scales, out_q=lang.scales.get(out_addr, 0))
-            if fp.trip >= 2:
-                parts = [Part([], dfg, sched, "") for dfg, sched in loop_parts(fp, model)]
-                return parts if len(parts) == 3 else None
-    except Exception:
-        pass
+    if branch_ok:
+        try:
+            from .frontend.loopstruct import reroll_fir
+            if carry + 2 < sp.words_per_tile:
+                fp = reroll_fir(lang.nodes, carry, carry + 1, out_addr,
+                                scales=lang.scales, out_q=lang.scales.get(out_addr, 0))
+                if fp.trip >= 2:
+                    parts = [Part([], dfg, sched, "") for dfg, sched in loop_parts(fp, model)]
+                    return parts if len(parts) == 3 else None
+        except Exception:
+            pass
     plan = reroll_reduction(lang.nodes, carry, out_addr)
-    import os as _os
-    if _os.environ.get("CGRA_BRANCH_LOOP") == "1":
+    if branch_ok:
         from .frontend.loopstruct import to_branch_loop
         if carry + 2 >= sp.words_per_tile:
             return None

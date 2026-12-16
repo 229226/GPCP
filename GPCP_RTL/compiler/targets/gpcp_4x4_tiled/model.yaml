@@ -1,16 +1,20 @@
 # 架构 1：GPCP 4x4 tiled（对应 rtl/cgra/cgra_top_tiled.sv）
 #
-# 与 gpcp_4x4 的差别只在 SPAD：
-#   - 16 个 tile 各自私有 2 bank × 64 字（每 tile 128 字，合计仍 2048 字）
-#   - 一个 PE 只能访问自己 tile 的 128 字：ld/st 的 imm[10:7] 必须等于 PE 号
-#   - bank 输出是寄存的（read_timing=registered），load 结果下一拍可用
-#   - 没有跨 tile 广播：同字多读只在同一 tile 内成立
+# 与 gpcp_4x4 的差别：
+#   - SPAD 划分成私有 tile：
+#       * 16 个 tile 各自私有 2 bank × 64 字（每 tile 128 字，合计仍 2048 字）
+#       * 一个 PE 只能访问自己 tile 的 128 字：ld/st 的 imm[10:7] 必须等于 PE 号
+#       * bank 输出是寄存的（read_timing=registered），load 结果下一拍可用
+#       * 没有跨 tile 广播：同字多读只在同一 tile 内成立
+#   - 控制流有分支：inst[34] jmp + [45:35] jtgt（逐 tile PC，阵列 lockstep 跳），
+#     没有共享 4x4 的 0x7C LOOP_CTRL 寄存器 → 循环卷回只能走分支循环（branch）
 #
 # 因此 kernel 里所有 spad 数组的 stride 必须是 128（= words_per_tile），
 # 由 cgracc.sched.spad_private.pack_private 完成重排；跨 PE 的数据依赖只能走
 # link（1 拍寄存），不能指望共享内存。
 api_version: 1
 name: gpcp-4x4-tiled
+branch: true                     # jmp/jtgt 分支循环（无 LOOP_CTRL）
 
 time_model:
   kind: synchronous_static

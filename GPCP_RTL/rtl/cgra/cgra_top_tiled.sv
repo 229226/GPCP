@@ -584,7 +584,9 @@ module cgra_top_tiled (
         logic [10:0] jtgt_q;
         (* keep *) logic tile_run_q;
         (* keep *) logic tile_en_q;
+        (* keep *) logic tile_en_d;
         logic        tile_clk;
+        logic        tile_gate_en;
 
         // Local run/enable: each tile owns its execute flag, so the global
         // start is a pulse and `en` only fans out inside this tile.
@@ -592,21 +594,29 @@ module cgra_top_tiled (
           if (!rst_n) begin
             tile_run_q <= 1'b0;
             tile_en_q  <= 1'b0;
+            tile_en_d  <= 1'b0;
           end else begin
             if (busy)          tile_run_q <= 1'b1;
             else if (done)     tile_run_q <= 1'b0;
             tile_en_q <= tile_run_q;
+            tile_en_d <= tile_en_q;
           end
         assign tile_run[ti][tj] = tile_run_q;
 
-        // Clock gating instead of a broadcast enable: `tile_en_q` only drives
-        // one CLKGATE E pin per tile, so the enable net has 16 loads total
-        // instead of 16 x 16 x 32 register enables.
+        // Clock gating instead of a broadcast enable: the OR of the two enable
+        // stages only drives one CLKGATE E pin per tile (16 loads total).  The
+        // second stage keeps the gated clock on for one extra edge after the
+        // run ends so the 3-stage PE drains completely (EX1 write-back plus the
+        // 2-cycle MUL/MAC EX2 stage); with a single stage a trailing MUL/MAC
+        // left `m2_valid_q` set and its write-back leaked into the next run.
+        // The two taps move in order (en_q rises first, en_d falls last), so
+        // the OR is glitch-free.
+        assign tile_gate_en = tile_en_q | tile_en_d;
 `ifdef SYNTHESIS
         (* keep, dont_touch *) CLKGATE_X1 u_cg (
-            .CK(clk), .E(tile_en_q), .GCK(tile_clk));
+            .CK(clk), .E(tile_gate_en), .GCK(tile_clk));
 `else
-        assign tile_clk = clk & tile_en_q;
+        assign tile_clk = clk & tile_gate_en;
 `endif
 
         // Local PC: +1 normally, load own jtgt when the array takes a jump.
@@ -625,7 +635,22 @@ module cgra_top_tiled (
         assign imem_we    = imem_we_oh[ti*N+tj];
         assign imem_waddr = host_imem_addr;
         assign imem_wdata = host_imem_data;
+        // Fetch only while the array is busy.  When a run ends `pc_q` freezes
+        // at an arbitrary row and the old code kept re-reading `imem[pc_q]`
+        // into `inst_q` forever.  If that leftover row happens to be an ST,
+        // the PE's ID-stage decode drives `spad_we` permanently: the idle PE
+        // then rewrites the scratchpad on every clock and, because the PE wins
+        // the spad write-port arbitration over the host, blocks every host/DMA
+        // upload.  Forcing inst_q to NOP (0) while not busy also keeps a stale
+        // fetch from leaking into the pipeline at the run boundary.
 `ifdef IMEM_MACRO
+        // Registered macro read: gate with a matching registered enable so
+        // the macro path has the same cycle behaviour as the behavioural one.
+        logic [63:0] imem_rdata;
+        logic        fetch_en_q;
+        always_ff @(posedge clk or negedge rst_n)
+          if (!rst_n) fetch_en_q <= 1'b0;
+          else        fetch_en_q <= busy;
         fakeram45_512x64 u_imem (
             .clk       (clk),
             .ce_in     (1'b1),
@@ -633,13 +658,15 @@ module cgra_top_tiled (
             .addr_in   (imem_we ? imem_waddr : pc_q[8:0]),
             .wd_in     (imem_wdata),
             .w_mask_in (64'hFFFF_FFFF_FFFF_FFFF),
-            .rd_out    (inst_q)
+            .rd_out    (imem_rdata)
         );
+        assign inst_q = fetch_en_q ? imem_rdata : 64'd0;
 `else
         logic [63:0] imem [0:511];
         always_ff @(posedge clk) begin
           if (imem_we) imem[imem_waddr] <= imem_wdata;
-          inst_q <= imem[pc_q[8:0]];
+          if (busy)    inst_q <= imem[pc_q[8:0]];
+          else         inst_q <= 64'd0;
         end
 `endif
 

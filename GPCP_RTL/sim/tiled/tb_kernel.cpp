@@ -130,12 +130,6 @@ extern "C" int cgracc_target_run_row(uintptr_t base, uint32_t row, uint32_t cycl
         load_inst((int)(k % 16), (int)(k / 16), it->second[k]);
     }
     run_cycles(cycles);
-    {
-        uint32_t c17 = spad_read(0, 17 >> 6, 17 & 0x3F);
-        uint32_t c16 = spad_read(0, 16 >> 6, 16 & 0x3F);
-        printf("  [seg off=%u row=%u cyc=%u] spad16=%d spad17=%d\n",
-               off, row, cycles, (int)c16, (int)c17);
-    }
     return 0;
 }
 
@@ -157,6 +151,13 @@ extern "C" int cgracc_target_reg_write(uintptr_t base, uint32_t reg, uint32_t va
     return 0;
 }
 
+static void report(const char *name, double got, double exp, int *bad) {
+    double d = got > exp ? got - exp : exp - got;
+    if (!(d < 1e-3)) (*bad)++;
+    printf("%-11s out=%.6f exp=%.6f diff=%.2e %s\n",
+           name, got, exp, d, d < 1e-3 ? "PASS" : "FAIL");
+}
+
 int main(int argc, char **argv) {
     Verilated::commandArgs(argc, argv);
     dut = new Vtb_tiled;
@@ -165,13 +166,39 @@ int main(int argc, char **argv) {
     dut->rst_n = 1;
     tick_n(2);
 
-    double h[3], x[24], out = -1;
-    for (int i = 0; i < 3; i++) h[i] = 0.01 * (i + 1);
-    for (int i = 0; i < 24; i++) x[i] = 0.01 * (i + 1);
-    fir4(h, x, &out);
-    double exp = 0;
-    for (int g = 0; g < 4; g++)
-        for (int k = 0; k < 3; k++) exp += h[k] * x[2 * (g * 3 + k)];
-    printf("RTL out=%.6f exp=%.6f diff=%.2e\n", out, exp, out > exp ? out - exp : exp - out);
-    return (out > exp ? out - exp : exp - out) < 1e-3 ? 0 : 1;
+    int bad = 0;
+    // 1) 单链归约（分支循环）：out = Σ a[i]*b[i]
+    {
+        double a[8], b[8], out = -1;
+        for (int i = 0; i < 8; i++) { a[i] = 0.01 * (i + 1); b[i] = 0.02 * (8 - i); }
+        double exp = 0;
+        for (int i = 0; i < 8; i++) exp += a[i] * b[i];
+        dot8_plain(a, b, &out);
+        report("dot8_plain", out, exp, &bad);
+    }
+    // 2) 多累加器（两条独立链）：out[0]=Σa·b, out[1]=Σc·d
+    {
+        double a[4], b[4], c[4], d[4], out[2] = {-1, -1};
+        for (int i = 0; i < 4; i++) {
+            a[i] = 0.01 * (i + 1); b[i] = 0.02 * (i + 1);
+            c[i] = 0.03 * (i + 1); d[i] = 0.01 * (i + 1);
+        }
+        double e0 = 0, e1 = 0;
+        for (int i = 0; i < 4; i++) { e0 += a[i] * b[i]; e1 += c[i] * d[i]; }
+        dot2(a, b, c, d, out);
+        report("dot2.out0", out[0], e0, &bad);
+        report("dot2.out1", out[1], e1, &bad);
+    }
+    // 3) FIR 多 tap + 步长：4 组 × 3 tap，x 步长 2
+    {
+        double h[3], x[24], out = -1;
+        for (int i = 0; i < 3; i++) h[i] = 0.01 * (i + 1);
+        for (int i = 0; i < 24; i++) x[i] = 0.01 * (i + 1);
+        double exp = 0;
+        for (int g = 0; g < 4; g++)
+            for (int k = 0; k < 3; k++) exp += h[k] * x[2 * (g * 3 + k)];
+        fir4(h, x, &out);
+        report("fir4", out, exp, &bad);
+    }
+    return bad ? 1 : 0;
 }

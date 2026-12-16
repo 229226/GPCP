@@ -182,6 +182,7 @@ class MachineModel:
     move: dict[str, Engine] = field(default_factory=dict)
     interconnect: Interconnect | None = None
     datapath: str = "int"             # "int"(默认, Q 定点) / "float32"(位型直传)
+    branch: bool = False              # ISA 有逐 tile PC 的 jmp/jtgt（分支循环能力）
 
     def space(self, name: str) -> Space:
         if name not in self.store:
@@ -331,4 +332,5 @@ def load_model(path: str | Path) -> MachineModel:
                 raise ModelError("interconnect.ports 不能为空（mesh 需要方向列表）")
 
     return MachineModel(ver, str(_need(raw, "name", "顶层")), time, compute, store, move, ic,
-                        datapath=str(raw.get("datapath", "int")))
+                        datapath=str(raw.get("datapath", "int")),
+                        branch=bool(raw.get("branch", False)))
