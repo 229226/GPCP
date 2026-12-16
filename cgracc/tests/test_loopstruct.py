@@ -319,3 +319,19 @@ class TestFIR(unittest.TestCase):
         execute(plan.body, got, trip_count=plan.trip)
         execute(plan.epilogue, got)
         self.assertEqual(got[40], ref[40], "FIR 多 tap+步长卷回与展开不一致")
+
+
+class TestQMap(unittest.TestCase):
+    def test_q_propagation(self):
+        from cgracc.frontend.loopstruct import node_q_map
+        nodes = [
+            {"id": "a", "op": "ld", "inputs": [], "imm": 0},
+            {"id": "b", "op": "ld", "inputs": [], "imm": 1},
+            {"id": "m", "op": "mul", "inputs": ["a", "b"]},
+            {"id": "s", "op": "shr", "inputs": ["m"], "imm": 2},
+            {"id": "z", "op": "add", "inputs": ["s", "m"]},
+        ]
+        q = node_q_map(nodes, {0: 14, 1: 14})
+        self.assertEqual(q["m"], 28)
+        self.assertEqual(q["s"], 26)
+        self.assertEqual(q["z"], 28)     # add 取较大 Q

@@ -668,3 +668,40 @@ def reroll_fir(nodes: list[dict], carry_base: int, ptr_base: int, out_base: int)
         n["unit"] = 0
     return LoopPlan(body=body, back_edges=[], carry_addr=carry, trip=trip,
                     prologue=pro, epilogue=epi, jump=True)
+
+
+def node_q_map(nodes: list[dict], scales: dict) -> dict:
+    """从叶子（ld 的 spad 地址 scale）向上传播每个节点的定点 Q 指数。
+
+    用于判断一个展开链能否用固定 K-tap 循环体复现：若各轮同位置的 tap Q
+    不一致（非周期），说明原编译器的 Q 分配是逐节点贪心的，循环体无法复现。
+    """
+    by = {n["id"]: n for n in nodes}
+    memo: dict[str, int] = {}
+
+    def q(nid: str) -> int:
+        if nid in memo:
+            return memo[nid]
+        n = by[nid]
+        op = n["op"]
+        if op == "ld":
+            v = int(scales.get(n.get("imm"), 15)) if n.get("imm") is not None else 15
+        elif op == "mov":
+            ins = [s for s in n.get("inputs", ()) if s in by]
+            v = q(ins[0]) if ins else 0
+        elif op == "mul":
+            v = q(n["inputs"][0]) + q(n["inputs"][1])
+        elif op in ("add", "sub", "max", "min"):
+            v = max(q(n["inputs"][0]), q(n["inputs"][1]))
+        elif op == "shr":
+            v = q(n["inputs"][0]) - int(n.get("imm") or 0)
+        elif op == "shl":
+            v = q(n["inputs"][0]) + int(n.get("imm") or 0)
+        else:
+            v = 15
+        memo[nid] = v
+        return v
+
+    for n in nodes:
+        q(n["id"])
+    return memo
