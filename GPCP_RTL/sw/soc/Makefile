@@ -456,7 +456,12 @@ WB_CGRA        ?= ../../../wlbench_cgra
 WC_CORE_DIR    := $(WB_CGRA)/core
 WC_INC_DIR     := $(WB_CGRA)/include
 WC_HDR         := $(wildcard $(WC_INC_DIR)/*.h) $(wildcard $(WC_CORE_DIR)/*.h)
-CGRACC_WB_KB   ?= ../../../cgracc/build/wb_cgra_soc
+# 0 = 共享 SPAD（gpcp_4x4 / wb_cgra_soc）；1 = tiled 私有 SPAD（gpcp_4x4_tiled /
+# wb_cgra_tiled，SoC 需以 CGRA_TILED=1 构建）。切换后 emit 口径、稀疏化、运行时
+# 与输出目录都不同，必须分 BUILD 目录使用。
+WCC_TILED      ?= 0
+WLKB_ARCH      ?= $(if $(filter 1,$(WCC_TILED)),gpcp_4x4_tiled,gpcp_4x4)
+CGRACC_WB_KB   ?= $(if $(filter 1,$(WCC_TILED)),../../../cgracc/build/wb_cgra_tiled,../../../cgracc/build/wb_cgra_soc)
 # 弱化名单**从 emit 产物读**，不硬编码：内核清单以后会变（M2 加 FFT8），
 # 硬编码就会在加核那天静默少弱化一个符号。
 CGRACC_WEAK_KB ?= $(shell sed -n 's/^CGRACC_WEAK := //p' $(CGRACC_WB_KB)/partition.mk 2>/dev/null)
@@ -505,9 +510,12 @@ $(WLKB_FLAGS_STAMP): FORCE | $(BUILD)
 # 以后白名单加核时新符号不会被弱化、桩不接管、静默退回 CPU 跑，门还 PASS。
 # 同文件的 `--src/--target-path/-I` 早就用 `$(abspath …)`，所以"绝对路径不安全"
 # 的顾虑在这里不成立。
+WCC_TILED_EXCLUDE := --exclude crc24_step --exclude crc24_tail \
+                     --exclude crc24b_step --exclude crc24b_tail
 WLKB_EMIT_ARGS := compile-c --auto \
     --src $(abspath $(WLKB_CORE_SRCS)) \
-    --arch gpcp_4x4 --target-path $(abspath ../../compiler/targets) \
+    --arch $(WLKB_ARCH) --target-path $(abspath ../../compiler/targets) \
+    $(if $(filter 1,$(WCC_TILED)),--spad-addressing replicate --route $(WCC_TILED_EXCLUDE)) \
     --max-prog-words 16384 \
     -I $(abspath $(WC_INC_DIR)) -I $(abspath $(WC_CORE_DIR)) \
     --emit-host $(abspath $(CGRACC_WB_KB)) --emit-build $(abspath $(CGRACC_WB_KB))
@@ -518,7 +526,9 @@ WLKB_EMIT_ARGS := compile-c --auto \
 # 检查必 FAIL——2026-12 冷启动实测：默认预算下 emit 83 s、4 核；600 s 下 5 核、
 # 约 200 s，且连续两次 emit 产物逐字相同（搜索完整跑完，结果确定）。
 # 不要降回默认值；改这个值等于换口径，stamp 会因签名变化自动重 emit。
-WLKB_EMIT_ENV := CGRA_CUT_BUDGET_S=600
+WLKB_EMIT_ENV := CGRA_CUT_BUDGET_S=600 \
+    $(if $(filter 1,$(WCC_TILED)),CGRA_ROUTE_LINK_ONLY=1 CGRA_LINK_ROUTE_CAP=16 CGRA_CUT_FINE=1)
+WLKB_TARGET_DIR := ../../compiler/targets/$(WLKB_ARCH)
 
 # emit 产物清单（落位断言用）
 WLKB_EMIT_PRODUCTS := host_stubs.c kernels.h manifest.json partition.mk cgracc_target.h
@@ -542,10 +552,13 @@ WLKB_EMIT_LANDED = @ok=1; for f in $(WLKB_EMIT_PRODUCTS); do \
 	echo "[wlkb] emit 落位 OK：$(CGRACC_WB_KB) 下 $(words $(WLKB_EMIT_PRODUCTS)) 个产物齐全且不比 stamp 旧"
 
 $(CGRACC_WB_KB)/.emit_stamp: $(WLKB_CORE_SRCS) $(WC_HDR) \
-                             ../../compiler/targets/gpcp_4x4/model.yaml FORCE
+                             $(WLKB_TARGET_DIR)/model.yaml \
+                             $(WLKB_TARGET_DIR)/emitter.py \
+                             ../../../cgracc/cgracc/hostgen.py \
+                             ../../../cgracc/cgracc/sched/mesh.py FORCE
 	@mkdir -p $(CGRACC_WB_KB)
 	@sig=$$( { echo '$(WLKB_EMIT_ENV) $(WLKB_EMIT_ARGS)'; \
-	    sha256sum $(WLKB_CORE_SRCS) $(WC_HDR) ../../compiler/targets/gpcp_4x4/model.yaml 2>/dev/null | sha256sum | cut -d' ' -f1; \
+	    sha256sum $(WLKB_CORE_SRCS) $(WC_HDR) $(WLKB_TARGET_DIR)/model.yaml $(WLKB_TARGET_DIR)/emitter.py ../../../cgracc/cgracc/hostgen.py ../../../cgracc/cgracc/sched/mesh.py 2>/dev/null | sha256sum | cut -d' ' -f1; \
 	    git -C ../../../cgracc rev-parse --short HEAD 2>/dev/null || echo unknown; } ); \
 	 printf '%s\n' "$$sig" > $@.new; \
 	 if cmp -s $@.new $@; then rm -f $@.new; echo "[wlkb] emit stamp 未变，跳过 emit"; else \
@@ -557,7 +570,7 @@ $(CGRACC_WB_KB)/.emit_stamp: $(WLKB_CORE_SRCS) $(WC_HDR) \
 
 # 前置门：毫秒级的"桩调用序列是否符合 RTL 硬件契约"静态检查。
 # 放在编译之后、仿真之前——序列不合形状就别浪费一次 Verilator 运行。
-.PHONY: cgra-stubs-kb
+.PHONY: cgra-stubs-kb cgra-stubs-tiled
 cgra-stubs-kb: $(CGRACC_WB_KB)/.emit_stamp
 	@python3 ../../../cgracc/tools/check_stub_contract.py $(CGRACC_WB_KB)
 	@python3 -c 'import json,sys; m=json.load(open("$(CGRACC_WB_KB)/manifest.json")); n=[k["name"] for k in m]; \
@@ -565,6 +578,14 @@ cgra-stubs-kb: $(CGRACC_WB_KB)/.emit_stamp
 	  miss=[w for w in want if w not in n]; \
 	  sys.exit("[wlkb] FAIL manifest 缺少内核: %s"%miss) if miss else \
 	  print("[wlkb] manifest OK: %d kernels = %s"%(len(n), ",".join(n)))'
+
+cgra-stubs-tiled: $(CGRACC_WB_KB)/.emit_stamp
+	@python3 ../../../cgracc/tools/check_stub_contract.py $(CGRACC_WB_KB)
+	@python3 -c 'import json,sys; m=json.load(open("$(CGRACC_WB_KB)/manifest.json")); n=[k["name"] for k in m]; \
+	  want=["crc24_parity"]; \
+	  miss=[w for w in want if w not in n]; \
+	  sys.exit("[wlkb] FAIL manifest 缺少内核: %s"%miss) if miss else \
+	  print("[wlkb] tiled manifest OK: %d kernels = %s"%(len(n), ",".join(n)))'
 
 # ---- host 参考 / golden 生成器（同一份 bench 源，链变体真实 C 内核）----
 # 静态模式规则：`%` 是 SEL，`$*` 直接进 -DWLKB_SEL，保证"文件名里的 SEL"与
@@ -1142,7 +1163,9 @@ WCC_CORE_SRCS  := $(WCC_CORE_DIR)/wl_config.c $(WCC_CORE_DIR)/wl_rng.c \
                   $(WCC_CORE_DIR)/wl_fft_cgra.c $(WCC_CORE_DIR)/wl_ldpc_cgra.c \
                   $(WCC_CORE_DIR)/wl_mmse_cgra.c $(WCC_CORE_DIR)/wl_demap_cgra.c \
                   $(WCC_CORE_DIR)/wl_fft_blk.c $(WCC_CORE_DIR)/wl_scalar_blk.c \
-                  $(WCC_CORE_DIR)/wl_map_blk.c
+                  $(WCC_CORE_DIR)/wl_map_blk.c $(WCC_CORE_DIR)/wl_bitops.c \
+                  $(WCC_CORE_DIR)/wl_bitops_blk.c \
+                  $(WCC_CORE_DIR)/wl_viterbi.c $(WCC_CORE_DIR)/wl_viterbi_blk.c
 WCC_CORE_OBJS  := $(WCC_CORE_SRCS:$(WCC_CORE_DIR)/%.c=$(BUILD)/wcccore/%.o)
 
 # 编译口径 = 变体 host（-O2 -std=c11 -ffp-contract=off）+ 裸机三件套 + 叶核/不内联。
@@ -1170,13 +1193,15 @@ WCC_WEAK = $(CGRACC_WEAK_KB) wl_memzero ph_zero
 WCC_CHAIN_OBJ := $(BUILD)/wlbench_cgra_chain.o
 WCC_BM_OBJ    := $(BUILD)/wlbench_cgra_bm.o
 WCC_STUB_OBJ  := $(BUILD)/wlbench_cgra_stubs.o
+WCC_RUNTIME_OBJ := $(if $(filter 1,$(WCC_TILED)),$(BUILD)/cgracc_target_tiled.o,$(BUILD)/cgracc_target.o)
 WCC_ELF       := $(BUILD)/wlbench_cgra_bm.elf
 WCC_BIN       := $(BUILD)/wlbench_cgra_bm.bin
 
-# 旗标 stamp：换口径（BSS 清零 / emit 目录 / 工具链 / include 顺序）必须重编，
+# 旗标 stamp：换口径（BSS 清零 / emit 目录 / 架构 / 工具链 / include 顺序）必须重编，
 # 否则会复用旧旗标编出来的 .o（2026-11 曾因此把 profile 测错）。
 WCC_FLAGS_STAMP := $(BUILD)/.wcc_flags
-WCC_FLAGS_SIG    = WCC_DIR=$(WCC_DIR) CGRACC_WB_KB=$(CGRACC_WB_KB) \
+WCC_FLAGS_SIG    = WCC_DIR=$(WCC_DIR) WCC_TILED=$(WCC_TILED) \
+                   CGRACC_WB_KB=$(CGRACC_WB_KB) \
                    CGRACC_WEAK_KB=$(CGRACC_WEAK_KB) \
                    WL_BM_SLOTS=$(WL_BM_SLOTS) WL_BM_SEED=$(WL_BM_SEED) \
                    CC=$(CC) WCC_CFLAGS=$(WCC_CFLAGS)
@@ -1214,13 +1239,19 @@ $(WCC_BM_OBJ): $(BENCH)/wlbench_cgra_bm.c $(WCC_INC_DIR)/wlbench.h \
 	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) \
 	    -DWL_BM_SLOTS=$(WL_BM_SLOTS) -DWL_BM_SEED=$(WL_BM_SEED) -c $< -o $@
 
+# tiled 目标运行时（私有 SPAD HAL）：与共享 runtime 同接口、不同 MMIO 桥。
+$(BUILD)/cgracc_target_tiled.o: ../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c \
+                                $(CGRACC_WB_KB)/cgracc_target.h \
+                                ../include/gpcp_cgra.h ../include/gpcp_cgra_rt.h | $(BUILD)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) -c $< -o $@
+
 # 链接：start.S + link_wlbench.ld（.bss 上限/结果区 ASSERT 与主链同一脚本）。
-# wl_fast_zero.o / cgracc_target.o 复用前面已有的规则（同一 $(BUILD) 目录）。
+# wl_fast_zero.o 复用前面已有的规则（同一 $(BUILD) 目录）；运行时按目标选择。
 $(WCC_ELF): start.S link_wlbench.ld $(WCC_BM_OBJ) $(WCC_CHAIN_OBJ) \
-            $(WCC_STUB_OBJ) $(BUILD)/cgracc_target.o $(BUILD)/wl_fast_zero.o
+            $(WCC_STUB_OBJ) $(WCC_RUNTIME_OBJ) $(BUILD)/wl_fast_zero.o
 	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(LDFLAGS_WB) start.S \
 	    $(WCC_BM_OBJ) $(WCC_CHAIN_OBJ) $(WCC_STUB_OBJ) \
-	    $(BUILD)/cgracc_target.o $(BUILD)/wl_fast_zero.o -o $@
+	    $(WCC_RUNTIME_OBJ) $(BUILD)/wl_fast_zero.o -o $@
 	env -u LD_LIBRARY_PATH $(OBJDUMP) -d $@ > $(BUILD)/wlbench_cgra_bm.dis
 
 $(WCC_BIN): $(WCC_ELF)

@@ -50,6 +50,7 @@ class Kernel:
         self.segments = 0
         self.pes = PES
         self.cycles: list[int] = []
+        self.seg_rows: list[int] = []    # 每段微码行数（分支循环时 < cycles）
         self.offset: list[int] = []
         self.loads: list[dict] = []      # {words, word_offset, bank}
         self.runs: list[dict] = []       # {row, cycles, bank}
@@ -78,6 +79,10 @@ def parse_kernels_h(path: str) -> dict[str, Kernel]:
         sym = m.group(1).lower()
         k = out.setdefault(sym, Kernel(sym))
         k.cycles = [int(x) for x in re.findall(r"\d+", m.group(2))]
+    for m in re.finditer(r"(\w+)_seg_rows\[\d*\]\s*=\s*\{([^}]*)\}", text):
+        sym = m.group(1).lower()
+        k = out.setdefault(sym, Kernel(sym))
+        k.seg_rows = [int(x) for x in re.findall(r"\d+", m.group(2))]
     for m in re.finditer(r"(\w+)_seg_offset\[\d*\]\s*=\s*\{([^}]*)\}", text):
         sym = m.group(1).lower()
         k = out.setdefault(sym, Kernel(sym))
@@ -98,17 +103,21 @@ def _split_functions(text: str) -> list[tuple[str, str]]:
     return blocks
 
 
-def _ev(expr: str, k: Kernel, s: int | None):
-    """求值桩里的参数表达式（只含常量、<sym>_seg_*、<SYM>_PES、s）。"""
+def _ev(expr: str, k: Kernel, s: int | None, t: int | None = None):
+    """求值桩里的参数表达式（只含常量、<sym>_seg_*、<SYM>_PES、s、_t）。"""
     e = _strip_u(expr.strip())
     for nm in {k.name, k.name.upper()}:
         e = re.sub(r"\b%s_seg_offset\b" % nm, "OFF", e, flags=re.I)
         e = re.sub(r"\b%s_seg_cycles\b" % nm, "CYC", e, flags=re.I)
+        e = re.sub(r"\b%s_seg_rows\b" % nm, "ROWS", e, flags=re.I)
         e = re.sub(r"\b%s_PES\b" % nm, "PES", e, flags=re.I)
     if s is not None:
         e = re.sub(r"\bs\b", str(s), e)
-    return int(eval(e, {"__builtins__": {}}, {"OFF": k.offset, "CYC": k.cycles,
-                                             "PES": k.pes}))
+    if t is not None:
+        e = re.sub(r"\b_t\b", str(t), e)
+    return int(eval(e, {"__builtins__": {}},
+                    {"OFF": k.offset, "CYC": k.cycles,
+                     "ROWS": k.seg_rows or k.cycles, "PES": k.pes}))
 
 
 def _iter_ev(expr: str, k: Kernel):
@@ -176,13 +185,24 @@ def parse_stub(path: str, kernels: dict[str, Kernel]) -> None:
         for m in re.finditer(
                 r"upload\(\s*CGRA_TARGET_BASE,\s*([^,]+),\s*[^,]+,\s*([^)]+)\)",
                 body, re.S):
-            k.uploads.append({"spad_word": _ev(m.group(1), k, None),
-                              "words": _ev(m.group(2), k, None)})
+            if re.search(r"\b_t\b", m.group(1)):
+                # tiled 私有 SPAD：逐 tile 的循环上传（_t in 0..15）
+                for ti in range(k.pes):
+                    k.uploads.append({"spad_word": _ev(m.group(1), k, None, ti),
+                                      "words": _ev(m.group(2), k, None)})
+            else:
+                k.uploads.append({"spad_word": _ev(m.group(1), k, None),
+                                  "words": _ev(m.group(2), k, None)})
         for m in re.finditer(
                 r"download\(\s*CGRA_TARGET_BASE,\s*([^,]+),\s*[^,]+,\s*([^)]+)\)",
                 body, re.S):
-            k.downloads.append({"spad_word": _ev(m.group(1), k, None),
-                                "words": _ev(m.group(2), k, None)})
+            if re.search(r"\b_t\b", m.group(1)):
+                for ti in range(k.pes):
+                    k.downloads.append({"spad_word": _ev(m.group(1), k, None, ti),
+                                        "words": _ev(m.group(2), k, None)})
+            else:
+                k.downloads.append({"spad_word": _ev(m.group(1), k, None),
+                                    "words": _ev(m.group(2), k, None)})
 
 
 def check(kernels: dict[str, Kernel], args) -> tuple[list[str], list[str], list[str]]:

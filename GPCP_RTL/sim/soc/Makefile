@@ -1210,6 +1210,11 @@ run-wl-ldpc-cgra-sym:
 WCC_CHAIN_BUILD      := $(ROOT)/build/sw_cgra_chain_smoke
 WCC_CHAIN_MAX_CYCLES := 30000000
 WCC_CHAIN_GOLDEN     := $(ROOT)/../wlbench_cgra/testbench/golden/smoke_s1_seed1.txt
+# tiled 私有 SPAD 版本：独立模型目录（与共享 Vgpcp_soc 并存），编译
+# --arch gpcp_4x4_tiled 产物 + tiled HAL 运行时。
+WCC_TILED_OBJ := sim/soc/build_tiled
+WCC_TILED_BIN := $(ROOT)/$(WCC_TILED_OBJ)/Vgpcp_soc
+WCC_TILED_BUILD := $(ROOT)/build/sw_cgra_tiled_smoke
 
 .PHONY: run-wlbench-cgra-chain-smoke
 
@@ -1231,6 +1236,30 @@ run-wlbench-cgra-chain-smoke: all
 	    --golden $(WCC_CHAIN_GOLDEN) \
 	    --max-cycles $(WCC_CHAIN_MAX_CYCLES) \
 	    --json $(ROOT)/$(OBJ)/wlbench_cgra_chain_check.json
+
+# tiled 版 wlbench_cgra 整链 smoke（B0@1）：CGRA 换成 cgra_top_tiled（私有 SPAD），
+# 微码用 --arch gpcp_4x4_tiled 重新生成（独立 emit 目录 wb_cgra_tiled + tiled HAL）。
+# 判定契约与共享版完全相同（复用 check_wlbench_cgra_chain.py + 变体 golden）。
+.PHONY: run-wlbench-cgra-tiled-smoke
+run-wlbench-cgra-tiled-smoke:
+	@# 独立 OBJ 目录构建 CGRA_TILED=1 的 SoC 模型，不覆盖共享 Vgpcp_soc。
+	env -u LD_LIBRARY_PATH $(MAKE) all CGRA_TILED=1 OBJ=$(WCC_TILED_OBJ)
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 cgra-stubs-tiled
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 WL_BSS_CLEAR=0 \
+	    WL_BM_SLOTS=1 WL_BM_SEED=1 wlbench_cgra_bm
+	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	    --load $(WCC_TILED_BUILD)/wlbench_cgra_bm.bin@0x80000000 \
+	    --results 0x81E00000 --nwords 191 \
+	    --max-cycles $(WCC_CHAIN_MAX_CYCLES) \
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_tiled_dump.txt
+	python3 $(ROOT)/tools/checks/check_wlbench_cgra_chain.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_tiled_dump.txt \
+	    --golden $(WCC_CHAIN_GOLDEN) \
+	    --max-cycles $(WCC_CHAIN_MAX_CYCLES) \
+	    --allow-derived-stats \
+	    --json $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_tiled_check.json
 
 # ---- smoke-ops：通信算法 smoke（PSS/SSS）----------------------------------
 # 只保留通信算法门（run-sync=PSS 相关、run-sss=SSS 相关）。非通信基础门

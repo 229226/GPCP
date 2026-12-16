@@ -109,6 +109,11 @@ module cgra_top_tiled (
   logic        start_pulse;
 
   // Host control: start on a write to 0x0000, length on 0x0004.
+  // Compatibility with the shared-SPAD top: a write of NUM_CYCLES with bit31
+  // set is a single-store packed start ([31] start, [15:0] cycles).  This
+  // avoids the CVA6 write-buffer folding hazard of two 32-bit stores to the
+  // same 8-byte control word (NUM_CYCLES + CTRL) in the host HAL.
+  wire packed_start = wr_en && (wr_addr == 17'h0004) && wr_data[31];
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
       run_q     <= 1'b0;
@@ -125,6 +130,12 @@ module cgra_top_tiled (
           busy      <= wr_data[0];
         end else if (wr_addr == 17'h0004) begin
           num_cycles <= wr_data[15:0];
+          if (wr_data[31]) begin
+            run_q     <= 1'b1;
+            cycle_cnt <= 16'd0;
+            done      <= 1'b0;
+            busy      <= 1'b1;
+          end
         end
       end
       if (busy) begin
@@ -136,6 +147,43 @@ module cgra_top_tiled (
           cycle_cnt <= cycle_cnt + 16'd1;
         end
       end
+    end
+  end
+
+  // Performance counters (same register contract as cgra_top):
+  //   write 0x0068 bit0 clears; read 0x0100 + 4*idx.
+  // Only the counters used by the SoC perf dump / wlbench chain checker are
+  // implemented (indices 0,1,2,3,14,15); other indices read as zero.
+  logic [31:0] perf_cycles, perf_array_busy, perf_array_runs, perf_inst_issued;
+  logic [31:0] perf_dma_busy, perf_dma_beats;
+  wire perf_clear = wr_en && (wr_addr == 17'h0068) && wr_data[0];
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      perf_cycles       <= 32'd0;
+      perf_array_busy   <= 32'd0;
+      perf_array_runs   <= 32'd0;
+      perf_inst_issued  <= 32'd0;
+      perf_dma_busy     <= 32'd0;
+      perf_dma_beats    <= 32'd0;
+    end else if (perf_clear) begin
+      perf_cycles       <= 32'd0;
+      perf_array_busy   <= 32'd0;
+      perf_array_runs   <= 32'd0;
+      perf_inst_issued  <= 32'd0;
+      perf_dma_busy     <= 32'd0;
+      perf_dma_beats    <= 32'd0;
+    end else begin
+      perf_cycles <= perf_cycles + 32'd1;
+      if (busy)
+        perf_array_busy <= perf_array_busy + 32'd1;
+      if (start_pulse)
+        perf_array_runs <= perf_array_runs + 32'd1;
+      if (busy)
+        perf_inst_issued <= perf_inst_issued + 32'd16;   // 16 tile fetches/cycle
+      if (dma_busy)
+        perf_dma_busy <= perf_dma_busy + 32'd1;
+      if ((m_axi_rvalid && m_axi_rready) || (m_axi_wvalid && m_axi_wready))
+        perf_dma_beats <= perf_dma_beats + 32'd1;
     end
   end
   assign cycle_o = cycle_cnt;
@@ -196,7 +244,7 @@ module cgra_top_tiled (
   // [8:6] state, [5] wvalid, [4] rvalid, [3] done, [2:0] skid count
   assign dbg_o = {23'b0, dma_state, m_axi_wvalid, m_axi_rvalid, dma_done_q, skid_cnt[2:0]};
 
-  // Simple host readback: only control/status, keeping the host path small.
+  // Simple host readback: control/status + perf window (0x100 + 4*idx).
   always_comb begin
     if (rd_addr == 17'h0000)
       rd_data = {32'b0, cycle_cnt, 13'b0, 1'b0, done, busy};
@@ -204,7 +252,17 @@ module cgra_top_tiled (
       rd_data = {48'b0, num_cycles};
     else if (rd_addr == 17'h0008)
       rd_data = {48'b0, cycle_cnt};
-    else
+    else if (rd_addr >= 17'h0100 && rd_addr < 17'h0200) begin
+      unique case (rd_addr[7:2])
+        6'd0:    rd_data = {32'b0, perf_cycles};
+        6'd1:    rd_data = {32'b0, perf_array_busy};
+        6'd2:    rd_data = {32'b0, perf_array_runs};
+        6'd3:    rd_data = {32'b0, perf_inst_issued};
+        6'd14:   rd_data = {32'b0, perf_dma_busy};
+        6'd15:   rd_data = {32'b0, perf_dma_beats};
+        default: rd_data = 64'b0;
+      endcase
+    end else
       rd_data = 64'b0;
   end
 
@@ -556,7 +614,8 @@ module cgra_top_tiled (
   // to the `jtgt` field of its own instruction.
   assign jump_any = |tile_jmp;
   // A run start resets every tile's PC so back-to-back runs are independent.
-  assign start_pulse = wr_en && (wr_addr == 17'h0000) && wr_data[0];
+  assign start_pulse = (wr_en && (wr_addr == 17'h0000) && wr_data[0])
+                       || packed_start;
   assign run_any  = |tile_run;
   assign step_en  = 1'b1;
 

@@ -462,7 +462,10 @@ def _producer_map(parts, tiles: int, wpt: int, lo: int, span: int) -> list[int] 
 
     私有 spad 里 PE u 的写落在 tile u，所以主机必须知道每个字是谁算的才能
     把它从对应 tile 读回来。信息来自调度：Slot(space='spad', addr=k) 的
-    unit 就是产出者，addr // words_per_tile 就是 tile 号。
+    unit 就是产出者；addr 的低位（addr % words_per_tile）是 tile 内偏移。
+    注意不能用 `addr // words_per_tile` 当 tile 号：`--spad-addressing
+    replicate` 的地址是每 tile 本地偏移（0..wpt-1），否则所有输出都会
+    被归到 tile 0（CRC/标量输出全读 0）。
     """
     if tiles <= 1 or wpt <= 0:
         return None
@@ -472,11 +475,11 @@ def _producer_map(parts, tiles: int, wpt: int, lo: int, span: int) -> list[int] 
         if sched is None:
             continue
         for slot in sched.slots:
-            if slot.addr is None or slot.space != "spad":
+            if slot.op != "st" or slot.addr is None or slot.space != "spad":
                 continue
             local = slot.addr % wpt
             if lo <= local < lo + span:
-                tbl[local - lo] = slot.addr // wpt
+                tbl[local - lo] = slot.unit
     return tbl
 
 

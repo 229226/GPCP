@@ -90,10 +90,14 @@ interconnect:
   rows: 4
   cols: 4
   ports: [north, east, south, west]
-  hop_latency: 3               # 乘加两级流水：MACL 的 link 在 EX2 更新，邻居再晚一拍
+  # link_out 是单条 32-bit 寄存器（每次写寄存器都会被覆盖）；RTL 实测
+  # 生产者行 c 的结果在邻居行 c + op_latency + 1 可见（ALU/MOV c+2，
+  # MUL/MAC/MACL c+3，LD c+3）。因此 hop 只加 1 拍，不能把流水级再加到
+  # hop 上（否则调度把跨 PE 消费者排得过晚，读到被后续写覆盖的新值）。
+  hop_latency: 1
   source: register_only
   out_ports: 1
   link:
     writer: macl
-    latency: 3                 # 同上（MACL 多一级乘法流水）
+    latency: 1
     scope: pe_local

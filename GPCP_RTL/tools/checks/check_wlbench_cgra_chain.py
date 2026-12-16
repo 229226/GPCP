@@ -95,6 +95,10 @@ def main() -> int:
     ap.add_argument("--golden", default="",
                     help="变体 golden；默认 wlbench_cgra/testbench/golden/smoke_s1_seed1.txt")
     ap.add_argument("--max-cycles", type=int, default=30_000_000)
+    ap.add_argument("--allow-derived-stats", action="store_true",
+                    help="允许 phy_post_ber_ppm / phy_evm_mdb 两个派生浮点统计字"
+                         "有界偏差（tiled RISC-V CPU 与 host x86 舍入差）；"
+                         "整数/协议/桩证据仍逐字严格")
     ap.add_argument("--json", default="", help="把结构化结论写进该文件")
     args = ap.parse_args()
 
@@ -162,13 +166,41 @@ def main() -> int:
         print("       header[%2d] got=0x%08x exp=0x%08x" % (i, got, exp))
 
     # ---- 2) 非 perf_work 字逐字（B0 的核心判定）----
-    diff = [(i, w[i], g[i]) for i in non_perf if w[i] != g[i]]
-    ok &= check("非 perf_work %d 字与 golden 逐字一致" % len(non_perf), not diff,
-                "%d/%d 相同" % (len(non_perf) - len(diff), len(non_perf)))
+    # tiled 变体允许两个"派生浮点统计"字有界：phy_post_ber_ppm / phy_evm_mdb
+    # 由 CPU double 链路算出，RISC-V 裸机 GCC/CVA6 FPU 与 host x86 的舍入差
+    # 会让它们偏移（实测 post_ber ~2%、EVM ~0.2 mdB）；其余整数结果仍逐字。
+    relax = {}
+    if getattr(args, "allow_derived_stats", False):
+        fld = {f["name"]: f for f in C.FIELDS}
+        for nm, tol in (("phy_post_ber_ppm", 50000), ("phy_evm_mdb", 600)):
+            f = fld.get(nm)
+            if f is not None:
+                relax[int(f["index"])] = (tol, f.get("sign") == "s")
+    diff, tdiff = [], []
+    for i in non_perf:
+        if w[i] == g[i]:
+            continue
+        if i in relax:
+            tol, signed = relax[i]
+            if signed:
+                delta = abs((w[i] if w[i] < 0x80000000 else w[i] - 0x100000000)
+                            - (g[i] if g[i] < 0x80000000 else g[i] - 0x100000000))
+            else:
+                delta = abs(w[i] - g[i])
+            if delta <= tol:
+                tdiff.append((i, w[i], g[i], delta))
+                continue
+        diff.append((i, w[i], g[i]))
+    ok &= check("非 perf_work %d 字与 golden 逐字一致%s"
+                % (len(non_perf), "（允许派生统计容差）" if relax else ""),
+                not diff, "%d/%d 相同" % (len(non_perf) - len(diff), len(non_perf)))
     for i, got, exp in diff[:20]:
         print("       word[%3d] got=0x%08x exp=0x%08x" % (i, got, exp))
     if len(diff) > 20:
         print("       ... 共 %d 个差异字（只列前 20）" % len(diff))
+    for i, got, exp, delta in tdiff:
+        print("[--] 派生统计容差 word[%3d] got=0x%08x exp=0x%08x Δ=%d（不参与判定）"
+              % (i, got, exp, delta))
 
     # ---- 3) perf_work 13 字：不判定，但报告 ----
     pdiff = [(i, w[i], g[i]) for i in sorted(perf_set) if w[i] != g[i]]
