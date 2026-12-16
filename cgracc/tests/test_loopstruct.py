@@ -364,3 +364,280 @@ class TestFIRQNorm(unittest.TestCase):
         exp = sum(0.01 * (k + 1) * 0.01 * (2 * (g * 3 + k) + 1)
                   for g in range(TRIP) for k in range(K))
         self.assertLess(abs(got - exp), 1e-4)
+
+
+def _run_plans(plans, sp):
+    for p in plans:
+        execute(p.prologue, sp)
+        execute(p.body, sp, trip_count=p.trip)
+        execute(p.epilogue, sp)
+
+
+class TestGenericChains(unittest.TestCase):
+    """通用多链卷回：不同 trip、按寄存器压力拆 phase、不变操作数 + Q 归一化。"""
+
+    def test_different_trip_chains_outputs_inferred_from_st(self):
+        from cgracc.frontend.loopstruct import reroll_chain_plans
+        # 共享零初值 z；链 A trip=8 写 @25，链 B trip=4 写 @24
+        # （输出地址与链长排序无关，必须从链尾 st 推断）
+        nodes = [{"id": "z", "op": "ld", "inputs": [], "imm": 90, "space": "spad"}]
+        prev1 = "z"
+        for k in range(8):
+            nodes += [
+                {"id": f"a{k}", "op": "ld", "inputs": [], "imm": 0 + k, "space": "spad"},
+                {"id": f"b{k}", "op": "ld", "inputs": [], "imm": 16 + k, "space": "spad"},
+                {"id": f"m1_{k}", "op": "mul", "inputs": [f"a{k}", f"b{k}"]},
+                {"id": f"s1_{k}", "op": "add", "inputs": [prev1, f"m1_{k}"]},
+            ]
+            prev1 = f"s1_{k}"
+        prev2 = "z"
+        for k in range(4):
+            nodes += [
+                {"id": f"c{k}", "op": "ld", "inputs": [], "imm": 32 + k, "space": "spad"},
+                {"id": f"d{k}", "op": "ld", "inputs": [], "imm": 40 + k, "space": "spad"},
+                {"id": f"m2_{k}", "op": "mul", "inputs": [f"c{k}", f"d{k}"]},
+                {"id": f"s2_{k}", "op": "add", "inputs": [prev2, f"m2_{k}"]},
+            ]
+            prev2 = f"s2_{k}"
+        nodes += [
+            {"id": "st1", "op": "st", "inputs": [prev1], "imm": 25, "space": "spad"},
+            {"id": "st2", "op": "st", "inputs": [prev2], "imm": 24, "space": "spad"},
+        ]
+        plans = reroll_chain_plans(nodes, list(range(100, 140)), out_base=24)
+        self.assertEqual(sorted(p.trip for p in plans), [4, 8])
+        sp = {90: 0}
+        for k in range(8):
+            sp[0 + k] = 2 * k + 1
+            sp[16 + k] = k + 3
+        for k in range(4):
+            sp[32 + k] = 3 * k + 2
+            sp[40 + k] = k + 5
+        ref = dict(sp); execute(nodes, ref)
+        got = dict(sp); _run_plans(plans, got)
+        self.assertEqual(got[25], ref[25], "trip=8 链输出错（输出地址应按 st 推断）")
+        self.assertEqual(got[24], ref[24], "trip=4 链输出错")
+
+    def test_phase_split_under_register_pressure(self):
+        from cgracc.frontend.loopstruct import reroll_chain_plans
+        # 4 条同 trip 链（矩阵向量乘形态）：sched 回调模拟单 PE 只能放 2 条链
+        nodes = [{"id": "z", "op": "ld", "inputs": [], "imm": 90, "space": "spad"}]
+        for i in range(4):
+            prev = "z"
+            for k in range(4):
+                nodes += [
+                    {"id": f"m{i}_{k}", "op": "ld", "inputs": [], "imm": i * 4 + k,
+                     "space": "spad"},
+                    {"id": f"x{i}_{k}", "op": "ld", "inputs": [], "imm": 16 + k,
+                     "space": "spad"},
+                    {"id": f"p{i}_{k}", "op": "mul", "inputs": [f"m{i}_{k}", f"x{i}_{k}"]},
+                    {"id": f"s{i}_{k}", "op": "add", "inputs": [prev, f"p{i}_{k}"]},
+                ]
+                prev = f"s{i}_{k}"
+            nodes.append({"id": f"st{i}", "op": "st", "inputs": [prev],
+                          "imm": 20 + i, "space": "spad"})
+        calls = []
+
+        def sched_parts(plan):
+            nmul = sum(1 for n in plan.body if n["op"] == "mul")
+            calls.append(nmul)
+            if nmul > 2:
+                raise RuntimeError("模拟寄存器耗尽")
+            return True
+
+        plans = reroll_chain_plans(nodes, list(range(100, 140)), out_base=20,
+                                   sched_parts=sched_parts)
+        self.assertEqual(len(plans), 2, "4 链应二分拆成 2 个 phase")
+        self.assertTrue(all(p.trip == 4 for p in plans))
+        self.assertEqual(calls[0], 4, "先试整组 4 链，失败后才拆")
+        sp = {90: 0}
+        for i in range(16):
+            sp[i] = (i * 7) % 11 + 1
+        for i in range(4):
+            sp[16 + i] = i + 2
+        ref = dict(sp); execute(nodes, ref)
+        got = dict(sp); _run_plans(plans, got)
+        for i in range(4):
+            self.assertEqual(got[20 + i], ref[20 + i], "拆 phase 后输出 %d 错" % i)
+
+    def test_q_norm_invariant_stream_and_tail_shrink(self):
+        from cgracc.frontend.loopstruct import reroll_chain_plans
+        # 链：Σ x[i]*const(3.0)，x 变址（8..15），const@20 不变流；
+        # 初值 shr(const0@21,3)，尾段 clang 插入 shr 缩放，输出 @17 (Q26)
+        scales = {**{8 + k: 14 for k in range(8)}, 20: 13, 21: 30, 17: 26}
+        nodes = [
+            {"id": "c0", "op": "ld", "inputs": [], "imm": 21, "space": "spad"},
+            {"id": "init", "op": "shr", "inputs": ["c0"], "imm": 3},
+            {"id": "k3", "op": "ld", "inputs": [], "imm": 20, "space": "spad"},
+        ]
+        prev = None
+        for k in range(8):
+            nodes += [
+                {"id": f"x{k}", "op": "ld", "inputs": [], "imm": 8 + k, "space": "spad"},
+                {"id": f"p{k}", "op": "mul", "inputs": [f"x{k}", "k3"]},
+            ]
+            if k == 0:
+                prev = "a0"
+                nodes.append({"id": prev, "op": "add", "inputs": ["p0", "init"]})
+            elif k == 5:
+                nodes += [
+                    {"id": "rp5", "op": "shr", "inputs": ["p5"], "imm": 1},
+                    {"id": "ra4", "op": "shr", "inputs": [prev], "imm": 1},
+                    {"id": "a5", "op": "add", "inputs": ["rp5", "ra4"]},
+                ]
+                prev = "a5"
+            elif k > 5:
+                nodes += [
+                    {"id": f"rp{k}", "op": "shr", "inputs": [f"p{k}"], "imm": 1},
+                    {"id": f"a{k}", "op": "add", "inputs": [f"rp{k}", prev]},
+                ]
+                prev = f"a{k}"
+            else:
+                nodes.append({"id": f"a{k}", "op": "add",
+                              "inputs": [prev, f"p{k}"]})
+                prev = f"a{k}"
+        nodes.append({"id": "out_st", "op": "st", "inputs": [prev],
+                      "imm": 17, "space": "spad"})
+        plans = reroll_chain_plans(nodes, list(range(100, 120)), out_base=17,
+                                   scales=scales)
+        self.assertEqual(len(plans), 1)
+        plan = plans[0]
+        self.assertEqual(plan.trip, 8)
+        # 不变流用直接读，不占指针槽：body 只有一个间接读（x 流）
+        self.assertEqual(sum(1 for n in plan.body if n.get("indirect")), 1)
+        self.assertTrue(any(n["op"] == "ld" and n.get("imm") == 20
+                            for n in plan.body))
+        self.assertTrue(any(n["op"] == "add" and n.get("inputs", [None, None])[1] == "imm"
+                            and n.get("imm") == 1 for n in plan.body))
+        self.assertTrue(any(n["op"] == "shr" and n.get("imm") == 1
+                            for n in plan.epilogue))
+        sp = {21: 0, 20: 24576}                  # 3.0 @ Q13
+        for k in range(8):
+            sp[8 + k] = 2 * k + 3                # 全奇数，触发 -1 LSB 级舍入差
+        ref = dict(sp); execute(nodes, ref)
+        got = dict(sp); _run_plans(plans, got)
+        self.assertLessEqual(abs(got[17] - ref[17]), 2,
+                             "Q 归一化卷回与展开执行差超过 2 LSB")
+
+    def test_uncovered_mul_or_store_rejected(self):
+        from cgracc.frontend.loopstruct import reroll_chain_plans
+        nodes = [
+            {"id": "z", "op": "ld", "inputs": [], "imm": 90, "space": "spad"},
+            {"id": "a0", "op": "ld", "inputs": [], "imm": 0, "space": "spad"},
+            {"id": "b0", "op": "ld", "inputs": [], "imm": 8, "space": "spad"},
+            {"id": "m0", "op": "mul", "inputs": ["a0", "b0"]},
+            {"id": "s0", "op": "add", "inputs": ["z", "m0"]},
+            {"id": "a1", "op": "ld", "inputs": [], "imm": 1, "space": "spad"},
+            {"id": "b1", "op": "ld", "inputs": [], "imm": 9, "space": "spad"},
+            {"id": "m1", "op": "mul", "inputs": ["a1", "b1"]},
+            {"id": "s1", "op": "add", "inputs": ["s0", "m1"]},
+            {"id": "st", "op": "st", "inputs": ["s1"], "imm": 16, "space": "spad"},
+            # 链外的乘法 + 写回（类似嵌套归约的组常数缩放）必须被拒绝
+            {"id": "g", "op": "ld", "inputs": [], "imm": 30, "space": "spad"},
+            {"id": "gm", "op": "mul", "inputs": ["s1", "g"]},
+            {"id": "gst", "op": "st", "inputs": ["gm"], "imm": 17, "space": "spad"},
+        ]
+        with self.assertRaises(ValueError):
+            reroll_chain_plans(nodes, list(range(100, 120)), out_base=16)
+
+
+class TestFIROffset(unittest.TestCase):
+    def test_h_offset_and_stride_equivalent(self):
+        from cgracc.frontend.loopstruct import reroll_fir
+        K, S, TRIP, H0, X0, OUT = 3, 2, 4, 10, 30, 50
+        nodes = [{"id": "i0", "op": "mov", "inputs": ["imm"], "imm": 0}]
+        prev = "i0"
+        for g in range(TRIP):
+            for k in range(K):
+                nodes += [
+                    {"id": f"h{g}_{k}", "op": "ld", "inputs": [], "imm": H0 + k,
+                     "space": "spad"},
+                    {"id": f"x{g}_{k}", "op": "ld", "inputs": [], "imm": X0 + (g * K + k) * S,
+                     "space": "spad"},
+                    {"id": f"m{g}_{k}", "op": "mul", "inputs": [f"h{g}_{k}", f"x{g}_{k}"]},
+                    {"id": f"a{g}_{k}", "op": "add", "inputs": [prev, f"m{g}_{k}"]},
+                ]
+                prev = f"a{g}_{k}"
+        nodes.append({"id": "s", "op": "st", "inputs": [prev], "imm": OUT,
+                      "space": "spad"})
+        plan = reroll_fir(nodes, 60, 61, OUT)
+        self.assertEqual(plan.trip, TRIP)
+        sp = {H0 + k: k + 1 for k in range(K)}
+        for i in range(TRIP * K * S):
+            sp[X0 + i] = i + 1
+        ref = dict(sp); execute(nodes, ref)
+        got = dict(sp)
+        execute(plan.prologue, got)
+        execute(plan.body, got, trip_count=plan.trip)
+        execute(plan.epilogue, got)
+        self.assertEqual(got[OUT], ref[OUT], "h 偏移 FIR 卷回与展开不一致")
+
+    def test_leftover_mul_rejected(self):
+        from cgracc.frontend.loopstruct import reroll_fir
+        K, TRIP = 2, 2
+        nodes = [{"id": "i0", "op": "mov", "inputs": ["imm"], "imm": 0}]
+        prev = "i0"
+        for g in range(TRIP):
+            for k in range(K):
+                nodes += [
+                    {"id": f"h{g}_{k}", "op": "ld", "inputs": [], "imm": k},
+                    {"id": f"x{g}_{k}", "op": "ld", "inputs": [], "imm": 8 + (g * K + k)},
+                    {"id": f"m{g}_{k}", "op": "mul", "inputs": [f"h{g}_{k}", f"x{g}_{k}"]},
+                    {"id": f"a{g}_{k}", "op": "add", "inputs": [prev, f"m{g}_{k}"]},
+                ]
+                prev = f"a{g}_{k}"
+        nodes += [
+            {"id": "gain", "op": "ld", "inputs": [], "imm": 20},
+            {"id": "gm", "op": "mul", "inputs": [prev, "gain"]},
+            {"id": "st", "op": "st", "inputs": ["gm"], "imm": 40, "space": "spad"},
+        ]
+        with self.assertRaises(ValueError):
+            reroll_fir(nodes, 60, 61, 40)
+
+
+class TestRealLoopsExt(unittest.TestCase):
+    """examples/rtl_loops.c 新增三形态：真实 clang lowering -> 规划/分段对拍。"""
+
+    def _lower(self, name):
+        from cgracc.clic import _lower_with_cases
+        try:
+            lang = _lower_with_cases(str(CGRA / "examples" / "rtl_loops.c"),
+                                     name, "", None, None, "",
+                                     includes=[str(CGRA / "examples")],
+                                     max_unroll=64, hw_loop=False)
+        except Exception as e:
+            self.skipTest("clang 不可用：%s" % e)
+        return lang
+
+    def test_new_shapes_parts_and_equiv(self):
+        from cgracc.clic import _loop_struct_parts
+        from cgracc.frontend.loopstruct import reroll_chain_plans
+        model, _ = load_arch("gpcp_4x4_tiled",
+                             str(PROJ / "GPCP_RTL" / "compiler" / "targets"))
+        cases = {"twotrip": ([8, 4], 2), "mixc": ([8, 4], 2),
+                 "matvec4": ([4, 4], 2)}
+        for name, (trips, phases) in cases.items():
+            lang = self._lower(name)
+            lp = _loop_struct_parts(lang, model, name)
+            self.assertIsNotNone(lp, "%s 应被卷回" % name)
+            self.assertEqual(len(lp), 3 * phases,
+                             "%s 应为 %d 个 phase × 3 段" % (name, phases))
+            self.assertEqual([p.dfg.trip_count for p in lp if p.dfg.jump],
+                             trips, "%s 各 phase trip 不对" % name)
+            out_addr = min(lang.outputs.values())
+            plans = reroll_chain_plans(lang.nodes, list(range(100, 140)),
+                                       out_base=out_addr, scales=lang.scales)
+            sp = {}
+            for key, base in lang.inputs.items():
+                n = int(lang.input_words.get(key, 0))
+                for i in range(n):
+                    sp[base + i] = ((i * 37 + base * 11) % 90) + 3
+            for a, v in lang.consts.items():
+                sp[a] = int(round(v * (1 << int(lang.scales.get(a, 0)))))
+            ref = dict(sp); execute(lang.nodes, ref)
+            got = dict(sp); _run_plans(plans, got)
+            for key, ob in lang.outputs.items():
+                for i in range(int(lang.output_words.get(key, 1))):
+                    a = ob + i
+                    self.assertLessEqual(
+                        abs(got.get(a, 0) - ref.get(a, 0)), 4,
+                        "%s 输出 @%d 卷回与展开差过大" % (name, a))

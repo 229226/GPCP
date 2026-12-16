@@ -200,5 +200,50 @@ int main(int argc, char **argv) {
         fir4(h, x, &out);
         report("fir4", out, exp, &bad);
     }
+    // 4) 不同 trip 双链：dot4 + dot8 分两个 phase
+    {
+        double a[4], b[4], c[8], d[8], out[2] = {-1, -1};
+        for (int i = 0; i < 4; i++) {
+            a[i] = 0.01 * (i + 1); b[i] = 0.02 * (4 - i);
+        }
+        for (int i = 0; i < 8; i++) {
+            c[i] = 0.01 * (i + 1); d[i] = 0.02 * (8 - i);
+        }
+        double e0 = 0, e1 = 0;
+        for (int i = 0; i < 4; i++) e0 += a[i] * b[i];
+        for (int i = 0; i < 8; i++) e1 += c[i] * d[i];
+        twotrip(a, b, c, d, out);
+        report("twotrip.o0", out[0], e0, &bad);
+        report("twotrip.o1", out[1], e1, &bad);
+    }
+    // 5) 常数乘数操作数（invariant 流）+ Q 缩放：dot4 + Σ x[i]*3
+    {
+        double a[4], b[4], x[8], out[2] = {-1, -1};
+        for (int i = 0; i < 4; i++) {
+            a[i] = 0.01 * (i + 1); b[i] = 0.02 * (i + 1);
+        }
+        double e1 = 0;
+        for (int i = 0; i < 8; i++) { x[i] = 0.01 * (i + 1); e1 += x[i] * 3.0; }
+        double e0 = 0;
+        for (int i = 0; i < 4; i++) e0 += a[i] * b[i];
+        mixc(a, b, x, out);
+        report("mixc.out0", out[0], e0, &bad);
+        report("mixc.out1", out[1], e1, &bad);
+    }
+    // 6) 4 条同 trip 独立链（矩阵向量乘）：自动拆 2+2 phase
+    {
+        double m[16], x[4], y[4] = {-1, -1, -1, -1};
+        for (int i = 0; i < 16; i++) m[i] = 0.01 * ((i * 7) % 11 + 1);
+        for (int i = 0; i < 4; i++) x[i] = 0.02 * (i + 1);
+        double exp[4] = {0, 0, 0, 0};
+        for (int i = 0; i < 4; i++)
+            for (int k = 0; k < 4; k++) exp[i] += m[i * 4 + k] * x[k];
+        matvec4(m, x, y);
+        for (int i = 0; i < 4; i++) {
+            char nm[16];
+            std::snprintf(nm, sizeof nm, "matvec4.y%d", i);
+            report(nm, y[i], exp[i], &bad);
+        }
+    }
     return bad ? 1 : 0;
 }

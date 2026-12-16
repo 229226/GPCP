@@ -162,11 +162,15 @@ def _branch_loop_ok(model) -> bool:
 
 
 def _loop_struct_parts(lang, model, name):
-    """尝试把内核的归约循环卷回成 prologue/body/epilogue 三段 Part。
+    """尝试把内核的归约循环卷回成若干段 Part。
 
-    成功返回 [Part,...]；不匹配/放不下返回 None（调用方回退原路径）。
+    分支目标优先走通用规划（多链 / 不同 trip / 常数操作数 / Q 缩放，寄存器
+    压力大时自动拆 phase）；FIR 固定 tap 形态先试；失败回退旧路径，不匹配或
+    放不下返回 None（调用方回退原路径）。
     """
-    from .frontend.loopstruct import reroll_reduction, loop_parts
+    from .frontend.loopstruct import (reroll_reduction, loop_parts, reroll_fir,
+                                      reroll_chain_plans, to_branch_loop,
+                                      _all_chains, reroll_multi)
     from .frontend.segments import Part
     sp = model.store.get("spad")
     if sp is None or not getattr(sp, "private", False):
@@ -181,40 +185,65 @@ def _loop_struct_parts(lang, model, name):
     used |= set(lang.consts) | set(lang.scalars.values()) | set(lang.scales)
     if getattr(lang, "scratch", None):
         used |= set(range(lang.scratch[0], lang.scratch[1]))
-    carry = 0
-    while carry in used:
-        carry += 1
-    if carry >= sp.words_per_tile:
+    free_slots = [a for a in range(sp.words_per_tile) if a not in used]
+    if not free_slots:
         return None
+    carry = free_slots[0]
     out_addr = min(lang.outputs.values())
     branch_ok = _branch_loop_ok(model)
-    from .frontend.loopstruct import _all_chains, reroll_multi
-    if len(_all_chains(lang.nodes)) >= 2:
-        # 多链卷回只有分支循环形态（jump=True）：无分支能力的目标回退展开路径
-        if not branch_ok or carry + 6 >= sp.words_per_tile:
-            return None
-        plan = reroll_multi(lang.nodes, carry, carry + 2, out_addr)
-        parts = [Part([], dfg, sched, "") for dfg, sched in loop_parts(plan, model)]
-        return parts if len(parts) == 3 else None
-    # FIR（多 tap + 步长）：Q 归一化版本，trip>=2 才算真循环
+    chains = _all_chains(lang.nodes)
+
+    def _parts(plan):
+        return [Part([], dfg, sched, "") for dfg, sched in loop_parts(plan, model)]
+
     if branch_ok:
+        # FIR（多 tap + 步长，h 地址循环重复）：Q 归一化版本，trip>=2 才算真循环
         try:
-            from .frontend.loopstruct import reroll_fir
-            if carry + 2 < sp.words_per_tile:
-                fp = reroll_fir(lang.nodes, carry, carry + 1, out_addr,
+            if len(free_slots) >= 2:
+                fp = reroll_fir(lang.nodes, free_slots[0], free_slots[1], out_addr,
                                 scales=lang.scales, out_q=lang.scales.get(out_addr, 0))
                 if fp.trip >= 2:
-                    parts = [Part([], dfg, sched, "") for dfg, sched in loop_parts(fp, model)]
-                    return parts if len(parts) == 3 else None
+                    parts = _parts(fp)
+                    if len(parts) == 3:
+                        return parts
         except Exception:
             pass
+        # 通用链规划：任意 trip/多链/不变操作数/Q 缩放；寄存器放不下自动拆 phase
+        try:
+            cache: dict[int, list] = {}
+
+            def _chk(plan):
+                cache[id(plan)] = _parts(plan)
+                return True
+
+            plans = reroll_chain_plans(lang.nodes, free_slots, out_base=out_addr,
+                                       scales=lang.scales, sched_parts=_chk)
+            parts = []
+            for p in plans:
+                parts.extend(cache.get(id(p)) or _parts(p))
+            if parts:
+                return parts
+        except Exception:
+            pass
+        # 回退：旧多链（同 trip）卷回
+        if len(chains) >= 2:
+            if carry + 6 >= sp.words_per_tile:
+                return None
+            try:
+                plan = reroll_multi(lang.nodes, carry, carry + 2, out_addr)
+                parts = _parts(plan)
+                return parts if len(parts) == 3 else None
+            except Exception:
+                pass
+    elif len(chains) >= 2:
+        # 多链卷回只有分支循环形态（jump=True）：无分支能力的目标回退展开路径
+        return None
     plan = reroll_reduction(lang.nodes, carry, out_addr)
     if branch_ok:
-        from .frontend.loopstruct import to_branch_loop
         if carry + 2 >= sp.words_per_tile:
             return None
         plan = to_branch_loop(plan, carry + 1, carry + 2)
-    parts = [Part([], dfg, sched, "") for dfg, sched in loop_parts(plan, model)]
+    parts = _parts(plan)
     if len(parts) != 3:
         return None
     return parts
@@ -725,7 +754,11 @@ def _compile_c_auto(args) -> int:
                 print(f"  [loop-struct] {name}: {e}")
             if lp is not None:
                 parts = lp
-                print(f"  循环   {name + '()':<20} 卷回为 prologue/body/epilogue（trip={lp[1].dfg.trip_count}）")
+                _trips = [p.dfg.trip_count for p in lp
+                          if getattr(p.dfg, "jump", False)]
+                _phases = max(len(lp) // 3, 1)
+                print(f"  循环   {name + '()':<20} 卷回为 prologue/body/epilogue"
+                      f"（{_phases} 个 phase，trip={'+'.join(str(t) for t in _trips) or '1'}）")
         if parts is None and trip > 1:
             try:
                 cand, _used0 = _split_runs(lang.nodes, model, args.route,

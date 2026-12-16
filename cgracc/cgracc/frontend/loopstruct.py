@@ -411,6 +411,27 @@ def to_branch_loop(plan: "LoopPlan", ptr_a: int, ptr_b: int) -> "LoopPlan":
                     prologue=pro, epilogue=list(plan.epilogue), jump=True)
 
 
+def _base_unary(nid: str, by_id: dict) -> str:
+    """沿一元 Q 转换链（shr/shl/mov）找底层节点 id。
+
+    展开后的归约链常在两轮之间夹一层（或多层）缩放，例如
+    `add(shr(mul_k,1), shr(acc_{k-1},1))`。识别链时要把这层剥掉，
+    否则链会在 Q 变化处断开、尾轮乘法被当成"链外乘法"。
+    """
+    cur = nid
+    seen: set[str] = set()
+    while cur in by_id:
+        n = by_id[cur]
+        if n.get("op") not in ("shr", "shl", "mov"):
+            return cur
+        ins = [s for s in n.get("inputs", ()) if s in by_id]
+        if len(ins) != 1 or cur in seen:
+            return cur
+        seen.add(cur)
+        cur = ins[0]
+    return cur
+
+
 def _all_chains(nodes: list[dict]) -> list[list[dict]]:
     """找出所有「单输入是 add」的累加链，按长度降序返回。"""
     by_id = {n["id"]: n for n in nodes}
@@ -418,14 +439,11 @@ def _all_chains(nodes: list[dict]) -> list[list[dict]]:
     nxt: dict[str, dict] = {}
     roots: list[dict] = []
     def _prev_add(n):
-        """链上一条 add：直接输入，或经过一层 shr/shl（Q 重缩放）后的 add。"""
+        """链上一条 add：直接输入，或经过任意层 shr/shl/mov（Q 重缩放）后的 add。"""
         for s in n["inputs"]:
-            if s in add_ids:
-                return s
-            node = by_id.get(s)
-            if (node is not None and node["op"] in ("shr", "shl")
-                    and len(node["inputs"]) == 1 and node["inputs"][0] in add_ids):
-                return node["inputs"][0]
+            b = _base_unary(s, by_id) if s in by_id else s
+            if b in add_ids:
+                return b
         return None
 
     for n in nodes:
@@ -451,84 +469,434 @@ def _all_chains(nodes: list[dict]) -> list[list[dict]]:
     return out
 
 
-def reroll_multi(nodes: list[dict], carry_base: int, ptr_base: int,
-                 out_base: int):
-    """多累加器归约卷回：每条链一个 spad 携带槽 + 一对指针，共享 trip。
+def _tail_store(chain_tail: str, by_id: dict, users: dict):
+    """从链尾沿一元 Q 转换（shr/shl/mov）找输出写回。
 
-    返回 jump=True 的 LoopPlan（分支循环形态），body 处理所有链，epilogue
-    每条链写一个输出字（out_base + k）。
+    返回 (地址或 None, 覆盖到的直接 st 节点 id 集合)。有多个不同地址时返回 None。
     """
-    chains = _all_chains(nodes)
-    if len(chains) < 2:
-        raise ValueError("reroll_multi: 少于两条累加链")
-    by_id = {n["id"]: n for n in nodes}
-    infos = []
-    trip = None
-    for ch in chains:
-        ch_ids = {x["id"] for x in ch}
-        strides = []
-        for accn in ch:
-            mul_ins = [s for s in accn["inputs"]
-                       if by_id.get(s, {}).get("op") == "mul"]
-            if len(mul_ins) != 1:
-                raise ValueError("reroll_multi: 累加节点形态不符")
-            t = by_id[mul_ins[0]]
-            lds = [by_id[s] for s in t["inputs"]]
-            if len(lds) != 2 or any(x["op"] != "ld" for x in lds):
-                raise ValueError("reroll_multi: 乘数不是两条 ld")
-            strides.append((lds[0]["imm"], lds[1]["imm"]))
-        a0, b0 = strides[0]
-        for k, (a, b) in enumerate(strides):
-            if a != a0 + k or b != b0 + k:
-                raise ValueError("reroll_multi: 地址步长不是 +1")
-        # 该链上的 mul 必须全部被链消费（不允许尾轮改写）
-        chain_muls = {by_id[s]["id"] for accn in ch for s in accn["inputs"]
-                      if by_id.get(s, {}).get("op") == "mul"}
-        if trip is None:
-            trip = len(ch)
-        elif trip != len(ch):
-            raise ValueError("reroll_multi: 各链 trip 不一致")
-        infos.append({"a0": a0, "b0": b0, "trip": len(ch)})
+    seen: set[str] = set()
+    stack = [chain_tail]
+    addrs: set[int] = set()
+    st_ids: set[str] = set()
+    while stack:
+        cur = stack.pop()
+        if cur in seen:
+            continue
+        seen.add(cur)
+        for u in users.get(cur, ()):
+            un = by_id[u]
+            if un["op"] == "st":
+                if un.get("imm") is None or un.get("indirect"):
+                    return None, st_ids
+                addrs.add(int(un["imm"]))
+                st_ids.add(u)
+            elif un["op"] in ("shr", "shl", "mov"):
+                stack.append(u)
+    if len(addrs) != 1:
+        return None, st_ids
+    return next(iter(addrs)), st_ids
 
+
+def _ld_operand(nid: str, by_id: dict):
+    """定址直接读（非间接、有 imm）的 ld 节点；否则 None。"""
+    n = by_id.get(nid)
+    if n is None or n["op"] != "ld":
+        return None
+    if n.get("indirect") or n.get("imm") is None:
+        return None
+    return n
+
+
+def _stream_info(addrs: list[int]) -> dict:
+    """地址序列 -> 流形态：全相同=inv（循环不变），否则必须严格等差=var。"""
+    if len(set(addrs)) == 1:
+        return {"form": "inv", "base": int(addrs[0]), "step": 0}
+    d = int(addrs[1]) - int(addrs[0])
+    if d == 0:
+        raise ValueError("地址序列不是等差")
+    for k, a in enumerate(addrs):
+        if int(a) != int(addrs[0]) + k * d:
+            raise ValueError("地址序列不是等差")
+    return {"form": "var", "base": int(addrs[0]), "step": d}
+
+
+def _parse_from_root(s_term: str, s_init: str, kind: str,
+                     terms: list, ch: list, by_id: dict, users: dict,
+                     scales: dict | None, qmap: dict | None,
+                     out_base: int | None, chain_idx: int,
+                     prev_wrapped: bool) -> dict:
+    """给定链头「累加项 / 初值」划分，解析整条链的规格。"""
+    tb0 = _base_unary(s_term, by_id) if s_term in by_id else s_term
+    tn0 = by_id.get(tb0)
+    if tn0 is None or tn0["op"] != kind:
+        raise ValueError("链头累加项形态不符")
+    wrapped = prev_wrapped or (s_term != tb0)
+    if s_init not in by_id:
+        raise ValueError("链头初值不是图内节点")
+
+    term_nodes = [tn0] + [t[2] for t in terms]
+    if kind == "mul":
+        addrs = []
+        for tn in term_nodes:
+            if len(tn["inputs"]) != 2:
+                raise ValueError("乘数不是二元")
+            lds = [_ld_operand(x, by_id) for x in tn["inputs"]]
+            if any(x is None for x in lds):
+                raise ValueError("乘数不是两条定址 ld")
+            addrs.append([int(lds[0]["imm"]), int(lds[1]["imm"])])
+        try:
+            streams = [_stream_info([a[0] for a in addrs]),
+                       _stream_info([a[1] for a in addrs])]
+        except ValueError:
+            # 乘法可交换：整体换一路操作数顺序再试
+            try:
+                streams = [_stream_info([a[1] for a in addrs]),
+                           _stream_info([a[0] for a in addrs])]
+            except ValueError:
+                raise ValueError("乘数两路地址都不是等差/不变")
+    else:
+        lds = [_ld_operand(tn["id"], by_id) for tn in term_nodes]
+        if any(x is None for x in lds):
+            raise ValueError("累加项不是定址 ld")
+        streams = [_stream_info([int(x["imm"]) for x in lds])]
+
+    if scales is not None:
+        qs = [qmap.get(tn["id"]) for tn in term_nodes]
+        if any(q is None for q in qs) or len(set(qs)) != 1:
+            raise ValueError("各轮累加项 Q 不一致：%s" % qs)
+        q_prod = int(qs[0])
+        out_addr, st_ids = _tail_store(ch[-1]["id"], by_id, users)
+        if out_addr is None:
+            if out_base is None:
+                raise ValueError("找不到链尾的输出写回")
+            out_addr = int(out_base) + chain_idx
+            st_ids = set()
+        q_out = int(scales.get(out_addr, q_prod))
+        shift = q_prod - q_out
+        q_init = qmap.get(s_init)
+        if q_init is None:
+            raise ValueError("链头初值 Q 未知")
+        init_shift = int(q_init) - q_prod
+    else:
+        if wrapped:
+            raise ValueError("链含 Q 缩放尾轮，需提供 scales 才能归一化")
+        q_prod = 0
+        shift = 0
+        init_shift = 0
+        out_addr, st_ids = _tail_store(ch[-1]["id"], by_id, users)
+        if out_addr is None:
+            if out_base is None:
+                raise ValueError("找不到链尾的输出写回")
+            out_addr = int(out_base) + chain_idx
+            st_ids = set()
+
+    return {
+        "trip": len(ch),
+        "kind": kind,
+        "streams": streams,
+        "init_src": s_init,
+        "init_shift": init_shift,
+        "shift": shift,
+        "out_addr": int(out_addr),
+        "q_prod": q_prod,
+        "term_muls": {tn["id"] for tn in term_nodes} if kind == "mul" else set(),
+        "st_ids": set(st_ids),
+    }
+
+
+def _parse_chain(ch: list[dict], chain_idx: int, by_id: dict, users: dict,
+                 scales: dict | None, qmap: dict | None,
+                 out_base: int | None) -> dict:
+    chain_ids = {n["id"] for n in ch}
+    if len(ch) < 2:
+        raise ValueError("累加链长度不足 2")
+    prev_links = []
+    terms = []
+    for k in range(1, len(ch)):
+        n = ch[k]
+        prev = None
+        term_raw = None
+        for s in n["inputs"]:
+            b = _base_unary(s, by_id) if s in by_id else s
+            if b in chain_ids:
+                if prev is not None:
+                    raise ValueError("累加节点有多个链上输入")
+                prev = (s, b)
+            else:
+                if term_raw is not None:
+                    raise ValueError("累加节点输入不唯一")
+                term_raw = s
+        if prev is None or term_raw is None:
+            raise ValueError("累加节点形态不符")
+        if prev[1] != ch[k - 1]["id"]:
+            raise ValueError("累加链顺序不连续")
+        tb = _base_unary(term_raw, by_id) if term_raw in by_id else term_raw
+        tn = by_id.get(tb)
+        if tn is None:
+            raise ValueError("累加项不是图内节点")
+        prev_links.append(prev)
+        terms.append((term_raw, tb, tn))
+
+    kind = terms[0][2]["op"]
+    if kind not in ("mul", "ld"):
+        raise ValueError("累加项形态 %r 不支持" % kind)
+    wrapped = False
+    for prev, term in zip(prev_links, terms):
+        wrapped |= (prev[0] != prev[1]) or (term[0] != term[1])
+        if term[2]["op"] != kind:
+            raise ValueError("各轮累加项形态不一致")
+
+    root = ch[0]
+    if len(root["inputs"]) != 2:
+        raise ValueError("链头不是二路 add")
+    ok_specs = []
+    last_err = None
+    for ti in (0, 1):
+        try:
+            sp = _parse_from_root(root["inputs"][ti],
+                                  root["inputs"][1 - ti], kind, terms, ch,
+                                  by_id, users, scales, qmap, out_base,
+                                  chain_idx, wrapped)
+            ok_specs.append(sp)
+        except ValueError as e:
+            last_err = e
+    if not ok_specs:
+        raise last_err if last_err is not None else ValueError("累加链形态不符")
+    if len(ok_specs) > 1:
+        raise ValueError("链头初值与累加项无法区分")
+    return ok_specs[0]
+
+
+def _chain_specs(nodes: list[dict], scales: dict | None = None,
+                 out_base: int | None = None) -> list[dict]:
+    """解析图中所有累加链 -> 规格列表（流顺序、初值、Q 缩放、输出地址）。"""
+    chains = _all_chains(nodes)
+    if not chains:
+        raise ValueError("没有找到累加链")
+    by_id = {n["id"]: n for n in nodes}
+    users: dict[str, list[str]] = {}
+    for n in nodes:
+        for s in n.get("inputs", ()):
+            users.setdefault(s, []).append(n["id"])
+    qmap = node_q_map(nodes, scales) if scales is not None else None
+    specs = []
+    for idx, ch in enumerate(chains):
+        specs.append(_parse_chain(ch, idx, by_id, users, scales, qmap, out_base))
+
+    # 安全性：图中所有乘法与直接写回都必须被这些链覆盖，防止嵌套/多级归约
+    # 只卷回一部分而静默算错（如组内点积再乘组常数）。
+    covered_muls: set[str] = set()
+    covered_sts: set[str] = set()
+    out_addrs: set[int] = set()
+    for sp in specs:
+        covered_muls |= sp["term_muls"]
+        covered_sts |= sp["st_ids"]
+        out_addrs.add(sp["out_addr"])
+    all_muls = {n["id"] for n in nodes if n["op"] == "mul"}
+    left_muls = all_muls - covered_muls
+    if left_muls:
+        raise ValueError("链外还有 %d 个乘法未覆盖，暂不支持" % len(left_muls))
+    all_sts = {n["id"] for n in nodes
+               if n["op"] == "st" and n.get("imm") is not None
+               and not n.get("indirect")}
+    left_sts = all_sts - covered_sts
+    if left_sts:
+        raise ValueError("还有 %d 个写回未被累加链覆盖，暂不支持" % len(left_sts))
+    if len(out_addrs) != len(specs):
+        raise ValueError("多条链写回同一输出地址，暂不支持")
+    return specs
+
+
+def _build_chain_plan(specs: list[dict], by_id: dict) -> LoopPlan:
+    """按规格生成一个 jump=True 的多链分支循环 LoopPlan（prologue/body/epilogue）。
+
+    迭代体统一用 spad 携带槽 + 指针槽（变址流）+ 直接读（不变流）；指针自增用
+    SRC_IMM 立即数操作数，省寄存器以降低多链寄存器压力。
+    """
+    trip = int(specs[0]["trip"])
     body: list[dict] = []
     pro: list[dict] = []
     epi: list[dict] = []
-    for k, inf in enumerate(infos):
-        ca, cb = ptr_base + 2 * k, ptr_base + 2 * k + 1
-        carry = carry_base + k
-        body += [
-            {"id": f"ld_pa{k}", "op": "ld", "inputs": [], "imm": ca, "space": "spad"},
-            {"id": f"ld_pb{k}", "op": "ld", "inputs": [], "imm": cb, "space": "spad"},
-            {"id": f"one_a{k}", "op": "mov", "inputs": ["imm"], "imm": 1},
-            {"id": f"one_b{k}", "op": "mov", "inputs": ["imm"], "imm": 1},
-            {"id": f"lda{k}", "op": "ld", "inputs": [f"ld_pa{k}"], "indirect": True},
-            {"id": f"ldb{k}", "op": "ld", "inputs": [f"ld_pb{k}"], "indirect": True},
-            {"id": f"mul{k}", "op": "mul", "inputs": [f"lda{k}", f"ldb{k}"]},
-            {"id": f"carry_ld{k}", "op": "ld", "inputs": [], "imm": carry, "space": "spad"},
-            {"id": f"acc{k}", "op": "add", "inputs": [f"carry_ld{k}", f"mul{k}"]},
-            {"id": f"carry_st{k}", "op": "st", "inputs": [f"acc{k}"], "imm": carry, "space": "spad"},
-            {"id": f"inc_pa{k}", "op": "add", "inputs": [f"ld_pa{k}", f"one_a{k}"]},
-            {"id": f"st_pa{k}", "op": "st", "inputs": [f"inc_pa{k}"], "imm": ca, "space": "spad"},
-            {"id": f"inc_pb{k}", "op": "add", "inputs": [f"ld_pb{k}", f"one_b{k}"]},
-            {"id": f"st_pb{k}", "op": "st", "inputs": [f"inc_pb{k}"], "imm": cb, "space": "spad"},
-        ]
-        pro += [
-            {"id": f"mov_a{k}", "op": "mov", "inputs": ["imm"], "imm": inf["a0"]},
-            {"id": f"st_pa0_{k}", "op": "st", "inputs": [f"mov_a{k}"], "imm": ca, "space": "spad"},
-            {"id": f"mov_b{k}", "op": "mov", "inputs": ["imm"], "imm": inf["b0"]},
-            {"id": f"st_pb0_{k}", "op": "st", "inputs": [f"mov_b{k}"], "imm": cb, "space": "spad"},
-            {"id": f"zero{k}", "op": "mov", "inputs": ["imm"], "imm": 0},
-            {"id": f"st_c0_{k}", "op": "st", "inputs": [f"zero{k}"], "imm": carry, "space": "spad"},
-        ]
-        epi += [
-            {"id": f"epi_ld{k}", "op": "ld", "inputs": [], "imm": carry, "space": "spad"},
-            {"id": f"epi_st{k}", "op": "st", "inputs": [f"epi_ld{k}"],
-             "imm": out_base + k, "space": "spad"},
-        ]
+    seen: set[str] = set()
+
+    def collect(nid: str):
+        if nid in seen or nid not in by_id:
+            return
+        n = by_id[nid]
+        if n["op"] == "st":
+            raise ValueError("初值子图里有写操作，暂不支持")
+        if n["op"] == "ld" and (n.get("loop_idx") or n.get("indirect")):
+            raise ValueError("初值子图里有按轮平移/间接读，暂不支持")
+        for s in n.get("inputs", ()):
+            if s in by_id:
+                collect(s)
+        seen.add(nid)
+        pro.append(dict(n))
+
+    for k, sp in enumerate(specs):
+        uid = int(sp.get("uid", k))
+        p = "ls%d_" % uid
+        # ---- prologue：初值写进携带槽，指针槽置起始地址
+        init_src = sp.get("init_src")
+        if init_src is None or init_src not in by_id:
+            pro.append({"id": p + "z", "op": "mov", "inputs": ["imm"], "imm": 0})
+            init_val = p + "z"
+        else:
+            collect(init_src)
+            init_val = init_src
+        delta = int(sp.get("init_shift", 0))
+        if delta > 0:
+            pro.append({"id": p + "is", "op": "shr", "inputs": [init_val], "imm": delta})
+            init_val = p + "is"
+        elif delta < 0:
+            pro.append({"id": p + "is", "op": "shl", "inputs": [init_val], "imm": -delta})
+            init_val = p + "is"
+        pro.append({"id": p + "c0", "op": "st", "inputs": [init_val],
+                    "imm": sp["carry"], "space": "spad"})
+        for j, stm in enumerate(sp["streams"]):
+            if stm["form"] != "var":
+                continue
+            pro.append({"id": p + "m%d" % j, "op": "mov", "inputs": ["imm"],
+                        "imm": stm["base"]})
+            pro.append({"id": p + "p0%d" % j, "op": "st", "inputs": [p + "m%d" % j],
+                        "imm": stm["ptr"], "space": "spad"})
+
+        # ---- body：每链读操作数 -> 乘/加 -> 携带槽更新；指针每轮加步长
+        terms: list[str] = []
+        for j, stm in enumerate(sp["streams"]):
+            lv = p + "v%d" % j
+            if stm["form"] == "var":
+                lp = p + "lp%d" % j
+                body.append({"id": lp, "op": "ld", "inputs": [], "imm": stm["ptr"],
+                             "space": "spad"})
+                body.append({"id": lv, "op": "ld", "inputs": [lp], "indirect": True})
+                inc = p + "i%d" % j
+                body.append({"id": inc, "op": "add", "inputs": [lp, "imm"],
+                             "imm": int(stm["step"])})
+                body.append({"id": p + "s%d" % j, "op": "st", "inputs": [inc],
+                             "imm": stm["ptr"], "space": "spad"})
+            else:
+                body.append({"id": lv, "op": "ld", "inputs": [],
+                             "imm": int(stm["base"]), "space": "spad"})
+            terms.append(lv)
+        if sp["kind"] == "mul":
+            body.append({"id": p + "mul", "op": "mul",
+                         "inputs": [terms[0], terms[1]]})
+            term_id = p + "mul"
+        else:
+            term_id = terms[0]
+        body.append({"id": p + "cl", "op": "ld", "inputs": [],
+                     "imm": sp["carry"], "space": "spad"})
+        body.append({"id": p + "acc", "op": "add", "inputs": [p + "cl", term_id]})
+        body.append({"id": p + "cs", "op": "st", "inputs": [p + "acc"],
+                     "imm": sp["carry"], "space": "spad"})
+
+        # ---- epilogue：携带值按 Q 差缩放后写回输出
+        epi.append({"id": p + "el", "op": "ld", "inputs": [], "imm": sp["carry"],
+                    "space": "spad"})
+        val = p + "el"
+        sh = int(sp.get("shift", 0))
+        if sh > 0:
+            epi.append({"id": p + "es", "op": "shr", "inputs": [val], "imm": sh})
+            val = p + "es"
+        elif sh < 0:
+            epi.append({"id": p + "es", "op": "shl", "inputs": [val], "imm": -sh})
+            val = p + "es"
+        epi.append({"id": p + "eo", "op": "st", "inputs": [val],
+                    "imm": sp["out_addr"], "space": "spad"})
+
     for n in body:
         n["unit"] = 0
-    return LoopPlan(body=body, back_edges=[], carry_addr=carry_base,
+    return LoopPlan(body=body, back_edges=[], carry_addr=specs[0]["carry"],
                     trip=trip, prologue=pro, epilogue=epi, jump=True)
+
+
+def reroll_chain_plans(nodes: list[dict], free_slots, out_base: int | None = None,
+                       scales: dict | None = None, sched_parts=None):
+    """通用多链卷回：每条链一个携带槽 + 每路变址流一个指针槽。
+
+    按 trip 分组：同 trip 的链共用一个分支循环体；若 `sched_parts(plan)` 抛出
+    异常（典型是单 PE 寄存器耗尽），把该组二分拆成多个 phase 递归重试。
+    返回 list[LoopPlan]，按顺序执行各 phase 的 prologue/body/epilogue。
+    """
+    specs = _chain_specs(nodes, scales=scales, out_base=out_base)
+    slots = [int(a) for a in free_slots]
+    cursor = 0
+
+    def take(what: str) -> int:
+        nonlocal cursor
+        if cursor >= len(slots):
+            raise ValueError("空闲 spad 槽不足（分配 %s 时用尽）" % what)
+        a = slots[cursor]
+        cursor += 1
+        return a
+
+    for idx, sp in enumerate(specs):
+        sp["uid"] = idx
+        sp["carry"] = take("carry%d" % idx)
+        for j, stm in enumerate(sp["streams"]):
+            if stm["form"] == "var":
+                stm["ptr"] = take("ptr%d_%d" % (idx, j))
+            else:
+                stm["ptr"] = None
+    by_id = {n["id"]: n for n in nodes}
+
+    groups: list[tuple[int, list[dict]]] = []
+    for sp in specs:
+        for g in groups:
+            if g[0] == sp["trip"]:
+                g[1].append(sp)
+                break
+        else:
+            groups.append((sp["trip"], [sp]))
+
+    plans: list[LoopPlan] = []
+
+    def emit(group: list[dict]):
+        plan = _build_chain_plan(group, by_id)
+        if sched_parts is not None:
+            try:
+                sched_parts(plan)
+            except Exception:
+                if len(group) > 1:
+                    mid = len(group) // 2
+                    emit(group[:mid])
+                    emit(group[mid:])
+                    return
+                raise
+        plans.append(plan)
+
+    for _trip, group in groups:
+        emit(group)
+    return plans
+
+
+def reroll_multi(nodes: list[dict], carry_base: int, ptr_base: int,
+                 out_base: int, scales: dict | None = None):
+    """多累加器归约卷回（兼容旧 API）：每条链一个 spad 携带槽 + 每路指针。
+
+    返回单个 jump=True 的 LoopPlan；要求所有链 trip 相同（不同 trip 用
+    reroll_chain_plans 分 phase）。输出地址从链尾的 st 推断，缺失时回退
+    out_base + 链序号。
+    """
+    specs = _chain_specs(nodes, scales=scales, out_base=out_base)
+    if len(specs) < 2:
+        raise ValueError("reroll_multi: 少于两条累加链")
+    trip = specs[0]["trip"]
+    if any(sp["trip"] != trip for sp in specs):
+        raise ValueError("reroll_multi: 各链 trip 不一致")
+    for k, sp in enumerate(specs):
+        sp["uid"] = k
+        sp["carry"] = carry_base + k
+        pi = 0
+        for stm in sp["streams"]:
+            if stm["form"] == "var":
+                stm["ptr"] = ptr_base + 2 * k + pi
+                pi += 1
+            else:
+                stm["ptr"] = None
+    by_id = {n["id"]: n for n in nodes}
+    return _build_chain_plan(specs, by_id)
 
 
 def _find_mul(root: str, by_id: dict, depth: int = 4):
@@ -591,6 +959,7 @@ def reroll_fir(nodes: list[dict], carry_base: int, ptr_base: int, out_base: int,
     ch = chains[0]
     by_id = {n["id"]: n for n in nodes}
     h_addrs, x_addrs = [], []
+    tap_muls: set[str] = set()
     for accn in ch:
         t = None
         for s in accn["inputs"]:
@@ -602,21 +971,29 @@ def reroll_fir(nodes: list[dict], carry_base: int, ptr_base: int, out_base: int,
                 break
         if t is None:
             raise ValueError("reroll_fir: 累加节点子树里找不到 mul")
+        tap_muls.add(t["id"])
         lds = [by_id[s] for s in t["inputs"]]
         if len(lds) != 2 or any(x["op"] != "ld" for x in lds):
             raise ValueError("reroll_fir: 乘数不是两条 ld")
         h_addrs.append(lds[0]["imm"])
         x_addrs.append(lds[1]["imm"])
+    # 安全性：链外还有乘法说明这是「多级/多链」形态（例如组内点积再乘
+    # 常数），固定 tap 的 FIR 模型无法复现，宁可拒绝也不能只卷回一部分。
+    leftover = {n["id"] for n in nodes if n["op"] == "mul"} - tap_muls
+    if leftover:
+        raise ValueError("reroll_fir: 链外还有 %d 个乘法，暂不支持" % len(leftover))
     L = len(ch)
+    h0 = h_addrs[0]
     K = None
     for cand in range(2, min(9, L) + 1):
         if L % cand:
             continue
-        if all(h_addrs[i] == (i % cand) for i in range(L)):
+        # h 数组不一定从 0 号字开始（前面还有别的输入），按 h0 偏移识别
+        if all(h_addrs[i] == h0 + (i % cand) for i in range(L)):
             K = cand
             break
     if K is None:
-        raise ValueError("reroll_fir: h 地址不是 0..K-1 循环")
+        raise ValueError("reroll_fir: h 地址不是 h0..h0+K-1 循环")
     S = x_addrs[1] - x_addrs[0]
     if S <= 0 or any(x_addrs[i] != x_addrs[0] + i * S for i in range(L)):
         raise ValueError("reroll_fir: x 地址不是等差")
@@ -637,7 +1014,8 @@ def reroll_fir(nodes: list[dict], carry_base: int, ptr_base: int, out_base: int,
             # loop-invariant Q：不克隆原展开链的位置相关转换，固定
             # h(Qa)*x(Qb) -> 乘积 Q=Qa+Qb，累加保持该 Q。
             body += [
-                {"id": f"ldh{t}", "op": "ld", "inputs": [], "imm": t, "space": "spad"},
+                {"id": f"ldh{t}", "op": "ld", "inputs": [], "imm": h0 + t,
+                 "space": "spad"},
                 {"id": f"ldx{t}", "op": "ld", "inputs": [f"off{t}"], "indirect": True},
                 {"id": f"mul{t}", "op": "mul", "inputs": [f"ldh{t}", f"ldx{t}"]},
                 {"id": f"add{t}", "op": "add", "inputs": [acc_prev, f"mul{t}"]},
