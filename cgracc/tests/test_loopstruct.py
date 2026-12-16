@@ -1,0 +1,85 @@
+"""loopstruct 端到端验证：寄存器携带 -> spad 携带 -> 求值 + tiled 模调度。
+
+最小闭环：
+  源语义：s = Σ a[i]*b[i]（初值 0，循环后 s 写到 out）
+  迭代体（寄存器携带）：mul(lda,ldb); acc = add(acc, mul)   ← acc 自引用
+  经 carry_via_spad 变成：ldc=ld[carry]; acc=add(ldc,mul); st[carry]=acc
+  1) execute() 按 trip 重放，spad 携带值应等于参考和（验证功能正确）
+  2) gpcp_4x4_tiled 上 ModuloScheduler 排出 II，R4/R6/R7 合法
+"""
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+CGRA = Path(__file__).resolve().parents[1]
+PROJ = CGRA.parent
+sys.path.insert(0, str(CGRA))
+
+from cgracc.archreg import load_arch                      # noqa: E402
+from cgracc.frontend.execute import execute               # noqa: E402
+from cgracc.frontend.loopstruct import carry_via_spad, build_loop_plan  # noqa: E402
+from cgracc.ir.dfg import DFG, Node                       # noqa: E402
+from cgracc.sched.modulo import ModuloScheduler           # noqa: E402
+from cgracc.verify.legality import check                  # noqa: E402
+
+N = 4
+A_BASE, B_BASE, CARRY, OUT = 0, 8, 16, 24
+A = [1, 2, 3, 4]
+B = [5, 6, 7, 8]
+
+
+def _reg_carry_body():
+    """寄存器携带的迭代体：acc 自引用（phi 折叠后的形态）。"""
+    return [
+        {"id": "lda", "op": "ld", "inputs": [], "imm": A_BASE, "loop_idx": True, "space": "spad"},
+        {"id": "ldb", "op": "ld", "inputs": [], "imm": B_BASE, "loop_idx": True, "space": "spad"},
+        {"id": "mul", "op": "mul", "inputs": ["lda", "ldb"]},
+        {"id": "acc", "op": "add", "inputs": ["acc", "mul"]},
+    ]
+
+
+class TestLoopStruct(unittest.TestCase):
+    def test_spad_carry_executes_correctly(self):
+        body, be = carry_via_spad(_reg_carry_body(), "acc", CARRY)
+        self.assertEqual(len(be), 1)
+        spad = {}
+        for i in range(N):
+            spad[A_BASE + i] = A[i]
+            spad[B_BASE + i] = B[i]
+        spad[CARRY] = 0
+        execute(body, spad, trip_count=N)          # loop_idx 让 lda/ldb 每轮 +1
+        self.assertEqual(spad[CARRY], sum(A[i] * B[i] for i in range(N)),
+                         "spad 携带的累加结果不对")
+
+    def test_full_plan_prologue_body_epilogue(self):
+        """init -> body×trip -> epilogue：结果写回 out。"""
+        plan = build_loop_plan(_reg_carry_body(), "acc", CARRY, trip=N, out_addr=OUT)
+        spad = {}
+        for i in range(N):
+            spad[A_BASE + i] = A[i]; spad[B_BASE + i] = B[i]
+        spad[CARRY] = 0                       # 主机预置初值（动态前缀清零）
+        execute(plan.body, spad, trip_count=plan.trip)
+        execute(plan.epilogue, spad)          # 尾声只跑一次
+        self.assertEqual(spad[OUT], sum(A[i] * B[i] for i in range(N)))
+
+    def test_modulo_schedule_on_tiled(self):
+        model, _ = load_arch("gpcp_4x4_tiled",
+                             str(PROJ / "GPCP_RTL" / "compiler" / "targets"))
+        body, be = carry_via_spad(_reg_carry_body(), "acc", CARRY)
+        dfg = DFG(name="dot_body", nodes=tuple(
+            Node(id=n["id"], op=n["op"], inputs=tuple(n["inputs"]),
+                 imm=n.get("imm"), space=n.get("space"),
+                 loop_idx=bool(n.get("loop_idx"))) for n in body),
+            back_edges=tuple(be), trip_count=N)
+        s = ModuloScheduler().schedule(dfg, model)
+        v = check(s, dfg, model)
+        self.assertFalse(v, [(x.rule, x.message) for x in v])
+        self.assertGreaterEqual(s.ii, 1)
+        # 递推链 ldc->acc->stc 必须在同一 PE
+        self.assertEqual(len({sl.unit for sl in s.slots}), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
