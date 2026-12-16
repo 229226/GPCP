@@ -417,14 +417,25 @@ def _all_chains(nodes: list[dict]) -> list[list[dict]]:
     add_ids = {n["id"] for n in nodes if n["op"] == "add"}
     nxt: dict[str, dict] = {}
     roots: list[dict] = []
+    def _prev_add(n):
+        """链上一条 add：直接输入，或经过一层 shr/shl（Q 重缩放）后的 add。"""
+        for s in n["inputs"]:
+            if s in add_ids:
+                return s
+            node = by_id.get(s)
+            if (node is not None and node["op"] in ("shr", "shl")
+                    and len(node["inputs"]) == 1 and node["inputs"][0] in add_ids):
+                return node["inputs"][0]
+        return None
+
     for n in nodes:
         if n["id"] not in add_ids:
             continue
-        ain = [s for s in n["inputs"] if s in add_ids]
-        if not ain:
+        pv = _prev_add(n)
+        if pv is None:
             roots.append(n)
-        elif len(ain) == 1:
-            nxt[ain[0]] = n
+        else:
+            nxt[pv] = n
     out = []
     for r in roots:
         ch = [r]
@@ -518,3 +529,103 @@ def reroll_multi(nodes: list[dict], carry_base: int, ptr_base: int,
         n["unit"] = 0
     return LoopPlan(body=body, back_edges=[], carry_addr=carry_base,
                     trip=trip, prologue=pro, epilogue=epi, jump=True)
+
+
+def _find_mul(root: str, by_id: dict, depth: int = 4):
+    """从 acc 节点的输入子树里找唯一的 mul（允许中间夹 shr/shl 等 Q 转换）。"""
+    stack = [root]
+    seen = set()
+    while stack:
+        nid = stack.pop()
+        if nid in seen or nid not in by_id:
+            continue
+        seen.add(nid)
+        n = by_id[nid]
+        if n["op"] == "mul":
+            return n
+        if depth <= 0:
+            continue
+        for s in n.get("inputs", ()):
+            stack.append(s)
+    return None
+
+
+def reroll_fir(nodes: list[dict], carry_base: int, ptr_base: int, out_base: int):
+    """FIR（固定系数）卷回：每次迭代 K 个 tap，x 侧按步长 S 前进。
+
+    识别形态：累加链上第 k 个 mul 的 h 地址按 0..K-1 循环重复，
+    x 地址是等差（步长 S）。trip = 链长 / K。
+    """
+    chains = _all_chains(nodes)
+    if not chains:
+        raise ValueError("reroll_fir: 没有累加链")
+    ch = chains[0]
+    by_id = {n["id"]: n for n in nodes}
+    h_addrs, x_addrs = [], []
+    for accn in ch:
+        t = None
+        for s in accn["inputs"]:
+            if by_id.get(s, {}).get("op") == "add":
+                continue                      # 链上的前一轮，跳过
+            cand = _find_mul(s, by_id)
+            if cand is not None:
+                t = cand
+                break
+        if t is None:
+            raise ValueError("reroll_fir: 累加节点子树里找不到 mul")
+        lds = [by_id[s] for s in t["inputs"]]
+        if len(lds) != 2 or any(x["op"] != "ld" for x in lds):
+            raise ValueError("reroll_fir: 乘数不是两条 ld")
+        h_addrs.append(lds[0]["imm"])
+        x_addrs.append(lds[1]["imm"])
+    L = len(ch)
+    K = None
+    for cand in range(2, min(9, L) + 1):
+        if L % cand:
+            continue
+        if all(h_addrs[i] == (i % cand) for i in range(L)):
+            K = cand
+            break
+    if K is None:
+        raise ValueError("reroll_fir: h 地址不是 0..K-1 循环")
+    S = x_addrs[1] - x_addrs[0]
+    if S <= 0 or any(x_addrs[i] != x_addrs[0] + i * S for i in range(L)):
+        raise ValueError("reroll_fir: x 地址不是等差")
+    trip = L // K
+    x0 = x_addrs[0]
+    carry = carry_base
+    body: list[dict] = [
+        {"id": "ld_xp", "op": "ld", "inputs": [], "imm": ptr_base, "space": "spad"},
+        {"id": "carry_ld", "op": "ld", "inputs": [], "imm": carry, "space": "spad"},
+    ]
+    acc_prev = "carry_ld"
+    for t in range(K):
+        body += [
+            {"id": f"ldh{t}", "op": "ld", "inputs": [], "imm": t, "space": "spad"},
+            {"id": f"coff{t}", "op": "mov", "inputs": ["imm"], "imm": t * S},
+            {"id": f"off{t}", "op": "add", "inputs": ["ld_xp", f"coff{t}"]},
+            {"id": f"ldx{t}", "op": "ld", "inputs": [f"off{t}"], "indirect": True},
+            {"id": f"mul{t}", "op": "mul", "inputs": [f"ldh{t}", f"ldx{t}"]},
+            {"id": f"add{t}", "op": "add", "inputs": [acc_prev, f"mul{t}"]},
+        ]
+        acc_prev = f"add{t}"
+    body += [
+        {"id": "carry_st", "op": "st", "inputs": [acc_prev], "imm": carry, "space": "spad"},
+        {"id": "step", "op": "mov", "inputs": ["imm"], "imm": K * S},
+        {"id": "inc_xp", "op": "add", "inputs": ["ld_xp", "step"]},
+        {"id": "st_xp", "op": "st", "inputs": ["inc_xp"], "imm": ptr_base, "space": "spad"},
+    ]
+    pro = [
+        {"id": "mov_x0", "op": "mov", "inputs": ["imm"], "imm": x0},
+        {"id": "st_x0", "op": "st", "inputs": ["mov_x0"], "imm": ptr_base, "space": "spad"},
+        {"id": "zero", "op": "mov", "inputs": ["imm"], "imm": 0},
+        {"id": "st_c0", "op": "st", "inputs": ["zero"], "imm": carry, "space": "spad"},
+    ]
+    epi = [
+        {"id": "epi_ld", "op": "ld", "inputs": [], "imm": carry, "space": "spad"},
+        {"id": "epi_st", "op": "st", "inputs": ["epi_ld"], "imm": out_base, "space": "spad"},
+    ]
+    for n in body:
+        n["unit"] = 0
+    return LoopPlan(body=body, back_edges=[], carry_addr=carry, trip=trip,
+                    prologue=pro, epilogue=epi, jump=True)

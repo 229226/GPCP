@@ -290,3 +290,32 @@ class TestMultiAccum(unittest.TestCase):
         execute(plan.epilogue, sp)
         self.assertEqual(sp[OUT], sp_ref[OUT])
         self.assertEqual(sp[OUT + 1], sp_ref[OUT + 1])
+
+
+class TestFIR(unittest.TestCase):
+    def test_fir_multi_tap_stride_equivalent(self):
+        from cgracc.frontend.loopstruct import reroll_fir
+        K, S, TRIP = 3, 2, 4
+        nodes = [{"id": "i0", "op": "mov", "inputs": ["imm"], "imm": 0}]
+        prev = "i0"
+        for g in range(TRIP):
+            for k in range(K):
+                nodes += [
+                    {"id": f"h{g}_{k}", "op": "ld", "inputs": [], "imm": k, "space": "spad"},
+                    {"id": f"x{g}_{k}", "op": "ld", "inputs": [], "imm": (g * K + k) * S, "space": "spad"},
+                    {"id": f"m{g}_{k}", "op": "mul", "inputs": [f"h{g}_{k}", f"x{g}_{k}"]},
+                    {"id": f"a{g}_{k}", "op": "add", "inputs": [prev, f"m{g}_{k}"]},
+                ]
+                prev = f"a{g}_{k}"
+        nodes.append({"id": "s", "op": "st", "inputs": [prev], "imm": 40, "space": "spad"})
+        plan = reroll_fir(nodes, 60, 61, 40)
+        self.assertEqual(plan.trip, TRIP)
+        sp = {k: k + 1 for k in range(K)}
+        for i in range(TRIP * K * S):
+            sp[8 + i] = i + 1
+        ref = dict(sp); execute(nodes, ref)
+        got = dict(sp)
+        execute(plan.prologue, got)
+        execute(plan.body, got, trip_count=plan.trip)
+        execute(plan.epilogue, got)
+        self.assertEqual(got[40], ref[40], "FIR 多 tap+步长卷回与展开不一致")
