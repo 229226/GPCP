@@ -208,3 +208,56 @@ def reroll_reduction(nodes: list[dict], carry_addr: int, out_addr: int):
     ]
     return LoopPlan(body=body, back_edges=be, carry_addr=carry_addr, trip=trip,
                     prologue=pro, epilogue=epi)
+
+
+# ---------------------------------------------------------------- 三段发射
+def _prep_segment(nodes: list[dict], back_edges, trip: int, model):
+    """节点 dict -> (回填 dst 的 DFG, Schedule)。有回边走 modulo，否则 list。"""
+    from ..sched.modulo import ModuloScheduler
+    from ..sched.list_sched import ListScheduler
+    from .regalloc import allocate
+    from ..ir.dfg import DFG, Node
+
+    dfg = DFG(name="seg", nodes=tuple(
+        Node(id=n["id"], op=n["op"], inputs=tuple(n["inputs"]), imm=n.get("imm"),
+             unit=n.get("unit"), space=n.get("space"),
+             loop_idx=bool(n.get("loop_idx")))
+        for n in nodes), back_edges=tuple(back_edges or ()),
+        trip_count=max(int(trip), 1))
+    sched = (ModuloScheduler() if back_edges else ListScheduler()).schedule(dfg, model)
+    dst = allocate(dfg, sched, model)
+    dfg2 = DFG(name="seg", nodes=tuple(
+        Node(id=n.id, op=n.op, inputs=n.inputs, imm=n.imm, dst=dst.get(n.id),
+             unit=n.unit, space=n.space, loop_idx=n.loop_idx) for n in dfg.nodes),
+        trip_count=max(int(trip), 1))
+    return dfg2, sched
+
+
+def emit_loop_plan(plan: "LoopPlan", model, emitter, name: str = "kern"):
+    """把 LoopPlan 发成三段可装载的微码头文件 + 驱动步骤。
+
+    返回 (header_c, steps)。steps 是 [(段名, 每 run 周期, 每 run 迭代数, run 次数)]，
+    主机按 steps 顺序装载/执行即可（prologue 1 次 -> body 重复 -> epilogue 1 次）。
+    """
+    from ..ir.dfg import DFG
+
+    # prologue/epilogue 是"一次性小段"，钉到 PE0（私有 spad 下访存必须属于
+    # 执行它的 tile；钉 PE0 后地址 <128 就合法）。
+    pro = [dict(n, unit=0) for n in plan.prologue]
+    epi = [dict(n, unit=0) for n in plan.epilogue]
+    segs = [("prologue", pro, (), 1),
+            ("body", plan.body, plan.back_edges, plan.trip),
+            ("epilogue", epi, (), 1)]
+    out: list[str] = []
+    steps: list[tuple[str, int, int, int]] = []
+    for tag, nodes, be, trip in segs:
+        if not nodes:
+            steps.append((tag, 0, 1, 1))
+            continue
+        dfg, sched = _prep_segment(nodes, be, trip, model)
+        dfg = DFG(name="%s_%s" % (name, tag), nodes=dfg.nodes,
+                  back_edges=tuple(be or ()), trip_count=max(int(trip), 1))
+        out.append(emitter.emit(sched, dfg, model))
+        tpr = sched.trips_per_run or (trip if not be else trip)
+        steps.append((tag, sched.run_cycles or sched.cycles(), tpr, sched.runs))
+    return "\n".join(out), steps

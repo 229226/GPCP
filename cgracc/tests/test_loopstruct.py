@@ -124,3 +124,30 @@ class TestReroll(unittest.TestCase):
         execute(plan.epilogue, sp_roll)
         self.assertEqual(sp_roll[OUT2], sp_ref[OUT2],
                          "卷回后的结果与展开执行不一致")
+
+
+class TestEmitSegments(unittest.TestCase):
+    def test_emit_three_programs(self):
+        import re
+        from cgracc.frontend.loopstruct import reroll_reduction, emit_loop_plan
+        model, em = load_arch("gpcp_4x4_tiled",
+                              str(PROJ / "GPCP_RTL" / "compiler" / "targets"))
+        K, a0, b0, SEED, CARRY, OUT = 4, 0, 8, 100, 110, 111
+        nodes = [{"id": "init", "op": "ld", "inputs": [], "imm": SEED, "space": "spad"}]
+        prev = "init"
+        for k in range(K):
+            nodes += [{"id": f"la{k}", "op": "ld", "inputs": [], "imm": a0 + k, "space": "spad"},
+                      {"id": f"lb{k}", "op": "ld", "inputs": [], "imm": b0 + k, "space": "spad"},
+                      {"id": f"m{k}", "op": "mul", "inputs": [f"la{k}", f"lb{k}"]},
+                      {"id": f"ac{k}", "op": "add", "inputs": [prev, f"m{k}"]}]
+            prev = f"ac{k}"
+        nodes += [{"id": "ref_st", "op": "st", "inputs": [prev], "imm": OUT, "space": "spad"}]
+        plan = reroll_reduction(nodes, CARRY, OUT)
+        header, steps = emit_loop_plan(plan, model, em, "dot")
+        tags = [t for t, *_ in steps]
+        self.assertEqual(tags, ["prologue", "body", "epilogue"])
+        body = [s for s in steps if s[0] == "body"][0]
+        self.assertEqual(body[2], K)                 # 每次 run 展开 K 次迭代
+        cyc = dict(re.findall(r"#define DOT_(\w+)_PROG_CYCLES (\d+)", header))
+        self.assertIn("BODY", cyc)
+        self.assertGreater(int(cyc["BODY"]), 0)
