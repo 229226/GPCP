@@ -999,7 +999,7 @@ def render(kernels: list[dict], header: str = "kernels.h",
                 out.append("        if (cgracc_target_load_segment_bank(CGRA_TARGET_BASE,")
                 out.append("                %s_prog + %s_seg_offset[%d],"
                            % (sym, sym, si))
-                out.append("                %s_seg_cycles[%d] * %s_PES,"
+                out.append("                %s_seg_rows[%d] * %s_PES,"
                            % (sym, si, macro))
                 out.append("                %d * %s_PES, %du))"
                            % (prow, macro, pbank))
@@ -1039,7 +1039,7 @@ def render(kernels: list[dict], header: str = "kernels.h",
                 out.append("            if (cgracc_target_load_segment_bank(CGRA_TARGET_BASE,")
                 out.append("                    %s_prog + %s_seg_offset[%d],"
                            % (sym, sym, si))
-                out.append("                    %s_seg_cycles[%d] * %s_PES,"
+                out.append("                    %s_seg_rows[%d] * %s_PES,"
                            % (sym, si, macro))
                 out.append("                    %d * %s_PES, %du))"
                            % (prow, macro, pbank))
@@ -1081,7 +1081,7 @@ def render(kernels: list[dict], header: str = "kernels.h",
             out.append("            for (s = 0; s < %s_SEGMENTS; s++)" % macro)
             out.append("                if (cgracc_target_load_segment(CGRA_TARGET_BASE,")
             out.append("                        %s_prog + %s_seg_offset[s]," % (sym, sym))
-            out.append("                        %s_seg_cycles[s] * %s_PES,"
+            out.append("                        %s_seg_rows[s] * %s_PES,"
                        " %s_seg_offset[s]))" % (sym, macro, sym))
             out.append("                    { cgracc_stub_err++; return %s; }" % ret_zero)
             out.append("            cgracc_imem_owner = %d;" % idx)
@@ -1454,7 +1454,7 @@ def render(kernels: list[dict], header: str = "kernels.h",
             out.append("        for (s = 0; s < %s_SEGMENTS; s++)" % macro)
             out.append("            if (cgracc_target_load_segment_bank(CGRA_TARGET_BASE,")
             out.append("                    %s_prog + %s_seg_offset[s]," % (sym, sym))
-            out.append("                    %s_seg_cycles[s] * %s_PES," % (sym, macro))
+            out.append("                    %s_seg_rows[s] * %s_PES," % (sym, macro))
             out.append("                    %d * %s_PES + %s_seg_offset[s], %du))"
                        % (imem_row, macro, sym, imem_bank))
             out.append("                { cgracc_stub_err++; return; }")

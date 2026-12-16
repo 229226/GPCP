@@ -118,7 +118,9 @@ class Gpcp4x4Emitter(Emitter):
             # 运行期 trip：微码就是一轮，count 由主机按实参写（这里置 0 占位）
             trip = max(dfg.trip_count, 1) if rt_trip is None else 1
             runs = max(schedule.runs, 1) if rt_trip is None else 1
-            total = schedule.per_run_cycles(1)
+            # 微码只放一轮（span 行）；硬件循环靠 loop_ctrl 回跳重复 trip 次，
+            # RTL 的 num_cycles 是"总执行行数"，由主机按 span*trip 传入。
+            total = span
         else:
             step = schedule.ii or span
             trip = schedule.trips_per_run or max(dfg.trip_count, 1)
@@ -169,23 +171,28 @@ class Gpcp4x4Emitter(Emitter):
         启动每一段即可。`parts` 是 [(DFG, Schedule), ...]（已做寄存器分配）。
         """
         grids: list[list[list[int]]] = []
-        cycles: list[int] = []
+        rows: list[int] = []          # 每段 IMEM 行数（装载量）
+        cycles: list[int] = []        # 每段运行拍数（num_cycles）
         loop_ctrls: list[dict | None] = []
         units = 0
         mem_pts: list[tuple[int, str, str, int]] = []
         for i, (dfg, sched) in enumerate(parts):
             grid, total, units, pts, _trip, _runs = self._build(sched, dfg, model)
             grids.append(grid)
-            cycles.append(total)
-            loop_ctrls.append(self.loop_ctrl)
+            rows.append(total)
+            lc = self.loop_ctrl
+            run = (total * (lc["count"] + 1)
+                   if (lc and not lc.get("runtime")) else total)
+            cycles.append(run)
+            loop_ctrls.append(lc)
             mem_pts += [(i, nid, space, addr) for nid, space, addr in pts]
 
         sym = "".join(c if c.isalnum() else "_" for c in name).lower()
         macro = sym.upper()
         offsets, acc = [], 0
-        for c in cycles:
+        for r in rows:
             offsets.append(acc)
-            acc += c * units
+            acc += r * units
         n = len(grids)
 
         lines = [
@@ -194,7 +201,7 @@ class Gpcp4x4Emitter(Emitter):
             f" * 每段拍数 {cycles}，共 {sum(cycles)} 拍；段间数据经 spad 传递。",
             f" * 主机：for (s = 0; s < {macro}_PROG_SEGMENTS; s++) {{",
             f" *         imem_load(base, &{sym}_prog[{sym}_seg_offset[s]],",
-            f" *                   {sym}_seg_cycles[s] * {units});",
+            f" *                   {sym}_seg_rows[s] * {units});",
             f" *         run(base, {sym}_seg_cycles[s]);",
             " *       }",
             " * 编码：pack_inst(op, src_a, src_b, dst, imm)；PE0 在每行 64-bit 槽低 40 位。 */",
@@ -207,6 +214,8 @@ class Gpcp4x4Emitter(Emitter):
             f"#define {macro}_PROG_CYCLES_TOTAL {sum(cycles)}",
             f"#define {macro}_PROG_PES {units}",
             "",
+            f"static const unsigned int {sym}_seg_rows[{n}] = {{"
+            + ", ".join(str(r) for r in rows) + "};",
             f"static const unsigned int {sym}_seg_cycles[{n}] = {{"
             + ", ".join(str(c) for c in cycles) + "};",
             f"static const unsigned int {sym}_seg_offset[{n}] = {{"
@@ -278,21 +287,24 @@ class Gpcp4x4Emitter(Emitter):
         lang = k["lang"]
         sym = _sym(k["name"])
         macro = sym.upper()
-        grids, cycles = [], []
+        grids, rows, cycles = [], [], []
         loop_ctrls: list[dict | None] = []
         units = 0
         mem_pts: list[tuple[int, str, str, int]] = []
         for i, (dfg, sched) in enumerate(k["parts"]):
             grid, total, units, pts, _trip, _runs = self._build(sched, dfg, model)
             grids.append(grid)
-            cycles.append(total)
-            loop_ctrls.append(self.loop_ctrl)
+            rows.append(total)
+            lc = self.loop_ctrl
+            cycles.append(total * (lc["count"] + 1)
+                          if (lc and not lc.get("runtime")) else total)
+            loop_ctrls.append(lc)
             mem_pts += [(i, nid, space, addr) for nid, space, addr in pts]
 
         offsets, acc = [], 0
-        for c in cycles:
+        for r in rows:
             offsets.append(acc)
-            acc += c * units
+            acc += r * units
         n = len(grids)
 
         def words(d: dict) -> int:
@@ -352,6 +364,8 @@ class Gpcp4x4Emitter(Emitter):
             ]
 
         lines += [
+            f"static const unsigned int {sym}_seg_rows[{n}] = {{"
+            + ", ".join(str(r) for r in rows) + "};",
             f"static const unsigned int {sym}_seg_cycles[{n}] = {{"
             + ", ".join(str(c) for c in cycles) + "};",
             f"static const unsigned int {sym}_seg_offset[{n}] = {{"
@@ -471,7 +485,9 @@ class Gpcp4x4Emitter(Emitter):
             "",
             "#include <stdint.h>",
             "",
-            f"#define {macro}_PROG_CYCLES {total}",
+            f"#define {macro}_PROG_ROWS {total}",
+            f"#define {macro}_PROG_CYCLES "
+            f"{total * (loop_ctrl['count'] + 1) if (loop_ctrl and not loop_ctrl.get('runtime')) else total}",
             f"#define {macro}_PROG_RUNS {runs}",
             f"#define {macro}_PROG_TRIPS_PER_RUN {trip}",
             f"#define {macro}_PROG_PES {units}",
