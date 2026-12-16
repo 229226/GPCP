@@ -73,11 +73,15 @@ def _copy(nodes: list[dict]) -> list[dict]:
     return out
 
 
-def _dfg(nodes: list[dict], name: str, trip_count: int = 1) -> DFG:
+def _dfg(nodes: list[dict], name: str, trip_count: int = 1,
+         back_edges=()) -> DFG:
+    from ..ir.dfg import BackEdge as _BE
+    be = tuple(back_edges) if back_edges else ()
     return DFG(name=name, nodes=tuple(
         Node(id=n["id"], op=n["op"], inputs=tuple(n["inputs"]), imm=n.get("imm"),
+             dst=n.get("dst"), unit=n.get("unit"), space=n.get("space"),
              loop_idx=bool(n.get("loop_idx")))
-        for n in nodes), trip_count=max(trip_count, 1))
+        for n in nodes), back_edges=be, trip_count=max(trip_count, 1))
 
 
 def _const_closure(nodes: list[dict], const_addrs) -> dict[str, bool]:
@@ -379,17 +383,33 @@ def _attempt(nodes: list[dict], model, route: bool, scheduler: str, name: str,
 def _attempt_impl(nodes: list[dict], model, route: bool, scheduler: str, name: str,
                   route_base: int = BASE_ROUTE, route_cap: int = 1024,
                   trip_count: int = 1, max_gap: int | None = None,
-                  capmul: float = 1.3, order_mode: str | None = None) -> Part:
+                  capmul: float = 1.3, order_mode: str | None = None,
+                  back_edges=()) -> Part:
     work = _copy(nodes)
-    dfg = _dfg(work, name, trip_count)
+    dfg = _dfg(work, name, trip_count, back_edges)
     fixed = None
     note = ""
     if route:
+        # 路由的拓扑排序不认回边：先把回边输入从"路由视图"里摘掉，排完再补回。
+        # 回边只影响 RecMII（模调度）与合法性 R7，不参与跨 PE 中转。
+        _be = {(e.src, e.dst) for e in (back_edges or ())}
+        _orig = {n["id"]: n for n in work}
+        if _be:
+            work = [dict(n, inputs=[s for s in n["inputs"]
+                                    if (s, n["id"]) not in _be]) for n in work]
         units = coarse_map(work, model, cap_mul=capmul)
         work, fixed, hops = insert_routes(work, model, units, tag=name + "_",
                                           base=route_base, cap=route_cap,
                                           max_gap=max_gap)
-        dfg = _dfg(work, name, trip_count)
+        if _be:
+            for n in work:
+                o = _orig.get(n["id"])
+                if o is None:
+                    continue
+                for src in o["inputs"]:
+                    if (src, n["id"]) in _be and src not in n["inputs"]:
+                        n["inputs"].append(src)
+        dfg = _dfg(work, name, trip_count, back_edges)
         note = "粗映射 + %d 个跨 PE 中转" % hops
     else:
         note = scheduler
@@ -399,7 +419,17 @@ def _attempt_impl(nodes: list[dict], model, route: bool, scheduler: str, name: s
     # 拍数装得下不代表寄存器装得下：先试分配一遍（mesh 支持把肇事 def
     # 推迟到占用者释放之后的小规模重排；list/modulo 失败交上层切段）。
     min_cycle: dict[str, int] = {}
-    if route or scheduler == "mesh":
+    if scheduler == "modulo":
+        # 模调度（带循环携带依赖）：先按 route 插好跨 PE 中转（节点已钉 unit），
+        # 再由 ModuloScheduler 在固定 unit + II 投影下排。route=False 时就是
+        # 纯单 PE/多 PE 无跨连的模调度。
+        try:
+            sched = ModuloScheduler().schedule(dfg, model)
+            allocate(dfg, sched, model)
+            err = None
+        except RegPressureError as e:
+            sched, err = None, e
+    elif route or scheduler == "mesh":
             sched, err = _mesh_alloc(dfg, model, fixed, min_cycle, rounds=8,
                                      order_mode=order_mode)
     else:

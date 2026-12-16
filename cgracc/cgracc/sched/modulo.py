@@ -121,6 +121,11 @@ class ModuloScheduler(Scheduler):
                        if "mem" in model.compute.op(n.op).writes}
         comp = dfg.components(mem_writers) if model.compute.private_registers else {}
         unit_of_comp: dict[str, int] = {}
+        # 上游（coarse_map / insert_routes）钉住的 unit 优先：同一依赖分量
+        # 里只要有一个节点被钉住，整分量就跟着它（递推必须在同一个 PE 内）。
+        for _n in dfg.nodes:
+            if _n.unit is not None and comp:
+                unit_of_comp.setdefault(comp.get(_n.id, ""), _n.unit)
         issue: dict[tuple[int, int], int] = defaultdict(int)
         rd: dict[tuple[int, str, int], set[int]] = defaultdict(set)
         wr: dict[tuple[int, str, int], set[int]] = defaultdict(set)
@@ -159,7 +164,8 @@ class ModuloScheduler(Scheduler):
             is_write = "mem" in model.compute.op(n.op).writes
 
             placed: tuple[int, int] | None = None
-            required = unit_of_comp.get(comp.get(n.id, "")) if comp else None
+            required = (n.unit if n.unit is not None
+                        else (unit_of_comp.get(comp.get(n.id, "")) if comp else None))
             horizon = 4 * ii + model.compute.units + 4
             for cand in range(earliest, earliest + horizon):
                 if latest is not None and cand > latest:
