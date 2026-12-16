@@ -131,10 +131,11 @@ extern "C" int cgracc_target_run_row(uintptr_t base, uint32_t row, uint32_t cycl
     }
     run_cycles(cycles);
     {
-        uint32_t c17 = spad_read(0, 17 >> 6, 17 & 0x3F);
-        uint32_t c16 = spad_read(0, 16 >> 6, 16 & 0x3F);
-        printf("  [seg off=%u row=%u cyc=%u] spad16=%d spad17=%d\n",
-               off, row, cycles, (int)c16, (int)c17);
+        uint32_t c26 = spad_read(0, 26 >> 6, 26 & 0x3F);
+        uint32_t c27 = spad_read(0, 27 >> 6, 27 & 0x3F);
+        uint32_t c28 = spad_read(0, 28 >> 6, 28 & 0x3F);
+        printf("  [seg off=%u row=%u cyc=%u] spad26=%d spad27=%d spad28=%d\n",
+               off, row, cycles, (int)c26, (int)c27, (int)c28);
     }
     return 0;
 }
