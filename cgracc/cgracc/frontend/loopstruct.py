@@ -633,7 +633,15 @@ def reroll_fir(nodes: list[dict], carry_base: int, ptr_base: int, out_base: int)
             {"id": f"off{t}", "op": "add", "inputs": ["ld_xp", f"coff{t}"]},
         ]
         accn = ch[t]                      # group 0 的第 t 个 tap（含 Q 转换）
-        nonadd = [s for s in accn["inputs"] if by_id[s]["op"] != "add"][0]
+        nonadd = None
+        for _s in accn["inputs"]:
+            if by_id[_s]["op"] == "add":
+                continue
+            if _find_mul(_s, by_id) is not None:
+                nonadd = _s
+                break
+        if nonadd is None:
+            raise ValueError("reroll_fir: tap 子树里找不到 mul")
         mul = _find_mul(nonadd, by_id)
         h_ld, x_ld = mul["inputs"][0], mul["inputs"][1]
         cloned, root2 = _clone_tap(nonadd, str(t), by_id, h_ld, x_ld, f"off{t}")
