@@ -14,9 +14,9 @@ set -u
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 SRC=${1:-$ROOT/wlbench/core}
+WLB=$(cd "$(dirname "$SRC")" && pwd)     # wlbench 或 wlbench_cgra
 
 TARGETS=$ROOT/GPCP_RTL/compiler/targets
-WLB=$ROOT/wlbench
 EMIT=${TILED_SWEEP_EMIT:-/tmp/tiled_sweep}
 mkdir -p "$EMIT"
 
@@ -24,10 +24,11 @@ run_one() {
   local f=$1
   cd "$ROOT/cgracc" || return 1
   CGRA_ROUTE_LINK_ONLY=1 CGRA_LINK_ROUTE_CAP=16 CGRA_CUT_FINE=1 \
+  CGRA_CUT_FAST=1 CGRA_UNROLL_THRESHOLD=8000 \
   python3 -m cgracc compile-c --auto --src "$f" \
     --arch gpcp_4x4_tiled --target-path "$TARGETS" \
     --spad-addressing replicate --route --max-prog-words 16384 \
-    -I "$WLB/include" -I "$WLB/core" \
+    -I "$WLB/include" -I "$SRC" \
     --emit-host "$EMIT" --emit-build "$EMIT" 2>&1
 }
 

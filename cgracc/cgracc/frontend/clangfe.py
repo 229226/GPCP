@@ -39,8 +39,12 @@ def gen_ll(src: str, out_ll: str, inc_dir: str = ".",
     # -unroll-runtime=false：运行时次数的循环不要 clang 提前做部分展开（那会把
     # 循环拆成多块）；这类循环由编译器按测试向量上界自己展开。
     # 注意不能用 -unroll-count：它会把运行时循环强制部分展开。
+    # unroll-threshold 越大，IR 越大（实测 wl_fft_cgra：100000 -> 13.8MB，
+    # 8000 -> 1.1MB，下游按函数建 DFG 的成本随之爆炸）。可用
+    # CGRA_UNROLL_THRESHOLD 调小以压低编译时间，代价是超大循环不再全展开。
+    _thr = os.environ.get("CGRA_UNROLL_THRESHOLD", "100000")
     opt = ["-O2", "-mllvm", "-unroll-runtime=false",
-           "-mllvm", "-unroll-threshold=100000",
+           "-mllvm", "-unroll-threshold=%s" % _thr,
            "-fno-vectorize", "-fno-slp-vectorize"]
     if os.name == "nt":
         cmd = ["wsl", "-e", "clang", "-S", "-emit-llvm"] + opt + _inc_flags(inc_dir, includes) + [

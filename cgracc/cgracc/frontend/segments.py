@@ -909,9 +909,9 @@ def split_into_runs(nodes: list[dict], model, route: bool = True,
             return True
         return False
 
-    def _try(nr: int, gap: int | None, mul: float, ord_: str) -> None:
+    def _try(nr: int, gap: int | None, mul: float, ord_: str) -> bool:
         if _expired():
-            return
+            return False
         try:
             cand = _split_into_runs_gap(
                 nodes, model, route, scheduler, name, const_addrs,
@@ -919,29 +919,41 @@ def split_into_runs(nodes: list[dict], model, route: bool = True,
                 deadline=deadline)
         except SearchBudgetExceeded:
             state["timed_out"] = True
-            return
+            return False
         except _CutBudgetExceeded:
             state["timed_out"] = True
-            return
+            return False
         except RuntimeError as e:
             state["last_err"] = e
-            return
+            return False
         best = state["best"]
         if best is None or sum(p.cycles for p in cand) < sum(p.cycles for p in best):
             state["best"] = cand
+        return True
 
+    _fast = __import__("os").environ.get("CGRA_CUT_FAST") == "1"
     # 第一层：每种放置顺序的默认档（gap=None,capmul=1.3），对无路由/硬件循环
     # 也生效——mesh 的 cp（关键路径优先）顺序对宽图/归约树明显更省拍，dfs 兜底。
+    _any_ok = False
     for _ord in _orders:
-        _try(n_regions, None, 1.3, _ord)
+        _any_ok = _try(n_regions, None, 1.3, _ord) or _any_ok
+    # FAST：两种放置顺序的默认档都试完（2 次），能装下就返回，不再跑 143 档取优。
+    if _fast and _any_ok and state["best"] is not None:
+        return state["best"]
     if route and trip_count <= 1 and not state["timed_out"]:
+        # FAST 只扫 6×2 档；完整模式扫 18×4 档（QoR 取优，代价高）
+        _muls = ((0.05, 0.15, 0.3, 0.5, 1.0, 1.6) if _fast else
+                 (0.02, 0.03, 0.05, 0.08, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35,
+                  0.4, 0.5, 0.55, 0.7, 0.85, 1.0, 1.3, 1.6))
+        _gaps = ((None, 4) if _fast else (None, 3, 4, 8))
         for _ord in _orders:
-            for _mul in (0.02, 0.03, 0.05, 0.08, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35,
-                         0.4, 0.5, 0.55, 0.7, 0.85, 1.0, 1.3, 1.6):
-                for _gap in (None, 3, 4, 8):
+            for _mul in _muls:
+                for _gap in _gaps:
                     if _mul == 1.3 and _gap is None:
                         continue                    # 默认档已作为基线
-                    _try(n_regions, _gap, _mul, _ord)
+                    _ok = _try(n_regions, _gap, _mul, _ord)
+                    if _fast and _ok:
+                        return state["best"]        # 找到可行即停
                     if state["timed_out"]:
                         break
                 if state["timed_out"]:
