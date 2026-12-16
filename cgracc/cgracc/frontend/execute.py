@@ -55,14 +55,19 @@ def execute(nodes, spad, trace=None, trip_count=1):
         for nid in order:
             n = by_id[nid]
             op = n["op"]
-            ins = [vals[s] for s in n["inputs"]]
             imm = n.get("imm")
+            ins = [(_s32(imm or 0) if s == "imm" else vals[s])
+                   for s in n["inputs"]]
             if n.get("loop_idx") and op in ("ld", "st"):
                 imm = (imm & ~0x4000) + it
             if op == "ld":
-                v = _s32(spad.get(imm, 0))
+                _a = (ins[0] if n.get("indirect") else imm)
+                v = _s32(spad.get(int(_a) & 0xFFFF, 0))
             elif op == "st":
-                spad[imm] = _s32(ins[0])
+                if n.get("indirect"):
+                    spad[int(ins[1]) & 0xFFFF] = _s32(ins[0])
+                else:
+                    spad[imm] = _s32(ins[0])
                 v = 0
             elif op == "add":
                 v = _s32(ins[0] + ins[1])

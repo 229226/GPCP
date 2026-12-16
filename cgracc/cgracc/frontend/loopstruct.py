@@ -409,3 +409,112 @@ def to_branch_loop(plan: "LoopPlan", ptr_a: int, ptr_b: int) -> "LoopPlan":
         _n["unit"] = 0            # 单 PE：私有 spad 与 HAL 上传都按 tile0
     return LoopPlan(body=body, back_edges=[], carry_addr=carry, trip=plan.trip,
                     prologue=pro, epilogue=list(plan.epilogue), jump=True)
+
+
+def _all_chains(nodes: list[dict]) -> list[list[dict]]:
+    """找出所有「单输入是 add」的累加链，按长度降序返回。"""
+    by_id = {n["id"]: n for n in nodes}
+    add_ids = {n["id"] for n in nodes if n["op"] == "add"}
+    nxt: dict[str, dict] = {}
+    roots: list[dict] = []
+    for n in nodes:
+        if n["id"] not in add_ids:
+            continue
+        ain = [s for s in n["inputs"] if s in add_ids]
+        if not ain:
+            roots.append(n)
+        elif len(ain) == 1:
+            nxt[ain[0]] = n
+    out = []
+    for r in roots:
+        ch = [r]
+        cur = r["id"]
+        seen = {cur}
+        while cur in nxt and nxt[cur]["id"] not in seen:
+            cur = nxt[cur]["id"]
+            seen.add(cur)
+            ch.append(by_id[cur])
+        if len(ch) >= 2:
+            out.append(ch)
+    out.sort(key=len, reverse=True)
+    return out
+
+
+def reroll_multi(nodes: list[dict], carry_base: int, ptr_base: int,
+                 out_base: int):
+    """多累加器归约卷回：每条链一个 spad 携带槽 + 一对指针，共享 trip。
+
+    返回 jump=True 的 LoopPlan（分支循环形态），body 处理所有链，epilogue
+    每条链写一个输出字（out_base + k）。
+    """
+    chains = _all_chains(nodes)
+    if len(chains) < 2:
+        raise ValueError("reroll_multi: 少于两条累加链")
+    by_id = {n["id"]: n for n in nodes}
+    infos = []
+    trip = None
+    for ch in chains:
+        ch_ids = {x["id"] for x in ch}
+        strides = []
+        for accn in ch:
+            mul_ins = [s for s in accn["inputs"]
+                       if by_id.get(s, {}).get("op") == "mul"]
+            if len(mul_ins) != 1:
+                raise ValueError("reroll_multi: 累加节点形态不符")
+            t = by_id[mul_ins[0]]
+            lds = [by_id[s] for s in t["inputs"]]
+            if len(lds) != 2 or any(x["op"] != "ld" for x in lds):
+                raise ValueError("reroll_multi: 乘数不是两条 ld")
+            strides.append((lds[0]["imm"], lds[1]["imm"]))
+        a0, b0 = strides[0]
+        for k, (a, b) in enumerate(strides):
+            if a != a0 + k or b != b0 + k:
+                raise ValueError("reroll_multi: 地址步长不是 +1")
+        # 该链上的 mul 必须全部被链消费（不允许尾轮改写）
+        chain_muls = {by_id[s]["id"] for accn in ch for s in accn["inputs"]
+                      if by_id.get(s, {}).get("op") == "mul"}
+        if trip is None:
+            trip = len(ch)
+        elif trip != len(ch):
+            raise ValueError("reroll_multi: 各链 trip 不一致")
+        infos.append({"a0": a0, "b0": b0, "trip": len(ch)})
+
+    body: list[dict] = []
+    pro: list[dict] = []
+    epi: list[dict] = []
+    for k, inf in enumerate(infos):
+        ca, cb = ptr_base + 2 * k, ptr_base + 2 * k + 1
+        carry = carry_base + k
+        body += [
+            {"id": f"ld_pa{k}", "op": "ld", "inputs": [], "imm": ca, "space": "spad"},
+            {"id": f"ld_pb{k}", "op": "ld", "inputs": [], "imm": cb, "space": "spad"},
+            {"id": f"one_a{k}", "op": "mov", "inputs": ["imm"], "imm": 1},
+            {"id": f"one_b{k}", "op": "mov", "inputs": ["imm"], "imm": 1},
+            {"id": f"lda{k}", "op": "ld", "inputs": [f"ld_pa{k}"], "indirect": True},
+            {"id": f"ldb{k}", "op": "ld", "inputs": [f"ld_pb{k}"], "indirect": True},
+            {"id": f"mul{k}", "op": "mul", "inputs": [f"lda{k}", f"ldb{k}"]},
+            {"id": f"carry_ld{k}", "op": "ld", "inputs": [], "imm": carry, "space": "spad"},
+            {"id": f"acc{k}", "op": "add", "inputs": [f"carry_ld{k}", f"mul{k}"]},
+            {"id": f"carry_st{k}", "op": "st", "inputs": [f"acc{k}"], "imm": carry, "space": "spad"},
+            {"id": f"inc_pa{k}", "op": "add", "inputs": [f"ld_pa{k}", f"one_a{k}"]},
+            {"id": f"st_pa{k}", "op": "st", "inputs": [f"inc_pa{k}"], "imm": ca, "space": "spad"},
+            {"id": f"inc_pb{k}", "op": "add", "inputs": [f"ld_pb{k}", f"one_b{k}"]},
+            {"id": f"st_pb{k}", "op": "st", "inputs": [f"inc_pb{k}"], "imm": cb, "space": "spad"},
+        ]
+        pro += [
+            {"id": f"mov_a{k}", "op": "mov", "inputs": ["imm"], "imm": inf["a0"]},
+            {"id": f"st_pa0_{k}", "op": "st", "inputs": [f"mov_a{k}"], "imm": ca, "space": "spad"},
+            {"id": f"mov_b{k}", "op": "mov", "inputs": ["imm"], "imm": inf["b0"]},
+            {"id": f"st_pb0_{k}", "op": "st", "inputs": [f"mov_b{k}"], "imm": cb, "space": "spad"},
+            {"id": f"zero{k}", "op": "mov", "inputs": ["imm"], "imm": 0},
+            {"id": f"st_c0_{k}", "op": "st", "inputs": [f"zero{k}"], "imm": carry, "space": "spad"},
+        ]
+        epi += [
+            {"id": f"epi_ld{k}", "op": "ld", "inputs": [], "imm": carry, "space": "spad"},
+            {"id": f"epi_st{k}", "op": "st", "inputs": [f"epi_ld{k}"],
+             "imm": out_base + k, "space": "spad"},
+        ]
+    for n in body:
+        n["unit"] = 0
+    return LoopPlan(body=body, back_edges=[], carry_addr=carry_base,
+                    trip=trip, prologue=pro, epilogue=epi, jump=True)

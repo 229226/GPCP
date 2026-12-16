@@ -247,3 +247,46 @@ class TestAccIdSanitize(unittest.TestCase):
         w = emt._encode(by[st.id], by, sched, 0, model)
         self.assertLess(em.unpack_inst(w)["src_a"], 16,
                         "ST 的源必须是寄存器 rN，不能是 acc/link 选择子")
+
+
+class TestMultiAccum(unittest.TestCase):
+    def test_two_chains_equivalent(self):
+        from cgracc.frontend.loopstruct import reroll_multi
+        K = 3
+        A0, B0, C0, D0 = 0, 8, 32, 40
+        CA, CB, PB, OUT = 100, 101, 102, 16
+        nodes = [{"id": "i0", "op": "mov", "inputs": ["imm"], "imm": 0},
+                 {"id": "i1", "op": "mov", "inputs": ["imm"], "imm": 0}]
+        pa, pb = "i0", "i1"
+        for k in range(K):
+            nodes += [
+                {"id": f"la{k}", "op": "ld", "inputs": [], "imm": A0 + k, "space": "spad"},
+                {"id": f"lb{k}", "op": "ld", "inputs": [], "imm": B0 + k, "space": "spad"},
+                {"id": f"ma{k}", "op": "mul", "inputs": [f"la{k}", f"lb{k}"]},
+                {"id": f"aa{k}", "op": "add", "inputs": [pa, f"ma{k}"]},
+                {"id": f"lc{k}", "op": "ld", "inputs": [], "imm": C0 + k, "space": "spad"},
+                {"id": f"ld{k}", "op": "ld", "inputs": [], "imm": D0 + k, "space": "spad"},
+                {"id": f"mb{k}", "op": "mul", "inputs": [f"lc{k}", f"ld{k}"]},
+                {"id": f"ab{k}", "op": "add", "inputs": [pb, f"mb{k}"]},
+            ]
+            pa, pb = f"aa{k}", f"ab{k}"
+        nodes += [{"id": "s0", "op": "st", "inputs": [pa], "imm": OUT, "space": "spad"},
+                  {"id": "s1", "op": "st", "inputs": [pb], "imm": OUT + 1, "space": "spad"}]
+        plan = reroll_multi(nodes, CA, PB, OUT)
+        self.assertEqual(plan.trip, K)
+
+        def mk():
+            sp = {}
+            for i in range(K):
+                sp[A0 + i] = i + 1
+                sp[B0 + i] = 2 * (i + 1)
+                sp[C0 + i] = i + 2
+                sp[D0 + i] = 3 * (i + 2)
+            return sp
+
+        sp_ref = mk(); execute(nodes, sp_ref)
+        sp = mk(); execute(plan.prologue, sp)
+        execute(plan.body, sp, trip_count=plan.trip)
+        execute(plan.epilogue, sp)
+        self.assertEqual(sp[OUT], sp_ref[OUT])
+        self.assertEqual(sp[OUT + 1], sp_ref[OUT + 1])

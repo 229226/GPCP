@@ -168,6 +168,13 @@ def _loop_struct_parts(lang, model, name):
     if carry >= sp.words_per_tile:
         return None
     out_addr = min(lang.outputs.values())
+    from .frontend.loopstruct import _all_chains, reroll_multi
+    if len(_all_chains(lang.nodes)) >= 2:
+        if carry + 6 >= sp.words_per_tile:
+            return None
+        plan = reroll_multi(lang.nodes, carry, carry + 2, out_addr)
+        parts = [Part([], dfg, sched, "") for dfg, sched in loop_parts(plan, model)]
+        return parts if len(parts) == 3 else None
     plan = reroll_reduction(lang.nodes, carry, out_addr)
     import os as _os
     if _os.environ.get("CGRA_BRANCH_LOOP") == "1":
