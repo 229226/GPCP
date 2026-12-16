@@ -578,7 +578,8 @@ def _clone_tap(root: str, tag: str, by_id: dict, h_ld: str, x_ld: str,
     return out, rec(root)
 
 
-def reroll_fir(nodes: list[dict], carry_base: int, ptr_base: int, out_base: int):
+def reroll_fir(nodes: list[dict], carry_base: int, ptr_base: int, out_base: int,
+               scales: dict | None = None, out_q: int | None = None):
     """FIR（固定系数）卷回：每次迭代 K 个 tap，x 侧按步长 S 前进。
 
     识别形态：累加链上第 k 个 mul 的 h 地址按 0..K-1 循环重复，
@@ -632,6 +633,17 @@ def reroll_fir(nodes: list[dict], carry_base: int, ptr_base: int, out_base: int)
             {"id": f"coff{t}", "op": "mov", "inputs": ["imm"], "imm": t * S},
             {"id": f"off{t}", "op": "add", "inputs": ["ld_xp", f"coff{t}"]},
         ]
+        if scales is not None:
+            # loop-invariant Q：不克隆原展开链的位置相关转换，固定
+            # h(Qa)*x(Qb) -> 乘积 Q=Qa+Qb，累加保持该 Q。
+            body += [
+                {"id": f"ldh{t}", "op": "ld", "inputs": [], "imm": t, "space": "spad"},
+                {"id": f"ldx{t}", "op": "ld", "inputs": [f"off{t}"], "indirect": True},
+                {"id": f"mul{t}", "op": "mul", "inputs": [f"ldh{t}", f"ldx{t}"]},
+                {"id": f"add{t}", "op": "add", "inputs": [acc_prev, f"mul{t}"]},
+            ]
+            acc_prev = f"add{t}"
+            continue
         accn = ch[t]                      # group 0 的第 t 个 tap（含 Q 转换）
         nonadd = None
         for _s in accn["inputs"]:
@@ -660,10 +672,26 @@ def reroll_fir(nodes: list[dict], carry_base: int, ptr_base: int, out_base: int)
         {"id": "zero", "op": "mov", "inputs": ["imm"], "imm": 0},
         {"id": "st_c0", "op": "st", "inputs": ["zero"], "imm": carry, "space": "spad"},
     ]
-    epi = [
-        {"id": "epi_ld", "op": "ld", "inputs": [], "imm": carry, "space": "spad"},
-        {"id": "epi_st", "op": "st", "inputs": ["epi_ld"], "imm": out_base, "space": "spad"},
-    ]
+    if scales is not None and out_q is not None:
+        qa = int(scales.get(0, 15))
+        qb = int(scales.get(x0, 15))
+        sh = qa + qb - int(out_q)
+        epi = [{"id": "epi_ld", "op": "ld", "inputs": [], "imm": carry, "space": "spad"}]
+        if sh > 0:
+            epi.append({"id": "epi_sh", "op": "shr", "inputs": ["epi_ld"], "imm": sh})
+            src = "epi_sh"
+        elif sh < 0:
+            epi.append({"id": "epi_sh", "op": "shl", "inputs": ["epi_ld"], "imm": -sh})
+            src = "epi_sh"
+        else:
+            src = "epi_ld"
+        epi.append({"id": "epi_st", "op": "st", "inputs": [src], "imm": out_base,
+                    "space": "spad"})
+    else:
+        epi = [
+            {"id": "epi_ld", "op": "ld", "inputs": [], "imm": carry, "space": "spad"},
+            {"id": "epi_st", "op": "st", "inputs": ["epi_ld"], "imm": out_base, "space": "spad"},
+        ]
     for n in body:
         n["unit"] = 0
     return LoopPlan(body=body, back_edges=[], carry_addr=carry, trip=trip,

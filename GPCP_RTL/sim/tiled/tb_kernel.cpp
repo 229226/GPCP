@@ -165,13 +165,13 @@ int main(int argc, char **argv) {
     dut->rst_n = 1;
     tick_n(2);
 
-    double a[4], b[4], c[4], d[4], out[2] = {-1, -1};
-    for (int i = 0; i < 4; i++) { a[i] = b[i] = c[i] = d[i] = 0.5; }
-    dot2(a, b, c, d, out);
-    double e0 = 0, e1 = 0;
-    for (int i = 0; i < 4; i++) { e0 += a[i] * b[i]; e1 += c[i] * d[i]; }
-    printf("RTL out0=%.8f exp0=%.8f  out1=%.8f exp1=%.8f\n", out[0], e0, out[1], e1);
-    double d0 = out[0] > e0 ? out[0] - e0 : e0 - out[0];
-    double d1 = out[1] > e1 ? out[1] - e1 : e1 - out[1];
-    return (d0 < 1e-3 && d1 < 1e-3) ? 0 : 1;
+    double h[3], x[24], out = -1;
+    for (int i = 0; i < 3; i++) h[i] = 0.01 * (i + 1);
+    for (int i = 0; i < 24; i++) x[i] = 0.01 * (i + 1);
+    fir4(h, x, &out);
+    double exp = 0;
+    for (int g = 0; g < 4; g++)
+        for (int k = 0; k < 3; k++) exp += h[k] * x[2 * (g * 3 + k)];
+    printf("RTL out=%.6f exp=%.6f diff=%.2e\n", out, exp, out > exp ? out - exp : exp - out);
+    return (out > exp ? out - exp : exp - out) < 1e-3 ? 0 : 1;
 }

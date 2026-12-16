@@ -175,6 +175,17 @@ def _loop_struct_parts(lang, model, name):
         plan = reroll_multi(lang.nodes, carry, carry + 2, out_addr)
         parts = [Part([], dfg, sched, "") for dfg, sched in loop_parts(plan, model)]
         return parts if len(parts) == 3 else None
+    # FIR（多 tap + 步长）：Q 归一化版本，trip>=2 才算真循环
+    try:
+        from .frontend.loopstruct import reroll_fir
+        if carry + 2 < sp.words_per_tile:
+            fp = reroll_fir(lang.nodes, carry, carry + 1, out_addr,
+                            scales=lang.scales, out_q=lang.scales.get(out_addr, 0))
+            if fp.trip >= 2:
+                parts = [Part([], dfg, sched, "") for dfg, sched in loop_parts(fp, model)]
+                return parts if len(parts) == 3 else None
+    except Exception:
+        pass
     plan = reroll_reduction(lang.nodes, carry, out_addr)
     import os as _os
     if _os.environ.get("CGRA_BRANCH_LOOP") == "1":

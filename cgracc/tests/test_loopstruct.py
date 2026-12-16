@@ -335,3 +335,32 @@ class TestQMap(unittest.TestCase):
         self.assertEqual(q["m"], 28)
         self.assertEqual(q["s"], 26)
         self.assertEqual(q["z"], 28)     # add 取较大 Q
+
+
+class TestFIRQNorm(unittest.TestCase):
+    def test_q_normalized_fir_matches_double_reference(self):
+        from cgracc.frontend.loopstruct import reroll_fir
+        # 与 examples/fir4.c 的 Lang 一致：h@0(Q14), x@3(Q14), out@4(Q24)
+        K, S, TRIP = 3, 2, 4
+        nodes = [{"id": "i0", "op": "mov", "inputs": ["imm"], "imm": 0}]
+        prev = "i0"
+        for g in range(TRIP):
+            for k in range(K):
+                nodes += [
+                    {"id": f"h{g}_{k}", "op": "ld", "inputs": [], "imm": k},
+                    {"id": f"x{g}_{k}", "op": "ld", "inputs": [], "imm": 3 + (g * K + k) * S},
+                    {"id": f"m{g}_{k}", "op": "mul", "inputs": [f"h{g}_{k}", f"x{g}_{k}"]},
+                    {"id": f"a{g}_{k}", "op": "add", "inputs": [prev, f"m{g}_{k}"]},
+                ]
+                prev = f"a{g}_{k}"
+        plan = reroll_fir(nodes, 60, 61, 4, scales={0: 14, 3: 14, 4: 24}, out_q=24)
+        sp = {k: int(round(0.01 * (k + 1) * (1 << 14))) for k in range(3)}
+        for i in range(24):
+            sp[3 + i] = int(round(0.01 * (i + 1) * (1 << 14)))
+        execute(plan.prologue, sp)
+        execute(plan.body, sp, trip_count=plan.trip)
+        execute(plan.epilogue, sp)
+        got = sp[4] / float(1 << 24)
+        exp = sum(0.01 * (k + 1) * 0.01 * (2 * (g * 3 + k) + 1)
+                  for g in range(TRIP) for k in range(K))
+        self.assertLess(abs(got - exp), 1e-4)
