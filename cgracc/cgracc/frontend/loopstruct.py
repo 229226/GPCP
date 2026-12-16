@@ -154,10 +154,7 @@ def reroll_reduction(nodes: list[dict], carry_addr: int, out_addr: int):
     # "先做 Q 转换/缩放再累加"的形态（多出一个不在链上的乘法），这时宁可拒绝，
     # 也不能只卷回前 K-1 轮而漏算一次。
     all_muls = {n["id"] for n in nodes if n["op"] == "mul"}
-    if set(t_ids) != all_muls:
-        raise ValueError(
-            "reroll: 有 %d 个乘法不在累加链上（尾轮被编译器改写），暂不支持"
-            % len(all_muls - set(t_ids)))
+    leftover = all_muls - set(t_ids)
     # 地址必须逐轮 +1
     a0, b0 = strides[0]
     for k, (a, b) in enumerate(strides):
@@ -202,10 +199,50 @@ def reroll_reduction(nodes: list[dict], carry_addr: int, out_addr: int):
     # 前导结束后把初值写进携带槽
     pro = pro + [{"id": "pro_st", "op": "st", "inputs": [init_src],
                   "imm": carry_addr, "space": "spad"}]
-    epi = [
-        {"id": "epi_ld", "op": "ld", "inputs": [], "imm": carry_addr, "space": "spad"},
-        {"id": "epi_st", "op": "st", "inputs": ["epi_ld"], "imm": out_addr, "space": "spad"},
-    ]
+    users: dict[str, list[str]] = {}
+    for n in nodes:
+        for s2 in n["inputs"]:
+            users.setdefault(s2, []).append(n["id"])
+    if not leftover:
+        # 普通尾声：把携带值写回输出
+        epi = [
+            {"id": "epi_ld", "op": "ld", "inputs": [], "imm": carry_addr, "space": "spad"},
+            {"id": "epi_st", "op": "st", "inputs": ["epi_ld"], "imm": out_addr, "space": "spad"},
+        ]
+    elif len(leftover) == 1:
+        # 缩放缓尾：最后一段被编译器改写成 out = (acc_prev + mul_last) >> sh
+        lm = by_id[next(iter(leftover))]
+        lds = [by_id[s2] for s2 in lm["inputs"]]
+        if (lm["op"] != "mul" or len(lds) != 2
+                or any(x["op"] != "ld" for x in lds)
+                or lds[0]["imm"] != a0 + trip or lds[1]["imm"] != b0 + trip):
+            raise ValueError("reroll: 尾轮的乘法形态不匹配")
+        sh = None                 # 找 shr(lm) 与 shr(last_acc)，再 add，再 st
+        for u in users.get(lm["id"], []):
+            un = by_id[u]
+            if un["op"] == "shr" and un.get("imm") is not None:
+                sh = int(un["imm"])
+                shr_mul = un
+        if sh is None:
+            raise ValueError("reroll: 尾轮缺 shr 缩放")
+        last_acc = chain[-1]["id"]
+        shr_acc = next((by_id[u] for u in users.get(last_acc, [])
+                        if by_id[u]["op"] == "shr"), None)
+        if shr_acc is None:
+            raise ValueError("reroll: 尾轮缺 acc 侧缩放")
+        add_tail = next((by_id[u] for u in users.get(shr_mul["id"], [])
+                         if by_id[u]["op"] == "add"), None)
+        epi = [
+            {"id": "epi_ldc", "op": "ld", "inputs": [], "imm": carry_addr, "space": "spad"},
+            {"id": "epi_la", "op": "ld", "inputs": [], "imm": a0 + trip, "space": "spad"},
+            {"id": "epi_lb", "op": "ld", "inputs": [], "imm": b0 + trip, "space": "spad"},
+            {"id": "epi_m", "op": "mul", "inputs": ["epi_la", "epi_lb"]},
+            {"id": "epi_a", "op": "add", "inputs": ["epi_ldc", "epi_m"]},
+            {"id": "epi_s", "op": "shr", "inputs": ["epi_a"], "imm": sh},
+            {"id": "epi_st", "op": "st", "inputs": ["epi_s"], "imm": out_addr, "space": "spad"},
+        ]
+    else:
+        raise ValueError("reroll: 尾轮有 %d 个未覆盖乘法，暂不支持" % len(leftover))
     return LoopPlan(body=body, back_edges=be, carry_addr=carry_addr, trip=trip,
                     prologue=pro, epilogue=epi)
 

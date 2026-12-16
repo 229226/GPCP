@@ -151,3 +151,43 @@ class TestEmitSegments(unittest.TestCase):
         cyc = dict(re.findall(r"#define DOT_(\w+)_PROG_CYCLES (\d+)", header))
         self.assertIn("BODY", cyc)
         self.assertGreater(int(cyc["BODY"]), 0)
+
+
+class TestRealDot8(unittest.TestCase):
+    """真实 clang 输出（examples/dot8.c 的 dot8_plain）：卷回后与展开执行对拍。"""
+
+    def test_dot8_plain_reroll_equivalent(self):
+        import os
+        from cgracc.clic import _lower_with_cases
+        from cgracc.frontend.loopstruct import reroll_reduction
+        old = os.environ.get("CGRA_NO_UNROLL")
+        os.environ["CGRA_NO_UNROLL"] = "1"
+        try:
+            lang = _lower_with_cases(str(CGRA / "examples" / "dot8.c"),
+                                     "dot8_plain", "", None, None, "",
+                                     includes=[str(CGRA / "examples")],
+                                     max_unroll=64, hw_loop=False)
+        except Exception as e:                     # 没有 clang/WSL 时跳过
+            self.skipTest("clang 不可用：%s" % e)
+        finally:
+            if old is None:
+                os.environ.pop("CGRA_NO_UNROLL", None)
+            else:
+                os.environ["CGRA_NO_UNROLL"] = old
+        out = list(lang.outputs.values())[0]
+        plan = reroll_reduction(lang.nodes, 100, out)
+
+        def mk():
+            sp = {}
+            for a, v in lang.consts.items():
+                sp[a] = int(round(v * (1 << lang.scales.get(a, 0))))
+            for i in range(8):
+                sp[0 + i] = i + 1
+                sp[8 + i] = 2 * (i + 1)
+            return sp
+
+        sp_ref = mk(); execute(lang.nodes, sp_ref)
+        sp = mk(); execute(plan.prologue, sp)
+        execute(plan.body, sp, trip_count=plan.trip)
+        execute(plan.epilogue, sp)
+        self.assertEqual(sp[out], sp_ref[out], "真实内核卷回与展开不一致")
