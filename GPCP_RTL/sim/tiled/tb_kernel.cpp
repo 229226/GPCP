@@ -130,6 +130,12 @@ extern "C" int cgracc_target_run_row(uintptr_t base, uint32_t row, uint32_t cycl
         load_inst((int)(k % 16), (int)(k / 16), it->second[k]);
     }
     run_cycles(cycles);
+    {
+        uint32_t c17 = spad_read(0, 17 >> 6, 17 & 0x3F);
+        uint32_t c16 = spad_read(0, 16 >> 6, 16 & 0x3F);
+        printf("  [seg off=%u row=%u cyc=%u] spad16=%d spad17=%d\n",
+               off, row, cycles, (int)c16, (int)c17);
+    }
     return 0;
 }
 

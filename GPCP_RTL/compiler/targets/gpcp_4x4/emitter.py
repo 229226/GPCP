@@ -201,7 +201,8 @@ class Gpcp4x4Emitter(Emitter):
             rows.append(total)
             lc = self.loop_ctrl
             if getattr(dfg, "jump", False):
-                run = total * max(int(dfg.trip_count), 1)   # 分支循环跑 trip 轮
+                # 分支循环：每轮回跳有 1 拍取指气泡，故 trip*(rows+1)
+                run = (total + 1) * max(int(dfg.trip_count), 1)
             else:
                 run = (total * (lc["count"] + 1)
                        if (lc and not lc.get("runtime")) else total)
@@ -319,7 +320,7 @@ class Gpcp4x4Emitter(Emitter):
             rows.append(total)
             lc = self.loop_ctrl
             if getattr(dfg, "jump", False):
-                cycles.append(total * max(int(dfg.trip_count), 1))
+                cycles.append((total + 1) * max(int(dfg.trip_count), 1))
             else:
                 cycles.append(total * (lc["count"] + 1)
                               if (lc and not lc.get("runtime")) else total)
