@@ -550,6 +550,34 @@ def _find_mul(root: str, by_id: dict, depth: int = 4):
     return None
 
 
+def _clone_tap(root: str, tag: str, by_id: dict, h_ld: str, x_ld: str,
+               off_id: str):
+    """克隆一个 tap 的表达式子树；h 的 ld 保持直接地址，x 的 ld 换成
+    [指针+偏移] 的间接读。返回 (新节点列表, 新根 id)。"""
+    out: list[dict] = []
+
+    def rec(nid: str) -> str:
+        if nid == x_ld:
+            nn = {"id": "t%s_x" % tag, "op": "ld", "inputs": [off_id], "indirect": True}
+            out.append(nn)
+            return nn["id"]
+        if nid == h_ld:
+            n = by_id[nid]
+            nn = {"id": "t%s_h" % tag, "op": "ld", "inputs": [], "imm": n["imm"],
+                  "space": "spad"}
+            out.append(nn)
+            return nn["id"]
+        n = by_id[nid]
+        ins = [rec(s) if s in by_id else s for s in n["inputs"]]
+        nn = dict(n)
+        nn["id"] = "t%s_%s" % (tag, nid)
+        nn["inputs"] = ins
+        out.append(nn)
+        return nn["id"]
+
+    return out, rec(root)
+
+
 def reroll_fir(nodes: list[dict], carry_base: int, ptr_base: int, out_base: int):
     """FIR（固定系数）卷回：每次迭代 K 个 tap，x 侧按步长 S 前进。
 
@@ -601,13 +629,16 @@ def reroll_fir(nodes: list[dict], carry_base: int, ptr_base: int, out_base: int)
     acc_prev = "carry_ld"
     for t in range(K):
         body += [
-            {"id": f"ldh{t}", "op": "ld", "inputs": [], "imm": t, "space": "spad"},
             {"id": f"coff{t}", "op": "mov", "inputs": ["imm"], "imm": t * S},
             {"id": f"off{t}", "op": "add", "inputs": ["ld_xp", f"coff{t}"]},
-            {"id": f"ldx{t}", "op": "ld", "inputs": [f"off{t}"], "indirect": True},
-            {"id": f"mul{t}", "op": "mul", "inputs": [f"ldh{t}", f"ldx{t}"]},
-            {"id": f"add{t}", "op": "add", "inputs": [acc_prev, f"mul{t}"]},
         ]
+        accn = ch[t]                      # group 0 的第 t 个 tap（含 Q 转换）
+        nonadd = [s for s in accn["inputs"] if by_id[s]["op"] != "add"][0]
+        mul = _find_mul(nonadd, by_id)
+        h_ld, x_ld = mul["inputs"][0], mul["inputs"][1]
+        cloned, root2 = _clone_tap(nonadd, str(t), by_id, h_ld, x_ld, f"off{t}")
+        body += cloned
+        body += [{"id": f"add{t}", "op": "add", "inputs": [acc_prev, root2]}]
         acc_prev = f"add{t}"
     body += [
         {"id": "carry_st", "op": "st", "inputs": [acc_prev], "imm": carry, "space": "spad"},
