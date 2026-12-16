@@ -3614,25 +3614,6 @@ def lower_function(sig: str, body: list[str], name: str,
         lang.output_words[key] = max(
             max_idx.get(key, 0) + 1, struct_words.get(key, 0),
             (inwords or {}).get(key, 0))
-    # 输出区不能压在输入区上：早期布局用 max_idx 估输入长度，遇到运行期下标
-    # （如 x[p]）会估成 1 个字，后面的输出就落进输入区间。这里按最终
-    # input_words 重定位输出区，并只重写写该区的 st（ld 不动）。
-    _in_end = max((b + lang.input_words.get(k, 0)
-                   for k, b in lang.inputs.items()), default=0)
-    for key, b in list(lang.outputs.items()):
-        ow = lang.output_words.get(key, 1)
-        if b < _in_end:
-            delta = _in_end - b
-            for _n in lang.nodes:
-                if (_n.get("op") == "st" and _n.get("space") == "spad"
-                        and _n.get("imm") is not None
-                        and b <= _n["imm"] < b + ow):
-                    _n["imm"] = _n["imm"] + delta
-            for _a in list(lang.scales):
-                if b <= _a < b + ow:
-                    lang.scales[_a + delta] = lang.scales.pop(_a)
-            lang.outputs[key] = b + delta
-            _in_end = b + delta + ow
     lang.scalars.update(scalar_addr)
 
     # 纯 i32 字段的结构体：C 布局与 spad 字一一对应，主机可以按字整块搬运
