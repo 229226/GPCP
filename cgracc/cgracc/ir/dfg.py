@@ -26,6 +26,7 @@ class Node:
     unit: int | None = None           # 钉到指定 PE；私有 SPAD 下地址属于该 tile，必须钉
     loop_idx: bool = False            # ld/st 地址随硬件循环迭代号平移（仅 ld/st 有意义）
     indirect: bool = False            # ld/st 地址来自操作数寄存器（ISA imm[13]=1）
+    link_hop: bool = False            # link-only 路由的跨 PE 逐跳 mov（时序必须精确）
 
     @property
     def indirect_mem(self) -> bool:
@@ -46,6 +47,8 @@ class Node:
             d["loop_idx"] = True
         if self.indirect and self.op in ("ld", "st"):
             d["indirect"] = True
+        if self.link_hop:
+            d["link_hop"] = True
         return d
 
 
@@ -87,6 +90,7 @@ class DFG:
                 # 间接 ld/st 的判别形状（无立即数地址）是等价的，因此兜底推导。
                 indirect=bool(n.get("indirect", False)) or _shaped_indirect(
                     str(n["op"]), tuple(n.get("inputs", ())), n.get("imm")),
+                link_hop=bool(n.get("link_hop", False)),
             )
             for n in raw["nodes"]
         )

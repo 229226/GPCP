@@ -1258,8 +1258,10 @@ run-wlbench-cgra-tiled-smoke:
 	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_tiled_dump.txt \
 	    --golden $(WCC_CHAIN_GOLDEN) \
 	    --max-cycles $(WCC_CHAIN_MAX_CYCLES) \
-	    --allow-derived-stats \
 	    --json $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_tiled_check.json
+	@echo "--- CGRA 利用率（tiled 阵列）---"
+	python3 $(ROOT)/tools/checks/cgra_util_chain.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_tiled_dump.txt
 
 # ---- smoke-ops：通信算法 smoke（PSS/SSS）----------------------------------
 # 只保留通信算法门（run-sync=PSS 相关、run-sss=SSS 相关）。非通信基础门

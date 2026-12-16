@@ -483,7 +483,8 @@ def insert_routes(nodes: list[dict], model, units: dict[str, int], tag: str = ""
                 prev = s
                 for k, hop in enumerate(shortest_path(su, du, ic)):
                     mv_id = "rt%s%d_mv%d" % (tag, pairs, k)
-                    new_nodes.append({"id": mv_id, "op": "mov", "inputs": [prev]})
+                    new_nodes.append({"id": mv_id, "op": "mov", "inputs": [prev],
+                                      "link_hop": True})
                     new_units[mv_id] = hop
                     prev = mv_id
                 pairs += 1

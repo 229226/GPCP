@@ -110,10 +110,14 @@ module cgra_top_tiled (
 
   // Host control: start on a write to 0x0000, length on 0x0004.
   // Compatibility with the shared-SPAD top: a write of NUM_CYCLES with bit31
-  // set is a single-store packed start ([31] start, [15:0] cycles).  This
-  // avoids the CVA6 write-buffer folding hazard of two 32-bit stores to the
-  // same 8-byte control word (NUM_CYCLES + CTRL) in the host HAL.
+  // set is a single-store packed start ([31] start, [30:17] start row,
+  // [15:0] cycles).  This avoids the CVA6 write-buffer folding hazard of two
+  // 32-bit stores to the same 8-byte control word (NUM_CYCLES + CTRL) in the
+  // host HAL, and lets a multi-segment kernel run each segment from its own
+  // start row (same contract as cgra_top's imem_base_q).
   wire packed_start = wr_en && (wr_addr == 17'h0004) && wr_data[31];
+  // Start row presented on this edge (0 for the legacy 0x0000 start write).
+  wire [10:0] start_row_w = packed_start ? wr_data[30:17] : 11'd0;
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
       run_q     <= 1'b0;
@@ -152,10 +156,19 @@ module cgra_top_tiled (
 
   // Performance counters (same register contract as cgra_top):
   //   write 0x0068 bit0 clears; read 0x0100 + 4*idx.
-  // Only the counters used by the SoC perf dump / wlbench chain checker are
-  // implemented (indices 0,1,2,3,14,15); other indices read as zero.
+  // Implements the same indices as cgra_top so cgra_util.py can compute
+  // utilisation on the tiled array: 0..15 global/instruction counters,
+  // 22..37 per-PE active cycles, 38..53 per-PE MAC cycles, 54..56 state ledger.
   logic [31:0] perf_cycles, perf_array_busy, perf_array_runs, perf_inst_issued;
   logic [31:0] perf_dma_busy, perf_dma_beats;
+  logic [31:0] perf_inst_nop, perf_inst_mac, perf_inst_mul, perf_inst_ld;
+  logic [31:0] perf_inst_st, perf_inst_alu;
+  logic [31:0] perf_spad_read, perf_spad_write;
+  logic [31:0] perf_state_dma, perf_state_cpu;
+  logic [15:0][31:0] perf_pe_active, perf_pe_mac;
+  // per-tile op / run visibility exported from the tile generate block
+  logic [3:0]  tile_op  [0:15];
+  logic        tile_run_f [0:15];
   wire perf_clear = wr_en && (wr_addr == 17'h0068) && wr_data[0];
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
@@ -165,6 +178,20 @@ module cgra_top_tiled (
       perf_inst_issued  <= 32'd0;
       perf_dma_busy     <= 32'd0;
       perf_dma_beats    <= 32'd0;
+      perf_inst_nop     <= 32'd0;
+      perf_inst_mac     <= 32'd0;
+      perf_inst_mul     <= 32'd0;
+      perf_inst_ld      <= 32'd0;
+      perf_inst_st      <= 32'd0;
+      perf_inst_alu     <= 32'd0;
+      perf_spad_read    <= 32'd0;
+      perf_spad_write   <= 32'd0;
+      perf_state_dma    <= 32'd0;
+      perf_state_cpu    <= 32'd0;
+      for (int p = 0; p < 16; p++) begin
+        perf_pe_active[p] <= 32'd0;
+        perf_pe_mac[p]    <= 32'd0;
+      end
     end else if (perf_clear) begin
       perf_cycles       <= 32'd0;
       perf_array_busy   <= 32'd0;
@@ -172,7 +199,40 @@ module cgra_top_tiled (
       perf_inst_issued  <= 32'd0;
       perf_dma_busy     <= 32'd0;
       perf_dma_beats    <= 32'd0;
+      perf_inst_nop     <= 32'd0;
+      perf_inst_mac     <= 32'd0;
+      perf_inst_mul     <= 32'd0;
+      perf_inst_ld      <= 32'd0;
+      perf_inst_st      <= 32'd0;
+      perf_inst_alu     <= 32'd0;
+      perf_spad_read    <= 32'd0;
+      perf_spad_write   <= 32'd0;
+      perf_state_dma    <= 32'd0;
+      perf_state_cpu    <= 32'd0;
+      for (int p = 0; p < 16; p++) begin
+        perf_pe_active[p] <= 32'd0;
+        perf_pe_mac[p]    <= 32'd0;
+      end
     end else begin
+      logic [4:0] n_nop, n_mac, n_mul, n_ld, n_st, n_alu;
+      n_nop = 5'd0; n_mac = 5'd0; n_mul = 5'd0;
+      n_ld  = 5'd0; n_st  = 5'd0; n_alu = 5'd0;
+      for (int p = 0; p < 16; p++) begin
+        if (tile_run_f[p]) begin
+          unique case (tile_op[p])
+            4'h0:    n_nop = n_nop + 5'd1;
+            4'h5, 4'hD: n_mac = n_mac + 5'd1;
+            4'h4:    n_mul = n_mul + 5'd1;
+            4'hE:    n_ld  = n_ld  + 5'd1;
+            4'hF:    n_st  = n_st  + 5'd1;
+            default: n_alu = n_alu + 5'd1;
+          endcase
+          if (tile_op[p] != 4'h0)
+            perf_pe_active[p] <= perf_pe_active[p] + 32'd1;
+          if (tile_op[p] == 4'h5 || tile_op[p] == 4'hD)
+            perf_pe_mac[p] <= perf_pe_mac[p] + 32'd1;
+        end
+      end
       perf_cycles <= perf_cycles + 32'd1;
       if (busy)
         perf_array_busy <= perf_array_busy + 32'd1;
@@ -184,6 +244,19 @@ module cgra_top_tiled (
         perf_dma_busy <= perf_dma_busy + 32'd1;
       if ((m_axi_rvalid && m_axi_rready) || (m_axi_wvalid && m_axi_wready))
         perf_dma_beats <= perf_dma_beats + 32'd1;
+      perf_inst_nop <= perf_inst_nop + {27'd0, n_nop};
+      perf_inst_mac <= perf_inst_mac + {27'd0, n_mac};
+      perf_inst_mul <= perf_inst_mul + {27'd0, n_mul};
+      perf_inst_ld  <= perf_inst_ld  + {27'd0, n_ld};
+      perf_inst_st  <= perf_inst_st  + {27'd0, n_st};
+      perf_inst_alu <= perf_inst_alu + {27'd0, n_alu};
+      perf_spad_read  <= perf_spad_read  + {27'd0, n_ld};
+      perf_spad_write <= perf_spad_write + {27'd0, n_st};
+      // 互斥状态账本：阵列 > DMA > CPU（与共享 top 同口径）
+      if (!busy && dma_busy)
+        perf_state_dma <= perf_state_dma + 32'd1;
+      else if (!busy && !dma_busy)
+        perf_state_cpu <= perf_state_cpu + 32'd1;
     end
   end
   assign cycle_o = cycle_cnt;
@@ -258,9 +331,26 @@ module cgra_top_tiled (
         6'd1:    rd_data = {32'b0, perf_array_busy};
         6'd2:    rd_data = {32'b0, perf_array_runs};
         6'd3:    rd_data = {32'b0, perf_inst_issued};
+        6'd4:    rd_data = {32'b0, perf_inst_nop};
+        6'd5:    rd_data = {32'b0, perf_inst_mac};
+        6'd6:    rd_data = {32'b0, perf_inst_mul};
+        6'd7:    rd_data = {32'b0, perf_inst_ld};
+        6'd8:    rd_data = {32'b0, perf_inst_st};
+        6'd9:    rd_data = {32'b0, perf_inst_alu};
+        6'd10:   rd_data = {32'b0, perf_spad_read};
+        6'd11:   rd_data = {32'b0, perf_spad_write};
         6'd14:   rd_data = {32'b0, perf_dma_busy};
         6'd15:   rd_data = {32'b0, perf_dma_beats};
-        default: rd_data = 64'b0;
+        6'd54:   rd_data = {32'b0, perf_state_dma};
+        6'd56:   rd_data = {32'b0, perf_state_cpu};
+        default: begin
+          if (rd_addr[7:2] >= 6'd22 && rd_addr[7:2] < 6'd38)
+            rd_data = {32'b0, perf_pe_active[rd_addr[7:2] - 6'd22]};
+          else if (rd_addr[7:2] >= 6'd38 && rd_addr[7:2] < 6'd54)
+            rd_data = {32'b0, perf_pe_mac[rd_addr[7:2] - 6'd38]};
+          else
+            rd_data = 64'b0;
+        end
       endcase
     end else
       rd_data = 64'b0;
@@ -661,6 +751,8 @@ module cgra_top_tiled (
             tile_en_d <= tile_en_q;
           end
         assign tile_run[ti][tj] = tile_run_q;
+        assign tile_run_f[ti*N+tj] = tile_run_q;
+        assign tile_op[ti*N+tj]    = op;
 
         // Clock gating instead of a broadcast enable: the OR of the two enable
         // stages only drives one CLKGATE E pin per tile (16 loads total).  The
@@ -679,9 +771,11 @@ module cgra_top_tiled (
 `endif
 
         // Local PC: +1 normally, load own jtgt when the array takes a jump.
+        // A run start loads the segment's start row (NUM_CYCLES[30:17]); 0
+        // keeps the legacy behaviour of starting at row 0.
         always_ff @(posedge clk or negedge rst_n)
           if (!rst_n)          pc_q <= 11'd0;
-          else if (start_pulse) pc_q <= 11'd0;
+          else if (start_pulse) pc_q <= {2'b0, start_row_w[8:0]};
           else if (jump_any)   pc_q <= jtgt_q;
           else if (tile_run_q) pc_q <= pc_q + 11'd1;
 
@@ -795,7 +889,17 @@ module cgra_top_tiled (
             .raddr3(dma_rd_word[5:0]),
             .rdata3(dma_rd_b1)
         );
-        assign spad_rdata = spad_raddr[6] ? bank1_rdata : bank0_rdata;
+        // The SPAD bank output is registered: during EX of row r the PE reads
+        // the word addressed in ID of row r-1, while `spad_raddr` now carries
+        // row r's address.  The bank select must therefore be registered at the
+        // same edge as the bank read data, otherwise back-to-back LDs that
+        // switch bank (bit 6 toggles) pick the wrong bank's data.
+        logic spad_bank_q;
+        always_ff @(posedge tile_clk or negedge rst_n) begin
+            if (!rst_n) spad_bank_q <= 1'b0;
+            else        spad_bank_q <= spad_raddr[6];
+        end
+        assign spad_rdata = spad_bank_q ? bank1_rdata : bank0_rdata;
         assign tile_host_rd[ti][tj] = host_spad_bank ? host_rd_b1 : host_rd_b0;
         assign tile_dma_rd[ti*N+tj] = dma_rd_word[6] ? dma_rd_b1 : dma_rd_b0;
 

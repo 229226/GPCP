@@ -69,6 +69,10 @@ def _copy(nodes: list[dict]) -> list[dict]:
             # 一条状态链收拢到同一个 PE。丢了它，实际路由的映射和
             # route_slots 的估算不一致（实测 ACS hop 271→539）。
             d["grp"] = n["grp"]
+        if n.get("link_hop"):
+            # link-only 路由的逐跳 mov：link 是单条寄存器，时序必须精确，
+            # 调度器按这个标记预留拍位（不能因寄存器/发射槽冲突被推迟）。
+            d["link_hop"] = True
         out.append(d)
     return out
 
@@ -80,7 +84,7 @@ def _dfg(nodes: list[dict], name: str, trip_count: int = 1,
     return DFG(name=name, nodes=tuple(
         Node(id=n["id"], op=n["op"], inputs=tuple(n["inputs"]), imm=n.get("imm"),
              dst=n.get("dst"), unit=n.get("unit"), space=n.get("space"),
-             loop_idx=bool(n.get("loop_idx")))
+             loop_idx=bool(n.get("loop_idx")), link_hop=bool(n.get("link_hop")))
         for n in nodes), back_edges=be, trip_count=max(trip_count, 1))
 
 

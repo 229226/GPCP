@@ -648,10 +648,13 @@ module gpcp_soc #(
         logic [63:0] cg_view;
         cg_view = cgra_rd;
         if (CGRA_TILED) begin
+          // tiled 间接口读寄存器放在 0x0200 段（perf 窗口 0x0100..0x01FF 之外）：
+          // 0x120/0x140/0x168 恰好是 perf 索引 8/16/26（inst_st / pe_active[4]），
+          // 旧的拦截会把性能计数器读回 0。
           unique case (rd_addr_q[8:0])
-            9'h120: cg_view = {32'b0, t_dbg_rdata};
-            9'h140: cg_view = {32'b0, t_spad_rdata};
-            9'h168: cg_view = {62'b0, t_dma_busy, t_dma_done};
+            9'h220: cg_view = {32'b0, t_dbg_rdata};
+            9'h240: cg_view = {32'b0, t_spad_rdata};
+            9'h268: cg_view = {62'b0, t_dma_busy, t_dma_done};
             default: ;
           endcase
         end
@@ -778,7 +781,7 @@ module gpcp_soc #(
           endcase
         end
         // a read from the SPAD window requests one word
-        if ((core_req.ar.addr[16:0] == 17'h140) && ar_accept)
+        if ((core_req.ar.addr[16:0] == 17'h240) && ar_accept)
           t_spad_re <= 1'b1;
       end
     end

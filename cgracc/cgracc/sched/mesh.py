@@ -166,6 +166,12 @@ class MeshScheduler(Scheduler):
         # 估计偏短会让 regalloc 失败，但 _mesh_alloc 的 allocate() 会真正校验，
         # 失败时由 segments 的周期域补洞兜底，不会静默出错。
         _cons = _os.environ.get("CGRA_OCC_EST", "1") != "0"
+        # link-only 路由：跨 PE 用邻居 link 逐跳转发。link 是**单条 32-bit
+        # 寄存器**，每次写寄存器都会覆盖它；因此转发 mov 必须严格落在生产者
+        # 结果可见的那一拍（生产者拍 + 生产者延迟 + hop_latency），被推迟就
+        # 会读到后续写覆盖的新值。这里用 resv[(unit,cycle)] 预先占住转发链
+        # 需要的精确拍位：普通节点不得占用；转发 mov 到点时消费自己的预留。
+        _link_only = _os.environ.get("CGRA_ROUTE_LINK_ONLY") == "1"
         from ..frontend.split import node_depth
         _depth = node_depth([{"id": n.id, "op": n.op, "inputs": list(n.inputs)}
                              for n in dfg.nodes]) if _cons else {}
@@ -204,6 +210,54 @@ class MeshScheduler(Scheduler):
                     n += 1          # 区间已封闭但延伸到 c 之后
             return n
 
+        # ---- link-only 路由的精确时序预留 ----
+        # resv[(unit, cycle)] = 必须在该拍发射的 link_hop mov 节点 id。
+        # 普通节点候选时避开这些槽；link_hop 自身到点必须拿到自己的槽。
+        resv: dict[tuple[int, int], str] = {}
+        _succ_all: dict[str, list[str]] = defaultdict(list)
+        for _n in dfg.nodes:
+            for _s in _n.inputs:
+                if _s in by_id:
+                    _succ_all[_s].append(_n.id)
+
+        def _is_hop_node(nid2: str) -> bool:
+            n2 = by_id.get(nid2)
+            return bool(_link_only and n2 is not None and n2.link_hop)
+
+        def _try_reserve(nid2: str, c2: int) -> list[tuple[int, int]] | None:
+            """从节点 nid2 在拍 c2 的结果出发，递归预留其所有 link_hop 后继
+            需要的精确拍位。成功返回新占的槽列表（供回滚）；失败返回 None。"""
+            added: list[tuple[int, int]] = []
+
+            def rec(pid: str, pc: int) -> bool:
+                lat = model.compute.op(by_id[pid].op).latency
+                for s2 in _succ_all.get(pid, ()):
+                    if not _is_hop_node(s2):
+                        continue
+                    su = int(self.fixed[s2]) if (self.fixed and s2 in self.fixed) else None
+                    if su is None:
+                        return False
+                    sc = pc + lat + ic.hop_latency
+                    owner = resv.get((su, sc))
+                    if owner == s2:
+                        if not rec(s2, sc):
+                            return False
+                        continue
+                    if owner is not None or issue.get((su, sc), 0) > 0:
+                        return False
+                    resv[(su, sc)] = s2
+                    added.append((su, sc))
+                    if not rec(s2, sc):
+                        return False
+                return True
+
+            ok = rec(nid2, c2)
+            if not ok:
+                for k in added:
+                    resv.pop(k, None)
+                return None
+            return added
+
         for nid in order:
             node = by_id[nid]
 
@@ -223,6 +277,7 @@ class MeshScheduler(Scheduler):
                 candidates = range(units)
                 forced = False
             mc = self.min_cycle.get(node.id, 0)
+            _hop_self = _is_hop_node(node.id)
             for u in candidates:
                 earliest = 0
                 reachable = True
@@ -254,23 +309,65 @@ class MeshScheduler(Scheduler):
                 # 旧版只在自由选址时按「顺序域」数 live 集合，route 模式
                 # （PE 被 coarse_map 钉死）干脆不查——regalloc 才发现 8 个
                 # 寄存器被长命值占满，整趟调度白跑。
-                c = max(earliest, mc)
-                while _occ(u, c) + need_reg > regs:
-                    if not forced:
-                        c = -1
-                        break           # 自由选址：换一个 PE
-                    if c + 1 >= model.time.max_run_cycles or c - earliest > 1024:
-                        c = -1
-                        break           # 等不到：照旧放，交给 min_cycle 重试
-                    c += 1              # 强制 PE：等一个占用者释放
-                if c < 0:
-                    if not forced:
-                        continue
+                if _hop_self:
+                    # link_hop：必须精确落在生产者可用拍，不能被推迟（link 单寄存器）
                     c = max(earliest, mc)
-                while issue[(u, c)] >= model.compute.issue_per_unit_per_cycle:
-                    c += 1
-                if c >= model.time.max_run_cycles:
-                    continue
+                    if c >= model.time.max_run_cycles:
+                        continue
+                    if resv.get((u, c)) != node.id:
+                        # 该拍未预留（可能被普通节点先占）→ 本候选不可用
+                        continue
+                    if issue[(u, c)] >= model.compute.issue_per_unit_per_cycle:
+                        continue
+                else:
+                    c = max(earliest, mc)
+                    while _occ(u, c) + need_reg > regs:
+                        if not forced:
+                            c = -1
+                            break           # 自由选址：换一个 PE
+                        if c + 1 >= model.time.max_run_cycles or c - earliest > 1024:
+                            c = -1
+                            break           # 等不到：照旧放，交给 min_cycle 重试
+                        c += 1              # 强制 PE：等一个占用者释放
+                    if c < 0:
+                        if not forced:
+                            continue
+                        c = max(earliest, mc)
+                    # 普通节点不得占用 link_hop 预留槽
+                    while (issue[(u, c)] >= model.compute.issue_per_unit_per_cycle
+                           or (u, c) in resv):
+                        c += 1
+                        if c >= model.time.max_run_cycles:
+                            break
+                    if c >= model.time.max_run_cycles:
+                        continue
+                    # 若本节点是某条 link 链的起点（有 link_hop 后继），
+                    # 试探整条链的精确拍位能否预留；冲突就把本节点顺延到
+                    # 更晚的拍再试（link 链必须严格连续，不能靠推迟 hop 解决）。
+                    _has_hop_succ = any(_is_hop_node(x) for x in _succ_all.get(node.id, ()))
+                    if _has_hop_succ and "mem" not in op.writes and "mem" not in op.reads:
+                        _scan = 0
+                        while True:
+                            _add = _try_reserve(node.id, c)
+                            if _add is not None:
+                                for k in _add:
+                                    resv.pop(k, None)   # 候选试探完立刻回滚
+                                break
+                            c += 1
+                            _scan += 1
+                            if (c >= model.time.max_run_cycles
+                                    or _scan > _BANK_SCAN_LIMIT):
+                                c = -1
+                                break
+                            while (issue[(u, c)] >= model.compute.issue_per_unit_per_cycle
+                                   or (u, c) in resv):
+                                c += 1
+                        if c < 0:
+                            if not forced:
+                                continue
+                            raise RuntimeError(
+                                "节点 '%s' 在 PE%d 的后继 link_hop 无法预留"
+                                "（link 只保留最近一次写）" % (node.id, u))
                 key = (c, 0 if same else 1, _occ(u, c), u)
                 if best is None or key < best[0]:
                     best = (key, u, c)
@@ -322,7 +419,8 @@ class MeshScheduler(Scheduler):
                     shift = bool(node.loop_idx)
                     scan = 0
                     while (not _places_ok(bank_acc[(c, kind)] + [(base, shift)], hw_trip)
-                           or issue[(u, c)] >= model.compute.issue_per_unit_per_cycle):
+                           or issue[(u, c)] >= model.compute.issue_per_unit_per_cycle
+                           or (u, c) in resv):
                         c += 1
                         scan += 1
                         if c >= model.time.max_run_cycles or scan > _BANK_SCAN_LIMIT:
@@ -338,15 +436,35 @@ class MeshScheduler(Scheduler):
                     while True:
                         have = table.get((c, pb), set())
                         if ((not have or have == {pw})
-                                and issue[(u, c)] < model.compute.issue_per_unit_per_cycle):
+                                and issue[(u, c)] < model.compute.issue_per_unit_per_cycle
+                                and (u, c) not in resv):
                             break
                         c += 1
                         if c >= model.time.max_run_cycles:
                             raise RuntimeError(
                                 f"节点 '{node.id}' 的 spad 端口排不下（物理 bank {pb}）")
                     table.setdefault((c, pb), set()).add(pw)
+            # link_hop 到点：消费自己的预留槽（若没有/被占则失败，交给上层重试）
             placed[node.id] = (u, c)
-            issue[(u, c)] += 1
+            if _hop_self:
+                if resv.pop((u, c), None) != node.id:
+                    raise RuntimeError(
+                        "跨 PE link 路由 mov '%s' 在 PE%d 第 %d 拍没有自己的预留槽"
+                        "（link 只保留最近一次写，不能推迟）" % (node.id, u, c))
+                issue[(u, c)] += 1
+            else:
+                if (u, c) in resv:
+                    raise RuntimeError(
+                        "节点 '%s' 落进了跨 PE link 路由 mov 的预留槽 (PE%d 第 %d 拍)"
+                        % (node.id, u, c))
+                issue[(u, c)] += 1
+                # 非 link_hop 节点若链在 link_hop 后继上（含被 bank 顺延的访存
+                # 节点），在最终拍位确定后把整条链的精确拍位预留出来。
+                if any(_is_hop_node(x) for x in _succ_all.get(node.id, ())):
+                    if _try_reserve(node.id, c) is None:
+                        raise RuntimeError(
+                            "节点 '%s' 在 PE%d 第 %d 拍的后继 link_hop 无法预留"
+                            "（link 只保留最近一次写）" % (node.id, u, c))
             if consumers[node.id] > 0 and "dst" in op.writes:
                 live[u].add(node.id)
                 _gap = _maxcdepth.get(node.id, 0) - _depth.get(node.id, 0)
@@ -398,6 +516,10 @@ class MeshScheduler(Scheduler):
         for nid in reversed(order):
             node = by_id[nid]
             if "mem" not in model.compute.op(node.op).reads or nid not in placed:
+                continue
+            # 有 link_hop 后继的 ld 不能事后挪拍：它的拍位已经决定了整条
+            # link 链的精确时序（resv 预留），挪走会让链错拍读到覆盖值。
+            if any(_is_hop_node(x) for x in succ.get(nid, ())):
                 continue
             u, c = placed[nid]
             pb = pw = None

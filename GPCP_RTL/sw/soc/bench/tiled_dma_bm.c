@@ -29,14 +29,14 @@ typedef unsigned long u64;
 #define REG_IMEM_DATA  0x0108u
 #define REG_DBG_SEL    0x0110u
 #define REG_DBG_DATA   0x0118u
-#define REG_DBG_RDATA  0x0120u
+#define REG_DBG_RDATA  0x0220u
 #define REG_SPAD_SEL   0x0130u
 #define REG_SPAD_DATA  0x0138u
-#define REG_SPAD_RDATA 0x0140u
+#define REG_SPAD_RDATA 0x0240u
 #define REG_DMA_CTRL   0x0150u
 #define REG_DMA_RAM    0x0158u
 #define REG_DMA_LEN    0x0160u
-#define REG_DMA_STAT   0x0168u
+#define REG_DMA_STAT   0x0268u
 
 #define STATUS_DONE    (1u << 1)
 #define DMA_BUSY       (1u << 1)

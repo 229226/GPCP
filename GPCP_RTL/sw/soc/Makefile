@@ -510,8 +510,9 @@ $(WLKB_FLAGS_STAMP): FORCE | $(BUILD)
 # 以后白名单加核时新符号不会被弱化、桩不接管、静默退回 CPU 跑，门还 PASS。
 # 同文件的 `--src/--target-path/-I` 早就用 `$(abspath …)`，所以"绝对路径不安全"
 # 的顾虑在这里不成立。
-WCC_TILED_EXCLUDE := --exclude crc24_step --exclude crc24_tail \
-                     --exclude crc24b_step --exclude crc24b_tail
+# tiled 目标：5 个 CRC 核全部下沉（模型 hop_latency 修正后大核也能编译/运行）。
+# 如需调试回退，可临时传 WCC_TILED_EXCLUDE="--exclude crc24_step ..."。
+WCC_TILED_EXCLUDE ?=
 WLKB_EMIT_ARGS := compile-c --auto \
     --src $(abspath $(WLKB_CORE_SRCS)) \
     --arch $(WLKB_ARCH) --target-path $(abspath ../../compiler/targets) \
@@ -582,7 +583,7 @@ cgra-stubs-kb: $(CGRACC_WB_KB)/.emit_stamp
 cgra-stubs-tiled: $(CGRACC_WB_KB)/.emit_stamp
 	@python3 ../../../cgracc/tools/check_stub_contract.py $(CGRACC_WB_KB)
 	@python3 -c 'import json,sys; m=json.load(open("$(CGRACC_WB_KB)/manifest.json")); n=[k["name"] for k in m]; \
-	  want=["crc24_parity"]; \
+	  want=["crc24_parity","crc24_step","crc24_tail","crc24b_step","crc24b_tail"]; \
 	  miss=[w for w in want if w not in n]; \
 	  sys.exit("[wlkb] FAIL manifest 缺少内核: %s"%miss) if miss else \
 	  print("[wlkb] tiled manifest OK: %d kernels = %s"%(len(n), ",".join(n)))'

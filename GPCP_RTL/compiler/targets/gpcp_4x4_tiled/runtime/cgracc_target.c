@@ -7,8 +7,8 @@
  *   0x0108 W 64-bit 槽数据
  *   0x0130 W {tile[3:0], bank, word[5:0]}  SPAD 字选择
  *   0x0138 W 32-bit SPAD 写数据
- *   0x0140 R 32-bit SPAD 读数据（bank 输出寄存，需要一次哑读再读）
- *   0x0150/0x0158/0x0160/0x0168 线性 DMA（RAM <-> 平坦 SPAD 字）
+ *   0x0240 R 32-bit SPAD 读数据（bank 输出寄存，需要一次哑读再读）
+ *   0x0150/0x0158/0x0160/0x0268 线性 DMA（RAM <-> 平坦 SPAD 字）
  *   0x0000/0x0004 控制/状态（与共享 top 同布局）
  *
  * 编译器生成的 tiled 桩按“平坦字地址 = tile*128 + local”调用 upload/download
@@ -33,7 +33,7 @@
 #define TREG_IMEM_DATA   0x0108u
 #define TREG_SPAD_SEL    0x0130u
 #define TREG_SPAD_DATA   0x0138u
-#define TREG_SPAD_RDATA  0x0140u
+#define TREG_SPAD_RDATA  0x0240u
 
 #define T_IMEM_ROWS      512u
 #define T_IMEM_WORDS     (T_IMEM_ROWS * 16u)
@@ -118,16 +118,16 @@ int cgracc_target_load_segment(uintptr_t base, const uint64_t *seg,
     return 0;
 }
 
-/* tiled top 每次启动把 PC 清零（无共享 top 的起始行），因此只支持单段
- * （row == 0）内核；CRC 五核都是单段，多段内核后续再补起始行/重铺。 */
+/* tiled top 与共享 top 同契约：[31] start | [30:17] 起始行 | [15:0] 周期数。
+ * 多段内核各段用不同起始行（微码常驻 IMEM，不重装）。 */
 int cgracc_target_run_row(uintptr_t base, uint32_t row, uint32_t cycles)
 {
-    if (row != 0u)
+    if (row > 0x1FFu)
         return -1;
     /* 单次 32-bit 写带 start 位，避免同 8 字节字内 NUM_CYCLES+CTRL 的写合并
      * 风险（cgra_top_tiled 已支持 [31] start | [15:0] cycles 打包写）。 */
     gpcp_cgra_write(base, GPCP_CGRA_NUM_CYCLES,
-                    (cycles & 0xFFFFu) | T_RUN_START);
+                    (cycles & 0xFFFFu) | T_RUN_START | ((row & 0x3FFu) << 17));
     t_fence();
     return rt_wait_array(base);
 }
