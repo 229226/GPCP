@@ -34,7 +34,7 @@ run_one() {
 total_ok=0; total_host=0; total_fail=0
 for f in "$SRC"/*.c; do
   out=$(run_one "$f")
-  ok=$(echo "$out" | grep -c "微码")
+  ok=$(echo "$out" | grep -c "拍.*微码")   # 只数成功的内核行（不含汇总行）
   host=$(echo "$out" | grep -c "保留主机")
   fail=$(echo "$out" | grep -c "调度失败")
   total_ok=$((total_ok + ok)); total_host=$((total_host + host)); total_fail=$((total_fail + fail))
