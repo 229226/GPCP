@@ -224,3 +224,26 @@ class TestRealDot8(unittest.TestCase):
             spad_words=2048, float32=(getattr(model, "datapath", "int") == "float32"),
             spad_tiles=16, spad_words_per_tile=128)
         self.assertIn("void dot8_plain(", stub)
+
+
+class TestAccIdSanitize(unittest.TestCase):
+    """累加节点叫 acc 时会被 SRC 关键字吞掉（选择子 22）——必须改名，ST 源才是 rN。"""
+
+    def test_acc_renamed_and_st_src_is_reg(self):
+        import importlib.util
+        from cgracc.frontend.loopstruct import build_loop_plan, loop_parts
+        from cgracc.archreg import load_arch
+        model, emt = load_arch("gpcp_4x4_tiled",
+                               str(PROJ / "GPCP_RTL" / "compiler" / "targets"))
+        spec = importlib.util.spec_from_file_location(
+            "em4", str(PROJ / "GPCP_RTL" / "compiler" / "targets" / "gpcp_4x4" / "emitter.py"))
+        em = importlib.util.module_from_spec(spec); spec.loader.exec_module(em)
+        plan = build_loop_plan(_reg_carry_body(), "acc", CARRY, trip=N, out_addr=OUT)
+        body_dfg, sched = loop_parts(plan, model)[0]
+        ids = {n.id for n in body_dfg.nodes}
+        self.assertNotIn("acc", ids, "acc 必须被改名，否则 _sel 当累加器选择子")
+        by = {n.id: n for n in body_dfg.nodes}
+        st = next(n for n in body_dfg.nodes if n.op == "st")
+        w = emt._encode(by[st.id], by, sched, 0, model)
+        self.assertLess(em.unpack_inst(w)["src_a"], 16,
+                        "ST 的源必须是寄存器 rN，不能是 acc/link 选择子")
