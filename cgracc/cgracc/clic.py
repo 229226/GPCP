@@ -158,8 +158,12 @@ def _loop_struct_parts(lang, model, name):
         return None
     if not lang.outputs:
         return None                      # 只支持写回输出数组的形态
-    used = set(lang.inputs.values()) | set(lang.outputs.values()) \
-        | set(lang.consts) | set(lang.scalars.values()) | set(lang.scales)
+    used = set()
+    for _k, _b in lang.inputs.items():
+        used |= set(range(_b, _b + int(lang.input_words.get(_k, 0))))
+    for _k, _b in lang.outputs.items():
+        used |= set(range(_b, _b + int(lang.output_words.get(_k, 0))))
+    used |= set(lang.consts) | set(lang.scalars.values()) | set(lang.scales)
     if getattr(lang, "scratch", None):
         used |= set(range(lang.scratch[0], lang.scratch[1]))
     carry = 0
