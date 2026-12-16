@@ -436,6 +436,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--arch", required=True)
     s.add_argument("--ll", default="", help="可选：直接使用已有的 .ll")
     s.add_argument("--split", type=int, default=0, help="每 N 层插一次 spad 中转（0 = 不切）")
+    s.add_argument("--loop-struct", action="store_true", dest="loop_struct",
+                   help="把可识别的归约循环卷回成 prologue/body/epilogue 三段"
+                        "（携带值经 spad，body 走模调度 + 硬件循环）")
     s.add_argument("--spad-addressing", choices=["", "partition", "replicate"],
                    default="", help="覆盖模型的 spad 编址语义：replicate 允许"
                         "空间调度（配合每 tile 全量副本 + 地址压缩）")

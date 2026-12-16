@@ -146,6 +146,35 @@ def _with_route_cap_tries(fn):
     raise last
 
 
+def _loop_struct_parts(lang, model, name):
+    """尝试把内核的归约循环卷回成 prologue/body/epilogue 三段 Part。
+
+    成功返回 [Part,...]；不匹配/放不下返回 None（调用方回退原路径）。
+    """
+    from .frontend.loopstruct import reroll_reduction, loop_parts
+    from .frontend.segments import Part
+    sp = model.store.get("spad")
+    if sp is None or not getattr(sp, "private", False):
+        return None
+    if not lang.outputs:
+        return None                      # 只支持写回输出数组的形态
+    used = set(lang.inputs.values()) | set(lang.outputs.values()) \
+        | set(lang.consts) | set(lang.scalars.values()) | set(lang.scales)
+    if getattr(lang, "scratch", None):
+        used |= set(range(lang.scratch[0], lang.scratch[1]))
+    carry = 0
+    while carry in used:
+        carry += 1
+    if carry >= sp.words_per_tile:
+        return None
+    out_addr = min(lang.outputs.values())
+    plan = reroll_reduction(lang.nodes, carry, out_addr)
+    parts = [Part([], dfg, sched, "") for dfg, sched in loop_parts(plan, model)]
+    if len(parts) != 3:
+        return None
+    return parts
+
+
 def _split_runs_one(nodes, model, route, scheduler, name, const_addrs=None,
                     trip_count: int = 1):
     """切段 + 调度；寄存器压力过大时退回两阶段路由重试。
@@ -643,7 +672,16 @@ def _compile_c_auto(args) -> int:
                 continue
         trip = int(getattr(lang, "trip_count", 1) or 1) if hw_loop else 1
         parts = None
-        if trip > 1:
+        if getattr(args, "loop_struct", False):
+            try:
+                lp = _loop_struct_parts(lang, model, name)
+            except Exception as e:                       # 形态不匹配就回退
+                lp = None
+                print(f"  [loop-struct] {name}: {e}")
+            if lp is not None:
+                parts = lp
+                print(f"  循环   {name + '()':<20} 卷回为 prologue/body/epilogue（trip={lp[1].dfg.trip_count}）")
+        if parts is None and trip > 1:
             try:
                 cand, _used0 = _split_runs(lang.nodes, model, args.route,
                                            args.scheduler, "%s_c" % name,
