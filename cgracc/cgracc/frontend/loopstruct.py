@@ -36,6 +36,7 @@ class LoopPlan:
     trip: int = 1
     prologue: list[dict] = field(default_factory=list)
     epilogue: list[dict] = field(default_factory=list)
+    jump: bool = False               # True = 分支循环（末行 jmp 回 0，tiled 用）
 
 
 # 与发射器 SRC 关键字冲突的节点 id（"acc" 会被 _sel 当成累加器选择子 22，
@@ -272,7 +273,7 @@ def reroll_reduction(nodes: list[dict], carry_addr: int, out_addr: int):
 
 # ---------------------------------------------------------------- 三段发射
 def _prep_segment(nodes: list[dict], back_edges, trip: int, model,
-                  sched_trip: int | None = None):
+                  sched_trip: int | None = None, jump: bool = False):
     """节点 dict -> (回填 dst 的 DFG, Schedule)。有回边走 modulo，否则 list。"""
     from ..sched.modulo import ModuloScheduler
     from ..sched.list_sched import ListScheduler
@@ -284,15 +285,17 @@ def _prep_segment(nodes: list[dict], back_edges, trip: int, model,
     dfg = DFG(name="seg", nodes=tuple(
         Node(id=n["id"], op=n["op"], inputs=tuple(n["inputs"]), imm=n.get("imm"),
              unit=n.get("unit"), space=n.get("space"),
+             indirect=bool(n.get("indirect")),
              loop_idx=bool(n.get("loop_idx")))
         for n in nodes), back_edges=tuple(back_edges or ()),
-        trip_count=_st)
+        trip_count=_st, jump=jump)
     sched = (ModuloScheduler() if back_edges else ListScheduler()).schedule(dfg, model)
     dst = allocate(dfg, sched, model)
     dfg2 = DFG(name="seg", nodes=tuple(
         Node(id=n.id, op=n.op, inputs=n.inputs, imm=n.imm, dst=dst.get(n.id),
-             unit=n.unit, space=n.space, loop_idx=n.loop_idx) for n in dfg.nodes),
-        trip_count=max(int(trip), 1))
+             unit=n.unit, space=n.space, indirect=n.indirect,
+             loop_idx=n.loop_idx) for n in dfg.nodes),
+        trip_count=max(int(trip), 1), jump=jump)
     return dfg2, sched
 
 
@@ -343,7 +346,8 @@ def loop_parts(plan: "LoopPlan", model):
             # 硬件循环模型：按「1 次迭代」调度（microcode=一轮，地址由 loop_idx
             # 平移），发射时 trip 交给 loop_ctrl，硬件重复 trip 次。若按 trip 调度
             # 会既展开成多份又打 HW_LOOP，导致双倍执行。
-            dfg, sched = _prep_segment(nodes, be, trip, model, sched_trip=1)
+            dfg, sched = _prep_segment(nodes, be, trip, model, sched_trip=1,
+                                       jump=getattr(plan, "jump", False))
         else:
             dfg, sched = _prep_segment([dict(n, unit=0) for n in nodes], (), 1, model)
         out.append((dfg, sched))
@@ -360,6 +364,48 @@ def emit_loop_program(plan: "LoopPlan", model, emitter, name: str = "kern"):
     parts = loop_parts(plan, model)
     header = emitter.emit_segments(parts, model, name)
     sym = "".join(c if c.isalnum() else "_" for c in name).lower()
-    m = re.search(r"%s_seg_cycles\[\d+\] = \{([^}]*)\}" % re.escape(sym), header)
-    segs = [int(x) for x in m.group(1).replace(" ", "").split(",") if x] if m else []
+    mr = re.search(r"%s_seg_rows\[\d+\] = \{([^}]*)\}" % re.escape(sym), header)
+    mc = re.search(r"%s_seg_cycles\[\d+\] = \{([^}]*)\}" % re.escape(sym), header)
+    rows = [int(x) for x in mr.group(1).replace(" ", "").split(",") if x] if mr else []
+    segs = [int(x) for x in mc.group(1).replace(" ", "").split(",") if x] if mc else []
     return header, segs
+
+
+def to_branch_loop(plan: "LoopPlan", ptr_a: int, ptr_b: int) -> "LoopPlan":
+    """把「直接寻址+loop_idx」的迭代体改写成「指针+间接访存+jmp」的分支循环。
+
+    指针和累加值都放 spad，跨回跳自然保持（RF 不依赖）。返回新 LoopPlan，jump=True。
+    仅支持单累加器点积形态（当前前端唯一支持的形态）。
+    """
+    by = {n["id"]: n for n in plan.body}
+    a0 = by["lda"].get("imm")
+    b0 = by["ldb"].get("imm")
+    if a0 is None or b0 is None:
+        raise ValueError("to_branch_loop: 迭代体没有直接寻址的 lda/ldb")
+    carry = plan.carry_addr
+    body = [
+        {"id": "ld_pa", "op": "ld", "inputs": [], "imm": ptr_a, "space": "spad"},
+        {"id": "ld_pb", "op": "ld", "inputs": [], "imm": ptr_b, "space": "spad"},
+        {"id": "one_a", "op": "mov", "inputs": ["imm"], "imm": 1},
+        {"id": "one_b", "op": "mov", "inputs": ["imm"], "imm": 1},
+        {"id": "lda", "op": "ld", "inputs": ["ld_pa"], "indirect": True},
+        {"id": "ldb", "op": "ld", "inputs": ["ld_pb"], "indirect": True},
+        {"id": "mul", "op": "mul", "inputs": ["lda", "ldb"]},
+        {"id": "carry_ld", "op": "ld", "inputs": [], "imm": carry, "space": "spad"},
+        {"id": "acc", "op": "add", "inputs": ["carry_ld", "mul"]},
+        {"id": "carry_st", "op": "st", "inputs": ["acc"], "imm": carry, "space": "spad"},
+        {"id": "inc_pa", "op": "add", "inputs": ["ld_pa", "one_a"]},
+        {"id": "st_pa", "op": "st", "inputs": ["inc_pa"], "imm": ptr_a, "space": "spad"},
+        {"id": "inc_pb", "op": "add", "inputs": ["ld_pb", "one_b"]},
+        {"id": "st_pb", "op": "st", "inputs": ["inc_pb"], "imm": ptr_b, "space": "spad"},
+    ]
+    pro = list(plan.prologue) + [
+        {"id": "mov_a", "op": "mov", "inputs": ["imm"], "imm": a0},
+        {"id": "st_pa0", "op": "st", "inputs": ["mov_a"], "imm": ptr_a, "space": "spad"},
+        {"id": "mov_b", "op": "mov", "inputs": ["imm"], "imm": b0},
+        {"id": "st_pb0", "op": "st", "inputs": ["mov_b"], "imm": ptr_b, "space": "spad"},
+    ]
+    for _n in body:
+        _n["unit"] = 0            # 单 PE：私有 spad 与 HAL 上传都按 tile0
+    return LoopPlan(body=body, back_edges=[], carry_addr=carry, trip=plan.trip,
+                    prologue=pro, epilogue=list(plan.epilogue), jump=True)

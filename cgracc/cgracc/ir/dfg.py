@@ -69,6 +69,7 @@ class DFG:
     name: str
     nodes: tuple[Node, ...] = field(default_factory=tuple)
     back_edges: tuple[BackEdge, ...] = field(default_factory=tuple)
+    jump: bool = False            # True = 分支循环：最后一行 jmp 回 0
     trip_count: int = 1               # 循环迭代次数（非循环 kernel = 1）
 
     @classmethod

@@ -791,7 +791,10 @@ def render(kernels: list[dict], header: str = "kernels.h",
         # 循环内核：任一段为硬件循环（DFG.trip_count>1）时，emitter 头文件
         # 定义 {MACRO}_PROG_HW_LOOP 并导出 {sym}_seg_loop_ctrl[N]；此时每段
         # run 之前要写 0x7C。非循环内核此标志为假，生成代码逐字不变。
+        # 只有「真硬件循环」才写 0x7C；分支循环（dfg.jump）微码自带 jmp，
+        # kernels.h 不导出 seg_loop_ctrl，这里必须排除。
         hw_loop = (any(getattr(getattr(p, "dfg", None), "trip_count", 1) > 1
+                       and not getattr(getattr(p, "dfg", None), "jump", False)
                        for p in (k.get("parts") or []))
                    or bool(getattr(lang, "trip_expr", None)))
         rty = _ret_type(lang.sig)

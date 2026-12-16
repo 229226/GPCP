@@ -83,9 +83,14 @@ def _abi_order(d: dict):
     return sorted(d.items(), key=lambda kv: (kv[1], kv[0]))
 
 
-def pack_inst(op: int, src_a: int, src_b: int, dst: int, imm: int) -> int:
-    return (((op & 0xF) << 30) | ((src_a & 0x1F) << 25) | ((src_b & 0x1F) << 20)
-            | ((dst & 0xF) << 16) | (imm & 0xFFFF))
+def pack_inst(op: int, src_a: int, src_b: int, dst: int, imm: int,
+              jmp: bool = False, jtgt: int = 0) -> int:
+    w = (((op & 0xF) << 30) | ((src_a & 0x1F) << 25) | ((src_b & 0x1F) << 20)
+         | ((dst & 0xF) << 16) | (imm & 0xFFFF))
+    if jmp:
+        w |= 1 << 34
+        w |= (jtgt & 0x7FF) << 35
+    return w
 
 
 def unpack_inst(word: int) -> dict:
@@ -144,7 +149,8 @@ class Gpcp4x4Emitter(Emitter):
         self.loop_ctrl = ({"start": 0, "end": total - 1,
                            "count": trip - 1 if rt_trip is None else 0,
                            "runtime": rt_trip is not None}
-                          if loop and total > 0 else None)
+                          if (loop and total > 0
+                              and not getattr(dfg, "jump", False)) else None)
 
         for it in range(1 if loop else trip):
             for slot in schedule.slots:
@@ -155,13 +161,26 @@ class Gpcp4x4Emitter(Emitter):
                     raise EmitError(
                         f"(cycle {t}, unit {slot.unit}) 被两条指令占用（展开后冲突）")
                 node = by_id[slot.node]
-                word = self._encode(node, by_id, schedule, slot.unit, model)
+                # 展开路径（无硬件循环，如 tiled）：带 loop_idx 的 ld/st 第 it 轮
+                # 地址 +it（软件物化），否则所有轮读同一地址。
+                _ia = 0
+                if (not loop and it > 0 and node.op in ("ld", "st")
+                        and getattr(node, "loop_idx", False) and not _indirect(node)):
+                    _ia = it
+                word = self._encode(node, by_id, schedule, slot.unit, model,
+                                    imm_add=_ia)
                 if (loop and node.op in ("ld", "st")
                         and getattr(node, "loop_idx", False)
                         and not _indirect(node)):
                     # IND 与 loop-idx 互斥：间接访问的地址完全来自操作数
                     word |= LOOP_IMM_FLAG
                 grid[t][slot.unit] = word
+        # 分支循环：最后一行每个 tile 都打 jmp，目标回 0（阵列 lockstep 跳）
+        if getattr(dfg, "jump", False) and total > 0:
+            for _u in range(units):
+                # 只置 jmp 位、jtgt=0；保留该行原有指令（最后一条指令与跳转同拍）
+                grid[total - 1][_u] = (grid[total - 1][_u]
+                                       & ~(0x7FF << 35)) | (1 << 34)
         return grid, total, units, mem_pts, trip, runs
 
     def emit_segments(self, parts, model: MachineModel, name: str = "prog") -> str:
@@ -181,8 +200,11 @@ class Gpcp4x4Emitter(Emitter):
             grids.append(grid)
             rows.append(total)
             lc = self.loop_ctrl
-            run = (total * (lc["count"] + 1)
-                   if (lc and not lc.get("runtime")) else total)
+            if getattr(dfg, "jump", False):
+                run = total * max(int(dfg.trip_count), 1)   # 分支循环跑 trip 轮
+            else:
+                run = (total * (lc["count"] + 1)
+                       if (lc and not lc.get("runtime")) else total)
             cycles.append(run)
             loop_ctrls.append(lc)
             mem_pts += [(i, nid, space, addr) for nid, space, addr in pts]
@@ -296,8 +318,11 @@ class Gpcp4x4Emitter(Emitter):
             grids.append(grid)
             rows.append(total)
             lc = self.loop_ctrl
-            cycles.append(total * (lc["count"] + 1)
-                          if (lc and not lc.get("runtime")) else total)
+            if getattr(dfg, "jump", False):
+                cycles.append(total * max(int(dfg.trip_count), 1))
+            else:
+                cycles.append(total * (lc["count"] + 1)
+                              if (lc and not lc.get("runtime")) else total)
             loop_ctrls.append(lc)
             mem_pts += [(i, nid, space, addr) for nid, space, addr in pts]
 
@@ -388,7 +413,7 @@ class Gpcp4x4Emitter(Emitter):
 
     # ---------------- 单条指令 ----------------
     def _encode(self, node: Node, by_id: dict[str, Node], schedule: Schedule,
-                cons_unit: int, model: MachineModel) -> int:
+                cons_unit: int, model: MachineModel, imm_add: int = 0) -> int:
         op = OPS.get(node.op)
         if op is None:
             raise EmitError(f"算子 '{node.op}' 不在 GPCP ISA 里（{', '.join(sorted(OPS))}）")
@@ -417,7 +442,7 @@ class Gpcp4x4Emitter(Emitter):
             if dst > 15:
                 raise EmitError(f"节点 '{node.id}' 的 dst={node.dst} 超出 r0..r15")
 
-        imm = IND_IMM_FLAG if indirect else (node.imm or 0) & 0xFFFF
+        imm = IND_IMM_FLAG if indirect else ((node.imm or 0) + int(imm_add)) & 0xFFFF
         return pack_inst(op, src_a, src_b, dst, imm)
 
     @staticmethod

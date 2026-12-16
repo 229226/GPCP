@@ -169,6 +169,12 @@ def _loop_struct_parts(lang, model, name):
         return None
     out_addr = min(lang.outputs.values())
     plan = reroll_reduction(lang.nodes, carry, out_addr)
+    import os as _os
+    if _os.environ.get("CGRA_BRANCH_LOOP") == "1":
+        from .frontend.loopstruct import to_branch_loop
+        if carry + 2 >= sp.words_per_tile:
+            return None
+        plan = to_branch_loop(plan, carry + 1, carry + 2)
     parts = [Part([], dfg, sched, "") for dfg, sched in loop_parts(plan, model)]
     if len(parts) != 3:
         return None
@@ -840,9 +846,9 @@ def _compile_c_auto(args) -> int:
                     name=p.dfg.name,
                     nodes=tuple(Node(id=n.id, op=n.op, inputs=n.inputs, imm=n.imm,
                                      dst=dst.get(n.id), space=n.space,
-                                     loop_idx=n.loop_idx)
+                                     indirect=n.indirect, loop_idx=n.loop_idx)
                                 for n in p.dfg.nodes),
-                    trip_count=p.dfg.trip_count))
+                    trip_count=p.dfg.trip_count, jump=p.dfg.jump))
             b["prepared"] = prepared
 
     if emit_host:
