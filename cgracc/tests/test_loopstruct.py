@@ -83,3 +83,44 @@ class TestLoopStruct(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _unrolled_dot(K, a0, b0):
+    nodes = []
+    prev = "init"
+    for k in range(K):
+        nodes.append({"id": f"la{k}", "op": "ld", "inputs": [], "imm": a0 + k, "space": "spad"})
+        nodes.append({"id": f"lb{k}", "op": "ld", "inputs": [], "imm": b0 + k, "space": "spad"})
+        nodes.append({"id": f"m{k}", "op": "mul", "inputs": [f"la{k}", f"lb{k}"]})
+        nodes.append({"id": f"ac{k}", "op": "add", "inputs": [prev, f"m{k}"]})
+        prev = f"ac{k}"
+    return nodes, prev
+
+
+class TestReroll(unittest.TestCase):
+    def test_reroll_matches_unrolled_execution(self):
+        from cgracc.frontend.loopstruct import reroll_reduction
+        K, a0, b0, SEED, CARRY2, OUT2 = 4, 0, 8, 100, 200, 201
+        unrolled, last = _unrolled_dot(K, a0, b0)
+        unrolled = [{"id": "init", "op": "ld", "inputs": [], "imm": SEED, "space": "spad"}] + unrolled
+        unrolled = unrolled + [{"id": "ref_st", "op": "st", "inputs": [last],
+                                "imm": OUT2, "space": "spad"}]
+        plan = reroll_reduction(unrolled, CARRY2, OUT2)
+        self.assertEqual(plan.trip, K)
+
+        def mk():
+            sp = {SEED: 7}                      # 初值（模拟 acc 起始）
+            for i in range(K):
+                sp[a0 + i] = i + 1
+                sp[b0 + i] = 2 * (i + 1)
+            return sp
+
+        # 参考：直接跑展开图
+        sp_ref = mk(); execute(unrolled, sp_ref)
+        # 卷回：prologue -> body×trip -> epilogue
+        sp_roll = mk()
+        execute(plan.prologue, sp_roll)
+        execute(plan.body, sp_roll, trip_count=plan.trip)
+        execute(plan.epilogue, sp_roll)
+        self.assertEqual(sp_roll[OUT2], sp_ref[OUT2],
+                         "卷回后的结果与展开执行不一致")

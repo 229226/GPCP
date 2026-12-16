@@ -93,3 +93,118 @@ def build_loop_plan(nodes: list[dict], carry_id: str, carry_addr: int,
         ]
     return LoopPlan(body=body, back_edges=be, carry_addr=carry_addr,
                     trip=trip, epilogue=epi)
+
+
+# ---------------------------------------------------------------- 重新卷回
+# clang 已经把定长循环展开成一条重复链：
+#   t_k = mul(ld[a0+k], ld[b0+k]);  acc_k = add(t_k, acc_{k-1})
+# 这里把它卷回成"一次迭代 + trip"，携带值走 spad 槽（配合 carry_via_spad）。
+# 识别条件保守：add 链 + 每轮的 mul 都是两条 ld、地址逐轮 +1、结构完全一致。
+
+def _chain_order(nodes: list[dict]):
+    """返回 add 累加链（按迭代顺序）与链头。只认「单输入是 add」的链。"""
+    by_id = {n["id"]: n for n in nodes}
+    add_ids = {n["id"] for n in nodes if n["op"] == "add"}
+    nxt: dict[str, dict] = {}
+    roots: list[dict] = []
+    for n in nodes:
+        if n["id"] not in add_ids:
+            continue
+        ain = [s for s in n["inputs"] if s in add_ids]
+        if not ain:
+            roots.append(n)
+        elif len(ain) == 1:
+            nxt[ain[0]] = n
+    if not roots:
+        return [], None
+    # 可能有多条 add 链（比如别的加法），取最长的一条
+    best: list[dict] = []
+    for r in roots:
+        ch = [r]
+        cur = r["id"]
+        while cur in nxt and nxt[cur]["id"] not in {x["id"] for x in ch}:
+            cur = nxt[cur]["id"]
+            ch.append(by_id[cur])
+        if len(ch) > len(best):
+            best = ch
+    return best, (best[0] if best else None)
+
+
+def reroll_reduction(nodes: list[dict], carry_addr: int, out_addr: int):
+    """把展开的"点积式归约链"卷回成 LoopPlan。失败抛 ValueError。"""
+    chain, head = _chain_order(nodes)
+    if head is None or len(chain) < 2:
+        raise ValueError("reroll: 没找到累加链")
+    by_id = {n["id"]: n for n in nodes}
+
+    strides: list[tuple[int, int]] = []
+    t_ids: list[str] = []
+    for accn in chain:
+        mul_ins = [s for s in accn["inputs"]
+                   if by_id.get(s, {}).get("op") == "mul"]
+        if len(mul_ins) != 1:
+            raise ValueError("reroll: 累加节点不是「乘法项 + 累加值」两路")
+        t = by_id[mul_ins[0]]
+        lds = [by_id[s] for s in t["inputs"]]
+        if any(x["op"] != "ld" or x.get("imm") is None for x in lds):
+            raise ValueError("reroll: 乘数不是两条定址 ld")
+        strides.append((lds[0]["imm"], lds[1]["imm"]))
+        t_ids.append(t["id"])
+    # 安全性：所有乘法都必须被某轮累加节点消费。clang 常把最后一轮改写成
+    # "先做 Q 转换/缩放再累加"的形态（多出一个不在链上的乘法），这时宁可拒绝，
+    # 也不能只卷回前 K-1 轮而漏算一次。
+    all_muls = {n["id"] for n in nodes if n["op"] == "mul"}
+    if set(t_ids) != all_muls:
+        raise ValueError(
+            "reroll: 有 %d 个乘法不在累加链上（尾轮被编译器改写），暂不支持"
+            % len(all_muls - set(t_ids)))
+    # 地址必须逐轮 +1
+    a0, b0 = strides[0]
+    for k, (a, b) in enumerate(strides):
+        if a != a0 + k or b != b0 + k:
+            raise ValueError("reroll: 地址步长不是 +1")
+    # 链头的非乘法输入 = 初值（前导子图）
+    _nonmul = [s for s in head["inputs"]
+               if by_id.get(s, {}).get("op") != "mul"]
+    if len(_nonmul) != 1:
+        raise ValueError("reroll: 链头初值输入不唯一")
+    init_src = _nonmul[0]
+
+    # 前导子图：从 init_src 逆向收集（只含常量/算术，不含 ld/st）
+    pro: list[dict] = []
+    seen: set[str] = set()
+
+    def collect(nid: str):
+        if nid in seen or nid not in by_id:
+            return
+        n = by_id[nid]
+        if n["op"] == "st":
+            raise ValueError("reroll: 初值子图里有写操作，暂不支持")
+        if n["op"] == "ld" and n.get("loop_idx"):
+            raise ValueError("reroll: 初值子图里有按轮平移的读，暂不支持")
+        for s in n["inputs"]:
+            collect(s)
+        seen.add(nid)
+        pro.append(dict(n))
+
+    collect(init_src)
+    trip = len(chain)
+    # 迭代体：spad 携带
+    body = [
+        {"id": "carry_ld", "op": "ld", "inputs": [], "imm": carry_addr, "space": "spad"},
+        {"id": "lda", "op": "ld", "inputs": [], "imm": a0, "loop_idx": True, "space": "spad"},
+        {"id": "ldb", "op": "ld", "inputs": [], "imm": b0, "loop_idx": True, "space": "spad"},
+        {"id": "mul", "op": "mul", "inputs": ["lda", "ldb"]},
+        {"id": "acc", "op": "add", "inputs": ["carry_ld", "mul"]},
+        {"id": "carry_st", "op": "st", "inputs": ["acc"], "imm": carry_addr, "space": "spad"},
+    ]
+    be = [BackEdge("carry_st", "carry_ld", 1)]
+    # 前导结束后把初值写进携带槽
+    pro = pro + [{"id": "pro_st", "op": "st", "inputs": [init_src],
+                  "imm": carry_addr, "space": "spad"}]
+    epi = [
+        {"id": "epi_ld", "op": "ld", "inputs": [], "imm": carry_addr, "space": "spad"},
+        {"id": "epi_st", "op": "st", "inputs": ["epi_ld"], "imm": out_addr, "space": "spad"},
+    ]
+    return LoopPlan(body=body, back_edges=be, carry_addr=carry_addr, trip=trip,
+                    prologue=pro, epilogue=epi)
