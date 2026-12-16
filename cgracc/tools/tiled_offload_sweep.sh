@@ -22,6 +22,7 @@ mkdir -p "$EMIT"
 
 run_one() {
   local f=$1
+  cd "$ROOT/cgracc" || return 1
   CGRA_ROUTE_LINK_ONLY=1 CGRA_LINK_ROUTE_CAP=16 CGRA_CUT_FINE=1 \
   python3 -m cgracc compile-c --auto --src "$f" \
     --arch gpcp_4x4_tiled --target-path "$TARGETS" \
