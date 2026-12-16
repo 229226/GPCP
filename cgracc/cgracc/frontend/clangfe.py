@@ -42,10 +42,15 @@ def gen_ll(src: str, out_ll: str, inc_dir: str = ".",
     # unroll-threshold 越大，IR 越大（实测 wl_fft_cgra：100000 -> 13.8MB，
     # 8000 -> 1.1MB，下游按函数建 DFG 的成本随之爆炸）。可用
     # CGRA_UNROLL_THRESHOLD 调小以压低编译时间，代价是超大循环不再全展开。
-    _thr = os.environ.get("CGRA_UNROLL_THRESHOLD", "100000")
+    _no_unroll = os.environ.get("CGRA_NO_UNROLL") == "1"
+    _thr = "0" if _no_unroll else os.environ.get("CGRA_UNROLL_THRESHOLD", "100000")
     opt = ["-O2", "-mllvm", "-unroll-runtime=false",
            "-mllvm", "-unroll-threshold=%s" % _thr,
            "-fno-vectorize", "-fno-slp-vectorize"]
+    # CGRA_NO_UNROLL=1：完全不展开，把循环原样留给 cgracc 的硬件循环路径
+    # （--hw-loop）。这是"循环体一次迭代当映射单位"的前端前提。
+    if _no_unroll:
+        opt += ["-fno-unroll-loops"]
     if os.name == "nt":
         cmd = ["wsl", "-e", "clang", "-S", "-emit-llvm"] + opt + _inc_flags(inc_dir, includes) + [
                "-o", _to_wsl(out_ll), _to_wsl(src)]
