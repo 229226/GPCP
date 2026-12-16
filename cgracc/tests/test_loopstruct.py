@@ -147,7 +147,8 @@ class TestEmitSegments(unittest.TestCase):
         tags = [t for t, *_ in steps]
         self.assertEqual(tags, ["prologue", "body", "epilogue"])
         body = [s for s in steps if s[0] == "body"][0]
-        self.assertEqual(body[2], K)                 # 每次 run 展开 K 次迭代
+        # 硬件循环模型：body 只放一次迭代（tpr=1），trip 交给 loop_ctrl
+        self.assertEqual(body[2], 1)
         cyc = dict(re.findall(r"#define DOT_(\w+)_PROG_CYCLES (\d+)", header))
         self.assertIn("BODY", cyc)
         self.assertGreater(int(cyc["BODY"]), 0)
@@ -191,3 +192,35 @@ class TestRealDot8(unittest.TestCase):
         execute(plan.body, sp, trip_count=plan.trip)
         execute(plan.epilogue, sp)
         self.assertEqual(sp[out], sp_ref[out], "真实内核卷回与展开不一致")
+
+    def test_real_stub_generated(self):
+        """真实内核：hostgen.render 能为 3 段循环内核生成主机桩。"""
+        import os
+        from cgracc.clic import _lower_with_cases
+        from cgracc.frontend.loopstruct import reroll_reduction, loop_parts
+        from cgracc.frontend.segments import Part
+        from cgracc import hostgen
+        model, em = load_arch("gpcp_4x4_tiled",
+                              str(PROJ / "GPCP_RTL" / "compiler" / "targets"))
+        old = os.environ.get("CGRA_NO_UNROLL")
+        os.environ["CGRA_NO_UNROLL"] = "1"
+        try:
+            lang = _lower_with_cases(str(CGRA / "examples" / "dot8.c"),
+                                     "dot8_plain", "", None, None, "",
+                                     includes=[str(CGRA / "examples")],
+                                     max_unroll=64, hw_loop=False)
+        except Exception as e:
+            self.skipTest("clang 不可用：%s" % e)
+        finally:
+            if old is None: os.environ.pop("CGRA_NO_UNROLL", None)
+            else: os.environ["CGRA_NO_UNROLL"] = old
+        out = list(lang.outputs.values())[0]
+        plan = reroll_reduction(lang.nodes, 100, out)
+        parts = [Part([], d, s, "") for d, s in loop_parts(plan, model)]
+        segs = [p.cycles for p in parts]
+        self.assertEqual(len(segs), 3)
+        stub = hostgen.render(
+            [{"name": "dot8_plain", "lang": lang, "parts": parts, "segments": segs}],
+            spad_words=2048, float32=(getattr(model, "datapath", "int") == "float32"),
+            spad_tiles=16, spad_words_per_tile=128)
+        self.assertIn("void dot8_plain(", stub)

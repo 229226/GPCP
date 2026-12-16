@@ -248,19 +248,21 @@ def reroll_reduction(nodes: list[dict], carry_addr: int, out_addr: int):
 
 
 # ---------------------------------------------------------------- 三段发射
-def _prep_segment(nodes: list[dict], back_edges, trip: int, model):
+def _prep_segment(nodes: list[dict], back_edges, trip: int, model,
+                  sched_trip: int | None = None):
     """节点 dict -> (回填 dst 的 DFG, Schedule)。有回边走 modulo，否则 list。"""
     from ..sched.modulo import ModuloScheduler
     from ..sched.list_sched import ListScheduler
     from .regalloc import allocate
     from ..ir.dfg import DFG, Node
 
+    _st = max(int(sched_trip if sched_trip is not None else trip), 1)
     dfg = DFG(name="seg", nodes=tuple(
         Node(id=n["id"], op=n["op"], inputs=tuple(n["inputs"]), imm=n.get("imm"),
              unit=n.get("unit"), space=n.get("space"),
              loop_idx=bool(n.get("loop_idx")))
         for n in nodes), back_edges=tuple(back_edges or ()),
-        trip_count=max(int(trip), 1))
+        trip_count=_st)
     sched = (ModuloScheduler() if back_edges else ListScheduler()).schedule(dfg, model)
     dst = allocate(dfg, sched, model)
     dfg2 = DFG(name="seg", nodes=tuple(
@@ -291,10 +293,49 @@ def emit_loop_plan(plan: "LoopPlan", model, emitter, name: str = "kern"):
         if not nodes:
             steps.append((tag, 0, 1, 1))
             continue
-        dfg, sched = _prep_segment(nodes, be, trip, model)
+        dfg, sched = _prep_segment(nodes, be, trip, model,
+                                   sched_trip=(1 if tag == "body" else None))
         dfg = DFG(name="%s_%s" % (name, tag), nodes=dfg.nodes,
                   back_edges=tuple(be or ()), trip_count=max(int(trip), 1))
         out.append(emitter.emit(sched, dfg, model))
         tpr = sched.trips_per_run or (trip if not be else trip)
         steps.append((tag, sched.run_cycles or sched.cycles(), tpr, sched.runs))
     return "\n".join(out), steps
+
+
+def loop_parts(plan: "LoopPlan", model):
+    """LoopPlan -> [(DFG, Schedule), ...]（已做寄存器分配），供 emit_segments 用。
+
+    prologue/epilogue 钉 PE0；body 走 modulo（携带依赖 + II）。
+    """
+    out = []
+    for nodes, be, trip, tag in (
+            (plan.prologue, (), 1, "prologue"),
+            (plan.body, plan.back_edges, plan.trip, "body"),
+            (plan.epilogue, (), 1, "epilogue")):
+        if not nodes:
+            continue
+        if tag == "body":
+            # 硬件循环模型：按「1 次迭代」调度（microcode=一轮，地址由 loop_idx
+            # 平移），发射时 trip 交给 loop_ctrl，硬件重复 trip 次。若按 trip 调度
+            # 会既展开成多份又打 HW_LOOP，导致双倍执行。
+            dfg, sched = _prep_segment(nodes, be, trip, model, sched_trip=1)
+        else:
+            dfg, sched = _prep_segment([dict(n, unit=0) for n in nodes], (), 1, model)
+        out.append((dfg, sched))
+    return out
+
+
+def emit_loop_program(plan: "LoopPlan", model, emitter, name: str = "kern"):
+    """把 LoopPlan 发成一个「多段内核」头（prog + seg_cycles + seg_offset）。
+
+    这正是 hostgen.render 消费的格式：一个内核、N 段顺序装载运行，段间 spad 保持。
+    返回 (header_c, seg_cycles)。prologue 先跑一次、body 覆盖全部迭代、epilogue 一次。
+    """
+    import re
+    parts = loop_parts(plan, model)
+    header = emitter.emit_segments(parts, model, name)
+    sym = "".join(c if c.isalnum() else "_" for c in name).lower()
+    m = re.search(r"%s_seg_cycles\[\d+\] = \{([^}]*)\}" % re.escape(sym), header)
+    segs = [int(x) for x in m.group(1).replace(" ", "").split(",") if x] if m else []
+    return header, segs
