@@ -772,15 +772,11 @@ def render(kernels: list[dict], header: str = "kernels.h",
     # 仅在存在硬件循环内核时才声明寄存器写原语，保证非循环内核生成的
     # host_stubs.c / cgracc_target.h 与现状逐字一致。目标 HAL 提供实现：
     # 写 REG_LOOP_CTRL(0x7C) = (count<<18)|(end<<9)|start，返回 0 表示成功。
-    if any(any(getattr(getattr(p, "dfg", None), "trip_count", 1) > 1
-               for p in (k.get("parts") or []))
-           or bool(getattr(k.get("lang"), "trip_expr", None))
-           for k in kernels):
-        out += [
-            "/* 硬件循环寄存器写（REG_LOOP_CTRL 0x7C），由目标 HAL 实现 */",
-            "int cgracc_target_reg_write(uintptr_t base, uint32_t reg, uint32_t value);",
-            "",
-        ]
+    out += [
+        "/* 硬件循环寄存器写（REG_LOOP_CTRL 0x7C），由目标 HAL 实现；value=0 关闭 */",
+        "int cgracc_target_reg_write(uintptr_t base, uint32_t reg, uint32_t value);",
+        "",
+    ]
 
     for idx, k in enumerate(kernels):
         name, lang = k["name"], k["lang"]
@@ -1021,9 +1017,8 @@ def render(kernels: list[dict], header: str = "kernels.h",
                     out.append("    }")
                 else:
                     if hw_loop:
-                        out.append("    if (%s_seg_loop_ctrl[%d]" % (sym, si))
-                        out.append("            && cgracc_target_reg_write(CGRA_TARGET_BASE, 0x7Cu,")
-                        out.append("                %s_seg_loop_ctrl[%d]))" % (sym, si))
+                        out.append("    if (cgracc_target_reg_write(CGRA_TARGET_BASE, 0x7Cu,")
+                        out.append("            %s_seg_loop_ctrl[%d]))" % (sym, si))
                         out.append("        { cgracc_stub_err++; return %s; }" % ret_zero)
                     out.append("    if (cgracc_target_run_row_bank(CGRA_TARGET_BASE,")
                     out.append("            %du, %s_seg_cycles[%d], %du))"
@@ -1062,9 +1057,8 @@ def render(kernels: list[dict], header: str = "kernels.h",
                     out.append("    }")
                 else:
                     if hw_loop:
-                        out.append("    if (%s_seg_loop_ctrl[%d]" % (sym, si))
-                        out.append("            && cgracc_target_reg_write(CGRA_TARGET_BASE, 0x7Cu,")
-                        out.append("                %s_seg_loop_ctrl[%d]))" % (sym, si))
+                        out.append("    if (cgracc_target_reg_write(CGRA_TARGET_BASE, 0x7Cu,")
+                        out.append("            %s_seg_loop_ctrl[%d]))" % (sym, si))
                         out.append("        { cgracc_stub_err++; return %s; }" % ret_zero)
                     out.append("    if (cgracc_target_run_row_bank(CGRA_TARGET_BASE,")
                     out.append("            %du, %s_seg_cycles[%d], %du))"
@@ -1095,9 +1089,8 @@ def render(kernels: list[dict], header: str = "kernels.h",
                            " | ((_trip0 - 1u) << 18)))" % sym)
                 out.append("            { cgracc_stub_err++; return %s; }" % ret_zero)
             elif hw_loop:
-                out.append("        if (%s_seg_loop_ctrl[s]" % sym)
-                out.append("                && cgracc_target_reg_write(CGRA_TARGET_BASE, 0x7Cu,")
-                out.append("                    %s_seg_loop_ctrl[s]))" % sym)
+                out.append("        if (cgracc_target_reg_write(CGRA_TARGET_BASE, 0x7Cu,")
+                out.append("                %s_seg_loop_ctrl[s]))" % sym)
                 out.append("            { cgracc_stub_err++; return %s; }" % ret_zero)
             out.append("        if (cgracc_target_run_row(CGRA_TARGET_BASE,")
             out.append("                %s_seg_offset[s] / %s_PES, %s_seg_cycles[s]))"
@@ -1335,9 +1328,8 @@ def render(kernels: list[dict], header: str = "kernels.h",
             out.append("    uint32_t pg = (uint32_t)(page & 1);")
             out.append("    cgracc_target_set_view(CGRA_TARGET_BASE, pg);")
             if hw_loop:
-                out.append("    if (%s_seg_loop_ctrl[0]" % sym)
-                out.append("            && cgracc_target_reg_write(CGRA_TARGET_BASE, 0x7Cu,")
-                out.append("                %s_seg_loop_ctrl[0]))" % sym)
+                out.append("    if (cgracc_target_reg_write(CGRA_TARGET_BASE, 0x7Cu,")
+                out.append("            %s_seg_loop_ctrl[0]))" % sym)
                 out.append("        { cgracc_stub_err++; return -1; }")
             out.append("    if (cgracc_target_run_row_page_bank_async(CGRA_TARGET_BASE,")
             out.append("            %s, %s, %s, pg))"

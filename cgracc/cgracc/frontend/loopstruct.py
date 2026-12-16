@@ -38,6 +38,29 @@ class LoopPlan:
     epilogue: list[dict] = field(default_factory=list)
 
 
+# 与发射器 SRC 关键字冲突的节点 id（"acc" 会被 _sel 当成累加器选择子 22，
+# 而不是节点 id）。loop 体里累加节点常被命名成 acc，必须改名。
+_SRC_RESERVED = ({"r%d" % i for i in range(16)}
+                 | {"n", "e", "s", "w", "zero", "imm", "acc", "link"})
+
+
+def _sanitize(nodes: list[dict], back_edges) -> tuple[list[dict], list]:
+    """把与 SRC 关键字撞名的节点 id 改成 <id>_v，并同步 inputs / 回边。"""
+    ren = {n["id"]: n["id"] + "_v" for n in nodes if n["id"] in _SRC_RESERVED}
+    if not ren:
+        return nodes, back_edges
+    out = []
+    for n in nodes:
+        nn = dict(n)
+        nn["id"] = ren.get(n["id"], n["id"])
+        nn["inputs"] = [ren.get(x, x) for x in n["inputs"]]
+        out.append(nn)
+    be2 = []
+    for e in (back_edges or ()):
+        be2.append(BackEdge(ren.get(e.src, e.src), ren.get(e.dst, e.dst), e.distance))
+    return out, be2
+
+
 def carry_via_spad(nodes: list[dict], carry_id: str,
                    carry_addr: int) -> tuple[list[dict], list[BackEdge]]:
     """把 `carry_id` 节点的寄存器自环改写成 spad 槽携带。返回 (新节点, 回边)。
@@ -256,6 +279,7 @@ def _prep_segment(nodes: list[dict], back_edges, trip: int, model,
     from .regalloc import allocate
     from ..ir.dfg import DFG, Node
 
+    nodes, back_edges = _sanitize(nodes, back_edges)
     _st = max(int(sched_trip if sched_trip is not None else trip), 1)
     dfg = DFG(name="seg", nodes=tuple(
         Node(id=n["id"], op=n["op"], inputs=tuple(n["inputs"]), imm=n.get("imm"),
