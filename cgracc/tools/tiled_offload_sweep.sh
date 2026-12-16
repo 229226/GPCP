@@ -8,7 +8,7 @@
 #   --spad-addressing replicate  每 tile 全量副本，空间调度不绑 PE
 #   --route                      两阶段路由（粗映射 + 插入路由节点）
 #   CGRA_ROUTE_LINK_ONLY=1       跨 PE 走 link 逐跳 mov，不走 spad 信箱
-#   CGRA_LINK_ROUTE_CAP=auto        路由区只留本地 spill 的最少槽位
+#   CGRA_LINK_ROUTE_CAP=16        路由区只留本地 spill 的最少槽位
 #   CGRA_CUT_FINE=1              段间区吃紧时允许极细切分（cut 到 2 / 1）
 set -u
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -22,7 +22,7 @@ mkdir -p "$EMIT"
 
 run_one() {
   local f=$1
-  CGRA_ROUTE_LINK_ONLY=1 CGRA_LINK_ROUTE_CAP=auto CGRA_CUT_FINE=1 \
+  CGRA_ROUTE_LINK_ONLY=1 CGRA_LINK_ROUTE_CAP=16 CGRA_CUT_FINE=1 \
   python3 -m cgracc compile-c --auto --src "$f" \
     --arch gpcp_4x4_tiled --target-path "$TARGETS" \
     --spad-addressing replicate --route --max-prog-words 16384 \

@@ -38,6 +38,15 @@ class Violation:
         return f"{self.rule}{where}: {self.message}"
 
 
+def _bank_id(sp, s):
+    """R6 的 bank 标识。复制语义下 addr 是 tile 本地偏移，phys_bank 对所有
+    tile 都返回同一个 0/1，必须把 PE 号并进标识，否则不同 tile 的并发读
+    会被误判成同一 bank 冲突。"""
+    if getattr(sp, "addressing", "partition") == "replicate":
+        return (s.unit, sp.phys_bank(s.addr))
+    return sp.phys_bank(s.addr)
+
+
 def check(schedule: Schedule, dfg: DFG, model: MachineModel) -> list[Violation]:
     out: list[Violation] = []
 
@@ -145,7 +154,7 @@ def check(schedule: Schedule, dfg: DFG, model: MachineModel) -> list[Violation]:
                 out.append(Violation("R6", "写存储的算子缺少 space/addr", s.node))
             elif s.space in model.store:
                 sp = model.store[s.space]
-                wr[(slot_of(s.cycle), s.space, sp.phys_bank(s.addr))].add(sp.phys_word(s.addr))
+                wr[(slot_of(s.cycle), s.space, _bank_id(sp, s))].add(sp.phys_word(s.addr))
         elif "mem" in op.reads:
             if _dynamic:
                 pass
@@ -153,7 +162,7 @@ def check(schedule: Schedule, dfg: DFG, model: MachineModel) -> list[Violation]:
                 out.append(Violation("R6", "读存储的算子缺少 addr", s.node))
             elif s.space in model.store:
                 sp = model.store[s.space]
-                rd[(slot_of(s.cycle), s.space, sp.phys_bank(s.addr))].add(sp.phys_word(s.addr))
+                rd[(slot_of(s.cycle), s.space, _bank_id(sp, s))].add(sp.phys_word(s.addr))
 
     for (unit, cyc), n in issue.items():
         if n > model.compute.issue_per_unit_per_cycle:
