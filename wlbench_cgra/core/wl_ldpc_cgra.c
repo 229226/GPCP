@@ -435,18 +435,6 @@ typedef struct {
     int col[10], sh[10];
 } wl_tiled_layer_t;
 
-typedef void (*wl_tiled_macro_fn)(int32_t *, int32_t *, wl_q16);
-static const wl_tiled_macro_fn g_tiled_macro[WL_LDPC_CGRA_MB] = {
-#define WL_TM(L) wl_ldpc_layer_##L##_cgra,
-    WL_TM(0) WL_TM(1) WL_TM(2) WL_TM(3) WL_TM(4) WL_TM(5) WL_TM(6) WL_TM(7)
-    WL_TM(8) WL_TM(9) WL_TM(10) WL_TM(11) WL_TM(12) WL_TM(13) WL_TM(14) WL_TM(15)
-    WL_TM(16) WL_TM(17) WL_TM(18) WL_TM(19) WL_TM(20) WL_TM(21) WL_TM(22) WL_TM(23)
-    WL_TM(24) WL_TM(25) WL_TM(26) WL_TM(27) WL_TM(28) WL_TM(29) WL_TM(30) WL_TM(31)
-    WL_TM(32) WL_TM(33) WL_TM(34) WL_TM(35) WL_TM(36) WL_TM(37) WL_TM(38) WL_TM(39)
-    WL_TM(40) WL_TM(41)
-#undef WL_TM
-};
-
 static const wl_tiled_layer_t g_tiled_layers[WL_LDPC_CGRA_MB] = {
     {8, 0, {0,1,2,3,6,9,10,11}, {0,0,0,0,0,0,0,0}},
     {10, 640, {0,3,4,5,6,7,8,9,11,12}, {57,44,0,0,8,0,0,55,0,0}},
@@ -529,6 +517,123 @@ static void wl_tiled_layer(const wl_tiled_layer_t *L, int32_t *post,
         }
     }
 }
+
+extern void wl_tslice_ldpcst4(int32_t *data);
+extern void wl_tslice_ldpcst2(int32_t *data);
+extern void wl_tslice_ldpcap4(int32_t *data);
+extern void wl_tslice_ldpcap2(int32_t *data);
+extern void wl_tslice_ldpcmerge(int32_t *data);
+
+/* DEG 8/10 层：每列拆成 4+4(+2) 条边的 stats/apply 分块核。
+ * 单核最多 4 条边，避免 slice 单 PE 的 16 寄存器上限。
+ * 缓冲布局 [tile][stride]，stride 与各核 span 对齐（11→12、7→8、9→10）。 */
+static void wl_tiled_layer_big(const wl_tiled_layer_t *L, int32_t *post,
+                               int32_t *msg)
+{
+    static int32_t ba[16 * 12] __attribute__((aligned(8)));
+    static int32_t bb[16 * 12] __attribute__((aligned(8)));
+    static int32_t bc[16 * 8] __attribute__((aligned(8)));
+    static int32_t bm[16 * 10] __attribute__((aligned(8)));
+    int t, c, k, r, deg = L->deg;
+
+    for (c = 0; c < 5; c++) {
+        for (t = 0; t < 16; t++) {
+            int32_t *pa = ba + t * 12;
+            int32_t *pb = bb + t * 12;
+            r = t + c * 16;
+            for (k = 0; k < 4; k++) {
+                int idx = r + L->sh[k];
+                if (idx >= 80) idx -= 80;
+                pa[k] = post[L->col[k] * 80 + idx];
+                pa[4 + k] = msg[L->lbase + r * deg + k];
+            }
+            for (k = 0; k < 4; k++) {
+                int kk = k + 4;
+                int idx = r + L->sh[kk];
+                if (idx >= 80) idx -= 80;
+                pb[k] = post[L->col[kk] * 80 + idx];
+                pb[4 + k] = msg[L->lbase + r * deg + kk];
+            }
+            if (deg > 8) {
+                int32_t *pc = bc + t * 8;
+                for (k = 0; k < 2; k++) {
+                    int kk = k + 8;
+                    int idx = r + L->sh[kk];
+                    if (idx >= 80) idx -= 80;
+                    pc[k] = post[L->col[kk] * 80 + idx];
+                    pc[2 + k] = msg[L->lbase + r * deg + kk];
+                }
+            }
+        }
+        wl_tslice_ldpcst4(ba);
+        wl_tslice_ldpcst4(bb);
+        if (deg > 8)
+            wl_tslice_ldpcst2(bc);
+        for (t = 0; t < 16; t++) {
+            int32_t *pm = bm + t * 10;
+            pm[0] = ba[t * 12 + 8]; pm[1] = ba[t * 12 + 9]; pm[2] = ba[t * 12 + 10];
+            pm[3] = bb[t * 12 + 8]; pm[4] = bb[t * 12 + 9]; pm[5] = bb[t * 12 + 10];
+        }
+        wl_tslice_ldpcmerge(bm);
+        if (deg > 8) {
+            for (t = 0; t < 16; t++) {
+                int32_t *pm = bm + t * 10;
+                pm[0] = pm[6]; pm[1] = pm[7]; pm[2] = pm[8];
+                pm[3] = bc[t * 8 + 4]; pm[4] = bc[t * 8 + 5]; pm[5] = bc[t * 8 + 6];
+            }
+            wl_tslice_ldpcmerge(bm);
+        }
+        for (t = 0; t < 16; t++) {
+            int32_t *pm = bm + t * 10;
+            ba[t * 12 + 8] = pm[6]; ba[t * 12 + 9] = pm[7]; ba[t * 12 + 10] = pm[8];
+            bb[t * 12 + 8] = pm[6]; bb[t * 12 + 9] = pm[7]; bb[t * 12 + 10] = pm[8];
+            if (deg > 8) {
+                bc[t * 8 + 4] = pm[6]; bc[t * 8 + 5] = pm[7]; bc[t * 8 + 6] = pm[8];
+            }
+        }
+        wl_tslice_ldpcap4(ba);
+        wl_tslice_ldpcap4(bb);
+        if (deg > 8)
+            wl_tslice_ldpcap2(bc);
+        for (t = 0; t < 16; t++) {
+            int32_t *pa = ba + t * 12;
+            int32_t *pb = bb + t * 12;
+            r = t + c * 16;
+            for (k = 0; k < 4; k++) {
+                int idx = r + L->sh[k];
+                if (idx >= 80) idx -= 80;
+                post[L->col[k] * 80 + idx] = pa[k];
+                msg[L->lbase + r * deg + k] = pa[4 + k];
+            }
+            for (k = 0; k < 4; k++) {
+                int kk = k + 4;
+                int idx = r + L->sh[kk];
+                if (idx >= 80) idx -= 80;
+                post[L->col[kk] * 80 + idx] = pb[k];
+                msg[L->lbase + r * deg + kk] = pb[4 + k];
+            }
+            if (deg > 8) {
+                int32_t *pc = bc + t * 8;
+                for (k = 0; k < 2; k++) {
+                    int kk = k + 8;
+                    int idx = r + L->sh[kk];
+                    if (idx >= 80) idx -= 80;
+                    post[L->col[kk] * 80 + idx] = pc[k];
+                    msg[L->lbase + r * deg + kk] = pc[2 + k];
+                }
+            }
+        }
+    }
+}
+
+/* 调试/验证入口：在 RTL 上跑一个 tiled 层的切片核路径（与宏版逐位对比用）。 */
+void wl_tiled_test_layer(int L, int32_t *post, int32_t *msg)
+{
+    if (g_tiled_layers[L].deg <= 6)
+        wl_tiled_layer(&g_tiled_layers[L], post, msg);
+    else
+        wl_tiled_layer_big(&g_tiled_layers[L], post, msg);
+}
 #endif /* WL_CGRA_TILED */
 
 static int32_t g_post_cgra[WL_LDPC_CGRA_N];
@@ -538,6 +643,7 @@ int wl_ldpc_decode_cgra(const int32_t *llr, int max_iter, uint8_t *cw)
 {
     const wl_q16 scale = (wl_q16)WL_LDPC_CGRA_SCALE_Q16;
     int iter, v, ok = 0;
+    (void)scale;    /* 共享构建走宏版用 scale；tiled 切片核自带归一化 */
 
     if (max_iter < 1)
         max_iter = 1;
@@ -548,14 +654,16 @@ int wl_ldpc_decode_cgra(const int32_t *llr, int max_iter, uint8_t *cw)
         g_msg_cgra[v] = 0;
 
     for (iter = 0; iter < max_iter; iter++) {
-#if defined(WL_CGRA_TILED) && defined(WL_CGRA_TILED_LDPC)
+/* tiled：42 层全部走切片核（DEG<=6 用 wl_tslice_ldpc6，DEG8/10 用分块
+ * stats/apply 核）。定义 WL_CGRA_TILED_NO_LDPC 可回退到宏版。 */
+#if defined(WL_CGRA_TILED) && !defined(WL_CGRA_TILED_NO_LDPC)
         {
             int L;
             for (L = 0; L < WL_LDPC_CGRA_MB; L++) {
                 if (g_tiled_layers[L].deg <= 6)
                     wl_tiled_layer(&g_tiled_layers[L], g_post_cgra, g_msg_cgra);
                 else
-                    g_tiled_macro[L](g_post_cgra, g_msg_cgra, scale);
+                    wl_tiled_layer_big(&g_tiled_layers[L], g_post_cgra, g_msg_cgra);
             }
         }
 #else

@@ -593,6 +593,14 @@ def render(kernels: list[dict], header: str = "kernels.h",
     layouts = []
     for k in kernels:
         lay = _layout(k["lang"])
+        if _is_tslice(k["name"]) and lay["dyn_span"] > 0:
+            # 切片核是整块 in-place：所有写（含只写不读的 stats 输出槽）都要
+            # 下载回来。inplace_writes 只记“先读后写”的地址，会漏掉纯输出
+            # 槽（如 stats4 的 min1/min2/sign、merge 的结果），实测会导致
+            # 分块 LDPC 层在 RTL 上少回写、结果错。
+            lay["downloads"] = [(0, _even(lay["dyn_span"]))]
+            lay["buf_base"] = 0
+            lay["buf_words"] = _even(lay["dyn_span"])
         if lay["split"] + lay["const_span"] > spad_words:
             raise RuntimeError(
                 "内核 %s 的常量区 [%d, %d) 超出 spad 的 %d 字"
@@ -1246,6 +1254,11 @@ def render(kernels: list[dict], header: str = "kernels.h",
                 cnt = lang.input_words.get(key, 0)
                 if any(base <= a < base + max(cnt, 1) for a in ip_writes):
                     writeback[key] = base
+        if slice_mode:
+            # 切片核是整块 in-place：即使某个输出槽只写不读（merge 的
+            # data[6..8] 从未被读），也要把整个切片缓冲写回调用者。
+            for key, base in lang.inputs.items():
+                writeback[key] = base
         for key, base in sorted(writeback.items(), key=lambda kv: kv[1]):
             cnt = (lang.output_words.get(key, 0) if key in lang.outputs
                    else lang.input_words.get(key, 0))

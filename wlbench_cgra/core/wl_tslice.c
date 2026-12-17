@@ -153,3 +153,160 @@ void wl_tslice_ldpc6(int32_t *data)
         data[11] = e;
     }
 }
+
+/* DEG 分块 stats4：data[0..3]=post，data[4..7]=msg；
+ * 输出 data[0..3]=x_raw、data[4..7]=a=|x|夹32000、data[8..10]=min1,min2,sign。 */
+void wl_tslice_ldpcst4(int32_t *data)
+{
+    int32_t min1 = 0x7fffffff, min2 = 0x7fffffff, sm = 0;
+    int32_t x, n_, a;
+    x = data[0] - data[4];
+    data[0] = x;
+    n_ = x >> 31;
+    a = (x + n_) ^ n_;
+    if (a > 32000) a = 32000;
+    data[4] = a;
+    sm ^= n_;
+    if (a < min1) { min2 = min1; min1 = a; }
+    else if (a < min2) min2 = a;
+    x = data[1] - data[5];
+    data[1] = x;
+    n_ = x >> 31;
+    a = (x + n_) ^ n_;
+    if (a > 32000) a = 32000;
+    data[5] = a;
+    sm ^= n_;
+    if (a < min1) { min2 = min1; min1 = a; }
+    else if (a < min2) min2 = a;
+    x = data[2] - data[6];
+    data[2] = x;
+    n_ = x >> 31;
+    a = (x + n_) ^ n_;
+    if (a > 32000) a = 32000;
+    data[6] = a;
+    sm ^= n_;
+    if (a < min1) { min2 = min1; min1 = a; }
+    else if (a < min2) min2 = a;
+    x = data[3] - data[7];
+    data[3] = x;
+    n_ = x >> 31;
+    a = (x + n_) ^ n_;
+    if (a > 32000) a = 32000;
+    data[7] = a;
+    sm ^= n_;
+    if (a < min1) { min2 = min1; min1 = a; }
+    else if (a < min2) min2 = a;
+    data[8] = min1;
+    data[9] = min2;
+    data[10] = sm;
+}
+
+/* DEG 分块 stats2：data[0..1]=post，data[2..3]=msg；
+ * 输出 data[0..1]=x_raw、data[2..3]=a=|x|夹32000、data[4..6]=min1,min2,sign。 */
+void wl_tslice_ldpcst2(int32_t *data)
+{
+    int32_t min1 = 0x7fffffff, min2 = 0x7fffffff, sm = 0;
+    int32_t x, n_, a;
+    x = data[0] - data[2];
+    data[0] = x;
+    n_ = x >> 31;
+    a = (x + n_) ^ n_;
+    if (a > 32000) a = 32000;
+    data[2] = a;
+    sm ^= n_;
+    if (a < min1) { min2 = min1; min1 = a; }
+    else if (a < min2) min2 = a;
+    x = data[1] - data[3];
+    data[1] = x;
+    n_ = x >> 31;
+    a = (x + n_) ^ n_;
+    if (a > 32000) a = 32000;
+    data[3] = a;
+    sm ^= n_;
+    if (a < min1) { min2 = min1; min1 = a; }
+    else if (a < min2) min2 = a;
+    data[4] = min1;
+    data[5] = min2;
+    data[6] = sm;
+}
+
+/* DEG 分块 apply4：data[0..3]=x_raw，data[4..7]=a，data[8..10]=min1,min2,sign；
+ * 输出 data[0..3]=post_new、data[4..7]=m。 */
+void wl_tslice_ldpcap4(int32_t *data)
+{
+    int32_t min1 = data[8], min2 = data[9], sm = data[10];
+    int32_t x, n_, a, out, mag, mask, m;
+    a = data[4];
+    out = (a == min1) ? min2 : min1;
+    mag = out - ((out + 3) >> 2);
+    x = data[0];
+    n_ = x >> 31;
+    mask = sm ^ n_;
+    m = (mag ^ mask) - mask;
+    data[0] = x + m;
+    data[4] = m;
+    a = data[5];
+    out = (a == min1) ? min2 : min1;
+    mag = out - ((out + 3) >> 2);
+    x = data[1];
+    n_ = x >> 31;
+    mask = sm ^ n_;
+    m = (mag ^ mask) - mask;
+    data[1] = x + m;
+    data[5] = m;
+    a = data[6];
+    out = (a == min1) ? min2 : min1;
+    mag = out - ((out + 3) >> 2);
+    x = data[2];
+    n_ = x >> 31;
+    mask = sm ^ n_;
+    m = (mag ^ mask) - mask;
+    data[2] = x + m;
+    data[6] = m;
+    a = data[7];
+    out = (a == min1) ? min2 : min1;
+    mag = out - ((out + 3) >> 2);
+    x = data[3];
+    n_ = x >> 31;
+    mask = sm ^ n_;
+    m = (mag ^ mask) - mask;
+    data[3] = x + m;
+    data[7] = m;
+}
+
+/* DEG 分块 apply2：data[0..1]=x_raw，data[2..3]=a，data[4..6]=min1,min2,sign；
+ * 输出 data[0..1]=post_new、data[2..3]=m。 */
+void wl_tslice_ldpcap2(int32_t *data)
+{
+    int32_t min1 = data[4], min2 = data[5], sm = data[6];
+    int32_t x, n_, a, out, mag, mask, m;
+    a = data[2];
+    out = (a == min1) ? min2 : min1;
+    mag = out - ((out + 3) >> 2);
+    x = data[0];
+    n_ = x >> 31;
+    mask = sm ^ n_;
+    m = (mag ^ mask) - mask;
+    data[0] = x + m;
+    data[2] = m;
+    a = data[3];
+    out = (a == min1) ? min2 : min1;
+    mag = out - ((out + 3) >> 2);
+    x = data[1];
+    n_ = x >> 31;
+    mask = sm ^ n_;
+    m = (mag ^ mask) - mask;
+    data[1] = x + m;
+    data[3] = m;
+}
+
+/* 两组 (min1,min2,sign) 合并：data[0..2]=A、data[3..5]=B → data[6..8]=合并结果。 */
+void wl_tslice_ldpcmerge(int32_t *data)
+{
+    int32_t m1a = data[0], m2a = data[1], sa = data[2];
+    int32_t m1b = data[3], m2b = data[4], sb = data[5];
+    int32_t m1, m2;
+    if (m1a <= m1b) { m1 = m1a; m2 = (m2a < m1b) ? m2a : m1b; }
+    else { m1 = m1b; m2 = (m2b < m1a) ? m2b : m1a; }
+    data[6] = m1; data[7] = m2; data[8] = sa ^ sb;
+}
