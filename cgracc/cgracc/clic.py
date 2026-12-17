@@ -251,6 +251,32 @@ def _loop_struct_parts(lang, model, name):
 
 def _split_runs_one(nodes, model, route, scheduler, name, const_addrs=None,
                     trip_count: int = 1):
+    """切片核（wl_tslice_*）切段时启用细粒度切分。
+
+    单 PE 只有 16 寄存器、私有 tile 每 tile 128 字：3 列以上的切片核
+    （如 wl_tslice_ldpc6x3，每 tile 36 字数据 + 常量）在默认切法下
+    「跨段值 = 并行边数 × 每边中间值」会超过剩下的传递区容量，需要
+    按拓扑位置切到 1/16..1/64 + 原始 ld 重发（CGRA_FINE_CUT=1）。
+    其它内核沿用目标默认（fp32 才开），不改变既有内核的切段结果。
+    """
+    if name.startswith("wl_tslice_"):
+        os_mod = __import__("os")
+        prev = os_mod.environ.get("CGRA_FINE_CUT")
+        os_mod.environ["CGRA_FINE_CUT"] = "1"
+        try:
+            return _split_runs_one_inner(nodes, model, route, scheduler, name,
+                                         const_addrs, trip_count)
+        finally:
+            if prev is None:
+                os_mod.environ.pop("CGRA_FINE_CUT", None)
+            else:
+                os_mod.environ["CGRA_FINE_CUT"] = prev
+    return _split_runs_one_inner(nodes, model, route, scheduler, name,
+                                 const_addrs, trip_count)
+
+
+def _split_runs_one_inner(nodes, model, route, scheduler, name, const_addrs=None,
+                    trip_count: int = 1):
     """切段 + 调度；寄存器压力过大时退回两阶段路由重试。
 
     共享常量会把多个独立的依赖分量并成一个大分量（私有寄存器要求整个分量

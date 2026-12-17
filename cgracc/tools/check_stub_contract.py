@@ -137,11 +137,21 @@ def parse_stub(path: str, kernels: dict[str, Kernel]) -> None:
         if fname.endswith("_stream") or fname.endswith("_prime"):
             continue
         # 归属内核：函数名匹配，或者 body 里引用了某个内核的 <sym>_prog
-        k = None
-        for sym, kk in known.items():
-            if re.search(r"\b%s_prog\b" % sym, body) or fname.startswith(sym):
-                k = kk
-                break
+        # 归属内核：先精确函数名（内核桩与内核同名），再按函数体里引用的
+        # <sym>_prog。核名可能互为前缀（wl_tslice_ldpc6 / wl_tslice_ldpc6x3），
+        # 不能只用 startswith 先到先得——那会把长名核的函数误挂到短名核上
+        # （然后里面的 <长名>_seg_rows 求值 NameError）。
+        k = known.get(fname)
+        if k is None:
+            for sym, kk in known.items():
+                if re.search(r"\b%s_prog\b" % sym, body):
+                    k = kk
+                    break
+        if k is None:
+            for sym, kk in known.items():
+                if fname.startswith(sym):
+                    k = kk
+                    break
         if k is None:
             continue
 

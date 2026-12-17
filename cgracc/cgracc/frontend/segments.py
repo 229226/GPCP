@@ -210,6 +210,51 @@ def cut_by_depth(nodes: list[dict], cut: int, addr: int, limit: int,
     return head, tail, len(head_ids), pairs, addr
 
 
+def _stable_topo(nodes: list[dict]) -> list[dict]:
+    """保持原序的拓扑排序：原序已拓扑合法时原样返回。
+
+    与 route._topo（Kahn BFS、按层出队）不同：切段时「按拓扑位置切」要的
+    是程序顺序（同层并行节点分散在各自边/块内）。BFS 会把同深度节点集中
+    成一段，一切下去同时切开所有并行链，跨段值 = 并行链数 × 每链活跃值
+    （私有 tile 的传递区装不下）。稳定拓扑序保留 lower_function 的 IR 顺序，
+    切在边/块边界时跨段值为 0；多轮切段后 tail 混入了末尾的 reload ld（非
+    拓扑），此时按「原下标小的优先」的 Kahn 恢复一个尽量贴近原序的顺序。
+    """
+    pos = {n["id"]: i for i, n in enumerate(nodes)}
+    ok = True
+    for i, n in enumerate(nodes):
+        for s in n.get("inputs", ()):
+            if s in pos and pos[s] > i:
+                ok = False
+                break
+        if not ok:
+            break
+    if ok:
+        return list(nodes)
+    import heapq
+    by_id = {n["id"]: n for n in nodes}
+    indeg = {n["id"]: 0 for n in nodes}
+    succ: dict[str, list[str]] = {n["id"]: [] for n in nodes}
+    for n in nodes:
+        for s in n.get("inputs", ()):
+            if s in by_id:
+                indeg[n["id"]] += 1
+                succ[s].append(n["id"])
+    heap = [(pos[nid], nid) for nid in indeg if indeg[nid] == 0]
+    heapq.heapify(heap)
+    order = []
+    while heap:
+        _, k = heapq.heappop(heap)
+        order.append(by_id[k])
+        for s in succ[k]:
+            indeg[s] -= 1
+            if indeg[s] == 0:
+                heapq.heappush(heap, (pos[s], s))
+    if len(order) != len(nodes):
+        raise ValueError("DFG 有环，无法切段")
+    return order
+
+
 def cut_by_topo(nodes: list[dict], n_head: int, addr: int, limit: int):
     """按拓扑序位置切：前 n_head 个节点归前段，其余归后段。
 
@@ -224,8 +269,9 @@ def cut_by_topo(nodes: list[dict], n_head: int, addr: int, limit: int):
     返回同 cut_by_depth：(head, tail, 前段节点数, 插入的跨段对数, 下一个地址)。
     """
     # 多轮切段后 tail 里混入了上一轮的 ld 节点，可能不再严格拓扑有序；
-    # 按位置切依赖拓扑序，所以先重排一遍。
-    nodes = _topo(nodes) if len(nodes) == len({n["id"] for n in nodes}) else nodes
+    # 按位置切依赖拓扑序，所以先重排一遍（稳定拓扑序：原序合法则不动，
+    # 不能用 BFS 重排——那会把同深度并行节点叠在一起切）。
+    nodes = _stable_topo(nodes) if len(nodes) == len({n["id"] for n in nodes}) else nodes
     head_ids = {n["id"] for n in nodes[:n_head]}
     by_op = {n["id"]: n["op"] for n in nodes}
     by_node = {n["id"]: n for n in nodes}
@@ -772,7 +818,10 @@ def _split_into_runs_gap(nodes: list[dict], model, route: bool = True,
     # 级联切段（段 k 的输入跨 k-1、k-2 两区）时由 _old_spill_reads 检查
     # 挡下，换另一区；两区都被占就只能换切点/报错。默认 4 区；长串行链
     # （深度 > 4×512 拍）需要更多段，由 _split_runs 用 n_regions=8 重试。
-    n_regions = max(4, n_regions)
+    # n_regions=2/3：链式两段 ping-pong 的最小配置（容量最大，单 PE
+    # 私有 tile 数据区占满 128 字时只能靠减少区数换容量）。_old_spill_reads
+    # 检查仍然挡下「祖先值还被读」的区复用，只是可选的区更少。
+    n_regions = max(2, n_regions)
     half = (limit - cut_base) // n_regions
     # C 方案探针：把每刀的跨段值上限压到极小（靠段间 DMA 搬走），检验能否切得动。
     # 只由环境变量 CGRA_SPILL_CAP 启用，默认不影响任何现有目标。
@@ -997,7 +1046,9 @@ def split_into_runs(nodes: list[dict], model, route: bool = True,
     if state["best"] is None and not state["timed_out"]:
         # 细化回退：常规档全败说明段间传递区/中转区在默认区数下不够，按
         # n_regions 递增细化（更多、更小的传递区）重试，受同一总预算约束。
-        for _nr in (4, 8, 12, 16):
+        # 先试 2/3 区（链式 ping-pong，每区容量最大——私有 tile 数据区占满
+        # 128 字时只有少区才放得下跨段值），再退回 8/12/16 细化。
+        for _nr in (2, 3, 4, 8, 12, 16):
             if _nr > max_regions:
                 continue
             for _ord in _orders:

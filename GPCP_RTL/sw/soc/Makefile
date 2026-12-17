@@ -560,14 +560,26 @@ WLKB_EMIT_LANDED = @ok=1; for f in $(WLKB_EMIT_PRODUCTS); do \
 	   echo "[wlkb] FAIL 产物比 $(CGRACC_WB_KB)/.emit_stamp 旧（stamp 谎报新鲜，emit 很可能落了别处）" >&2; exit 1; }; \
 	echo "[wlkb] emit 落位 OK：$(CGRACC_WB_KB) 下 $(words $(WLKB_EMIT_PRODUCTS)) 个产物齐全且不比 stamp 旧"
 
-$(CGRACC_WB_KB)/.emit_stamp: $(WLKB_CORE_SRCS) $(WC_HDR) \
+# emit 依赖的编译器源码：切段/调度/前端任何一处改动都会改变微码，
+# 必须进 stamp 的依赖和签名（否则改了编译器 stamp 不变、静默跑旧微码）。
+WLKB_EMIT_CC_SRCS := ../../../cgracc/cgracc/hostgen.py \
+                     ../../../cgracc/cgracc/frontend/segments.py \
+                     ../../../cgracc/cgracc/frontend/llvm.py \
+                     ../../../cgracc/cgracc/clic.py \
+                     ../../../cgracc/cgracc/sched/mesh.py \
+                     ../../../cgracc/cgracc/sched/list_sched.py
+# wl_tiled_kern.c 是 #include 合并源（wl_crc.c + wl_tslice.c）：改被 include
+# 的 .c 不会改合并源本身——必须单独进依赖和签名，否则改了核源码不重 emit。
+WLKB_EMIT_INCLUDED_SRCS := $(WC_CORE_DIR)/wl_crc.c \
+    $(if $(filter 1,$(WCC_TILED)),$(WC_CORE_DIR)/wl_tslice.c)
+
+$(CGRACC_WB_KB)/.emit_stamp: $(WLKB_CORE_SRCS) $(WLKB_EMIT_INCLUDED_SRCS) $(WC_HDR) \
                              $(WLKB_TARGET_DIR)/model.yaml \
                              $(WLKB_TARGET_DIR)/emitter.py \
-                             ../../../cgracc/cgracc/hostgen.py \
-                             ../../../cgracc/cgracc/sched/mesh.py FORCE
+                             $(WLKB_EMIT_CC_SRCS) FORCE
 	@mkdir -p $(CGRACC_WB_KB)
 	@sig=$$( { echo '$(WLKB_EMIT_ENV) $(WLKB_EMIT_ARGS)'; \
-	    sha256sum $(WLKB_CORE_SRCS) $(WC_HDR) $(WLKB_TARGET_DIR)/model.yaml $(WLKB_TARGET_DIR)/emitter.py ../../../cgracc/cgracc/hostgen.py ../../../cgracc/cgracc/sched/mesh.py 2>/dev/null | sha256sum | cut -d' ' -f1; \
+	    sha256sum $(WLKB_CORE_SRCS) $(WLKB_EMIT_INCLUDED_SRCS) $(WC_HDR) $(WLKB_TARGET_DIR)/model.yaml $(WLKB_TARGET_DIR)/emitter.py $(WLKB_EMIT_CC_SRCS) 2>/dev/null | sha256sum | cut -d' ' -f1; \
 	    git -C ../../../cgracc rev-parse --short HEAD 2>/dev/null || echo unknown; } ); \
 	 printf '%s\n' "$$sig" > $@.new; \
 	 if cmp -s $@.new $@; then rm -f $@.new; echo "[wlkb] emit stamp 未变，跳过 emit"; else \
