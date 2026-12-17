@@ -30,6 +30,29 @@ class ListScheduler(Scheduler):
         order = self._ordered(dfg, model)
         by_id = {n.id: n for n in dfg.nodes}
         when: dict[str, int] = {}
+        # 切片核（wl_tslice_*）：整段程序只排在 PE0，tiled 发射器再把 PE0 这
+        # 一列广播到 16 个 tile。每个 tile 跑同一份程序、处理自己的 128 字
+        # 数据切片（host 侧按 tile 上传不同数据）。
+        tslice = getattr(dfg, "name", "").startswith("wl_tslice_")
+        if tslice:
+            # 单 PE 只有 16 个寄存器：Kahn 的 BFS 拓扑序会把所有"就绪的 ld"
+            # 先发出去（64 个 ld 全部同时活跃），必然爆寄存器。切片核改用
+            # LIFO 的 DFS 拓扑序：刚产生值的消费者马上接上，活跃值只有当前
+            # 这一小段链。
+            succ = dfg.forward_edges()
+            indeg = {n.id: 0 for n in dfg.nodes}
+            for _s, _outs in succ.items():
+                for _d in _outs:
+                    indeg[_d] += 1
+            ready = [n.id for n in reversed(dfg.nodes) if indeg[n.id] == 0]
+            order = []
+            while ready:
+                nid = ready.pop()
+                order.append(by_id[nid])
+                for _d in succ.get(nid, ()):
+                    indeg[_d] -= 1
+                    if indeg[_d] == 0:
+                        ready.append(_d)
 
         # 私有寄存器堆：同一依赖分量的节点必须落在同一个 unit。
         # 存储依赖（st→ld）不参与合并，否则 spad 中转切不开长链。
@@ -68,9 +91,12 @@ class ListScheduler(Scheduler):
             is_write = "mem" in op.writes
 
             cycle = earliest
-            # 显式钉住的 PE 优先于分量绑定（私有 SPAD 的地址属于某个 tile）
-            required = node.unit if node.unit is not None else (
-                unit_of_comp.get(comp.get(node.id, "")) if comp else None)
+            if tslice:
+                required = 0
+            else:
+                # 显式钉住的 PE 优先于分量绑定（私有 SPAD 的地址属于某个 tile）
+                required = node.unit if node.unit is not None else (
+                    unit_of_comp.get(comp.get(node.id, "")) if comp else None)
             while True:
                 if cycle >= model.time.max_run_cycles:
                     raise RuntimeError(f"节点 '{node.id}' 在 {model.time.max_run_cycles} 拍内放不下")

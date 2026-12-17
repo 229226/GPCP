@@ -466,7 +466,8 @@ CGRACC_WB_KB   ?= $(if $(filter 1,$(WCC_TILED)),../../../cgracc/build/wb_cgra_ti
 # 硬编码就会在加核那天静默少弱化一个符号。
 CGRACC_WEAK_KB ?= $(shell sed -n 's/^CGRACC_WEAK := //p' $(CGRACC_WB_KB)/partition.mk 2>/dev/null)
 # M1 内核子集：只 CRC（白名单，绝不整目录编译——变体 core/ 正被用户改动）
-WLKB_CORE_SRCS := $(WC_CORE_DIR)/wl_crc.c
+# tiled 构建额外带 wl_tslice.c 的切片核（经 wl_tiled_kern.c 合并成单源）。
+WLKB_CORE_SRCS := $(if $(filter 1,$(WCC_TILED)),$(WC_CORE_DIR)/wl_tiled_kern.c,$(WC_CORE_DIR)/wl_crc.c)
 # 编译期口径（进 stamp，切换必重建）
 WLKB_SEL       ?= 3
 HOSTCC         ?= cc
@@ -516,7 +517,8 @@ WCC_TILED_EXCLUDE ?=
 WLKB_EMIT_ARGS := compile-c --auto \
     --src $(abspath $(WLKB_CORE_SRCS)) \
     --arch $(WLKB_ARCH) --target-path $(abspath ../../compiler/targets) \
-    $(if $(filter 1,$(WCC_TILED)),--spad-addressing replicate --route $(WCC_TILED_EXCLUDE)) \
+    $(if $(filter 1,$(WCC_TILED)),--spad-addressing replicate --route $(WCC_TILED_EXCLUDE) \
+       --outline-bound "wl_tslice_scrllr16:%0=-32768:32767") \
     --max-prog-words 16384 \
     -I $(abspath $(WC_INC_DIR)) -I $(abspath $(WC_CORE_DIR)) \
     --emit-host $(abspath $(CGRACC_WB_KB)) --emit-build $(abspath $(CGRACC_WB_KB))
@@ -584,7 +586,8 @@ cgra-stubs-tiled: $(CGRACC_WB_KB)/.emit_stamp
 	@python3 ../../../cgracc/tools/check_stub_contract.py $(CGRACC_WB_KB)
 	@python3 -c 'import json,sys; m=json.load(open("$(CGRACC_WB_KB)/manifest.json")); n=[k["name"] for k in m]; \
 	  want=["crc24_parity","crc24_step","crc24_tail","crc24b_step","crc24b_tail", \
-	        "wl_llr_clip_64_blk","wl_scr_llr_64_blk","wl_scr_xor_64_blk"]; \
+	        "wl_llr_clip_64_blk","wl_scr_llr_64_blk","wl_scr_xor_64_blk", \
+	        "wl_tslice_scrllr16"]; \
 	  miss=[w for w in want if w not in n]; \
 	  sys.exit("[wlkb] FAIL manifest 缺少内核: %s"%miss) if miss else \
 	  print("[wlkb] tiled manifest OK: %d kernels = %s"%(len(n), ",".join(n)))'
@@ -1167,7 +1170,8 @@ WCC_CORE_SRCS  := $(WCC_CORE_DIR)/wl_config.c $(WCC_CORE_DIR)/wl_rng.c \
                   $(WCC_CORE_DIR)/wl_fft_blk.c $(WCC_CORE_DIR)/wl_scalar_blk.c \
                   $(WCC_CORE_DIR)/wl_map_blk.c $(WCC_CORE_DIR)/wl_bitops.c \
                   $(WCC_CORE_DIR)/wl_bitops_blk.c \
-                  $(WCC_CORE_DIR)/wl_viterbi.c $(WCC_CORE_DIR)/wl_viterbi_blk.c
+                  $(WCC_CORE_DIR)/wl_viterbi.c $(WCC_CORE_DIR)/wl_viterbi_blk.c \
+                  $(WCC_CORE_DIR)/wl_tslice.c
 WCC_CORE_OBJS  := $(WCC_CORE_SRCS:$(WCC_CORE_DIR)/%.c=$(BUILD)/wcccore/%.o)
 
 # 编译口径 = 变体 host（-O2 -std=c11 -ffp-contract=off）+ 裸机三件套 + 叶核/不内联。

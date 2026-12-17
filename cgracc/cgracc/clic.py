@@ -268,6 +268,10 @@ def _split_runs_one(nodes, model, route, scheduler, name, const_addrs=None,
             nodes, model, route=route, scheduler=scheduler,
             name=name, const_addrs=const_addrs)), route
     except RuntimeError as e4:
+        if name.startswith("wl_tslice_"):
+            # 切片核固定单 PE 顺序调度，不允许退到跨 PE 路由（否则调度会
+            # 把节点摊到别的 PE，发射器的 16 列广播就不再等价）。
+            raise
         # 长串行链（如 wl_sqrt 的 48 次 Newton 迭代，深度 1245 拍）级联切段
         # 需要 >4 段，4 个段间传递区会被祖先段的值全部占死（区不安全）。
         # 改用 8 区重试：链式图每刀只有个位数的跨段值，8 区 × 小容量装得下。
@@ -298,6 +302,11 @@ def _split_runs(nodes, model, route, scheduler, name, const_addrs=None,
     保证任何内核都不退化；route 只是通信层的等价变换，数值由 check 与逐值对账
     保证。硬件循环（trip_count>1）与已回退到 route 的情况不做双路。
     """
+    if name.startswith("wl_tslice_"):
+        # 切片核：单 PE 顺序调度 + 发射器广播到 16 个 tile；不做 list/route 双路。
+        parts, used = _split_runs_one(nodes, model, False, "list", name,
+                                      const_addrs, trip_count)
+        return parts, used
     parts, used = _split_runs_one(nodes, model, route, scheduler, name,
                                   const_addrs, trip_count)
     if trip_count <= 1 and not used:

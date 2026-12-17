@@ -94,20 +94,32 @@ static int t_dma_run(uintptr_t base, uintptr_t ram, uint32_t spad_word,
         return -1;
     if (spad_word >= T_SPAD_WORDS || words > T_SPAD_WORDS - spad_word)
         return -1;
+    /* 等上一次传输结束（start 只有 IDLE 时生效，忙时写会被忽略）。 */
+    g = 0;
+    while (gpcp_cgra_read(base, TREG_DMA_STAT) & T_DMA_BUSY) {
+        if (++g > 200000u)
+            return -1;
+    }
     gpcp_cgra_write(base, TREG_DMA_RAM, (uint32_t)ram);
     gpcp_cgra_write(base, TREG_DMA_LEN, words);
     gpcp_cgra_write(base, TREG_DMA_CTRL,
                     ((spad_word & 0xFFFu) << 2) | ((dir_out & 1u) << 1) | 1u);
     t_fence();
     /* 先确认本次 start 生效（BUSY 置位 或 旧 done 被清），否则上一次留下
-     * 的 done=1 会被错当成本次完成。 */
+     * 的 done=1 会被错当成本次完成。
+     *
+     * 但短传输（实测 10~12 字：RAM→SPAD ~30 拍）可能在 CPU 第一次读状态之前
+     * 就已经跑完，看到的 done=1/busy=0 就是本次完成的合法状态。此时不能判
+     * 失败：需要"确认 start 生效"的只有"旧 done=1 且本次还没开始"这一种情况，
+     * 而 start 写经 fence 后几百拍内必然到达桥；连续 512 次都读到完成态，
+     * 只可能是传输已在读之前完成（若真没启动，忙态会立即被看到）。 */
     g = 0;
     for (;;) {
         uint32_t s = gpcp_cgra_read(base, TREG_DMA_STAT);
         if ((s & T_DMA_BUSY) || !(s & T_DMA_DONE))
             break;
-        if (++g > 4096u)
-            return -1;
+        if (++g > 512u)
+            return 0;
     }
     g = 0;
     for (;;) {

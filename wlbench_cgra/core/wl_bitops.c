@@ -16,6 +16,7 @@
  * 源码定义被弱化）。参数语义见 wl_crc.c 末尾的块核注释。 */
 extern void wl_llr_clip_64_blk(int32_t *data, int32_t lim);
 extern void wl_scr_llr_64_blk(int32_t *data, int32_t lim);
+extern void wl_tslice_scrllr16(int32_t *data);
 extern void wl_scr_xor_64_blk(int32_t *data);
 #endif
 
@@ -180,27 +181,38 @@ int wl_scr_llr_mask_blk(int16_t *llr, const uint8_t *mask, int n)
         return -1;
 #if defined(WL_CGRA_TILED)
     {
-        /* tiled：64 元素/块走阵列块核（掩码位打包进 64 位，-32768 钳位由
-         * 核内 lim 比较完成），元素语义与下面主机循环逐位一致。 */
-        static int32_t blk[66] __attribute__((aligned(8)));
-        int off = 0;
-        while (off < n) {
-            int m = n - off;
-            if (m > 64)
-                m = 64;
-            for (i = 0; i < m; i++)
-                blk[i] = (int32_t)llr[off + i];
-            for (i = m; i < 64; i++)
-                blk[i] = 0;
-            blk[64] = 0;
-            blk[65] = 0;
-            for (i = 0; i < m; i++)
-                if (mask[off + i])
-                    blk[64 + (i >> 5)] |= (int32_t)(1u << (i & 31));
-            wl_scr_llr_64_blk(blk, 32767);
-            for (i = 0; i < m; i++)
-                llr[off + i] = (int16_t)blk[i];
-            off += m;
+        /* tiled 切片核：每次调用 16 个 tile 各算 16 个元素（256 元素/调用），
+         * 每 tile 的切片 = 18 字（16 个 LLR + 1 个 16 位掩码 + 1 字补齐，偶
+         * 字对齐才能走 DMA）。元素语义与下面主机循环逐位一致。 */
+        static int32_t blk[16 * 18] __attribute__((aligned(8)));
+        int base = 0;
+        while (base < n) {
+            int t, j;
+            for (t = 0; t < 16; t++) {
+                int32_t *p = blk + t * 18;
+                uint32_t mb = 0;
+                int off = base + t * 16;
+                for (j = 0; j < 16; j++) {
+                    int idx = off + j;
+                    if (idx < n) {
+                        p[j] = (int32_t)llr[idx];
+                        if (mask[idx])
+                            mb |= (uint32_t)1u << j;
+                    } else {
+                        p[j] = 0;
+                    }
+                }
+                p[16] = (int32_t)mb;
+                p[17] = 0;
+            }
+            wl_tslice_scrllr16(blk);
+            for (t = 0; t < 16; t++) {
+                int off = base + t * 16;
+                for (j = 0; j < 16; j++)
+                    if (off + j < n)
+                        llr[off + j] = (int16_t)blk[t * 18 + j];
+            }
+            base += 16 * 16;
         }
     }
     return 0;

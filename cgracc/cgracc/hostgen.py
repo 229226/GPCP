@@ -457,6 +457,17 @@ def _tile_dsts(base: int, tiles: int, wpt: int) -> list[int]:
     return [t * wpt + base for t in range(tiles)]
 
 
+def _is_tslice(name: str) -> bool:
+    """tiled 切片核（`wl_tslice_*`）。
+
+    这类核的微码只写 PE0 一列，tiled 发射器把它原样广播到 16 个 tile；每个
+    tile 跑同一份程序、处理自己那 128 字 SPAD 里的一份数据切片。主机侧因此
+    不做"同一份数据复制 16 份"，而是把调用者传进来的 16*span 字数组按
+    `src + t*span` 切成 16 份，分别 upload 到 tile t 的 base 偏移（下载同理）。
+    """
+    return name.startswith("wl_tslice_")
+
+
 def _producer_map(parts, tiles: int, wpt: int, lo: int, span: int) -> list[int] | None:
     """每个输出字由哪个 tile 产出（-1 = 本轮没人写）。
 
@@ -596,8 +607,13 @@ def render(kernels: list[dict], header: str = "kernels.h",
         # 分块（每块 ≤DMA_MAX_WORDS），此处不再拒绝；单页内核路径不受影响。
         layouts.append(lay)
 
-    in_buf = max([lay["dyn_span"] for lay in layouts] + [2])
-    out_buf = max([max(lay["buf_words"], lay["dyn_span"]) for lay in layouts] + [2])
+    in_buf = max([((lay["dyn_span"] + 1) & ~1) * spad_tiles
+                  if _is_tslice(k["name"]) else lay["dyn_span"]
+                  for k, lay in zip(kernels, layouts)] + [2])
+    out_buf = max([max((max(lay["buf_words"], lay["dyn_span"]) + 1) & ~1, 1)
+                   * spad_tiles if _is_tslice(k["name"])
+                   else max(lay["buf_words"], lay["dyn_span"])
+                   for k, lay in zip(kernels, layouts)] + [2])
 
     # 静态 IMEM 分区 + 整内核单次 run。
     # 2026-11-26：在真实 SoC（Verilator + CVA6）上实测异常——加上这套改动后
@@ -794,6 +810,27 @@ def render(kernels: list[dict], header: str = "kernels.h",
         const_span = lay["const_span"]
         buf_base = lay["buf_base"]
         sym, macro = _sym(name), _sym(name).upper()
+        slice_mode = _is_tslice(name)
+        if slice_mode:
+            if spad_tiles <= 1 or spad_words_per_tile <= 0:
+                raise RuntimeError(
+                    "切片核 %s 需要私有 spad 模型（tiles/words_per_tile）" % name)
+            if in_base != 0 or getattr(lang, "scalars", None) \
+                    or getattr(lang, "ret_addr", None) is not None:
+                raise RuntimeError(
+                    "切片核 %s 只支持单输入指针（in-place）；不支持标量/返回值"
+                    % name)
+            if dyn_span <= 0 or split + const_span > spad_words_per_tile:
+                raise RuntimeError(
+                    "切片核 %s 每 tile 工作集 [0,%d) 超过 words_per_tile=%d"
+                    % (name, split + const_span, spad_words_per_tile))
+        # 切片跨度按偶数字对齐：切片 t 的起止地址 = t*stride 字（8 字节对齐），
+        # 上传/下载才能走 DMA（逐字 MMIO 的代价是 30+ 拍/字）。
+        slice_stride = ((dyn_span + 1) & ~1) if slice_mode else dyn_span
+        if slice_mode and slice_stride > spad_words_per_tile:
+            raise RuntimeError(
+                "切片核 %s 对齐后跨度 %d 超过 words_per_tile=%d"
+                % (name, slice_stride, spad_words_per_tile))
         # 循环内核：任一段为硬件循环（DFG.trip_count>1）时，emitter 头文件
         # 定义 {MACRO}_PROG_HW_LOOP 并导出 {sym}_seg_loop_ctrl[N]；此时每段
         # run 之前要写 0x7C。非循环内核此标志为假，生成代码逐字不变。
@@ -891,10 +928,13 @@ def render(kernels: list[dict], header: str = "kernels.h",
         if rts:
             out.append("    if (cgracc_rt_prime_%s()) return %s;" % (sym, ret_zero))
         if dyn_span:
-            out.append("    for (i = 0; i < %d; i++) cgracc_in_buf[i] = 0;" % dyn_span)
+            out.append("    for (i = 0; i < %d; i++) cgracc_in_buf[i] = 0;"
+                       % (slice_stride * spad_tiles if slice_mode else dyn_span))
 
         for key, base in sorted(lang.inputs.items(), key=lambda kv: kv[1]):
             cnt = lang.input_words.get(key, 0)
+            if slice_mode:
+                cnt = slice_stride * spad_tiles
             q = "%s_in_%s_q" % (sym, _ptag(key).lower())
             off = base - in_base
             if key in getattr(lang, "struct_params", {}):
@@ -979,11 +1019,25 @@ def render(kernels: list[dict], header: str = "kernels.h",
                                   row_words, n_rows, stride))
                     out.append("        { cgracc_stub_err++; return %s; }" % ret_zero)
         if dyn_span and not emit_2d:
-            for _dst in _tile_dsts(in_base, spad_tiles, spad_words_per_tile):
-                out.extend(_chunked_dma(
-                    "cgracc_target_upload", _dst, dyn_span,
-                    "cgracc_in_buf", ret_zero,
-                    "cgracc_in_buf + {off}"))
+            if slice_mode:
+                # 每个 tile 取 src 的不同切片：src[t*span .. t*span+span) → tile t 的 base 偏移。
+                # 循环变量用 _t：check_stub_contract 按 _t 展开 16 个 tile。
+                out.append("    {")
+                out.append("        uint32_t _t;")
+                out.append("        for (_t = 0; _t < %du; _t++) {" % spad_tiles)
+                out.append("            if (cgracc_target_upload(CGRA_TARGET_BASE,")
+                out.append("                    _t * %du + %du, cgracc_in_buf + _t * %d, %d))"
+                           % (spad_words_per_tile, in_base, slice_stride,
+                              slice_stride))
+                out.append("                { cgracc_stub_err++; return %s; }" % ret_zero)
+                out.append("        }")
+                out.append("    }")
+            else:
+                for _dst in _tile_dsts(in_base, spad_tiles, spad_words_per_tile):
+                    out.extend(_chunked_dma(
+                        "cgracc_target_upload", _dst, dyn_span,
+                        "cgracc_in_buf", ret_zero,
+                        "cgracc_in_buf + {off}"))
 
         # 多段内核：各段只装一次到自己的 IMEM word 偏移，之后从自己的行开始跑。
         # 旧做法每段都用 cgracc_target_run（内部 imem_load 固定从 word 0 装）
@@ -1127,6 +1181,20 @@ def render(kernels: list[dict], header: str = "kernels.h",
             # 读之前不能有任何一次读取——这就是必须等全部下载完成的原因。
             tmaps = []
             for di, (lo, span) in enumerate(lay["downloads"]):
+                if slice_mode:
+                    # 切片核：tile t 的 [lo, lo+span) 下到 out_buf 的第 t 个切片
+                    # （循环变量 _t：check_stub_contract 按 _t 展开 16 个 tile）
+                    out.append("    {")
+                    out.append("        uint32_t _t;")
+                    out.append("        for (_t = 0; _t < %du; _t++) {" % spad_tiles)
+                    out.append("            if (cgracc_target_download(CGRA_TARGET_BASE,")
+                    out.append("                    _t * %du + %du, cgracc_out_buf + %d + _t * %d, %d))"
+                               % (spad_words_per_tile, lo, lo - lay["buf_base"],
+                                  slice_stride, (span + 1) & ~1))
+                    out.append("                { cgracc_stub_err++; return %s; }" % ret_zero)
+                    out.append("        }")
+                    out.append("    }")
+                    continue
                 tmap = _producer_map(k.get("parts") or (), spad_tiles,
                                      spad_words_per_tile, lo, span)
                 if tmap is None:
@@ -1153,6 +1221,9 @@ def render(kernels: list[dict], header: str = "kernels.h",
                 out.append("                { cgracc_stub_err++; return %s; }" % ret_zero)
                 out.append("        }")
                 out.append("    }")
+            if slice_mode and lay["downloads"]:
+                out.append("    if (cgracc_target_dcache_sync(CGRA_TARGET_BASE))")
+                out.append("        { cgracc_stub_err++; return %s; }" % ret_zero)
             if tmaps:
                 out.append("    if (cgracc_target_dcache_sync(CGRA_TARGET_BASE))")
                 out.append("        { cgracc_stub_err++; return %s; }" % ret_zero)
@@ -1178,6 +1249,8 @@ def render(kernels: list[dict], header: str = "kernels.h",
         for key, base in sorted(writeback.items(), key=lambda kv: kv[1]):
             cnt = (lang.output_words.get(key, 0) if key in lang.outputs
                    else lang.input_words.get(key, 0))
+            if slice_mode:
+                cnt = slice_stride * spad_tiles
             sfx = "out" if key in lang.outputs else "in"
             q = "%s_%s_%s_q" % (sym, sfx, _ptag(key).lower())
             off = base - buf_base

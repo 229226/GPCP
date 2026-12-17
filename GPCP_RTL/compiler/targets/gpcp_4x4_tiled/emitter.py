@@ -50,6 +50,19 @@ class Gpcp4x4TiledEmitter(_load_base_emitter()):
         self._check_private_spad(schedule, model)
         return super().emit(schedule, dfg, model)
 
+    def _build(self, schedule, dfg, model):
+        grid, total, units, mem_pts, trip, runs = super()._build(
+            schedule, dfg, model)
+        if getattr(dfg, "name", "").startswith("wl_tslice_"):
+            # 切片核：调度把整段程序排在 PE0（list_sched 的 tslice 分支）。
+            # tiled 每个 tile 有自己的 IMEM 与 128 字私有 SPAD，所以把 PE0 这
+            # 一列原样复制到 16 列——16 个 tile 跑同一份程序，各自处理 host
+            # 按切片上传的 128 字数据（见 hostgen 的 _is_tslice 分支）。
+            for row in grid:
+                for u in range(1, units):
+                    row[u] = row[0]
+        return grid, total, units, mem_pts, trip, runs
+
     @staticmethod
     def _check_private_spad(schedule: Schedule, model: MachineModel) -> None:
         space = model.store.get("spad")
