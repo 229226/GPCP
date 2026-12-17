@@ -111,14 +111,17 @@ static int t_dma_run(uintptr_t base, uintptr_t ram, uint32_t spad_word,
      * 但短传输（实测 10~12 字：RAM→SPAD ~30 拍）可能在 CPU 第一次读状态之前
      * 就已经跑完，看到的 done=1/busy=0 就是本次完成的合法状态。此时不能判
      * 失败：需要"确认 start 生效"的只有"旧 done=1 且本次还没开始"这一种情况，
-     * 而 start 写经 fence 后几百拍内必然到达桥；连续 512 次都读到完成态，
-     * 只可能是传输已在读之前完成（若真没启动，忙态会立即被看到）。 */
+     * 而 start 写经 fence 后几百拍内必然到达桥；连续若干次都读到完成态，
+     * 只可能是传输已在读之前完成（若真没启动，忙态会立即被看到）。
+     * 轮询上限取 16 次（每次读约 10 拍，共 ~160 拍 > 最短传输 30 拍）：
+     * 旧值 512 次会让每次短 DMA 白等 ~5k 拍（实测 12 字 DMA 首次 5280 拍、
+     * 第二次 120 拍，差值就是这段空转）。 */
     g = 0;
     for (;;) {
         uint32_t s = gpcp_cgra_read(base, TREG_DMA_STAT);
         if ((s & T_DMA_BUSY) || !(s & T_DMA_DONE))
             break;
-        if (++g > 512u)
+        if (++g > 16u)
             return 0;
     }
     g = 0;

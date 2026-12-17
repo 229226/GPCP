@@ -415,6 +415,122 @@ WL_DEFINE_LAYER(41)
         wl_ldpc_layer_41_cgra(P, M, S);                                       \
     } while (0)
 
+
+/* ---------------------------------------------------------------- tiled
+ * gpcp_4x4_tiled 的私有 SPAD 每 tile 只有 128 字，整层 compact 数据区（496..1616
+ * 字）装不下。分层 min-sum 的 80 个校验列彼此独立，所以按列切片：16 个 tile
+ * 各算 5 列（每 tile 12 字 = 6 条边的 post + 6 条 msg，DEG<6 的层把多余边
+ * 填成 x=+32000 不改变 min1/min2/符号），一次调用 16×5=80 列 = 整层。
+ * 数据布局（host 侧 pack/unpack）：
+ *   buf[c*12 + k]     = post[col_k*80 + (r+sh_k)%80]   （r = c*16 + tile）
+ *   buf[c*12 + 6 + k] = msg[lbase + r*deg + k]
+ * 即 host 缓冲按 tile 连续：[tile][5 列][12 字] = 16×60 字，每 tile 60 字
+ * 上传/下载到自己的 128 字私有 SPAD（stride=60 对齐到 60 偶数字，DMA 可用）。
+ */
+#if defined(WL_CGRA_TILED)
+extern void wl_tslice_ldpc6(int32_t *data);
+
+typedef struct {
+    int deg, lbase;
+    int col[10], sh[10];
+} wl_tiled_layer_t;
+
+typedef void (*wl_tiled_macro_fn)(int32_t *, int32_t *, wl_q16);
+static const wl_tiled_macro_fn g_tiled_macro[WL_LDPC_CGRA_MB] = {
+#define WL_TM(L) wl_ldpc_layer_##L##_cgra,
+    WL_TM(0) WL_TM(1) WL_TM(2) WL_TM(3) WL_TM(4) WL_TM(5) WL_TM(6) WL_TM(7)
+    WL_TM(8) WL_TM(9) WL_TM(10) WL_TM(11) WL_TM(12) WL_TM(13) WL_TM(14) WL_TM(15)
+    WL_TM(16) WL_TM(17) WL_TM(18) WL_TM(19) WL_TM(20) WL_TM(21) WL_TM(22) WL_TM(23)
+    WL_TM(24) WL_TM(25) WL_TM(26) WL_TM(27) WL_TM(28) WL_TM(29) WL_TM(30) WL_TM(31)
+    WL_TM(32) WL_TM(33) WL_TM(34) WL_TM(35) WL_TM(36) WL_TM(37) WL_TM(38) WL_TM(39)
+    WL_TM(40) WL_TM(41)
+#undef WL_TM
+};
+
+static const wl_tiled_layer_t g_tiled_layers[WL_LDPC_CGRA_MB] = {
+    {8, 0, {0,1,2,3,6,9,10,11}, {0,0,0,0,0,0,0,0}},
+    {10, 640, {0,3,4,5,6,7,8,9,11,12}, {57,44,0,0,8,0,0,55,0,0}},
+    {8, 1440, {0,1,3,4,8,10,12,13}, {20,14,19,9,28,1,0,0}},
+    {10, 2080, {1,2,4,5,6,7,8,9,10,13}, {38,15,22,66,12,57,53,46,0,0}},
+    {4, 2880, {0,1,11,14}, {0,56,77,0}},
+    {6, 3200, {0,1,5,7,11,15}, {0,51,62,61,64,0}},
+    {6, 3680, {0,5,7,9,11,16}, {0,44,19,45,68,0}},
+    {6, 4160, {1,5,7,11,13,17}, {0,45,68,16,78,0}},
+    {4, 4640, {0,1,12,18}, {0,65,7,0}},
+    {5, 4960, {1,8,10,11,19}, {0,17,51,5,0}},
+    {5, 5360, {0,1,6,7,20}, {0,17,76,20,0}},
+    {5, 5760, {0,7,9,13,21}, {0,7,4,2,0}},
+    {4, 6160, {1,3,11,22}, {0,33,48,0}},
+    {5, 6480, {0,1,8,13,23}, {0,32,22,26,0}},
+    {5, 6880, {1,6,11,13,24}, {0,58,57,27,0}},
+    {4, 7280, {0,10,11,25}, {0,73,19,0}},
+    {5, 7600, {1,9,11,12,26}, {0,79,31,63,0}},
+    {5, 8000, {1,5,11,12,27}, {0,24,29,18,0}},
+    {4, 8400, {0,6,7,28}, {0,18,6,0}},
+    {4, 8720, {0,1,10,29}, {0,78,74,0}},
+    {4, 9040, {1,4,11,30}, {0,68,24,0}},
+    {4, 9360, {0,8,13,31}, {0,17,33,0}},
+    {3, 9680, {1,2,32}, {0,4,0}},
+    {4, 9920, {0,3,5,33}, {0,75,78,0}},
+    {4, 10240, {1,2,9,34}, {0,69,7,0}},
+    {3, 10560, {0,5,35}, {0,65,0}},
+    {5, 10800, {2,7,12,13,36}, {0,20,13,7,0}},
+    {3, 11200, {0,6,37}, {0,32,0}},
+    {4, 11440, {1,2,5,38}, {0,46,30,0}},
+    {3, 11760, {0,4,39}, {0,74,0}},
+    {5, 12000, {2,5,7,9,40}, {0,35,51,54,0}},
+    {3, 12400, {1,13,41}, {0,20,0}},
+    {4, 12640, {0,5,12,42}, {0,20,42,0}},
+    {4, 12960, {2,7,10,43}, {0,8,13,0}},
+    {4, 13280, {0,12,13,44}, {0,19,78,0}},
+    {4, 13600, {1,5,11,45}, {0,77,6,0}},
+    {4, 13920, {0,2,7,46}, {0,63,2,0}},
+    {3, 14240, {10,13,47}, {0,64,0}},
+    {4, 14480, {1,5,11,48}, {0,13,19,0}},
+    {4, 14800, {0,7,12,49}, {0,24,58,0}},
+    {4, 15120, {2,10,13,50}, {0,36,63,0}},
+    {4, 15440, {1,5,11,51}, {0,2,55,0}},
+};
+
+/* 层 L 的 80 列：16 tile × 5 次调用，每次每 tile 1 列（12 字）。 */
+static void wl_tiled_layer(const wl_tiled_layer_t *L, int32_t *post,
+                           int32_t *msg)
+{
+    static int32_t buf[16 * 12] __attribute__((aligned(8)));
+    int t, c, k, r, deg = L->deg;
+    for (c = 0; c < 5; c++) {
+        for (t = 0; t < 16; t++) {
+            int32_t *p = buf + t * 12;
+            r = t + c * 16;
+            for (k = 0; k < 6; k++) {
+                if (k < deg) {
+                    int idx = r + L->sh[k];
+                    if (idx >= 80)
+                        idx -= 80;      /* r<80、sh<80：一次减法代替 % 80（RISC-V 无除法器） */
+                    p[k] = post[L->col[k] * 80 + idx];
+                    p[6 + k] = msg[L->lbase + r * deg + k];
+                } else {
+                    p[k] = 32000;
+                    p[6 + k] = 0;
+                }
+            }
+        }
+        wl_tslice_ldpc6(buf);
+        for (t = 0; t < 16; t++) {
+            int32_t *p = buf + t * 12;
+            r = t + c * 16;
+            for (k = 0; k < deg; k++) {
+                int idx = r + L->sh[k];
+                if (idx >= 80)
+                    idx -= 80;
+                post[L->col[k] * 80 + idx] = p[k];
+                msg[L->lbase + r * deg + k] = p[6 + k];
+            }
+        }
+    }
+}
+#endif /* WL_CGRA_TILED */
+
 static int32_t g_post_cgra[WL_LDPC_CGRA_N];
 static int32_t g_msg_cgra[WL_LDPC_CGRA_E];
 
@@ -432,7 +548,19 @@ int wl_ldpc_decode_cgra(const int32_t *llr, int max_iter, uint8_t *cw)
         g_msg_cgra[v] = 0;
 
     for (iter = 0; iter < max_iter; iter++) {
+#if defined(WL_CGRA_TILED) && defined(WL_CGRA_TILED_LDPC)
+        {
+            int L;
+            for (L = 0; L < WL_LDPC_CGRA_MB; L++) {
+                if (g_tiled_layers[L].deg <= 6)
+                    wl_tiled_layer(&g_tiled_layers[L], g_post_cgra, g_msg_cgra);
+                else
+                    g_tiled_macro[L](g_post_cgra, g_msg_cgra, scale);
+            }
+        }
+#else
         WL_LDPC_CALL_ALL_LAYERS(g_post_cgra, g_msg_cgra, scale);
+#endif
         for (v = 0; v < WL_LDPC_CGRA_N; v++)
             cw[v] = (uint8_t)(g_post_cgra[v] < 0);
         if (wl_ldpc_syndrome_ok(WL_LDPC_CGRA_ZC, cw)) {

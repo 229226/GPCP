@@ -37,3 +37,119 @@ void wl_tslice_scrllr16(int32_t *data)
     }
     data[17] = 0;
 }
+
+/* wl_tslice_ldpc6 —— tiled 切片核：DEG<=6 的单列 min-sum（每 tile 1 列）。
+ * data[0..5]=post（已按 (r+sh)%80 重排），data[6..11]=msg；与宏版
+ * wl_ldpc_layer_*_cgra 的 pass1/pass2 逐位一致：
+ *   pass1: x=post-msg 钳 ±32000，a=|x| 夹 32000，累积符号 sm，求 min1/min2/idx1；
+ *   pass2: out=(idx1==k?min2:min1)，mag=floor(3*out/4)，按 sm^n 定符号，
+ *          回写 post=xc+mag_signed（xc 为钳位后的 x）、msg=mag_signed。
+ * DEG<6 的层由 host 把多余边填成 post=+32000,msg=0（x=+32000，不改变
+ * min1/min2 与符号奇偶）。 */
+void wl_tslice_ldpc6(int32_t *data)
+{
+    int32_t min1 = 0x7fffffff, min2 = 0x7fffffff, idx1 = 0, sm = 0;
+    int32_t x, n, a;
+    x = data[0] - data[6];
+    n = x >> 31;
+    a = (x + n) ^ n;
+    if (a > 32000) a = 32000;
+    sm ^= n;
+    if (a < min1) { min2 = min1; min1 = a; idx1 = 0; }
+    else if (a < min2) min2 = a;
+    x = data[1] - data[7];
+    n = x >> 31;
+    a = (x + n) ^ n;
+    if (a > 32000) a = 32000;
+    sm ^= n;
+    if (a < min1) { min2 = min1; min1 = a; idx1 = 1; }
+    else if (a < min2) min2 = a;
+    x = data[2] - data[8];
+    n = x >> 31;
+    a = (x + n) ^ n;
+    if (a > 32000) a = 32000;
+    sm ^= n;
+    if (a < min1) { min2 = min1; min1 = a; idx1 = 2; }
+    else if (a < min2) min2 = a;
+    x = data[3] - data[9];
+    n = x >> 31;
+    a = (x + n) ^ n;
+    if (a > 32000) a = 32000;
+    sm ^= n;
+    if (a < min1) { min2 = min1; min1 = a; idx1 = 3; }
+    else if (a < min2) min2 = a;
+    x = data[4] - data[10];
+    n = x >> 31;
+    a = (x + n) ^ n;
+    if (a > 32000) a = 32000;
+    sm ^= n;
+    if (a < min1) { min2 = min1; min1 = a; idx1 = 4; }
+    else if (a < min2) min2 = a;
+    x = data[5] - data[11];
+    n = x >> 31;
+    a = (x + n) ^ n;
+    if (a > 32000) a = 32000;
+    sm ^= n;
+    if (a < min1) { min2 = min1; min1 = a; idx1 = 5; }
+    else if (a < min2) min2 = a;
+    {
+        int32_t out = (idx1 == 0) ? min2 : min1;
+        int32_t mag = out - ((out + 3) >> 2);
+        x = data[0] - data[6];
+        n = x >> 31;
+        int32_t mask = sm ^ n;
+        int32_t e = (mag ^ mask) - mask;
+        data[0] = x + e;
+        data[6] = e;
+    }
+    {
+        int32_t out = (idx1 == 1) ? min2 : min1;
+        int32_t mag = out - ((out + 3) >> 2);
+        x = data[1] - data[7];
+        n = x >> 31;
+        int32_t mask = sm ^ n;
+        int32_t e = (mag ^ mask) - mask;
+        data[1] = x + e;
+        data[7] = e;
+    }
+    {
+        int32_t out = (idx1 == 2) ? min2 : min1;
+        int32_t mag = out - ((out + 3) >> 2);
+        x = data[2] - data[8];
+        n = x >> 31;
+        int32_t mask = sm ^ n;
+        int32_t e = (mag ^ mask) - mask;
+        data[2] = x + e;
+        data[8] = e;
+    }
+    {
+        int32_t out = (idx1 == 3) ? min2 : min1;
+        int32_t mag = out - ((out + 3) >> 2);
+        x = data[3] - data[9];
+        n = x >> 31;
+        int32_t mask = sm ^ n;
+        int32_t e = (mag ^ mask) - mask;
+        data[3] = x + e;
+        data[9] = e;
+    }
+    {
+        int32_t out = (idx1 == 4) ? min2 : min1;
+        int32_t mag = out - ((out + 3) >> 2);
+        x = data[4] - data[10];
+        n = x >> 31;
+        int32_t mask = sm ^ n;
+        int32_t e = (mag ^ mask) - mask;
+        data[4] = x + e;
+        data[10] = e;
+    }
+    {
+        int32_t out = (idx1 == 5) ? min2 : min1;
+        int32_t mag = out - ((out + 3) >> 2);
+        x = data[5] - data[11];
+        n = x >> 31;
+        int32_t mask = sm ^ n;
+        int32_t e = (mag ^ mask) - mask;
+        data[5] = x + e;
+        data[11] = e;
+    }
+}
