@@ -34,10 +34,27 @@
 #define TREG_SPAD_SEL    0x0130u
 #define TREG_SPAD_DATA   0x0138u
 #define TREG_SPAD_RDATA  0x0240u
+#define TREG_DMA_CTRL    0x0150u
+#define TREG_DMA_RAM     0x0158u
+#define TREG_DMA_LEN     0x0160u
+#define TREG_DMA_STAT    0x0268u
 
 #define T_IMEM_ROWS      512u
 #define T_IMEM_WORDS     (T_IMEM_ROWS * 16u)
 #define T_RUN_START      (1u << 31)
+#define T_SPAD_WORDS     (CGRACC_TILED_TILES * CGRACC_TILED_WORDS_PER_TILE)
+#define T_DMA_DONE       (1u << 0)
+#define T_DMA_BUSY       (1u << 1)
+
+/* 逐字 MMIO 与硬件拷贝引擎的分界：小传输（CRC 的 1~2 字）走 MMIO 省去
+ * 一次配置/等待；大传输走 DMA（实测 128 字：上行 185 拍 vs MMIO 约 1.2k，
+ * 下行 463 拍 vs MMIO 约 4.5k）。 */
+#ifndef CGRACC_TILED_MMIO_UP_WORDS
+#define CGRACC_TILED_MMIO_UP_WORDS 8u
+#endif
+#ifndef CGRACC_TILED_MMIO_DOWN_WORDS
+#define CGRACC_TILED_MMIO_DOWN_WORDS 4u
+#endif
 
 static inline void t_fence(void)
 {
@@ -63,15 +80,56 @@ static inline uint32_t t_spad_get(uintptr_t base, uint32_t word)
     return gpcp_cgra_read(base, TREG_SPAD_RDATA);
 }
 
+/* 一次线性搬运（RAM <-> 平坦 SPAD 字）：RAM 地址必须 8 字节对齐（拷贝引擎
+ * 按 64-bit beat 走 AXI），spad_word 是平坦字索引（tile*128 + local），
+ * 允许跨 tile 边界；word 字段 12 位、总 SPAD 2048 字。 */
+static int t_dma_run(uintptr_t base, uintptr_t ram, uint32_t spad_word,
+                     uint32_t words, uint32_t dir_out)
+{
+    uint32_t g;
+
+    if (words == 0u)
+        return 0;
+    if ((ram & 7u) != 0u)
+        return -1;
+    if (spad_word >= T_SPAD_WORDS || words > T_SPAD_WORDS - spad_word)
+        return -1;
+    gpcp_cgra_write(base, TREG_DMA_RAM, (uint32_t)ram);
+    gpcp_cgra_write(base, TREG_DMA_LEN, words);
+    gpcp_cgra_write(base, TREG_DMA_CTRL,
+                    ((spad_word & 0xFFFu) << 2) | ((dir_out & 1u) << 1) | 1u);
+    t_fence();
+    /* 先确认本次 start 生效（BUSY 置位 或 旧 done 被清），否则上一次留下
+     * 的 done=1 会被错当成本次完成。 */
+    g = 0;
+    for (;;) {
+        uint32_t s = gpcp_cgra_read(base, TREG_DMA_STAT);
+        if ((s & T_DMA_BUSY) || !(s & T_DMA_DONE))
+            break;
+        if (++g > 4096u)
+            return -1;
+    }
+    g = 0;
+    for (;;) {
+        uint32_t s = gpcp_cgra_read(base, TREG_DMA_STAT);
+        if (!(s & T_DMA_BUSY) && (s & T_DMA_DONE))
+            return 0;
+        if (++g > 200000u)
+            return -1;
+    }
+}
+
 int cgracc_target_upload(uintptr_t base, uint32_t spad_word,
                          const uint32_t *src, uint32_t words)
 {
     uint32_t i;
     if (words && src == 0)
         return -1;
+    if (words > CGRACC_TILED_MMIO_UP_WORDS && ((uintptr_t)src & 7u) == 0u)
+        return t_dma_run(base, (uintptr_t)src, spad_word, words, 0u);
     for (i = 0; i < words; i++) {
         uint32_t a = spad_word + i;
-        if (a >= CGRACC_TILED_TILES * CGRACC_TILED_WORDS_PER_TILE)
+        if (a >= T_SPAD_WORDS)
             return -1;
         t_spad_sel(base, a);
         gpcp_cgra_write(base, TREG_SPAD_DATA, src[i]);
@@ -86,12 +144,24 @@ int cgracc_target_download(uintptr_t base, uint32_t spad_word,
     uint32_t i;
     if (words && dst == 0)
         return -1;
+    if (words > CGRACC_TILED_MMIO_DOWN_WORDS && ((uintptr_t)dst & 7u) == 0u)
+        return t_dma_run(base, (uintptr_t)dst, spad_word, words, 1u);
     for (i = 0; i < words; i++) {
         uint32_t a = spad_word + i;
-        if (a >= CGRACC_TILED_TILES * CGRACC_TILED_WORDS_PER_TILE)
+        if (a >= T_SPAD_WORDS)
             return -1;
         dst[i] = t_spad_get(base, a);
     }
+    return 0;
+}
+
+/* 私有 spad 的逐 tile 下载全部完成后调用一次：拷贝引擎直接写 RAM，CPU 读
+ * 之前必须整片失效 D$（每次 download 都失效太贵：一次 ~900 拍，一次 stub
+ * 调用有 16 个 tile 的下载）。 */
+int cgracc_target_dcache_sync(uintptr_t base)
+{
+    (void)base;
+    rt_dcache_flush();
     return 0;
 }
 

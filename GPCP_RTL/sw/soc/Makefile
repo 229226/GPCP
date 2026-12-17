@@ -528,7 +528,7 @@ WLKB_EMIT_ARGS := compile-c --auto \
 # 约 200 s，且连续两次 emit 产物逐字相同（搜索完整跑完，结果确定）。
 # 不要降回默认值；改这个值等于换口径，stamp 会因签名变化自动重 emit。
 WLKB_EMIT_ENV := CGRA_CUT_BUDGET_S=600 \
-    $(if $(filter 1,$(WCC_TILED)),CGRA_ROUTE_LINK_ONLY=1 CGRA_LINK_ROUTE_CAP=16 CGRA_CUT_FINE=1)
+    $(if $(filter 1,$(WCC_TILED)),CGRACC_EMIT_ASYNC=0 CGRA_ROUTE_LINK_ONLY=1 CGRA_LINK_ROUTE_CAP=16 CGRA_CUT_FINE=1)
 WLKB_TARGET_DIR := ../../compiler/targets/$(WLKB_ARCH)
 
 # emit 产物清单（落位断言用）
@@ -583,7 +583,8 @@ cgra-stubs-kb: $(CGRACC_WB_KB)/.emit_stamp
 cgra-stubs-tiled: $(CGRACC_WB_KB)/.emit_stamp
 	@python3 ../../../cgracc/tools/check_stub_contract.py $(CGRACC_WB_KB)
 	@python3 -c 'import json,sys; m=json.load(open("$(CGRACC_WB_KB)/manifest.json")); n=[k["name"] for k in m]; \
-	  want=["crc24_parity","crc24_step","crc24_tail","crc24b_step","crc24b_tail"]; \
+	  want=["crc24_parity","crc24_step","crc24_tail","crc24b_step","crc24b_tail", \
+	        "wl_llr_clip_64_blk","wl_scr_llr_64_blk","wl_scr_xor_64_blk"]; \
 	  miss=[w for w in want if w not in n]; \
 	  sys.exit("[wlkb] FAIL manifest 缺少内核: %s"%miss) if miss else \
 	  print("[wlkb] tiled manifest OK: %d kernels = %s"%(len(n), ",".join(n)))'
@@ -1177,6 +1178,11 @@ WCC_CFLAGS := $(ARCH) -O2 -std=c11 -Wall -Wextra -Wpedantic \
               -ffp-contract=off -I$(WCC_INC_DIR) -I$(WCC_CORE_DIR) -I../include
 ifeq ($(WL_BSS_CLEAR),0)
 WCC_CFLAGS += -DWL_NO_BSS_CLEAR
+endif
+# tiled 构建的算子路径开关：wl_bitops.c 在 WL_CGRA_TILED 下把整向量算子切成
+# 64 元素块核调 tiled stub（共享构建不定义该宏，原实现不变）。
+ifeq ($(WCC_TILED),1)
+WCC_CFLAGS += -DWL_CGRA_TILED=1
 endif
 
 # 弱化名单 = emit 的 5 个 CRC（从 partition.mk 读，不硬编码）+ 2 个清零原语。

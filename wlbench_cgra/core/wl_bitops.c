@@ -11,6 +11,14 @@
 
 #include "wl_bitops.h"
 
+#if defined(WL_CGRA_TILED)
+/* tiled 64 元素块核：定义在 wl_crc.c（emit 后由 host_stubs.c 的强符号接管，
+ * 源码定义被弱化）。参数语义见 wl_crc.c 末尾的块核注释。 */
+extern void wl_llr_clip_64_blk(int32_t *data, int32_t lim);
+extern void wl_scr_llr_64_blk(int32_t *data, int32_t lim);
+extern void wl_scr_xor_64_blk(int32_t *data);
+#endif
+
 /* ---------------------------------------------------------------- 速率匹配 */
 int wl_rm_j0(int n_cb, int rv)
 {
@@ -170,6 +178,33 @@ int wl_scr_llr_mask_blk(int16_t *llr, const uint8_t *mask, int n)
     int i;
     if (!llr || !mask || n < 0)
         return -1;
+#if defined(WL_CGRA_TILED)
+    {
+        /* tiled：64 元素/块走阵列块核（掩码位打包进 64 位，-32768 钳位由
+         * 核内 lim 比较完成），元素语义与下面主机循环逐位一致。 */
+        static int32_t blk[66] __attribute__((aligned(8)));
+        int off = 0;
+        while (off < n) {
+            int m = n - off;
+            if (m > 64)
+                m = 64;
+            for (i = 0; i < m; i++)
+                blk[i] = (int32_t)llr[off + i];
+            for (i = m; i < 64; i++)
+                blk[i] = 0;
+            blk[64] = 0;
+            blk[65] = 0;
+            for (i = 0; i < m; i++)
+                if (mask[off + i])
+                    blk[64 + (i >> 5)] |= (int32_t)(1u << (i & 31));
+            wl_scr_llr_64_blk(blk, 32767);
+            for (i = 0; i < m; i++)
+                llr[off + i] = (int16_t)blk[i];
+            off += m;
+        }
+    }
+    return 0;
+#else
     for (i = 0; i < n; i++) {
         if (mask[i]) {
             if (llr[i] == (int16_t)-32768)
@@ -179,6 +214,7 @@ int wl_scr_llr_mask_blk(int16_t *llr, const uint8_t *mask, int n)
         }
     }
     return 0;
+#endif
 }
 
 int wl_rm_combine_i16_blk(const int16_t *e, int e_len, int32_t *acc, int n_cb,
@@ -235,6 +271,24 @@ int wl_llr_clip_blk(int32_t *llr, int n, int32_t lim)
     int i;
     if (!llr || n < 0 || lim <= 0)
         return -1;
+#if defined(WL_CGRA_TILED)
+    {
+        static int32_t blk[64] __attribute__((aligned(8)));
+        int off = 0;
+        while (off < n) {
+            int m = n - off;
+            if (m > 64)
+                m = 64;
+            for (i = 0; i < m; i++)
+                blk[i] = llr[off + i];
+            wl_llr_clip_64_blk(blk, lim);
+            for (i = 0; i < m; i++)
+                llr[off + i] = blk[i];
+            off += m;
+        }
+    }
+    return 0;
+#else
     for (i = 0; i < n; i++) {
         if (llr[i] > lim)
             llr[i] = lim;
@@ -242,4 +296,5 @@ int wl_llr_clip_blk(int32_t *llr, int n, int32_t lim)
             llr[i] = -lim;
     }
     return 0;
+#endif
 }

@@ -778,6 +778,9 @@ def render(kernels: list[dict], header: str = "kernels.h",
     out += [
         "/* 硬件循环寄存器写（REG_LOOP_CTRL 0x7C），由目标 HAL 实现；value=0 关闭 */",
         "int cgracc_target_reg_write(uintptr_t base, uint32_t reg, uint32_t value);",
+        "/* 私有 spad 逐 tile 下载后的一次性 D$ 同步（目标 HAL 实现，无私有 spad 的",
+        " * 目标可只保留声明）；比每次 download 都整片失效便宜得多。 */",
+        "int cgracc_target_dcache_sync(uintptr_t base);",
         "",
     ]
 
@@ -1113,6 +1116,16 @@ def render(kernels: list[dict], header: str = "kernels.h",
                               row_words, n_rows, stride))
                 out.append("        { cgracc_stub_err++; return %s; }" % ret_zero)
         else:
+            # 私有 spad：每个输出字只存在于产出它的那个 tile 里，逐 tile 读回后
+            # 用静态表挑出属于该 tile 的字。
+            #
+            # 两个阶段分开：先把全部 tile 的 tilerow 下载完（16 个缓冲各存一份），
+            # 再整片 D$ 失效一次，最后做合并回写。旧写法是"下载一个 tile 就立刻
+            # 读它合并"，所以每次 download 后都必须失效 D$（一次 ~900 拍，16 个
+            # tile 就是 14k 拍/段，14 段 scr_llr 白白多花 ~200k 拍）；合并后只需
+            # 一次 sync。合并阶段读的是 16 份缓冲里的数据，因此 download 之后、
+            # 读之前不能有任何一次读取——这就是必须等全部下载完成的原因。
+            tmaps = []
             for di, (lo, span) in enumerate(lay["downloads"]):
                 tmap = _producer_map(k.get("parts") or (), spad_tiles,
                                      spad_words_per_tile, lo, span)
@@ -1122,26 +1135,37 @@ def render(kernels: list[dict], header: str = "kernels.h",
                         "cgracc_out_buf + %d" % (lo - lay["buf_base"]), ret_zero,
                         "cgracc_out_buf + %d + {off}" % (lo - lay["buf_base"])))
                     continue
-                # 私有 spad：每个输出字只存在于产出它的那个 tile 里，
-                # 逐 tile 读回后用静态表挑出属于该 tile 的字。
+                tmaps.append((di, lo, span, tmap))
                 tbl = "cgracc_tilemap_%s_%d" % (sym, di)
                 row = "cgracc_tilerow_%s_%d" % (sym, di)
                 out.append("    static const signed char %s[%d] = {"
                            % (tbl, span))
                 out.append("        " + ",".join(str(v) for v in tmap) + " };")
+                out.append("    static uint32_t %s[%du][%d] "
+                           "__attribute__((aligned(8)));"
+                           % (row, spad_tiles, span))
                 out.append("    {")
-                out.append("        uint32_t _t; int _i;")
-                out.append("        static uint32_t %s[%d];" % (row, span))
+                out.append("        uint32_t _t;")
                 out.append("        for (_t = 0; _t < %du; _t++) {" % spad_tiles)
                 out.append("            if (cgracc_target_download(CGRA_TARGET_BASE,")
-                out.append("                    _t * %du + %du, %s, %du))"
+                out.append("                    _t * %du + %du, %s[_t], %du))"
                            % (spad_words_per_tile, lo, row, span))
                 out.append("                { cgracc_stub_err++; return %s; }" % ret_zero)
-                out.append("            for (_i = 0; _i < %d; _i++)" % span)
-                out.append("                if (%s[_i] == (signed char)_t)" % tbl)
-                out.append("                    cgracc_out_buf[%d + _i] = %s[_i];"
-                           % (lo - lay["buf_base"], row))
                 out.append("        }")
+                out.append("    }")
+            if tmaps:
+                out.append("    if (cgracc_target_dcache_sync(CGRA_TARGET_BASE))")
+                out.append("        { cgracc_stub_err++; return %s; }" % ret_zero)
+                out.append("    {")
+                out.append("        uint32_t _t; int _i;")
+                for di, lo, span, tmap in tmaps:
+                    tbl = "cgracc_tilemap_%s_%d" % (sym, di)
+                    row = "cgracc_tilerow_%s_%d" % (sym, di)
+                    out.append("        for (_t = 0; _t < %du; _t++)" % spad_tiles)
+                    out.append("            for (_i = 0; _i < %d; _i++)" % span)
+                    out.append("                if (%s[_i] == (signed char)_t)" % tbl)
+                    out.append("                    cgracc_out_buf[%d + _i] = %s[_t][_i];"
+                               % (lo - lay["buf_base"], row))
                 out.append("    }")
         # 回写目标 = 正常 outputs + in-place 写过的 input 参数
         writeback = dict(lang.outputs)

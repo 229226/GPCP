@@ -161,3 +161,59 @@ uint32_t crc24b_tail(uint32_t crc)
     return nxt;
 }
 
+
+/* ---------------------------------------------------------------- tiled 块核
+ * gpcp_4x4_tiled 每 tile 只有 128 字私有 SPAD，因此把 wl_bitops 的整向量
+ * 算子切成 64 元素的固定形状块核（replicate 寻址下 16 个 tile 各持一份
+ * 副本、每 PE 只算自己的那 4 个元素）。元素语义与 wl_bitops.c 的同名算子
+ * 逐位一致：
+ *   wl_llr_clip_64_blk：data[0..63] 原地限幅，lim 走运行期标量（常量上下限
+ *       会被编译器按默认参数区间折叠掉，RTL 实测不会钳位）。
+ *   wl_scr_llr_64_blk ：data[0..63]=LLR，data[64..65]=64 位掩码（位打包），
+ *       掩码处置位翻转符号，-32768 钳到 32767（lim 由主机传 32767）。
+ *   wl_scr_xor_64_blk ：data[0..63]=比特（0/1），data[64..65]=64 位掩码，
+ *       掩码置位处取反。
+ */
+#if defined(__GNUC__)
+#define WL_TBLK __attribute__((noipa))
+#else
+#define WL_TBLK
+#endif
+
+WL_TBLK void wl_llr_clip_64_blk(int32_t *data, int32_t lim)
+{
+    int i;
+    for (i = 0; i < 64; i++) {
+        int32_t v = data[i];
+        if (v > lim)
+            v = lim;
+        else if (v < -lim)
+            v = -lim;
+        data[i] = v;
+    }
+}
+
+WL_TBLK void wl_scr_llr_64_blk(int32_t *data, int32_t lim)
+{
+    int i;
+    for (i = 0; i < 64; i++) {
+        int32_t v = data[i];
+        int32_t m = (data[64 + (i >> 5)] >> (i & 31)) & 1;
+        int32_t w = -v;
+        if (m) {
+            if (w > lim)
+                w = lim;
+            v = w;
+        }
+        data[i] = v;
+    }
+}
+
+WL_TBLK void wl_scr_xor_64_blk(int32_t *data)
+{
+    int i;
+    for (i = 0; i < 64; i++) {
+        int32_t m = (data[64 + (i >> 5)] >> (i & 31)) & 1;
+        data[i] ^= m;
+    }
+}
