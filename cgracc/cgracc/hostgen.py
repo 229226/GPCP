@@ -201,6 +201,17 @@ int cgracc_target_run(uintptr_t base, const uint64_t *prog,
                       uint32_t prog_words, uint32_t cycles);
 int cgracc_target_download(uintptr_t base, uint32_t spad_word,
                            uint32_t *dst, uint32_t words);
+/* 地址生成拷贝引擎（C-AGU@1，tiled 私有 SPAD）：主机给 lane 表 + 步进，
+ * 硬件自己算源地址并直接读写各 tile 的 SPAD（gather/scatter）。 */
+void cgracc_target_gather_cfg(uintptr_t base, uint32_t src_byte,
+                              uint32_t tiles, uint32_t lanes,
+                              uint32_t tstep, uint32_t mod,
+                              uint32_t tdst, uint32_t dstbase);
+void cgracc_target_gather_lane(uintptr_t base, uint32_t lane,
+                               uint32_t src_off, uint32_t shift,
+                               uint32_t dst_off, int is_const, uint32_t cval);
+int  cgracc_target_gather_run(uintptr_t base, int dir);
+
 /* 2D 搬运（LDPC stride=96 视图）：每行 row_words 有效字、行间隔 stride，
  * 只搬有效字、跳过 interior padding。 */
 int cgracc_target_upload_2d(uintptr_t base, uint32_t spad_word,
@@ -813,6 +824,10 @@ def render(kernels: list[dict], header: str = "kernels.h",
         "static uint32_t cgracc_out_buf[CGRACC_OUT_BUF_WORDS]"
         " __attribute__((aligned(8)));",
         "",
+        "/* 切片核的 SPAD 常驻开关：地址生成引擎已把数据摆进 SPAD 时，",
+        " * *_spad() 版本跳过上传/下载/回写，只做换核+装段+run。 */",
+        "int cgracc_spad_only = 0;",
+        "",
         "/* 2^q 用指数位直接构造（一次乘法），不走 for 循环的 14 步",
         " * 串行 double 乘法链 —— 实测它占一次 CGRA 调用的 ~83%，",
         " * 是单调用开销的最大头。乘 2 的幂在 FP 里是精确操作，语义不变。 */",
@@ -988,6 +1003,10 @@ def render(kernels: list[dict], header: str = "kernels.h",
             out.append("    for (i = 0; i < %d; i++) cgracc_in_buf[i] = 0;"
                        % dyn_span)
 
+        if slice_mode:
+            # 数据已由地址生成引擎直接写进 SPAD 时（*_spad 版本），跳过
+            # 输入编码+上传：这些字一个都不会被用到。
+            out.append("    if (!cgracc_spad_only) {")
         for key, base in sorted(lang.inputs.items(), key=lambda kv: kv[1]):
             cnt = lang.input_words.get(key, 0)
             if slice_mode:
@@ -1096,6 +1115,9 @@ def render(kernels: list[dict], header: str = "kernels.h",
                         "cgracc_in_buf", ret_zero,
                         "cgracc_in_buf + {off}"))
 
+        if slice_mode:
+            # 输入编码+上传结束：_spad 版本整体跳过
+            out.append("    }")
         # 多段内核：各段只装一次到自己的 IMEM word 偏移，之后从自己的行开始跑。
         # 旧做法每段都用 cgracc_target_run（内部 imem_load 固定从 word 0 装）
         # → 段切换必然重装整个镜像，实测让 FFT 慢 19.6 倍。
@@ -1220,6 +1242,8 @@ def render(kernels: list[dict], header: str = "kernels.h",
             out.append("            { cgracc_stub_err++; return %s; }" % ret_zero)
             out.append("    }")
 
+        if slice_mode:
+            out.append("    if (!cgracc_spad_only) {")
         if emit_2d:
             for v in range(views):
                 out.append("    if (cgracc_target_download_2d(CGRA_TARGET_BASE, %d, "
@@ -1363,6 +1387,8 @@ def render(kernels: list[dict], header: str = "kernels.h",
             else:
                 out.append("        %s[i] = q_dec(cgracc_out_buf[%d + i], %s[i]);"
                            % (pname[key], off, q))
+        if slice_mode:
+            out.append("    }")
         if rty != "void" and lang.ret_addr is not None:
             ra = lang.ret_addr
             if rty in ("double", "float"):
@@ -1373,6 +1399,19 @@ def render(kernels: list[dict], header: str = "kernels.h",
                            % (c_ret, ra - buf_base))
         out.append("}")
         out.append("")
+        if slice_mode:
+            # SPAD 常驻版：不碰内存，只做换核+装段+run。给"地址生成引擎
+            # 已经把数据摆进每个 tile 的 SPAD"的场景用（LDPC 层核）。
+            out.append("/* %s 的 SPAD 常驻版：数据已由地址生成引擎写入 SPAD。 */"
+                       % name)
+            out.append("void %s_spad(void)" % sym)
+            out.append("{")
+            out.append("    int _sv = cgracc_spad_only;")
+            out.append("    cgracc_spad_only = 1;")
+            out.append("    %s(0);" % name)
+            out.append("    cgracc_spad_only = _sv;")
+            out.append("}")
+            out.append("")
 
         # ---- 通用异步叶核（C-HAL-ASYNC@1，T23）----
         # 对任意「单段、无可变 trip、无结构体参数、有动态输入区、返回 void」的内核

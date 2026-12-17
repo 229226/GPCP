@@ -12,6 +12,10 @@
  */
 #include "wl_ldpc_cgra.h"
 #include "wl_ldpc.h"
+#if defined(WL_CGRA_TILED)
+#include "cgracc_target.h"
+#include "gpcp_cgra_rt.h"
+#endif
 #include "wl_ldpc_bg2.h"
 
 WL_STATIC_ASSERT(WL_LDPC_CGRA_MB == WL_BG2_ROWS, "BG2 行块数不一致");
@@ -430,6 +434,8 @@ WL_DEFINE_LAYER(41)
 #if defined(WL_CGRA_TILED)
 extern void wl_tslice_ldpc6(int32_t *data);
 
+extern void wl_tslice_ldpc6_spad(void);
+
 typedef struct {
     int deg, lbase;
     int col[10], sh[10];
@@ -542,26 +548,73 @@ static void wl_scatter_edges(const wl_tiled_layer_t *L, int32_t *post,
     }
 }
 
-/* 层 L 的 80 列：16 tile × 5 次调用，每次每 tile 1 列（12 字）。 */
+/* 地址生成引擎装/卸一层的一个数组（post 或 msg）。
+ *
+ * 每个 tile 只处理 5 个列块 c 中的一个“行切片”：tile t 需要
+ *   post: idx = col_k*80 + (c*16 + sh_k + t) % 80
+ *   msg : idx = lbase + k + (c*16 + t)*deg
+ * 过去这两个式子由 CPU 逐字算并搬（pack/unpack，一次译码约 0.8M 拍），
+ * 还要把 16 份切片逐 tile 上传/下载。现在把式子折成 lane 表：源偏移/
+ * 移位/目标偏移由 CPU 填，地址由 CGRA 的地址生成引擎自己算，gather 直接
+ * 写进每个 tile 的私有 SPAD、scatter 直接写回 RAM，CPU 不再碰数据。
+ *
+ * c = 列块（每层 5 次调用，每次每 tile 一列 = 12 字）；
+ * dir = 0 gather（RAM→SPAD）/ 1 scatter（SPAD→RAM）。 */
+static void wl_tiled_gather(const wl_tiled_layer_t *L, int32_t *arr,
+                            int is_msg, int c, int dir)
+{
+    int k;
+
+    cgracc_target_gather_cfg(CGRA_TARGET_BASE, (uint32_t)(uintptr_t)arr,
+                             16u, 6u,
+                             is_msg ? (uint32_t)L->deg : 1u,
+                             is_msg ? 0u : 80u,
+                             128u, is_msg ? 6u : 0u);
+    for (k = 0; k < 6; k++) {
+        if (k < L->deg) {
+            if (is_msg)
+                cgracc_target_gather_lane(CGRA_TARGET_BASE, (uint32_t)k,
+                                          (uint32_t)(L->lbase + k),
+                                          (uint32_t)(c * 16 * L->deg),
+                                          (uint32_t)k, 0, 0u);
+            else
+                cgracc_target_gather_lane(
+                    CGRA_TARGET_BASE, (uint32_t)k,
+                    (uint32_t)(L->col[k] * 80),
+                    (uint32_t)((c * 16 + L->sh[k]) % 80),
+                    (uint32_t)k, 0, 0u);
+        } else {
+            /* DEG<6 的缺边：填充 x=+32000（post 32000、msg 0），阵列照常算，
+             * 结果丢弃；scatter 时 const lane 直接跳过。 */
+            cgracc_target_gather_lane(CGRA_TARGET_BASE, (uint32_t)k,
+                                      0u, 0u, (uint32_t)k, 1,
+                                      is_msg ? 0u : 32000u);
+        }
+    }
+    /* 引擎直接读写 RAM（绕过 D$）：CVA6 的 D$ 是写穿但 fence 不排写缓冲、
+     * 也不失效，只有 0x7C1 的 FLUSH 流程同时做这两件事。
+     *   gather（读 RAM）前：把 CPU 刚写进写缓冲的 post/msg 落到 RAM；
+     *   scatter（写 RAM）后：失效 D$，CPU 之后读到的是引擎写的新值。 */
+    if (dir == 0)
+        rt_dcache_flush();
+    (void)cgracc_target_gather_run(CGRA_TARGET_BASE, dir);
+    if (dir != 0)
+        rt_dcache_flush();
+}
+
+/* 层 L 的 80 列：16 tile × 5 次调用，每次每 tile 1 列（12 字）。
+ * 数据由地址生成引擎摆进 SPAD（gather），阵列算完再 scatter 回 post/msg；
+ * 不再有 CPU pack/unpack，也没有 16-tile 的上传/下载 DMA。 */
 static void wl_tiled_layer(const wl_tiled_layer_t *L, int32_t *post,
                            int32_t *msg)
 {
-    static int32_t buf[16 * 12] __attribute__((aligned(8)));
-    int t, c, k, deg = L->deg;
+    int c;
     for (c = 0; c < 5; c++) {
-        wl_pack_edges(L, post, msg, buf, 12, 0, deg, 6, deg, c);
-        /* 缺边（k>=deg）填 x=+32000：post=32000,msg=0，不改变 min1/min2/符号 */
-        if (deg < 6) {
-            for (t = 0; t < 16; t++) {
-                int32_t *p = buf + t * 12;
-                for (k = deg; k < 6; k++) {
-                    p[k] = 32000;
-                    p[6 + k] = 0;
-                }
-            }
-        }
-        wl_tslice_ldpc6(buf);
-        wl_scatter_edges(L, post, msg, buf, 12, 0, deg, 6, deg, c);
+        wl_tiled_gather(L, post, 0, c, 0);
+        wl_tiled_gather(L, msg, 1, c, 0);
+        wl_tslice_ldpc6_spad();
+        wl_tiled_gather(L, post, 0, c, 1);
+        wl_tiled_gather(L, msg, 1, c, 1);
     }
 }
 
@@ -655,6 +708,7 @@ static void wl_tiled_layer_big(const wl_tiled_layer_t *L, int32_t *post,
     }
 }
 
+
 /* 调试/验证入口：在 RTL 上跑一个 tiled 层的切片核路径（与宏版逐位对比用）。 */
 void wl_tiled_test_layer(int L, int32_t *post, int32_t *msg)
 {
@@ -697,6 +751,11 @@ int wl_ldpc_decode_cgra(const int32_t *llr, int max_iter, uint8_t *cw)
         }
 #else
         WL_LDPC_CALL_ALL_LAYERS(g_post_cgra, g_msg_cgra, scale);
+#endif
+#if defined(WL_CGRA_TILED) && !defined(WL_CGRA_TILED_NO_LDPC)
+        /* 小层的 post 由地址生成引擎直接写 RAM（绕过 D$）：CPU 读硬判决前
+         * 必须整片失效，否则命中的是初始化时的旧行。CVA6 的 D$ 是写穿，
+         * 反方向（CPU 写→引擎读）天然一致，不需要额外维护。 */
 #endif
         for (v = 0; v < WL_LDPC_CGRA_N; v++)
             cw[v] = (uint8_t)(g_post_cgra[v] < 0);

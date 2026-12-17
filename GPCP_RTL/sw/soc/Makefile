@@ -1199,7 +1199,7 @@ WCC_CORE_OBJS  := $(WCC_CORE_SRCS:$(WCC_CORE_DIR)/%.c=$(BUILD)/wcccore/%.o)
 # 桩就接管不到；与主链 Makefile:284-289 的实测结论同源）。
 WCC_CFLAGS := $(ARCH) -O2 -std=c11 -Wall -Wextra -Wpedantic \
               -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles \
-              -ffp-contract=off -I$(WCC_INC_DIR) -I$(WCC_CORE_DIR) -I../include
+              -ffp-contract=off -I$(WCC_INC_DIR) -I$(WCC_CORE_DIR) -I../include               -I$(abspath $(CGRACC_WB_KB))
 ifeq ($(WL_BSS_CLEAR),0)
 WCC_CFLAGS += -DWL_NO_BSS_CLEAR
 endif

@@ -411,6 +411,8 @@ module cgra_top_tiled (
       rd_data = {48'b0, num_cycles};
     else if (rd_addr == 17'h0008)
       rd_data = {48'b0, cycle_cnt};
+    else if (rd_addr == 17'h0400)
+      rd_data = {62'b0, g_done_q, g_busy};
     else if (rd_addr >= 17'h0100 && rd_addr < 17'h0200) begin
       unique case (rd_addr[7:2])
         6'd0:    rd_data = {32'b0, perf_cycles};
@@ -529,6 +531,13 @@ module cgra_top_tiled (
   assign dma_busy = (dma_state != DMA_IDLE);
   assign dma_done = dma_done_q;
 
+  // 线性 DMA 的 AXI 驱动（与地址生成引擎在端口处 mux）
+  logic        dma_arvalid, dma_awvalid, dma_wvalid, dma_bready, dma_rready;
+  logic [31:0] dma_araddr, dma_awaddr;
+  logic [7:0]  dma_arlen, dma_awlen, dma_wstrb;
+  logic [63:0] dma_wdata;
+  logic        dma_wlast;
+
   // ---------------- read path skid buffer ----------------
   // Two 32-bit word slots fed by the 64-bit R channel.  `skid_cnt` is the number
   // of valid words queued; the SPAD drains one per cycle.
@@ -542,7 +551,7 @@ module cgra_top_tiled (
   // derived from local state only, never from the peer's RVALID.
   logic skid_room;
   assign skid_room    = (skid_cnt <= 4'd4);
-  assign m_axi_rready = (dma_state == DMA_RD_DATA) && skid_room;
+  assign dma_rready = (dma_state == DMA_RD_DATA) && skid_room;
 
   // ---------------- write path pack buffer ----------------
   // SPAD is read one word per cycle; two words are packed into each 64-bit beat.
@@ -573,20 +582,23 @@ module cgra_top_tiled (
 
   // SPAD write port driven by the skid buffer drain (RAM -> SPAD direction).
   assign skid_drain    = (skid_cnt != 4'd0);
-  assign host_dma_we   = skid_drain;
+  logic [31:0] g_wdata;   // 地址生成引擎的写数据（组合，见下文引擎段）
+  // 写口两个来源：线性 DMA 的 skid 排空、地址生成引擎的单字写。
+  // 两者同一时刻只会有一个在跑（HAL 侧串行；RTL 侧由 g_busy 优先）。
+  assign host_dma_we   = g_wr_en | skid_drain;
   // The skid buffer holds DATA only; the destination index advances separately
   // in dma_wr_word_q so each drained word lands in the next SPAD slot.
-  assign host_dma_tile = dma_wr_word_q[10:7];
-  assign host_dma_bank = dma_wr_word_q[6];
-  assign host_dma_word = dma_wr_word_q[5:0];
-  assign host_dma_data = skid_mem[skid_rd[2:0]];   // skid_rd is a 4-bit counter, the array is 8 deep
+  assign host_dma_tile = g_wr_en ? g_dword[10:7] : dma_wr_word_q[10:7];
+  assign host_dma_bank = g_wr_en ? g_dword[6]    : dma_wr_word_q[6];
+  assign host_dma_word = g_wr_en ? g_dword[5:0]  : dma_wr_word_q[5:0];
+  assign host_dma_data = g_wr_en ? g_wdata       : skid_mem[skid_rd[2:0]];
 
   // The write direction reads one word per cycle; the bank output is registered,
   // so the engine presents the address one cycle before consuming the data.
   // The bank output is registered, so the address must lead the data by one
   // cycle: dma_rd_addr_q is what the bank sees now, dma_word_q is the word whose
   // data is available this cycle.  Both advance once per packed word.
-  assign dma_rd_word = dma_rd_addr_q;
+  assign dma_rd_word = g_busy ? g_rd_word_q : dma_rd_addr_q;
 
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
@@ -607,17 +619,17 @@ module cgra_top_tiled (
       pack_half_q  <= 1'b0;
       pack_full_q  <= 1'b0;
       wr_ph_q      <= 3'd0;
-      m_axi_awvalid<= 1'b0;
-      m_axi_wvalid <= 1'b0;
-      m_axi_arvalid<= 1'b0;
-      m_axi_bready <= 1'b0;
-      m_axi_awaddr <= 32'd0;
-      m_axi_awlen  <= 8'd0;
-      m_axi_wdata  <= 64'd0;
-      m_axi_wlast  <= 1'b0;
-      m_axi_wstrb  <= 8'hFF;
-      m_axi_araddr <= 32'd0;
-      m_axi_arlen  <= 8'd0;
+      dma_awvalid<= 1'b0;
+      dma_wvalid <= 1'b0;
+      dma_arvalid<= 1'b0;
+      dma_bready <= 1'b0;
+      dma_awaddr <= 32'd0;
+      dma_awlen  <= 8'd0;
+      dma_wdata  <= 64'd0;
+      dma_wlast  <= 1'b0;
+      dma_wstrb  <= 8'hFF;
+      dma_araddr <= 32'd0;
+      dma_arlen  <= 8'd0;
     end else begin
       // ---- skid buffer drain (one word per cycle into the SPAD) ----
       // Skipped on the start cycle so the load below is not overwritten.
@@ -652,11 +664,11 @@ module cgra_top_tiled (
           // ---------------- AR ----------------
           DMA_RD_REQ: begin
             // VALID is driven from the state alone; it does not look at ARREADY.
-            m_axi_arvalid <= 1'b1;
-            m_axi_araddr  <= dma_ram_q;
-            m_axi_arlen   <= dma_len_c[7:0] - 8'd1;
-            if (m_axi_arvalid && m_axi_arready) begin
-              m_axi_arvalid <= 1'b0;
+            dma_arvalid <= 1'b1;
+            dma_araddr  <= dma_ram_q;
+            dma_arlen   <= dma_len_c[7:0] - 8'd1;
+            if (dma_arvalid && m_axi_arready) begin
+              dma_arvalid <= 1'b0;
               dma_len_q     <= dma_len_c;
               dma_beat_q    <= 9'd0;
               dma_state     <= DMA_RD_DATA;
@@ -664,7 +676,7 @@ module cgra_top_tiled (
           end
           // ---------------- R ----------------
           DMA_RD_DATA: begin
-            if (m_axi_rvalid && m_axi_rready) begin
+            if (m_axi_rvalid && dma_rready) begin
               // Both halves of the beat enter the skid buffer in one cycle; the
               // drain logic above removes one per cycle, so the buffer absorbs
               // the 2:1 rate difference.
@@ -695,12 +707,12 @@ module cgra_top_tiled (
           end
           // ---------------- AW ----------------
           DMA_WR_REQ: begin
-            m_axi_awvalid <= 1'b1;
-            m_axi_awaddr  <= dma_ram_q;
-            m_axi_awlen   <= dma_len_c[7:0] - 8'd1;
-            if (m_axi_awvalid && m_axi_awready) begin
-              m_axi_awvalid <= 1'b0;
-              m_axi_wvalid  <= 1'b0;
+            dma_awvalid <= 1'b1;
+            dma_awaddr  <= dma_ram_q;
+            dma_awlen   <= dma_len_c[7:0] - 8'd1;
+            if (dma_awvalid && m_axi_awready) begin
+              dma_awvalid <= 1'b0;
+              dma_wvalid  <= 1'b0;
               dma_len_q     <= dma_len_c;
               dma_beat_q    <= 9'd0;
               pack_half_q   <= 1'b0;
@@ -740,22 +752,22 @@ module cgra_top_tiled (
                 wr_ph_q       <= 3'd4;
               end
               3'd4: begin
-                m_axi_wdata  <= pack_q;
-                m_axi_wlast  <= (dma_beat_q + 9'd1 >= dma_len_q);
+                dma_wdata  <= pack_q;
+                dma_wlast  <= (dma_beat_q + 9'd1 >= dma_len_q);
                 // 最后一个 beat 若只剩单数字（dma_left_q 为奇数），高半字是
                 // SPAD 里的无效数据，用 WSTRB 屏蔽，避免多写一个字。
-                m_axi_wstrb  <= (dma_left_q[0] && (dma_beat_q + 9'd1 >= dma_len_q))
+                dma_wstrb  <= (dma_left_q[0] && (dma_beat_q + 9'd1 >= dma_len_q))
                                 ? 8'h0F : 8'hFF;
-                m_axi_wvalid <= 1'b1;
+                dma_wvalid <= 1'b1;
                 wr_ph_q      <= 3'd5;
               end
               default: begin
                 // phase 5: hold WVALID until the beat is accepted
-                if (m_axi_wvalid && m_axi_wready) begin
-                  m_axi_wvalid <= 1'b0;
+                if (dma_wvalid && m_axi_wready) begin
+                  dma_wvalid <= 1'b0;
                   dma_beat_q   <= dma_beat_q + 9'd1;
                   if (dma_beat_q + 9'd1 >= dma_len_q) begin
-                    m_axi_bready <= 1'b1;
+                    dma_bready <= 1'b1;
                     dma_state    <= DMA_WR_RSP;
                   end else begin
                     // start the next beat: present its first word
@@ -777,10 +789,10 @@ module cgra_top_tiled (
           end
           // ---------------- B ----------------
           DMA_WR_RSP: begin
-            if (m_axi_bvalid && m_axi_bready) begin
+            if (m_axi_bvalid && dma_bready) begin
               logic [15:0] moved;
               moved = {7'd0, dma_len_q} << 1;   // words in this burst
-              m_axi_bready <= 1'b0;
+              dma_bready <= 1'b0;
               dma_ram_q    <= dma_ram_q + ({23'd0, dma_len_q} << 3);
               if (dma_left_q <= moved) begin
                 dma_left_q <= 16'd0;
@@ -797,6 +809,205 @@ module cgra_top_tiled (
       end
     end
   end
+
+  // ================================================================
+  // 地址生成拷贝引擎（CGRA 自己整理数据）
+  //
+  // 线性 DMA 只能把 RAM 连续段搬到 SPAD 连续段；LDPC 一层的数据在 RAM 里
+  // 是“按列存、每列再循环移位”的散点（post[col*80 + (r+sh)%80]、
+  // msg[lbase + r*deg + k]），过去只能由 CPU 逐字装配（pack/unpack）。
+  // 本引擎把地址计算搬进 CGRA：主机只给一张 lane 表 + 几个步进参数，
+  // 硬件自己算出每个字的源地址，直接写进对应 tile 的私有 SPAD（gather），
+  // 或反向搬回（scatter）。CPU 不再碰数据。
+  //
+  // 寄存器（CGRA 窗口，0x0300 起，避开 perf 的 0x100..0x1FF）：
+  //   0x0300 G_CTRL  W[0]=start [1]=dir(0 gather,1 scatter)  R[0]=busy [1]=done
+  //   0x0304 G_SRC   RAM 字节地址（数组基址，4 字节对齐）
+  //   0x0308 G_TILES tile 数（1..16）
+  //   0x030C G_LANES 每 tile 的 lane 数（1..32）
+  //   0x0310 G_TSTEP tile 递增量（字）
+  //   0x0314 G_MOD   取模值（0=不取模；LDPC post 用 80）
+  //   0x0318 G_TDST  SPAD 侧每 tile 步进（字，通常 128）
+  //   0x031C G_DSTB  SPAD 侧基址偏移（字）
+  //   0x0320+8l      e0: [31]=const 标志 [30:16]=const 值 [15:0]=源偏移（字）
+  //   0x0324+8l      e1: [15:0]=移位 [31:16]=目标偏移（字）
+  // 每个 (tile t, lane l) 一个字：
+  //   x   = t*G_TSTEP + shift[l];  x = G_MOD ? x % G_MOD : x
+  //   src = G_SRC/4 + src_off[l] + x
+  //   dst = t*G_TDST + G_DSTB + dst_off[l]
+  // gather：读 RAM[src] → 写 SPAD[dst]；const lane 直接写常数、不读内存。
+  // scatter：读 SPAD[dst] → 写 RAM[src]（单字 beat，wstrb 选高低半）。
+  // ================================================================
+  logic [31:0] g_src_q;
+  logic [15:0] g_tiles_q, g_lanes_q, g_tstep_q, g_mod_q, g_tdst_q, g_dstbase_q;
+  logic [15:0] g_lsrc  [0:31];
+  logic [15:0] g_lshift[0:31];
+  logic [15:0] g_ldst  [0:31];
+  logic [15:0] g_lcval [0:31];
+  logic [31:0] g_lconst;
+
+  integer gwi;
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      g_src_q <= 32'd0; g_tiles_q <= 16'd1; g_lanes_q <= 16'd1;
+      g_tstep_q <= 16'd1; g_mod_q <= 16'd0; g_tdst_q <= 16'd128;
+      g_dstbase_q <= 16'd0; g_lconst <= 32'd0;
+      for (gwi = 0; gwi < 32; gwi++) begin
+        g_lsrc[gwi] <= 16'd0; g_lshift[gwi] <= 16'd0;
+        g_ldst[gwi] <= 16'd0; g_lcval[gwi] <= 16'd0;
+      end
+    end else if (wr_en) begin
+      if (wr_addr == 17'h0404) g_src_q  <= wr_data[31:0];
+      else if (wr_addr == 17'h0408) g_tiles_q <= wr_data[15:0];
+      else if (wr_addr == 17'h040C) g_lanes_q <= wr_data[15:0];
+      else if (wr_addr == 17'h0410) g_tstep_q <= wr_data[15:0];
+      else if (wr_addr == 17'h0414) g_mod_q   <= wr_data[15:0];
+      else if (wr_addr == 17'h0418) g_tdst_q  <= wr_data[15:0];
+      else if (wr_addr == 17'h041C) g_dstbase_q <= wr_data[15:0];
+      else if ((wr_addr >= 17'h0420) && (wr_addr < 17'h0420 + 17'd256)) begin
+        logic [4:0] li;
+        /* 0x320 + 8*l：先减去基址再右移 3 位，不能直接取 [7:3]
+         * （0x320 本身在 bit7:3 上是 4，会把 lane0 写到 lane4）。 */
+        li = (wr_addr[7:0] - 8'h20) >> 3;   /* 0..31 */
+        if (!wr_addr[2]) begin
+          g_lsrc[li]   <= wr_data[15:0];
+          g_lconst[li] <= wr_data[31];
+          g_lcval[li]  <= {1'b0, wr_data[30:16]};
+        end else begin
+          g_lshift[li] <= wr_data[15:0];
+          g_ldst[li]   <= wr_data[31:16];
+        end
+      end
+    end
+  end
+
+  logic [4:0]  g_ti_q;   /* 5 位：16 个 tile 时 15+1 不能溢出 */
+  logic [5:0]  g_li_q;   /* 6 位：最多 32 个 lane，31+1 不能溢出 */
+  logic        g_dir_q, g_done_q;
+
+  // ---- 地址生成（组合）：一个 (tile, lane) 的源/目标 ----
+  wire [31:0] g_mval  = {16'd0, g_mod_q};
+  wire [31:0] g_row0  = {{28{1'b0}}, g_ti_q} * {{16{1'b0}}, g_tstep_q}
+                        + {{16{1'b0}}, g_lshift[g_li_q]};
+  wire [31:0] g_row1  = (g_mod_q == 16'd0 || g_row0 < g_mval) ? g_row0 :
+                        ((g_row0 - g_mval) < g_mval) ? (g_row0 - g_mval)
+                                                     : (g_row0 - 2 * g_mval);
+  wire [31:0] g_sword = (g_src_q >> 2) + {16'd0, g_lsrc[g_li_q]} + g_row1;
+  wire [31:0] g_saddr = {g_sword[29:0], 2'b00};   // 字节地址
+  wire [31:0] g_dword32 = {{28{1'b0}}, g_ti_q} * {{16{1'b0}}, g_tdst_q}
+                          + {{16{1'b0}}, g_dstbase_q} + {{16{1'b0}}, g_ldst[g_li_q]};
+  wire [15:0] g_dword   = g_dword32[15:0];
+
+  typedef enum logic [3:0] {
+    G_IDLE = 4'd0, G_SETUP = 4'd1, G_CONST = 4'd2, G_AR = 4'd3, G_R = 4'd4,
+    G_SC_RD = 4'd5, G_SC_RD2 = 4'd6, G_SC_RD3 = 4'd7, G_AW = 4'd8,
+    G_W = 4'd9, G_B = 4'd10, G_NEXT = 4'd11
+  } g_state_e;
+
+  g_state_e    g_state;
+  logic [11:0] g_rd_word_q;
+  logic [31:0] g_wdata_q;      // scatter 待写数据
+  logic        g_wr_en;        // SPAD 写使能（一个 (t,l) 一拍）
+  logic        g_arvalid, g_awvalid, g_wvalid, g_bready, g_rready;
+  logic        g_busy;
+
+  assign g_busy = (g_state != G_IDLE);
+  assign g_wr_en = (g_state == G_CONST) ||
+                   ((g_state == G_R) && m_axi_rvalid);
+
+  // gather：读回来的 beat 按字节地址 bit2 选高低半；const lane 用表里的常数。
+  assign g_wdata = g_lconst[g_li_q]
+                   ? {16'd0, g_lcval[g_li_q]}
+                   : (g_saddr[2] ? m_axi_rdata[63:32] : m_axi_rdata[31:0]);
+
+  assign g_arvalid = (g_state == G_AR);
+  assign g_rready  = (g_state == G_R);
+  assign g_awvalid = (g_state == G_AW) && g_dir_q;         // 仅 scatter
+  assign g_wvalid  = (g_state == G_W) && g_dir_q;
+  assign g_bready  = (g_state == G_B);
+
+  // 最后一拍判断：tile 与 lane 都到末尾
+  wire [5:0] g_ti_n = {1'b0, g_ti_q} + 6'd1;
+  wire [6:0] g_li_n = {1'b0, g_li_q} + 7'd1;
+  wire g_last = ({10'd0, g_ti_n} >= {10'd0, g_tiles_q})
+                && ({9'd0, g_li_n} >= {9'd0, g_lanes_q});
+
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      g_state <= G_IDLE; g_ti_q <= 5'd0; g_li_q <= 6'd0;
+      g_dir_q <= 1'b0; g_done_q <= 1'b0; g_rd_word_q <= 12'd0;
+      g_wdata_q <= 32'd0;
+    end else begin
+      if (wr_en && (wr_addr == 17'h0400) && !wr_data[0]) begin
+        g_done_q <= 1'b0;       /* 显式清 done（主机 start 前先写一次 0） */
+      end else if (wr_en && (wr_addr == 17'h0400) && wr_data[0]
+          && (dma_state == DMA_IDLE) && !g_busy) begin
+        g_done_q <= 1'b0;       /* start 当拍清旧 done，避免主机读到上一次的完成 */
+        g_state <= G_SETUP;
+        g_ti_q  <= 5'd0;
+        g_li_q  <= 6'd0;
+        g_dir_q <= wr_data[1];
+        g_done_q<= 1'b0;
+      end else begin
+        unique case (g_state)
+          G_IDLE: ;
+          G_SETUP: begin
+            // scatter 时 const lane 没有源数据（填充槽），跳过不回写。
+            if (g_dir_q && g_lconst[g_li_q]) g_state <= G_NEXT;
+            else g_state <= g_lconst[g_li_q] ? G_CONST : (g_dir_q ? G_SC_RD : G_AR);
+          end
+          G_CONST: g_state <= G_NEXT;
+          G_AR:    if (m_axi_arready) g_state <= G_R;      // g_arvalid 已拉高
+          G_R: begin
+            if (m_axi_rvalid) g_state <= G_NEXT;
+          end
+          G_SC_RD: begin
+            g_rd_word_q <= g_dword;
+            g_state     <= G_SC_RD2;
+          end
+          G_SC_RD2: g_state <= G_SC_RD3;   // 等 bank 寄存输出（地址后 2 拍）
+          G_SC_RD3: begin
+            g_wdata_q <= dma_rd_data;
+            g_state   <= G_AW;
+          end
+          G_AW:    if (m_axi_awready) g_state <= G_W;
+          G_W:     if (m_axi_wready)  g_state <= G_B;
+          G_B:     if (m_axi_bvalid)  g_state <= G_NEXT;
+          G_NEXT: begin
+            if (g_last) begin
+              g_state  <= G_IDLE;
+              g_done_q <= 1'b1;
+            end else if ({9'd0, g_li_n} >= {9'd0, g_lanes_q}) begin
+              g_li_q  <= 6'd0;
+              g_ti_q  <= g_ti_q + 5'd1;
+              g_state <= G_SETUP;
+            end else begin
+              g_li_q  <= g_li_q + 6'd1;
+              g_state <= G_SETUP;
+            end
+          end
+          default: g_state <= G_IDLE;
+        endcase
+      end
+    end
+  end
+
+  // 引擎状态观测（tb 可直接读）：[7:4] state, [3] dir, [2:0] li
+  // 写入 dbg_o 的低位在下面 mux 后不可得，这里单开一个端口由 top 输出。
+  // ---- AXI 主口 mux：地址生成引擎优先，线性 DMA 其余时间 ----
+  assign m_axi_arvalid = g_busy ? g_arvalid : dma_arvalid;
+  assign m_axi_araddr  = g_busy ? g_saddr   : dma_araddr;
+  assign m_axi_arlen   = g_busy ? 8'd0      : dma_arlen;
+  assign m_axi_awvalid = g_busy ? g_awvalid : dma_awvalid;
+  assign m_axi_awaddr  = g_busy ? {g_saddr[31:3], 3'b000} : dma_awaddr;
+  assign m_axi_awlen   = g_busy ? 8'd0      : dma_awlen;
+  assign m_axi_wvalid  = g_busy ? g_wvalid  : dma_wvalid;
+  assign m_axi_wdata   = g_busy ? {2{g_wdata_q}} : dma_wdata;
+  assign m_axi_wstrb   = g_busy ? (g_saddr[2] ? 8'hF0 : 8'h0F) : dma_wstrb;
+  assign m_axi_wlast   = g_busy ? 1'b1      : dma_wlast;
+  assign m_axi_bready  = g_busy ? g_bready  : dma_bready;
+  assign m_axi_rready  = g_busy ? g_rready  : dma_rready;
+
 
   // Global control is action-only: every tile decodes its own microcode
   // `jmp` bit, and the array jumps in lockstep when any tile asks for it.

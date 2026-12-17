@@ -318,3 +318,85 @@ int cgracc_target_dcache_sync(uintptr_t base)
     T_STAT_ELAPSED(t0, cyc_sync);
     return rc;
 }
+
+/* ---- 地址生成拷贝（CGRA 自己整理数据，C-AGU@1）-----------------------
+ * 线性 DMA 只能搬连续段；LDPC 一层的数据在 RAM 里是按列存、每列再循环
+ * 移位的散点，过去只能由 CPU 逐字装配。这里把地址计算交给 CGRA 里的
+ * 地址生成引擎：主机给一张 lane 表 + 步进参数，引擎自己算源地址并直接
+ * 读写每个 tile 的私有 SPAD（gather = RAM→SPAD，scatter = SPAD→RAM）。
+ *
+ * 寄存器（CGRA 窗口）：
+ *   0x0300 CTRL  W[0]=start [1]=dir(0 gather,1 scatter)  R[0]=busy [1]=done
+ *   0x0304 SRC   RAM 字节地址（数组基址）
+ *   0x0308 TILES / 0x030C LANES / 0x0310 TSTEP / 0x0314 MOD
+ *   0x0318 TDST  / 0x031C DSTB
+ *   0x0320+8l    e0=[31]const,[30:16]const 值,[15:0]源偏移(字)
+ *   0x0324+8l    e1=[15:0]移位,[31:16]目标偏移(字)
+ * 每个 (tile t, lane l)：
+ *   x   = t*TSTEP + shift[l]; x = MOD ? x % MOD : x
+ *   src = SRC/4 + src_off[l] + x
+ *   dst = t*TDST + DSTB + dst_off[l]
+ */
+#define T_G_CTRL   0x0400u
+#define T_G_SRC    0x0404u
+#define T_G_TILES  0x0408u
+#define T_G_LANES  0x040Cu
+#define T_G_TSTEP  0x0410u
+#define T_G_MOD    0x0414u
+#define T_G_TDST   0x0418u
+#define T_G_DSTB   0x041Cu
+#define T_G_LANE   0x0420u
+
+void cgracc_target_gather_cfg(uintptr_t base, uint32_t src_byte,
+                              uint32_t tiles, uint32_t lanes,
+                              uint32_t tstep, uint32_t mod,
+                              uint32_t tdst, uint32_t dstbase)
+{
+    gpcp_cgra_write(base, T_G_SRC,   src_byte);
+    gpcp_cgra_write(base, T_G_TILES, tiles);
+    gpcp_cgra_write(base, T_G_LANES, lanes);
+    gpcp_cgra_write(base, T_G_TSTEP, tstep);
+    gpcp_cgra_write(base, T_G_MOD,   mod);
+    gpcp_cgra_write(base, T_G_TDST,  tdst);
+    gpcp_cgra_write(base, T_G_DSTB,  dstbase);
+}
+
+/* lane 表项：const 时引擎直接写 cval（不读内存），否则读 src_off+shift。 */
+void cgracc_target_gather_lane(uintptr_t base, uint32_t lane,
+                               uint32_t src_off, uint32_t shift,
+                               uint32_t dst_off, int is_const, uint32_t cval)
+{
+    uint32_t a = T_G_LANE + (lane << 3);
+    uint32_t e0 = (src_off & 0xFFFFu) | ((cval & 0x7FFFu) << 16);
+    if (is_const)
+        e0 |= 0x80000000u;
+    gpcp_cgra_write(base, a, e0);
+    gpcp_cgra_write(base, a + 4u, (shift & 0xFFFFu) | (dst_off << 16));
+}
+
+/* 启动并等到完成；dir=0 gather（RAM→SPAD），dir=1 scatter（SPAD→RAM）。
+ * 调用方负责保证阵列此时空闲（数据摆好后再 run）。 */
+int cgracc_target_gather_run(uintptr_t base, int dir)
+{
+    uint32_t i;
+    /* 引擎直接从 RAM 取/写数据：先排空写缓冲，否则刚写的 post/msg 可能还
+     * 没落到 RAM。 */
+    __asm__ __volatile__("fence iorw, iorw" ::: "memory");
+    /* 先等上一次空闲，再清 done，再 start：这样 start 之后读到的 done=1
+     * 一定是本次的完成（start 当拍也会清 done，双保险）。旧写法照搬短 DMA
+     * 的"读 16 次完成态就当已完成"，对一次几百拍的 gather 会提前返回、
+     * 引擎还在跑，下一次 start 又被 busy 挡掉、配置却被新值覆盖——数据
+     * 随机错乱（实测结果每次不同）。 */
+    for (i = 0; i < 400000u; i++) {
+        if (!(gpcp_cgra_read(base, T_G_CTRL) & 1u))
+            break;
+    }
+    gpcp_cgra_write(base, T_G_CTRL, 0u);                       /* clear done */
+    gpcp_cgra_write(base, T_G_CTRL, 1u | ((uint32_t)(dir != 0) << 1));
+    for (i = 0; i < 400000u; i++) {
+        uint32_t s = gpcp_cgra_read(base, T_G_CTRL);
+        if ((s & 2u) && !(s & 1u))
+            return 0;
+    }
+    return -1;
+}
