@@ -741,6 +741,52 @@ def render(kernels: list[dict], header: str = "kernels.h",
         " * 属主标记在换内核时重传，避免第二次调用读到别层常量。 */",
         "static int cgracc_async_const_owner[2] = { -1, -1 };",
         "",
+        "/* ---- 分核运行统计（-DCGRACC_STATS 打开；默认不编译，零开销）----",
+        " * 记录每个内核的调用次数、常量区重传次数（换核）、微码重装次数。",
+        " * 基准/性能分析用；不改变搬运/执行语义。 */",
+        "#ifdef CGRACC_STATS",
+        "struct cgracc_kernel_stat {",
+        "    uint32_t calls;        /* 桩被调用次数 */",
+        "    uint32_t const_loads;  /* 常量区重传次数（换核后首次调用） */",
+        "    uint32_t imem_loads;   /* 微码重装次数（换核后首次调用） */",
+        "};",
+        "#define CGRACC_STAT_N %d" % len(kernels),
+        "static struct cgracc_kernel_stat cgracc_stats[CGRACC_STAT_N];",
+        "static const char *const cgracc_stat_names[CGRACC_STAT_N] = {",
+        "    " + ", ".join('"%s"' % _sym(k["name"]) for k in kernels),
+        "};",
+        "void cgracc_stats_reset(void)",
+        "{",
+        "    int _i;",
+        "    for (_i = 0; _i < CGRACC_STAT_N; _i++) {",
+        "        cgracc_stats[_i].calls = 0;",
+        "        cgracc_stats[_i].const_loads = 0;",
+        "        cgracc_stats[_i].imem_loads = 0;",
+        "    }",
+        "}",
+        "/* out[0]=calls, out[1]=const_loads, out[2]=imem_loads */",
+        "int cgracc_stats_get(int idx, uint32_t *out)",
+        "{",
+        "    if (!out || idx < 0 || idx >= CGRACC_STAT_N) return -1;",
+        "    out[0] = cgracc_stats[idx].calls;",
+        "    out[1] = cgracc_stats[idx].const_loads;",
+        "    out[2] = cgracc_stats[idx].imem_loads;",
+        "    return 0;",
+        "}",
+        "const char *cgracc_stats_name(int idx)",
+        "{",
+        "    if (idx < 0 || idx >= CGRACC_STAT_N) return 0;",
+        "    return cgracc_stat_names[idx];",
+        "}",
+        "#define CGRACC_STAT_CALL(i)    (cgracc_stats[(i)].calls++)",
+        "#define CGRACC_STAT_CONST(i)   (cgracc_stats[(i)].const_loads++)",
+        "#define CGRACC_STAT_IMEM(i)    (cgracc_stats[(i)].imem_loads++)",
+        "#else",
+        "#define CGRACC_STAT_CALL(i)    ((void)0)",
+        "#define CGRACC_STAT_CONST(i)   ((void)0)",
+        "#define CGRACC_STAT_IMEM(i)    ((void)0)",
+        "#endif",
+        "",
         "void cgracc_spad_invalidate(void)",
         "{",
         "    cgracc_spad_owner = -1;",
@@ -899,6 +945,7 @@ def render(kernels: list[dict], header: str = "kernels.h",
             out.append("int cgracc_prime_%s(void)" % sym)
             out.append("{")
             out.append("    if (cgracc_spad_owner == %d) return 0;" % idx)
+            out.append("    CGRACC_STAT_CONST(%d);" % idx)
             for _dst in _tile_dsts(split, spad_tiles, spad_words_per_tile):
                 out.extend(_chunked_dma(
                     "cgracc_target_upload", _dst, const_span,
@@ -922,6 +969,7 @@ def render(kernels: list[dict], header: str = "kernels.h",
                    "%s %s(%s)" % (c_ret, name, ", ".join(decl)))
         out.append("{")
         out.extend(_enter_kernel_lines(name))
+        out.append("    CGRACC_STAT_CALL(%d);" % idx)
         out.append("    int i, s;")
         rt_expr = getattr(lang, "trip_expr", None)
         if rt_expr:
@@ -1101,6 +1149,7 @@ def render(kernels: list[dict], header: str = "kernels.h",
             out.append("    /* 动态层共享 IMEM staging：换内核重装 */")
             out.append("    {")
             out.append("        if (cgracc_imem_owner != %d) {" % idx)
+            out.append("            CGRACC_STAT_IMEM(%d);" % idx)
             for si, (pbank, prow) in enumerate(segs):
                 out.append("            if (cgracc_target_load_segment_bank(CGRA_TARGET_BASE,")
                 out.append("                    %s_prog + %s_seg_offset[%d],"
@@ -1143,6 +1192,7 @@ def render(kernels: list[dict], header: str = "kernels.h",
             out.append("    /* 换内核则重装自己的全部段（IMEM 属主检查） */")
             out.append("    {")
             out.append("        if (cgracc_imem_owner != %d) {" % idx)
+            out.append("            CGRACC_STAT_IMEM(%d);" % idx)
             out.append("            for (s = 0; s < %s_SEGMENTS; s++)" % macro)
             out.append("                if (cgracc_target_load_segment(CGRA_TARGET_BASE,")
             out.append("                        %s_prog + %s_seg_offset[s]," % (sym, sym))

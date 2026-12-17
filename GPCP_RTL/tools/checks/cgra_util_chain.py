@@ -46,6 +46,8 @@ NAMES = {
     14: "dma_busy", 15: "dma_beats", 16: "dma_ar_wait", 17: "dma_aw_wait",
     18: "dma_b_wait", 19: "dma_data_wait", 20: "dma_starts", 21: "ring_done",
     54: "state_dma", 55: "state_dma_wait", 56: "state_cpu",
+    57: "imem_writes", 58: "mmio_spad_wr", 59: "mmio_spad_rd",
+    60: "dma_words", 61: "dma_bursts", 63: "pe_divergence",
 }
 
 print(f"仿真总周期 : {meta.get('cycles', 0):,}")
@@ -80,4 +82,13 @@ if busy > 0:
     print(f"MAC 利用率（MAC 周期 / 16×busy）: {sum(pe_mac)/(16.0*busy)*100:.2f}%")
 if runs:
     print(f"平均每次阵列运行                : {busy/runs:.1f} 拍")
+print()
+print("---- 端到端口径（以 perf_cycles 为分母，才是“阵列占总时间多少”）----")
+if cyc > 0:
+    print(f"  阵列忙 / perf_cycles          : {100.0*busy/cyc:.3f}%")
+    print(f"  DMA 忙 / perf_cycles          : {100.0*C[14]/cyc:.3f}%")
+    print(f"  CPU   / perf_cycles           : {100.0*C[56]/cyc:.3f}%")
+    print(f"  每 PE ALU / perf_cycles       : {100.0*C[9]/(16.0*cyc):.3f}%")
+    print(f"  互斥账本合计                  : "
+          f"{100.0*(busy+C[14]+C[56])/cyc:.2f}%")
 print("=" * 62)

@@ -46,6 +46,26 @@
 #define PERF_PE_ACTIVE0          22
 #define PERF_PE_MAC0             38
 
+/* ---- tiled（cgra_top_tiled）补齐/扩展的索引 ----
+ * 共享 top 的 0..21/54..56 在 tiled 上口径一致；下面这些是 tiled 额外实现
+ * 的观测项（共享 top 对应位置恒 0，不冲突）：
+ *   57 imem_writes       host 写 IMEM 的 64-bit 槽数（微码装载量）
+ *   58 mmio_spad_wr      host 逐字 MMIO 写 SPAD 次数（小传输 / 常量上传）
+ *   59 mmio_spad_rd      host 逐字 MMIO 读 SPAD 次数（小传输下载）
+ *   60 dma_words         DMA 描述符累计搬运字数（up+down）
+ *   61 dma_bursts        AXI AR/AW 握手次数（DMA 事务数，含分块）
+ *   62 （保留）
+ *   63 pe_divergence     16 个 tile 同拍 op 不一致的周期数（切片核恒 0）
+ * 12/13 为 SPAD bank/word 冲突（tiled 私有 2 bank/tile，PE 与 host 写同拍）；
+ * 16..20 为 DMA 等待/启动计数；55 为 DMA 忙且等待的总拍数。
+ */
+#define PERF_IMEM_WRITES         57
+#define PERF_MMIO_SPAD_WR        58
+#define PERF_MMIO_SPAD_RD        59
+#define PERF_DMA_WORDS           60
+#define PERF_DMA_BURSTS          61
+#define PERF_PE_DIVERGENCE       63
+
 static inline void perf_clear(void)
 {
     mmio_w(CGRA_PERF_CTRL, 1u);

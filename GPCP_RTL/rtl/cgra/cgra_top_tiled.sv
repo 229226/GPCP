@@ -165,11 +165,33 @@ module cgra_top_tiled (
   logic [31:0] perf_inst_st, perf_inst_alu;
   logic [31:0] perf_spad_read, perf_spad_write;
   logic [31:0] perf_state_dma, perf_state_cpu;
+  logic [31:0] perf_state_dma_wait;
+  logic [31:0] perf_spad_bank_conflict, perf_spad_word_conflict;
+  logic [31:0] perf_dma_ar_wait, perf_dma_aw_wait, perf_dma_b_wait;
+  logic [31:0] perf_dma_data_wait, perf_dma_starts, perf_dma_words;
+  logic [31:0] perf_dma_bursts;
+  logic [31:0] perf_imem_writes, perf_mmio_spad_wr, perf_mmio_spad_rd;
+  logic [31:0] perf_pe_divergence;
   logic [15:0][31:0] perf_pe_active, perf_pe_mac;
   // per-tile op / run visibility exported from the tile generate block
   logic [3:0]  tile_op  [0:15];
   logic        tile_run_f [0:15];
+  logic [15:0] tile_bank_conf;
+  logic [15:0] tile_word_conf;
   wire perf_clear = wr_en && (wr_addr == 17'h0068) && wr_data[0];
+  // 16 个 tile 的 op 是否不一致（切片核恒 0 = 真广播同构；非 0 说明有分支/分叉）
+  logic pe_div_c;
+  always_comb begin
+    logic [3:0] ref_op;
+    logic have_ref;
+    ref_op = 4'h0; have_ref = 1'b0; pe_div_c = 1'b0;
+    for (int p = 0; p < 16; p++) begin
+      if (tile_run_f[p]) begin
+        if (!have_ref) begin ref_op = tile_op[p]; have_ref = 1'b1; end
+        else if (tile_op[p] != ref_op) pe_div_c = 1'b1;
+      end
+    end
+  end
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
       perf_cycles       <= 32'd0;
@@ -188,6 +210,20 @@ module cgra_top_tiled (
       perf_spad_write   <= 32'd0;
       perf_state_dma    <= 32'd0;
       perf_state_cpu    <= 32'd0;
+      perf_state_dma_wait <= 32'd0;
+      perf_spad_bank_conflict <= 32'd0;
+      perf_spad_word_conflict <= 32'd0;
+      perf_dma_ar_wait  <= 32'd0;
+      perf_dma_aw_wait  <= 32'd0;
+      perf_dma_b_wait   <= 32'd0;
+      perf_dma_data_wait <= 32'd0;
+      perf_dma_starts   <= 32'd0;
+      perf_dma_words    <= 32'd0;
+      perf_dma_bursts   <= 32'd0;
+      perf_imem_writes  <= 32'd0;
+      perf_mmio_spad_wr <= 32'd0;
+      perf_mmio_spad_rd <= 32'd0;
+      perf_pe_divergence <= 32'd0;
       for (int p = 0; p < 16; p++) begin
         perf_pe_active[p] <= 32'd0;
         perf_pe_mac[p]    <= 32'd0;
@@ -209,6 +245,20 @@ module cgra_top_tiled (
       perf_spad_write   <= 32'd0;
       perf_state_dma    <= 32'd0;
       perf_state_cpu    <= 32'd0;
+      perf_state_dma_wait <= 32'd0;
+      perf_spad_bank_conflict <= 32'd0;
+      perf_spad_word_conflict <= 32'd0;
+      perf_dma_ar_wait  <= 32'd0;
+      perf_dma_aw_wait  <= 32'd0;
+      perf_dma_b_wait   <= 32'd0;
+      perf_dma_data_wait <= 32'd0;
+      perf_dma_starts   <= 32'd0;
+      perf_dma_words    <= 32'd0;
+      perf_dma_bursts   <= 32'd0;
+      perf_imem_writes  <= 32'd0;
+      perf_mmio_spad_wr <= 32'd0;
+      perf_mmio_spad_rd <= 32'd0;
+      perf_pe_divergence <= 32'd0;
       for (int p = 0; p < 16; p++) begin
         perf_pe_active[p] <= 32'd0;
         perf_pe_mac[p]    <= 32'd0;
@@ -257,6 +307,42 @@ module cgra_top_tiled (
         perf_state_dma <= perf_state_dma + 32'd1;
       else if (!busy && !dma_busy)
         perf_state_cpu <= perf_state_cpu + 32'd1;
+
+      // ---- tiled 补齐的计数（12/13/16..20/55 + 57..63 扩展）----
+      if (|tile_bank_conf)
+        perf_spad_bank_conflict <= perf_spad_bank_conflict + 32'd1;
+      if (|tile_word_conf)
+        perf_spad_word_conflict <= perf_spad_word_conflict + 32'd1;
+      if (dma_start && (dma_state == DMA_IDLE)) begin
+        perf_dma_starts <= perf_dma_starts + 32'd1;
+        perf_dma_words  <= perf_dma_words + {16'd0, dma_words};
+      end
+      if ((m_axi_arvalid && m_axi_arready) || (m_axi_awvalid && m_axi_awready))
+        perf_dma_bursts <= perf_dma_bursts + 32'd1;
+      if (dma_state == DMA_RD_REQ && !m_axi_arready)
+        perf_dma_ar_wait <= perf_dma_ar_wait + 32'd1;
+      if (dma_state == DMA_WR_REQ && !m_axi_awready)
+        perf_dma_aw_wait <= perf_dma_aw_wait + 32'd1;
+      if (dma_state == DMA_WR_RSP && !m_axi_bvalid)
+        perf_dma_b_wait <= perf_dma_b_wait + 32'd1;
+      if ((dma_state == DMA_RD_DATA && !m_axi_rvalid) ||
+          (dma_state == DMA_WR_DATA && m_axi_wvalid && !m_axi_wready))
+        perf_dma_data_wait <= perf_dma_data_wait + 32'd1;
+      if (!busy && dma_busy &&
+          ((dma_state == DMA_RD_REQ && !m_axi_arready) ||
+           (dma_state == DMA_WR_REQ && !m_axi_awready) ||
+           (dma_state == DMA_WR_RSP && !m_axi_bvalid) ||
+           (dma_state == DMA_RD_DATA && !m_axi_rvalid) ||
+           (dma_state == DMA_WR_DATA && m_axi_wvalid && !m_axi_wready)))
+        perf_state_dma_wait <= perf_state_dma_wait + 32'd1;
+      if (host_imem_we)
+        perf_imem_writes <= perf_imem_writes + 32'd1;
+      if (host_spad_we)
+        perf_mmio_spad_wr <= perf_mmio_spad_wr + 32'd1;
+      if (host_spad_re)
+        perf_mmio_spad_rd <= perf_mmio_spad_rd + 32'd1;
+      if (busy && pe_div_c)
+        perf_pe_divergence <= perf_pe_divergence + 32'd1;
     end
   end
   assign cycle_o = cycle_cnt;
@@ -339,10 +425,24 @@ module cgra_top_tiled (
         6'd9:    rd_data = {32'b0, perf_inst_alu};
         6'd10:   rd_data = {32'b0, perf_spad_read};
         6'd11:   rd_data = {32'b0, perf_spad_write};
+        6'd12:   rd_data = {32'b0, perf_spad_bank_conflict};
+        6'd13:   rd_data = {32'b0, perf_spad_word_conflict};
         6'd14:   rd_data = {32'b0, perf_dma_busy};
         6'd15:   rd_data = {32'b0, perf_dma_beats};
+        6'd16:   rd_data = {32'b0, perf_dma_ar_wait};
+        6'd17:   rd_data = {32'b0, perf_dma_aw_wait};
+        6'd18:   rd_data = {32'b0, perf_dma_b_wait};
+        6'd19:   rd_data = {32'b0, perf_dma_data_wait};
+        6'd20:   rd_data = {32'b0, perf_dma_starts};
         6'd54:   rd_data = {32'b0, perf_state_dma};
+        6'd55:   rd_data = {32'b0, perf_state_dma_wait};
         6'd56:   rd_data = {32'b0, perf_state_cpu};
+        6'd57:   rd_data = {32'b0, perf_imem_writes};
+        6'd58:   rd_data = {32'b0, perf_mmio_spad_wr};
+        6'd59:   rd_data = {32'b0, perf_mmio_spad_rd};
+        6'd60:   rd_data = {32'b0, perf_dma_words};
+        6'd61:   rd_data = {32'b0, perf_dma_bursts};
+        6'd63:   rd_data = {32'b0, perf_pe_divergence};
         default: begin
           if (rd_addr[7:2] >= 6'd22 && rd_addr[7:2] < 6'd38)
             rd_data = {32'b0, perf_pe_active[rd_addr[7:2] - 6'd22]};
@@ -849,6 +949,15 @@ module cgra_top_tiled (
         assign host_bank     = dma_sel_tile ? host_dma_bank : host_spad_bank;
         assign host_word     = dma_sel_tile ? host_dma_word : host_spad_word;
         assign host_wdata    = dma_sel_tile ? host_dma_data : host_spad_wdata;
+
+        // 冲突观测：PE 的 ST 与 host/DMA 的写落在同一 bank / 同一字（PE 优先，
+        // host 写被丢弃）。每个 tile 私有 2 bank，PE 每拍最多 1 次访存，所以
+        // 冲突只会出现在“PE 写 + host 写”同拍。
+        assign tile_bank_conf[ti*N+tj] = spad_we && host_sel_tile &&
+                                         (spad_waddr[6] == host_bank);
+        assign tile_word_conf[ti*N+tj] = spad_we && host_sel_tile &&
+                                         (spad_waddr[6] == host_bank) &&
+                                         (spad_waddr[5:0] == host_word);
 
         assign bank0_we = (spad_we && (spad_waddr[6] == 1'b0)) ||
                           (host_sel_tile && (host_bank == 1'b0));

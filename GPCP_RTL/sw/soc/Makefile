@@ -1279,3 +1279,43 @@ $(WCC_BIN): $(WCC_ELF)
 
 .PHONY: wlbench_cgra_bm
 wlbench_cgra_bm: $(WCC_BIN)
+
+# ---- LDPC-only 性能基准（wlbench_ldpc_perf.c）----
+# 只跑一次 wl_ldpc_decode_cgra(1 iter)，采集硬件计数器 + HAL/分核统计。
+# 仅 tiled 构建使用（WCC_TILED=1）；共享架构冻结，不提供共享版。
+LDPC_BM_OBJ := $(BUILD)/wlbench_ldpc_perf.o
+LDPC_BM_ELF := $(BUILD)/wlbench_ldpc_perf.elf
+LDPC_BM_BIN := $(BUILD)/wlbench_ldpc_perf.bin
+
+$(LDPC_BM_OBJ): $(BENCH)/wlbench_ldpc_perf.c $(CGRACC_WB_KB)/cgracc_target.h \
+                $(WCC_FLAGS_STAMP)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) \
+	    -DCGRACC_TILED_STATS=1 -DCGRACC_STATS=1 -c $< -o $@
+
+# tiled 统计版 HAL：-DCGRACC_TILED_STATS 打开搬运/周期计数
+$(BUILD)/cgracc_target_tiled_stats.o: ../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c \
+                                $(CGRACC_WB_KB)/cgracc_target.h \
+                                ../include/gpcp_cgra.h ../include/gpcp_cgra_rt.h | $(BUILD)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -DCGRACC_TILED_STATS=1 \
+	    -I$(CGRACC_WB_KB) -c $< -o $@
+
+# 分核统计版 stub：-DCGRACC_STATS 打开 calls/const_loads/imem_loads
+$(BUILD)/wlbench_cgra_stubs_stats.o: $(CGRACC_WB_KB)/host_stubs.c $(CGRACC_WB_KB)/kernels.h \
+                 $(CGRACC_WB_KB)/cgracc_target.h $(CGRACC_WB_KB)/partition.mk \
+                 $(CGRACC_WB_KB)/.emit_stamp
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -DCGRACC_STATS=1 \
+	    -I$(CGRACC_WB_KB) -c $< -o $@
+
+$(LDPC_BM_ELF): start.S link_wlbench.ld $(LDPC_BM_OBJ) $(WCC_CHAIN_OBJ) \
+            $(BUILD)/wlbench_cgra_stubs_stats.o $(BUILD)/cgracc_target_tiled_stats.o \
+            $(BUILD)/wl_fast_zero.o
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(LDFLAGS_WB) start.S \
+	    $(LDPC_BM_OBJ) $(WCC_CHAIN_OBJ) $(BUILD)/wlbench_cgra_stubs_stats.o \
+	    $(BUILD)/cgracc_target_tiled_stats.o $(BUILD)/wl_fast_zero.o -o $@
+
+$(LDPC_BM_BIN): $(LDPC_BM_ELF)
+	env -u LD_LIBRARY_PATH $(OBJCOPY) -O binary $< $@
+	@ls -l $@
+
+.PHONY: wlbench_ldpc_perf
+wlbench_ldpc_perf: $(LDPC_BM_BIN)

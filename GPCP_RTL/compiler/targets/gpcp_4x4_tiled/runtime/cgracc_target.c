@@ -56,6 +56,47 @@
 #define CGRACC_TILED_MMIO_DOWN_WORDS 4u
 #endif
 
+/* ---- 可选运行统计（-DCGRACC_TILED_STATS 打开；默认不编译，零开销）----
+ * 给基准/性能分析用：按接口统计搬运字数、调用次数与 CPU 侧耗时（rdcycle）。
+ * 不改变 HAL 行为；关闭时所有宏为空。 */
+#ifdef CGRACC_TILED_STATS
+struct cgracc_tiled_stats {
+    uint32_t up_words, dn_words, up_calls, dn_calls;
+    uint32_t imem_words, imem_calls;
+    uint32_t run_calls, sync_calls;
+    uint32_t cyc_up, cyc_dn, cyc_imem, cyc_run, cyc_sync;
+};
+struct cgracc_tiled_stats g_cgracc_tiled_stats;
+void cgracc_tiled_stats_reset(void)
+{
+    uint32_t *p = (uint32_t *)&g_cgracc_tiled_stats;
+    unsigned i;
+    for (i = 0; i < sizeof(g_cgracc_tiled_stats) / sizeof(uint32_t); i++)
+        p[i] = 0u;
+}
+/* 统计项按字段顺序索引（0=up_words ... 12=cyc_sync），越界返回 0。 */
+uint32_t cgracc_tiled_stats_get(unsigned idx)
+{
+    const uint32_t *p = (const uint32_t *)&g_cgracc_tiled_stats;
+    if (idx >= sizeof(g_cgracc_tiled_stats) / sizeof(uint32_t))
+        return 0u;
+    return p[idx];
+}
+static inline uint32_t t_stat_rd(void)
+{
+    uint32_t x;
+    __asm__ __volatile__("rdcycle %0" : "=r"(x));
+    return x;
+}
+#define T_STAT_ADD(f, v) (g_cgracc_tiled_stats.f += (uint32_t)(v))
+#define T_STAT_T0()      t_stat_rd()
+#define T_STAT_ELAPSED(t0, f) T_STAT_ADD(f, t_stat_rd() - (t0))
+#else
+#define T_STAT_ADD(f, v) ((void)0)
+#define T_STAT_T0()      0u
+#define T_STAT_ELAPSED(t0, f) ((void)0)
+#endif
+
 static inline void t_fence(void)
 {
     __asm__ __volatile__("fence iorw, iorw" ::: "memory");
@@ -134,7 +175,7 @@ static int t_dma_run(uintptr_t base, uintptr_t ram, uint32_t spad_word,
     }
 }
 
-int cgracc_target_upload(uintptr_t base, uint32_t spad_word,
+static int t_upload_impl(uintptr_t base, uint32_t spad_word,
                          const uint32_t *src, uint32_t words)
 {
     uint32_t i;
@@ -153,7 +194,7 @@ int cgracc_target_upload(uintptr_t base, uint32_t spad_word,
     return 0;
 }
 
-int cgracc_target_download(uintptr_t base, uint32_t spad_word,
+static int t_download_impl(uintptr_t base, uint32_t spad_word,
                            uint32_t *dst, uint32_t words)
 {
     uint32_t i;
@@ -173,7 +214,7 @@ int cgracc_target_download(uintptr_t base, uint32_t spad_word,
 /* 私有 spad 的逐 tile 下载全部完成后调用一次：拷贝引擎直接写 RAM，CPU 读
  * 之前必须整片失效 D$（每次 download 都失效太贵：一次 ~900 拍，一次 stub
  * 调用有 16 个 tile 的下载）。 */
-int cgracc_target_dcache_sync(uintptr_t base)
+static int t_dcache_sync_impl(uintptr_t base)
 {
     (void)base;
     rt_dcache_flush();
@@ -182,7 +223,7 @@ int cgracc_target_dcache_sync(uintptr_t base)
 
 /* 微码在 host 侧是 [row][16 PE] 的行主序 64-bit 槽；tiled 每个 tile 有自己的
  * IMEM，所以按 k%16 选 tile、offset/16 + k/16 选行分发。 */
-int cgracc_target_load_segment(uintptr_t base, const uint64_t *seg,
+static int t_load_segment_impl(uintptr_t base, const uint64_t *seg,
                                uint32_t words, uint32_t word_offset)
 {
     uint32_t k;
@@ -205,7 +246,7 @@ int cgracc_target_load_segment(uintptr_t base, const uint64_t *seg,
 
 /* tiled top 与共享 top 同契约：[31] start | [30:17] 起始行 | [15:0] 周期数。
  * 多段内核各段用不同起始行（微码常驻 IMEM，不重装）。 */
-int cgracc_target_run_row(uintptr_t base, uint32_t row, uint32_t cycles)
+static int t_run_row_impl(uintptr_t base, uint32_t row, uint32_t cycles)
 {
     if (row > 0x1FFu)
         return -1;
@@ -224,4 +265,56 @@ int cgracc_target_reg_write(uintptr_t base, uint32_t reg, uint32_t value)
     if (reg == 0x7Cu)                 /* tiled 没有共享 LOOP_CTRL（循环走分支） */
         return 0;
     return 0;
+}
+
+/* 公开 HAL 入口：统计开关打开时包一层周期/字数计数，关闭时直接转发。 */
+int cgracc_target_upload(uintptr_t base, uint32_t spad_word,
+                         const uint32_t *src, uint32_t words)
+{
+    uint32_t t0 = T_STAT_T0();
+    int rc = t_upload_impl(base, spad_word, src, words);
+    T_STAT_ADD(up_words, words);
+    T_STAT_ADD(up_calls, 1u);
+    T_STAT_ELAPSED(t0, cyc_up);
+    return rc;
+}
+
+int cgracc_target_download(uintptr_t base, uint32_t spad_word,
+                           uint32_t *dst, uint32_t words)
+{
+    uint32_t t0 = T_STAT_T0();
+    int rc = t_download_impl(base, spad_word, dst, words);
+    T_STAT_ADD(dn_words, words);
+    T_STAT_ADD(dn_calls, 1u);
+    T_STAT_ELAPSED(t0, cyc_dn);
+    return rc;
+}
+
+int cgracc_target_load_segment(uintptr_t base, const uint64_t *seg,
+                               uint32_t words, uint32_t word_offset)
+{
+    uint32_t t0 = T_STAT_T0();
+    int rc = t_load_segment_impl(base, seg, words, word_offset);
+    T_STAT_ADD(imem_words, words);
+    T_STAT_ADD(imem_calls, 1u);
+    T_STAT_ELAPSED(t0, cyc_imem);
+    return rc;
+}
+
+int cgracc_target_run_row(uintptr_t base, uint32_t row, uint32_t cycles)
+{
+    uint32_t t0 = T_STAT_T0();
+    int rc = t_run_row_impl(base, row, cycles);
+    T_STAT_ADD(run_calls, 1u);
+    T_STAT_ELAPSED(t0, cyc_run);
+    return rc;
+}
+
+int cgracc_target_dcache_sync(uintptr_t base)
+{
+    uint32_t t0 = T_STAT_T0();
+    int rc = t_dcache_sync_impl(base);
+    T_STAT_ADD(sync_calls, 1u);
+    T_STAT_ELAPSED(t0, cyc_sync);
+    return rc;
 }
