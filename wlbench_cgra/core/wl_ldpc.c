@@ -109,16 +109,27 @@ int wl_ldpc_build(int zc)
     if (g_built_zc == zc)
         return 0;
 
+    /* 按非零块遍历：BG2 每行只有 3~10 个非零块（197/2184），旧写法对每个
+     * (rb, r) 都扫 52 列（42*80*52 = 175k 次迭代）大部分在做 sh<0 判断；
+     * 改为每行先收集非零块，再对 r=0..zc-1 只遍历这些块（197*80 = 15.7k）。 */
     for (rb = 0; rb < WL_LDPC_MB; rb++) {
+        int nz_cb[WL_LDPC_NB], nz_sh[WL_LDPC_NB];
+        int nnz = 0, k;
+        for (cb = 0; cb < WL_LDPC_NB; cb++) {
+            int sh = wl_bg2_shift[rb][cb];
+            if (sh >= 0) {
+                nz_cb[nnz] = cb;
+                nz_sh[nnz] = sh % zc;
+                nnz++;
+            }
+        }
         for (r = 0; r < zc; r++) {
-            int c = rb * zc + r;
-            g_chk_start[c] = e;
-            for (cb = 0; cb < WL_LDPC_NB; cb++) {
-                int sh = wl_bg2_shift[rb][cb];
-                if (sh < 0)
-                    continue;
-                sh %= zc;
-                g_edge_var[e++] = (int16_t)(cb * zc + ((r + sh) % zc));
+            g_chk_start[rb * zc + r] = e;
+            for (k = 0; k < nnz; k++) {
+                int idx = r + nz_sh[k];
+                if (idx >= zc)
+                    idx -= zc;      /* r<zc、sh<zc：一次减法代替 % zc */
+                g_edge_var[e++] = (int16_t)(nz_cb[k] * zc + idx);
             }
         }
     }

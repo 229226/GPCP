@@ -983,9 +983,10 @@ def render(kernels: list[dict], header: str = "kernels.h",
             out.append("    if (cgracc_prime_%s()) return %s;" % (sym, ret_zero))
         if rts:
             out.append("    if (cgracc_rt_prime_%s()) return %s;" % (sym, ret_zero))
-        if dyn_span:
+        if dyn_span and not slice_mode:
+            # 切片核的每个输入字都会被下面的逐字拷贝覆盖，不需要先清零
             out.append("    for (i = 0; i < %d; i++) cgracc_in_buf[i] = 0;"
-                       % (slice_stride * spad_tiles if slice_mode else dyn_span))
+                       % dyn_span)
 
         for key, base in sorted(lang.inputs.items(), key=lambda kv: kv[1]):
             cnt = lang.input_words.get(key, 0)

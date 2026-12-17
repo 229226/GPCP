@@ -480,41 +480,88 @@ static const wl_tiled_layer_t g_tiled_layers[WL_LDPC_CGRA_MB] = {
     {4, 15440, {1,5,11,51}, {0,2,55,0}},
 };
 
+/* pack/scatter：把一组边（k0..k0+n-1）从 post/msg 搬进/搬出切片缓冲。
+ * buf 布局 [tile][stride]，每个 tile 内：post 在 0..n-1、msg 在 n..2n-1。
+ *
+ * 循环顺序 k 外层、t 内层：同一列 col[k] 的 16 个值（t=0..15）在 post 里是
+ * 连续的一段（只在 80 边界处折返一次），一次读进 1~2 条 cache line；旧写法
+ * t 外层、k 内层，每个 tile 要摸 6 个不同列（6 条 line），16 个 tile 就是
+ * 96 次 line 访问。实测 post 工作集 16.6 KB + msg 63 KB 超过 32 KB D$，
+ * 换序后 pack/unpack 的 cache 缺失大幅下降。 */
+static void wl_pack_edges(const wl_tiled_layer_t *L, const int32_t *post,
+                          const int32_t *msg, int32_t *buf, int stride,
+                          int k0, int n, int moff, int deg, int c)
+{
+    int k, t, tt;
+    for (k = 0; k < n; k++) {
+        const int32_t *src = post + L->col[k0 + k] * 80;
+        int r0 = c * 16 + L->sh[k0 + k];
+        int n1;
+        if (r0 >= 80)
+            r0 -= 80;
+        n1 = 80 - r0;
+        if (n1 > 16)
+            n1 = 16;
+        for (tt = 0; tt < n1; tt++)
+            buf[tt * stride + k] = src[r0 + tt];
+        for (; tt < 16; tt++)
+            buf[tt * stride + k] = src[tt - n1];
+    }
+    for (t = 0; t < 16; t++) {
+        const int32_t *m = msg + L->lbase + (t + c * 16) * deg + k0;
+        int32_t *p = buf + t * stride;
+        for (k = 0; k < n; k++)
+            p[moff + k] = m[k];
+    }
+}
+
+static void wl_scatter_edges(const wl_tiled_layer_t *L, int32_t *post,
+                             int32_t *msg, const int32_t *buf, int stride,
+                             int k0, int n, int moff, int deg, int c)
+{
+    int k, t, tt;
+    for (k = 0; k < n; k++) {
+        int32_t *dst = post + L->col[k0 + k] * 80;
+        int r0 = c * 16 + L->sh[k0 + k];
+        int n1;
+        if (r0 >= 80)
+            r0 -= 80;
+        n1 = 80 - r0;
+        if (n1 > 16)
+            n1 = 16;
+        for (tt = 0; tt < n1; tt++)
+            dst[r0 + tt] = buf[tt * stride + k];
+        for (; tt < 16; tt++)
+            dst[tt - n1] = buf[tt * stride + k];
+    }
+    for (t = 0; t < 16; t++) {
+        int32_t *m = msg + L->lbase + (t + c * 16) * deg + k0;
+        const int32_t *p = buf + t * stride;
+        for (k = 0; k < n; k++)
+            m[k] = p[moff + k];
+    }
+}
+
 /* 层 L 的 80 列：16 tile × 5 次调用，每次每 tile 1 列（12 字）。 */
 static void wl_tiled_layer(const wl_tiled_layer_t *L, int32_t *post,
                            int32_t *msg)
 {
     static int32_t buf[16 * 12] __attribute__((aligned(8)));
-    int t, c, k, r, deg = L->deg;
+    int t, c, k, deg = L->deg;
     for (c = 0; c < 5; c++) {
-        for (t = 0; t < 16; t++) {
-            int32_t *p = buf + t * 12;
-            r = t + c * 16;
-            for (k = 0; k < 6; k++) {
-                if (k < deg) {
-                    int idx = r + L->sh[k];
-                    if (idx >= 80)
-                        idx -= 80;      /* r<80、sh<80：一次减法代替 % 80（RISC-V 无除法器） */
-                    p[k] = post[L->col[k] * 80 + idx];
-                    p[6 + k] = msg[L->lbase + r * deg + k];
-                } else {
+        wl_pack_edges(L, post, msg, buf, 12, 0, deg, 6, deg, c);
+        /* 缺边（k>=deg）填 x=+32000：post=32000,msg=0，不改变 min1/min2/符号 */
+        if (deg < 6) {
+            for (t = 0; t < 16; t++) {
+                int32_t *p = buf + t * 12;
+                for (k = deg; k < 6; k++) {
                     p[k] = 32000;
                     p[6 + k] = 0;
                 }
             }
         }
         wl_tslice_ldpc6(buf);
-        for (t = 0; t < 16; t++) {
-            int32_t *p = buf + t * 12;
-            r = t + c * 16;
-            for (k = 0; k < deg; k++) {
-                int idx = r + L->sh[k];
-                if (idx >= 80)
-                    idx -= 80;
-                post[L->col[k] * 80 + idx] = p[k];
-                msg[L->lbase + r * deg + k] = p[6 + k];
-            }
-        }
+        wl_scatter_edges(L, post, msg, buf, 12, 0, deg, 6, deg, c);
     }
 }
 
@@ -527,102 +574,84 @@ extern void wl_tslice_ldpcmerge(int32_t *data);
 /* DEG 8/10 层：每列拆成 4+4(+2) 条边的 stats/apply 分块核。
  * 单核最多 4 条边，避免 slice 单 PE 的 16 寄存器上限。
  * 缓冲布局 [tile][stride]，stride 与各核 span 对齐（11→12、7→8、9→10）。 */
+/* DEG 8/10 层：按核分批，减少换核（IMEM 重装）。
+ * 旧做法每个列组 c 依次调 st4/st2/merge/ap4/ap2，5 个核交替 -> 每层约 20 次
+ * 换核（81 次/次 decode，微码重装 599 KB）。改成先把 5 个列组都 pack 好，
+ * 再依次只调一种核（同核连续调用不换核），最后统一 scatter：
+ * 每层换核从约 20 次降到 5 次（st4/st2/merge/ap4/ap2 各一次）。
+ * 缓冲：5 组 × (ba, bb, bc)，共 5*(192+192+128)=2560 字 = 10 KB（.bss 余量 17 MB）。 */
 static void wl_tiled_layer_big(const wl_tiled_layer_t *L, int32_t *post,
                                int32_t *msg)
 {
-    static int32_t ba[16 * 12] __attribute__((aligned(8)));
-    static int32_t bb[16 * 12] __attribute__((aligned(8)));
-    static int32_t bc[16 * 8] __attribute__((aligned(8)));
-    static int32_t bm[16 * 10] __attribute__((aligned(8)));
-    int t, c, k, r, deg = L->deg;
+    static int32_t ba[5][16 * 12] __attribute__((aligned(8)));
+    static int32_t bb[5][16 * 12] __attribute__((aligned(8)));
+    static int32_t bc[5][16 * 8] __attribute__((aligned(8)));
+    static int32_t bm[5][16 * 10] __attribute__((aligned(8)));
+    int t, c, k, deg = L->deg;
 
+    /* 1) pack 全部 5 组 */
+    for (c = 0; c < 5; c++) {
+        wl_pack_edges(L, post, msg, ba[c], 12, 0, 4, 4, deg, c);
+        wl_pack_edges(L, post, msg, bb[c], 12, 4, 4, 4, deg, c);
+        if (deg > 8)
+            wl_pack_edges(L, post, msg, bc[c], 8, 8, 2, 2, deg, c);
+    }
+    /* 2) st4：连续 10 次调用，只换核一次 */
+    for (c = 0; c < 5; c++) {
+        wl_tslice_ldpcst4(ba[c]);
+        wl_tslice_ldpcst4(bb[c]);
+    }
+    /* 3) st2（仅 DEG10） */
+    if (deg > 8) {
+        for (c = 0; c < 5; c++)
+            wl_tslice_ldpcst2(bc[c]);
+    }
+    /* 4) merge：先合并 ba/bb，DEG10 再与 bc 合并 */
     for (c = 0; c < 5; c++) {
         for (t = 0; t < 16; t++) {
-            int32_t *pa = ba + t * 12;
-            int32_t *pb = bb + t * 12;
-            r = t + c * 16;
-            for (k = 0; k < 4; k++) {
-                int idx = r + L->sh[k];
-                if (idx >= 80) idx -= 80;
-                pa[k] = post[L->col[k] * 80 + idx];
-                pa[4 + k] = msg[L->lbase + r * deg + k];
-            }
-            for (k = 0; k < 4; k++) {
-                int kk = k + 4;
-                int idx = r + L->sh[kk];
-                if (idx >= 80) idx -= 80;
-                pb[k] = post[L->col[kk] * 80 + idx];
-                pb[4 + k] = msg[L->lbase + r * deg + kk];
-            }
-            if (deg > 8) {
-                int32_t *pc = bc + t * 8;
-                for (k = 0; k < 2; k++) {
-                    int kk = k + 8;
-                    int idx = r + L->sh[kk];
-                    if (idx >= 80) idx -= 80;
-                    pc[k] = post[L->col[kk] * 80 + idx];
-                    pc[2 + k] = msg[L->lbase + r * deg + kk];
-                }
-            }
+            int32_t *pm = bm[c] + t * 10;
+            pm[0] = ba[c][t * 12 + 8]; pm[1] = ba[c][t * 12 + 9]; pm[2] = ba[c][t * 12 + 10];
+            pm[3] = bb[c][t * 12 + 8]; pm[4] = bb[c][t * 12 + 9]; pm[5] = bb[c][t * 12 + 10];
         }
-        wl_tslice_ldpcst4(ba);
-        wl_tslice_ldpcst4(bb);
-        if (deg > 8)
-            wl_tslice_ldpcst2(bc);
-        for (t = 0; t < 16; t++) {
-            int32_t *pm = bm + t * 10;
-            pm[0] = ba[t * 12 + 8]; pm[1] = ba[t * 12 + 9]; pm[2] = ba[t * 12 + 10];
-            pm[3] = bb[t * 12 + 8]; pm[4] = bb[t * 12 + 9]; pm[5] = bb[t * 12 + 10];
-        }
-        wl_tslice_ldpcmerge(bm);
-        if (deg > 8) {
+    }
+    for (c = 0; c < 5; c++)
+        wl_tslice_ldpcmerge(bm[c]);
+    if (deg > 8) {
+        for (c = 0; c < 5; c++) {
             for (t = 0; t < 16; t++) {
-                int32_t *pm = bm + t * 10;
+                int32_t *pm = bm[c] + t * 10;
                 pm[0] = pm[6]; pm[1] = pm[7]; pm[2] = pm[8];
-                pm[3] = bc[t * 8 + 4]; pm[4] = bc[t * 8 + 5]; pm[5] = bc[t * 8 + 6];
+                pm[3] = bc[c][t * 8 + 4]; pm[4] = bc[c][t * 8 + 5]; pm[5] = bc[c][t * 8 + 6];
             }
-            wl_tslice_ldpcmerge(bm);
         }
+        for (c = 0; c < 5; c++)
+            wl_tslice_ldpcmerge(bm[c]);
+    }
+    for (c = 0; c < 5; c++) {
         for (t = 0; t < 16; t++) {
-            int32_t *pm = bm + t * 10;
-            ba[t * 12 + 8] = pm[6]; ba[t * 12 + 9] = pm[7]; ba[t * 12 + 10] = pm[8];
-            bb[t * 12 + 8] = pm[6]; bb[t * 12 + 9] = pm[7]; bb[t * 12 + 10] = pm[8];
+            int32_t *pm = bm[c] + t * 10;
+            ba[c][t * 12 + 8] = pm[6]; ba[c][t * 12 + 9] = pm[7]; ba[c][t * 12 + 10] = pm[8];
+            bb[c][t * 12 + 8] = pm[6]; bb[c][t * 12 + 9] = pm[7]; bb[c][t * 12 + 10] = pm[8];
             if (deg > 8) {
-                bc[t * 8 + 4] = pm[6]; bc[t * 8 + 5] = pm[7]; bc[t * 8 + 6] = pm[8];
+                bc[c][t * 8 + 4] = pm[6]; bc[c][t * 8 + 5] = pm[7]; bc[c][t * 8 + 6] = pm[8];
             }
         }
-        wl_tslice_ldpcap4(ba);
-        wl_tslice_ldpcap4(bb);
+    }
+    /* 5) ap4 / ap2：同核连续 */
+    for (c = 0; c < 5; c++) {
+        wl_tslice_ldpcap4(ba[c]);
+        wl_tslice_ldpcap4(bb[c]);
+    }
+    if (deg > 8) {
+        for (c = 0; c < 5; c++)
+            wl_tslice_ldpcap2(bc[c]);
+    }
+    /* 6) scatter 全部 5 组 */
+    for (c = 0; c < 5; c++) {
+        wl_scatter_edges(L, post, msg, ba[c], 12, 0, 4, 4, deg, c);
+        wl_scatter_edges(L, post, msg, bb[c], 12, 4, 4, 4, deg, c);
         if (deg > 8)
-            wl_tslice_ldpcap2(bc);
-        for (t = 0; t < 16; t++) {
-            int32_t *pa = ba + t * 12;
-            int32_t *pb = bb + t * 12;
-            r = t + c * 16;
-            for (k = 0; k < 4; k++) {
-                int idx = r + L->sh[k];
-                if (idx >= 80) idx -= 80;
-                post[L->col[k] * 80 + idx] = pa[k];
-                msg[L->lbase + r * deg + k] = pa[4 + k];
-            }
-            for (k = 0; k < 4; k++) {
-                int kk = k + 4;
-                int idx = r + L->sh[kk];
-                if (idx >= 80) idx -= 80;
-                post[L->col[kk] * 80 + idx] = pb[k];
-                msg[L->lbase + r * deg + kk] = pb[4 + k];
-            }
-            if (deg > 8) {
-                int32_t *pc = bc + t * 8;
-                for (k = 0; k < 2; k++) {
-                    int kk = k + 8;
-                    int idx = r + L->sh[kk];
-                    if (idx >= 80) idx -= 80;
-                    post[L->col[kk] * 80 + idx] = pc[k];
-                    msg[L->lbase + r * deg + kk] = pc[2 + k];
-                }
-            }
-        }
+            wl_scatter_edges(L, post, msg, bc[c], 8, 8, 2, 2, deg, c);
     }
 }
 
