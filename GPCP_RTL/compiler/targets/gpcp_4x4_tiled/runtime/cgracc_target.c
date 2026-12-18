@@ -378,6 +378,31 @@ void cgracc_target_gather_lane(uintptr_t base, uint32_t lane,
     gpcp_cgra_write64(base, a, ((uint64_t)e1 << 32) | (uint64_t)e0);
 }
 
+/* 批量配置：一次调用写完 cfg 的 4 个寄存器 + lanes 条 lane 表项。
+ * lane_e01[l] 为 64 位打包项 {e1[63:32], e0[31:0]}（编码同 gather_lane）。
+ * 逐条 gather_lane 的跨函数调用/参数打包占单次配置的绝大部分，LDPC 层
+ * 循环每层要配 20 次，合并成一个调用 + 紧凑循环。 */
+void cgracc_target_gather_setup(uintptr_t base, uint32_t src_byte,
+                                uint32_t tiles, uint32_t lanes,
+                                uint32_t tstep, uint32_t mod,
+                                uint32_t tdst, uint32_t dstbase,
+                                const uint64_t *lane_e01)
+{
+    uint32_t i;
+    gpcp_cgra_write(base, T_G_SRC, src_byte);
+    gpcp_cgra_write64(base, T_G_TILES,
+                      ((uint64_t)(lanes & 0xFFFFu) << 32) |
+                      (uint64_t)(tiles & 0xFFFFu));
+    gpcp_cgra_write64(base, T_G_TSTEP,
+                      ((uint64_t)(mod & 0xFFFFu) << 32) |
+                      (uint64_t)(tstep & 0xFFFFu));
+    gpcp_cgra_write64(base, T_G_TDST,
+                      ((uint64_t)(dstbase & 0xFFFFu) << 32) |
+                      (uint64_t)(tdst & 0xFFFFu));
+    for (i = 0; i < lanes; i++)
+        gpcp_cgra_write64(base, T_G_LANE + (i << 3), lane_e01[i]);
+}
+
 /* 启动并等到完成；dir=0 gather（RAM→SPAD），dir=1 scatter（SPAD→RAM）。
  * 调用方负责保证阵列此时空闲（数据摆好后再 run）。 */
 int cgracc_target_gather_run(uintptr_t base, int dir)
@@ -391,11 +416,11 @@ int cgracc_target_gather_run(uintptr_t base, int dir)
      * 的"读 16 次完成态就当已完成"，对一次几百拍的 gather 会提前返回、
      * 引擎还在跑，下一次 start 又被 busy 挡掉、配置却被新值覆盖——数据
      * 随机错乱（实测结果每次不同）。 */
+    /* 先等上一次空闲；start 当拍硬件清 done，不再需要单独写 0 清 done。 */
     for (i = 0; i < 400000u; i++) {
         if (!(gpcp_cgra_read(base, T_G_CTRL) & 1u))
             break;
     }
-    gpcp_cgra_write(base, T_G_CTRL, 0u);                       /* clear done */
     gpcp_cgra_write(base, T_G_CTRL, 1u | ((uint32_t)(dir != 0) << 1));
     for (i = 0; i < 400000u; i++) {
         uint32_t s = gpcp_cgra_read(base, T_G_CTRL);

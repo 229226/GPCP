@@ -255,20 +255,40 @@ void wl_ldpc_channel(int zc, const uint8_t *cw, double snr_db,
     }
 }
 
-/* ---------------------------------------------------------------- 校验 */
+/* ---------------------------------------------------------------- 校验
+ * 直接按 BG2 移位表逐校验行求异或，不依赖 wl_ldpc_build 生成的 CSR 图
+ * （与 build 后按 g_chk_start/g_edge_var 的扫描逐位等价）。这样 CGRA 叶核
+ * 路径完全不需要构建图（省掉首帧 ~86 万拍的 CPU 构建）。
+ */
 int wl_ldpc_syndrome_ok(int zc, const uint8_t *cw)
 {
-    int c;
-    const int m = WL_LDPC_MB * zc;
+    int rb, c, r, k;
 
-    if (wl_ldpc_build(zc) != 0)
+    if (zc <= 0 || zc > WL_LDPC_Z_MAX)
         return 0;
-    for (c = 0; c < m; c++) {
-        int par = 0, e;
-        for (e = g_chk_start[c]; e < g_chk_start[c + 1]; e++)
-            par ^= cw[g_edge_var[e]];
-        if (par)
-            return 0;
+    for (rb = 0; rb < WL_BG2_ROWS; rb++) {
+        int base[WL_BG2_COLS];
+        int sh[WL_BG2_COLS];
+        int nnz = 0;
+        for (c = 0; c < WL_BG2_COLS; c++) {
+            int s = wl_bg2_shift[rb][c];
+            if (s >= 0) {
+                base[nnz] = c * zc;
+                sh[nnz] = s % zc;
+                nnz++;
+            }
+        }
+        for (r = 0; r < zc; r++) {
+            int par = 0;
+            for (k = 0; k < nnz; k++) {
+                int idx = r + sh[k];
+                if (idx >= zc)
+                    idx -= zc;
+                par ^= cw[base[k] + idx];
+            }
+            if (par)
+                return 0;
+        }
     }
     return 1;
 }
@@ -378,16 +398,18 @@ static int decode_layered(int zc, const int32_t *llr, int max_iter, uint8_t *cw)
 int wl_ldpc_decode(int zc, const int32_t *llr, int max_iter, int layered,
                    uint8_t *cw)
 {
-    if (wl_ldpc_build(zc) != 0)
-        return 0;
     if (max_iter < 1)
         max_iter = 1;
 #if WL_CGRA_LEAF
     /* 主链路 Zc=80 + layered 正好是叶核的固定形状（C-LDPC@1）；
-     * 其它工作点（Zc=208 重负载、flooding）保留参考实现。 */
+     * 其它工作点（Zc=208 重负载、flooding）保留参考实现。
+     * 叶核路径的伴随式校验直接读 BG2 移位表，不需要 wl_ldpc_build，
+     * 所以把 build 放到叶核分派之后。 */
     if (zc == WL_LDPC_CGRA_ZC && layered)
         return wl_ldpc_decode_cgra(llr, max_iter, cw);
 #endif
+    if (wl_ldpc_build(zc) != 0)
+        return 0;
     if (layered)
         return decode_layered(zc, llr, max_iter, cw);
     return decode_flooding(zc, llr, max_iter, cw);
