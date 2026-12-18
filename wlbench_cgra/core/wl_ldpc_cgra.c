@@ -789,7 +789,7 @@ void wl_tiled_test_layer(int L, int32_t *post, int32_t *msg)
 }
 #endif /* WL_CGRA_TILED */
 
-static int32_t g_post_cgra[WL_LDPC_CGRA_N];
+static int32_t g_post_cgra[WL_LDPC_CGRA_N] __attribute__((aligned(8)));
 static int32_t g_msg_cgra[WL_LDPC_CGRA_E];
 
 int wl_ldpc_decode_cgra(const int32_t *llr, int max_iter, uint8_t *cw)
@@ -801,10 +801,22 @@ int wl_ldpc_decode_cgra(const int32_t *llr, int max_iter, uint8_t *cw)
     if (max_iter < 1)
         max_iter = 1;
 
-    for (v = 0; v < WL_LDPC_CGRA_N; v++)
-        g_post_cgra[v] = llr[v];
+    /* init：post 尽量 64 位拷贝（省一半循环开销）。msg 不清零——tiled 引擎
+     * 路径首迭代 msg gather 用 const 0 lane 直填 SPAD（不读 RAM），后续迭代
+     * 读的是上一轮 scatter 回写的真值；宏版层函数仍直接读 g_msg，保留清零。 */
+    if ((((uintptr_t)llr | (uintptr_t)g_post_cgra) & 7u) == 0u) {
+        const uint64_t *s8 = (const uint64_t *)(uintptr_t)llr;
+        uint64_t *d8 = (uint64_t *)(uintptr_t)g_post_cgra;
+        for (v = 0; v < WL_LDPC_CGRA_N / 2; v++)
+            d8[v] = s8[v];
+    } else {
+        for (v = 0; v < WL_LDPC_CGRA_N; v++)
+            g_post_cgra[v] = llr[v];
+    }
+#if !defined(WL_CGRA_TILED) || defined(WL_CGRA_TILED_NO_LDPC)
     for (v = 0; v < WL_LDPC_CGRA_E; v++)
         g_msg_cgra[v] = 0;
+#endif
     rt_dcache_flush();    /* init 的 CPU 写落到 RAM，之后交给引擎读 */
 
     for (iter = 0; iter < max_iter; iter++) {
@@ -830,8 +842,21 @@ int wl_ldpc_decode_cgra(const int32_t *llr, int max_iter, uint8_t *cw)
         /* 引擎直接写 RAM（绕过 D$）：CPU 读硬判决前整片失效一次，之后读到的
          * 就是引擎写的新值。 */
         rt_dcache_flush();
-        for (v = 0; v < WL_LDPC_CGRA_N; v++)
-            cw[v] = (uint8_t)(g_post_cgra[v] < 0);
+        /* 硬判决：4 字一打包成 32 位存（cw 每字节仍是 0/1），省 3/4 存储与
+         * 3/4 循环开销；对齐不满足时回退逐字节。 */
+        if ((((uintptr_t)cw | (uintptr_t)g_post_cgra) & 3u) == 0u) {
+            uint32_t w;
+            for (v = 0; v < WL_LDPC_CGRA_N; v += 4) {
+                w = (uint32_t)(g_post_cgra[v] < 0)
+                  | ((uint32_t)(g_post_cgra[v + 1] < 0) << 8)
+                  | ((uint32_t)(g_post_cgra[v + 2] < 0) << 16)
+                  | ((uint32_t)(g_post_cgra[v + 3] < 0) << 24);
+                ((uint32_t *)(uintptr_t)cw)[v >> 2] = w;
+            }
+        } else {
+            for (v = 0; v < WL_LDPC_CGRA_N; v++)
+                cw[v] = (uint8_t)(g_post_cgra[v] < 0);
+        }
         if (wl_ldpc_syndrome_ok(WL_LDPC_CGRA_ZC, cw)) {
             ok = 1;
             iter++;
