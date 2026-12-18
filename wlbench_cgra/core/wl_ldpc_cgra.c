@@ -529,15 +529,9 @@ static void wl_tiled_gather(const wl_tiled_layer_t *L, int32_t *arr,
                                       is_msg ? 0u : 32000u);
         }
     }
-    /* 引擎直接读写 RAM（绕过 D$）：CVA6 的 D$ 是写穿但 fence 不排写缓冲、
-     * 也不失效，只有 0x7C1 的 FLUSH 流程同时做这两件事。
-     *   gather（读 RAM）前：把 CPU 刚写进写缓冲的 post/msg 落到 RAM；
-     *   scatter（写 RAM）后：失效 D$，CPU 之后读到的是引擎写的新值。 */
-    if (dir == 0)
-        rt_dcache_flush();
+    /* 引擎直接读写 RAM（绕过 D$）。整次译码只在 CPU/引擎交换数据的前后
+     * 各维护一次 D$（init 后、硬判决前），这里不再逐次 flush。 */
     (void)cgracc_target_gather_run(CGRA_TARGET_BASE, dir);
-    if (dir != 0)
-        rt_dcache_flush();
 }
 
 /* 层 L 的 80 列：16 tile × 5 次调用，每次每 tile 1 列（12 字）。
@@ -598,11 +592,7 @@ static void wl_agu_go(uint32_t src_byte, int lanes, int tstep, int mod,
         cgracc_target_gather_lane(CGRA_TARGET_BASE, (uint32_t)i,
                                   (uint32_t)tb[i].so, (uint32_t)tb[i].sh,
                                   (uint32_t)tb[i].dof, 0, 0u);
-    if (dir == 0)
-        rt_dcache_flush();
     (void)cgracc_target_gather_run(CGRA_TARGET_BASE, dir);
-    if (dir != 0)
-        rt_dcache_flush();
 }
 
 /* post 的 n 条边（从 k0 起）↔ SPAD 字 sp0..sp0+n-1：post[col*80+(r+sh)%80] */
@@ -753,6 +743,7 @@ void wl_tiled_test_layer(int L, int32_t *post, int32_t *msg)
         wl_tiled_layer(&g_tiled_layers[L], post, msg);
     else
         wl_tiled_layer_big(&g_tiled_layers[L], post, msg);
+    rt_dcache_flush();    /* 调试入口：让调用方 CPU 读到引擎写回的值 */
 }
 #endif /* WL_CGRA_TILED */
 
@@ -772,6 +763,7 @@ int wl_ldpc_decode_cgra(const int32_t *llr, int max_iter, uint8_t *cw)
         g_post_cgra[v] = llr[v];
     for (v = 0; v < WL_LDPC_CGRA_E; v++)
         g_msg_cgra[v] = 0;
+    rt_dcache_flush();    /* init 的 CPU 写落到 RAM，之后交给引擎读 */
 
     for (iter = 0; iter < max_iter; iter++) {
 /* tiled：42 层全部走切片核（DEG<=6 用 wl_tslice_ldpc6，DEG8/10 用分块
@@ -794,6 +786,9 @@ int wl_ldpc_decode_cgra(const int32_t *llr, int max_iter, uint8_t *cw)
          * 必须整片失效，否则命中的是初始化时的旧行。CVA6 的 D$ 是写穿，
          * 反方向（CPU 写→引擎读）天然一致，不需要额外维护。 */
 #endif
+        /* 引擎直接写 RAM（绕过 D$）：CPU 读硬判决前整片失效一次，之后读到的
+         * 就是引擎写的新值。 */
+        rt_dcache_flush();
         for (v = 0; v < WL_LDPC_CGRA_N; v++)
             cw[v] = (uint8_t)(g_post_cgra[v] < 0);
         if (wl_ldpc_syndrome_ok(WL_LDPC_CGRA_ZC, cw)) {
