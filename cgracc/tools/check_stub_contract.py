@@ -58,6 +58,8 @@ class Kernel:
         self.downloads: list[dict] = []
         self.has_owner_guard = False
         self.has_loaded_bit = False
+        self.conflict_idx = None
+        self.conflict_mask = None
 
     @property
     def rows(self) -> int:
@@ -130,6 +132,14 @@ def _iter_ev(expr: str, k: Kernel):
 def parse_stub(path: str, kernels: dict[str, Kernel]) -> None:
     text = open(path, encoding="utf-8").read()
     known = {k: v for k, v in kernels.items()}
+    # 固定基址分区的冲突掩码表（按内核序号）：
+    #   static const unsigned long long cgracc_imem_conflict[N] = {...};
+    conflicts: dict[int, int] = {}
+    _mc = re.search(r"cgracc_imem_conflict\[\d+\]\s*=\s*\{([^}]*)\}", text)
+    if _mc:
+        _vals = [x.strip() for x in _mc.group(1).split(",") if x.strip()]
+        for _i, _v in enumerate(_vals):
+            conflicts[_i] = int(_v.rstrip("uUlL"), 0)
 
     for fname, body in _split_functions(text):
         # 流式批处理桩是实验特性（默认不生成，真实 runtime 也没有对应 HAL），
@@ -159,6 +169,11 @@ def parse_stub(path: str, kernels: dict[str, Kernel]) -> None:
             k.has_owner_guard = True
         if re.search(r"cgracc_imem_loaded\s*&", body):
             k.has_loaded_bit = True
+        _mg = re.search(r"cgracc_imem_conflict\[(\d+)\]", body)
+        if _mg:
+            _cidx = int(_mg.group(1))
+            k.conflict_idx = _cidx
+            k.conflict_mask = conflicts.get(_cidx)
 
         for m in re.finditer(
                 r"load_segment_bank\(\s*CGRA_TARGET_BASE,\s*([^,]+),\s*([^,]+),"
@@ -309,8 +324,21 @@ def check(kernels: dict[str, Kernel], args) -> tuple[list[str], list[str], list[
             spans.sort()
             for (lo1, hi1, n1), (lo2, hi2, n2) in zip(spans, spans[1:]):
                 if lo2 < hi1:
-                    errs.append("静态分区重叠（bank %d）：%s[%d,%d) 与 %s[%d,%d)"
-                                % (bank, n1, lo1, hi1, n2, lo2, hi2))
+                    k1 = kernels.get(n1)
+                    k2 = kernels.get(n2)
+                    ok = False
+                    if (k1 is not None and k2 is not None
+                            and k1.conflict_idx is not None
+                            and k2.conflict_idx is not None
+                            and k1.conflict_mask is not None
+                            and k2.conflict_mask is not None):
+                        # 固定基址 + 冲突驱逐模式：重叠的一对内核必须在
+                        # 各自的冲突掩码里互相登记（装载时才能互相驱逐）。
+                        ok = bool((k1.conflict_mask >> k2.conflict_idx) & 1) and \
+                             bool((k2.conflict_mask >> k1.conflict_idx) & 1)
+                    if not ok:
+                        errs.append("静态分区重叠（bank %d）：%s[%d,%d) 与 %s[%d,%d)"
+                                    % (bank, n1, lo1, hi1, n2, lo2, hi2))
     return errs, warns, infos
 
 

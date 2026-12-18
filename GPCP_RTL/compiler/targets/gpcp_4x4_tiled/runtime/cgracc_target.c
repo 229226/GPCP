@@ -233,13 +233,15 @@ static int t_load_segment_impl(uintptr_t base, const uint64_t *seg,
         return -1;
     if ((uint64_t)word_offset + (uint64_t)words > (uint64_t)T_IMEM_WORDS)
         return -1;
-    for (k = 0; k < words; k++) {
-        uint32_t tile = k & 15u;
-        uint32_t row = (word_offset >> 4) + (k >> 4);
-        gpcp_cgra_write(base, TREG_IMEM_SEL,
-                        ((tile & 0xFu) << 9) | (row & 0x1FFu));
-        gpcp_cgra_write64(base, TREG_IMEM_DATA, seg[k]);
+    if (words == 0) {
+        t_fence();
+        return 0;
     }
+    /* 写一次 SEL 指向首槽（tile 0, row=word_offset/16），之后连续写 DATA64：
+     * 硬件每收一个槽自动 tile++（满 16 个换下一 row），MMIO 写减半。 */
+    gpcp_cgra_write(base, TREG_IMEM_SEL, (word_offset >> 4) & 0x1FFu);
+    for (k = 0; k < words; k++)
+        gpcp_cgra_write64(base, TREG_IMEM_DATA, seg[k]);
     t_fence();
     return 0;
 }

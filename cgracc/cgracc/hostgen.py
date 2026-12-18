@@ -652,6 +652,34 @@ def render(kernels: list[dict], header: str = "kernels.h",
     # 否则固件链接失败。需要时显式打开：CGRACC_EMIT_STREAM=1。
     emit_stream = os.environ.get("CGRACC_EMIT_STREAM") == "1"
 
+    # 固定基址 IMEM 分区（默认路径）：所有内核按 manifest 顺序顺序排布、
+    # 放不下就从第 0 行回绕（允许区间重叠）；运行时用「常驻位图 + 冲突掩码」
+    # 判断命中/驱逐。不重叠的内核可同时常驻（LDPC 大层 5 个核共 261 行一次
+    # 装齐，4 个大层不再反复换核重装），重叠的内核装载时互相驱逐。
+    # 单内核超过单 bank 行数、或开启实验性流式批处理时不启用。
+    imem_bases = None
+    imem_conflicts = None
+    if place is None and not emit_stream and all(
+            _kernel_rows(k) <= rows_per_bank for k in kernels):
+        _bases, _cur = [], 0
+        for _k in kernels:
+            _r = _kernel_rows(_k)
+            if _cur + _r > rows_per_bank:
+                _cur = 0
+            _bases.append(_cur)
+            _cur += _r
+        imem_bases = _bases
+        _rows_all = [_kernel_rows(k) for k in kernels]
+        imem_conflicts = []
+        for _i in range(len(kernels)):
+            _m = 0
+            for _j in range(len(kernels)):
+                if (_i != _j
+                        and imem_bases[_i] < imem_bases[_j] + _rows_all[_j]
+                        and imem_bases[_j] < imem_bases[_i] + _rows_all[_i]):
+                    _m |= 1 << _j
+            imem_conflicts.append(_m)
+
     # 运行时全局表清单（C-RTGLOB@1）：这些表的内容由主机在运行期填充
     # （zeroinitializer + internal），编译器生成不了。桩必须把它们列出来并
     # 在每次调用前上传 —— 否则内核静默读到 0（FFT 的 s_tw 就这么退化成 u±0）。
@@ -746,6 +774,16 @@ def render(kernels: list[dict], header: str = "kernels.h",
         "/* 静态 IMEM 分区位图：第 k 位 = 第 k 个内核的微码已常驻。",
         " * 各内核被分配到互不重叠的 (bank, 行) 区间，所以换内核不再重装。 */",
         "static unsigned long long cgracc_imem_loaded;",
+        *((
+            [
+                "/* IMEM 固定基址 + 冲突掩码：固定行区间；常驻位图命中即免重装，",
+                " * 装载新内核时只驱逐区间重叠的已驻留内核（清对应位图位）。 */",
+                "static const uint16_t cgracc_imem_base_row[%d] = {%s};"
+                % (len(kernels), ", ".join(str(b) for b in imem_bases)),
+                "static const unsigned long long cgracc_imem_conflict[%d] = {%s};"
+                % (len(kernels), ", ".join("0x%xULL" % m for m in imem_conflicts)),
+            ]
+        ) if imem_bases is not None else []),
         "",
         "/* 通用异步叶核的常量常驻属主（按视图组 page 0/1 各一）。异步叶核",
         " * 的常量区随视图组各传一份；不同内核常量区可能落在同一偏移，故用",
@@ -1212,19 +1250,36 @@ def render(kernels: list[dict], header: str = "kernels.h",
             # 重装全部段、逐段 run。旧做法（每个内核各自的 static
             # s_mirror_loaded 只装一次）在两个内核交替调用时，后装的内核会
             # 盖掉先装内核的 IMEM 区间（实测 CRC24A step/tail 互踩）。
-            out.append("    /* 换内核则重装自己的全部段（IMEM 属主检查） */")
-            out.append("    {")
-            out.append("        if (cgracc_imem_owner != %d) {" % idx)
-            out.append("            CGRACC_STAT_IMEM(%d);" % idx)
-            out.append("            for (s = 0; s < %s_SEGMENTS; s++)" % macro)
-            out.append("                if (cgracc_target_load_segment(CGRA_TARGET_BASE,")
-            out.append("                        %s_prog + %s_seg_offset[s]," % (sym, sym))
-            out.append("                        %s_seg_rows[s] * %s_PES,"
-                       " %s_seg_offset[s]))" % (sym, macro, sym))
-            out.append("                    { cgracc_stub_err++; return %s; }" % ret_zero)
-            out.append("            cgracc_imem_owner = %d;" % idx)
-            out.append("        }")
-            out.append("    }")
+            if imem_bases is not None:
+                out.append("    /* IMEM 固定基址 + 冲突驱逐：不冲突的核可共存 */")
+                out.append("    {")
+                out.append("        if (!(cgracc_imem_loaded & (1ull << %d))) {" % idx)
+                out.append("            CGRACC_STAT_IMEM(%d);" % idx)
+                out.append("            cgracc_imem_loaded &= ~cgracc_imem_conflict[%d];" % idx)
+                out.append("            for (s = 0; s < %s_SEGMENTS; s++)" % macro)
+                out.append("                if (cgracc_target_load_segment(CGRA_TARGET_BASE,")
+                out.append("                        %s_prog + %s_seg_offset[s]," % (sym, sym))
+                out.append("                        %s_seg_rows[s] * %s_PES,"
+                           " %d * %s_PES + %s_seg_offset[s]))"
+                           % (sym, macro, imem_bases[idx], macro, sym))
+                out.append("                    { cgracc_stub_err++; return %s; }" % ret_zero)
+                out.append("            cgracc_imem_loaded |= 1ull << %d;" % idx)
+                out.append("        }")
+                out.append("    }")
+            else:
+                out.append("    /* 换内核则重装自己的全部段（IMEM 属主检查） */")
+                out.append("    {")
+                out.append("        if (cgracc_imem_owner != %d) {" % idx)
+                out.append("            CGRACC_STAT_IMEM(%d);" % idx)
+                out.append("            for (s = 0; s < %s_SEGMENTS; s++)" % macro)
+                out.append("                if (cgracc_target_load_segment(CGRA_TARGET_BASE,")
+                out.append("                        %s_prog + %s_seg_offset[s]," % (sym, sym))
+                out.append("                        %s_seg_rows[s] * %s_PES,"
+                           " %s_seg_offset[s]))" % (sym, macro, sym))
+                out.append("                    { cgracc_stub_err++; return %s; }" % ret_zero)
+                out.append("            cgracc_imem_owner = %d;" % idx)
+                out.append("        }")
+                out.append("    }")
             out.append("    for (s = 0; s < %s_SEGMENTS; s++) {" % macro)
             if rt_expr:
                 out.append("        if (_trip0 == 0u) continue;")
@@ -1237,8 +1292,9 @@ def render(kernels: list[dict], header: str = "kernels.h",
                 out.append("                %s_seg_loop_ctrl[s]))" % sym)
                 out.append("            { cgracc_stub_err++; return %s; }" % ret_zero)
             out.append("        if (cgracc_target_run_row(CGRA_TARGET_BASE,")
-            out.append("                %s_seg_offset[s] / %s_PES, %s_seg_cycles[s]))"
-                       % (sym, macro, sym))
+            out.append("                %s%s_seg_offset[s] / %s_PES, %s_seg_cycles[s]))"
+                       % (("%d + " % imem_bases[idx]) if imem_bases is not None else "",
+                          sym, macro, sym))
             out.append("            { cgracc_stub_err++; return %s; }" % ret_zero)
             out.append("    }")
 
@@ -1453,6 +1509,13 @@ def render(kernels: list[dict], header: str = "kernels.h",
                 cyc_expr = "%s_seg_cycles[0]" % sym
                 load_off = "%d * %s_PES" % (seg_prow, macro)
                 load_bank = "%du" % seg_pb
+            elif imem_bases is not None:
+                row_expr = "%d + %s_seg_offset[0] / %s_PES" % (
+                    imem_bases[idx], sym, macro)
+                cyc_expr = "%s_seg_cycles[0]" % sym
+                load_off = "%d * %s_PES + %s_seg_offset[0]" % (
+                    imem_bases[idx], macro, sym)
+                load_bank = "0u"
             else:
                 row_expr = "%s_seg_offset[0] / %s_PES" % (sym, macro)
                 cyc_expr = "%s_seg_cycles[0]" % sym
@@ -1494,6 +1557,16 @@ def render(kernels: list[dict], header: str = "kernels.h",
             if place is not None and idx not in dyn:
                 out.append("    /* IMEM 静态分区常驻：装一次 */")
                 out.append("    if (!(cgracc_imem_loaded & (1ull << %d))) {" % idx)
+                out.append("        if (cgracc_target_load_segment_bank(CGRA_TARGET_BASE,")
+                out.append("                %s_prog + %s_seg_offset[0]," % (sym, sym))
+                out.append("                %s_seg_cycles[0] * %s_PES," % (sym, macro))
+                out.append("                %s, %s))" % (load_off, load_bank))
+                out.append("            { cgracc_stub_err++; return -1; }")
+                out.append("        cgracc_imem_loaded |= 1ull << %d;" % idx)
+                out.append("    }")
+            elif imem_bases is not None:
+                out.append("    if (!(cgracc_imem_loaded & (1ull << %d))) {" % idx)
+                out.append("        cgracc_imem_loaded &= ~cgracc_imem_conflict[%d];" % idx)
                 out.append("        if (cgracc_target_load_segment_bank(CGRA_TARGET_BASE,")
                 out.append("                %s_prog + %s_seg_offset[0]," % (sym, sym))
                 out.append("                %s_seg_cycles[0] * %s_PES," % (sym, macro))

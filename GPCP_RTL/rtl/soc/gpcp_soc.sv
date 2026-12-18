@@ -716,6 +716,8 @@ module gpcp_soc #(
   if (CGRA_TILED) begin : g_tiled_bridge
     logic [3:0]  sel_imem_tile;
     logic [8:0]  sel_imem_addr;
+    logic [3:0]  imem_wr_tile_q;
+    logic [8:0]  imem_wr_addr_q;
     logic [63:0] slot_data;
     logic [3:0]  sel_dbg_tile;
     logic [4:0]  sel_dbg_addr;
@@ -733,6 +735,8 @@ module gpcp_soc #(
       if (!rst_ni) begin
         sel_imem_tile <= 4'd0;
         sel_imem_addr <= 9'd0;
+        imem_wr_tile_q <= 4'd0;
+        imem_wr_addr_q <= 9'd0;
         slot_data     <= 64'd0;
         sel_dbg_tile  <= 4'd0;
         sel_dbg_addr  <= 5'd0;
@@ -761,8 +765,21 @@ module gpcp_soc #(
           unique case (cgra_wr_addr[8:0])
             9'h100: begin sel_imem_tile <= cgra_wr_data[12:9];
                            sel_imem_addr <= cgra_wr_data[8:0]; end
-            9'h108: begin slot_data <= cgra_wr_data;
-                           t_imem_we <= 1'b1; end
+            9'h108: begin
+                slot_data      <= cgra_wr_data;
+                t_imem_we      <= 1'b1;
+                imem_wr_tile_q <= sel_imem_tile;
+                imem_wr_addr_q <= sel_imem_addr;
+                /* 自动推进下一个槽：同 row 内 tile 0..15，满 16 个后 row+1。
+                 * 主机每段只需写一次 SEL，随后连续写 DATA64 即可（旧写法
+                 * 每次重写 SEL 仍然兼容：下一次 SEL 写会覆盖这里的自增）。 */
+                if (sel_imem_tile == 4'd15) begin
+                  sel_imem_tile <= 4'd0;
+                  sel_imem_addr <= sel_imem_addr + 9'd1;
+                end else begin
+                  sel_imem_tile <= sel_imem_tile + 4'd1;
+                end
+            end
             9'h110: begin sel_dbg_tile <= cgra_wr_data[8:5];
                            sel_dbg_addr <= cgra_wr_data[4:0]; end
             9'h118: begin dbg_wdata <= cgra_wr_data[31:0];
@@ -786,8 +803,8 @@ module gpcp_soc #(
       end
     end
 
-    assign t_imem_tile = sel_imem_tile;
-    assign t_imem_addr = sel_imem_addr;
+    assign t_imem_tile = t_imem_we ? imem_wr_tile_q : sel_imem_tile;
+    assign t_imem_addr = t_imem_we ? imem_wr_addr_q : sel_imem_addr;
     assign t_imem_data = slot_data;
     assign t_dbg_tile  = sel_dbg_tile;
     assign t_dbg_waddr = sel_dbg_addr;

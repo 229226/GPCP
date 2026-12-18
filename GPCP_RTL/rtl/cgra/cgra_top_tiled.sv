@@ -895,111 +895,211 @@ module cgra_top_tiled (
 
   logic [4:0]  g_ti_q;   /* 5 位：16 个 tile 时 15+1 不能溢出 */
   logic [5:0]  g_li_q;   /* 6 位：最多 32 个 lane，31+1 不能溢出 */
-  logic        g_dir_q, g_done_q;
+  logic        g_dir_q, g_done_q, g_gphase;
 
   // ---- 地址生成（组合）：一个 (tile, lane) 的源/目标 ----
   wire [31:0] g_mval  = {16'd0, g_mod_q};
-  wire [31:0] g_row0  = {{28{1'b0}}, g_ti_q} * {{16{1'b0}}, g_tstep_q}
-                        + {{16{1'b0}}, g_lshift[g_li_q]};
+  wire [31:0] g_row0  = {{28{1'b0}}, g_ti_q} * {{16'd0, g_tstep_q}}
+                        + {{16'd0, g_lshift[g_li_q]}};
   wire [31:0] g_row1  = (g_mod_q == 16'd0 || g_row0 < g_mval) ? g_row0 :
                         ((g_row0 - g_mval) < g_mval) ? (g_row0 - g_mval)
                                                      : (g_row0 - 2 * g_mval);
   wire [31:0] g_sword = (g_src_q >> 2) + {16'd0, g_lsrc[g_li_q]} + g_row1;
   wire [31:0] g_saddr = {g_sword[29:0], 2'b00};   // 字节地址
-  wire [31:0] g_dword32 = {{28{1'b0}}, g_ti_q} * {{16{1'b0}}, g_tdst_q}
-                          + {{16{1'b0}}, g_dstbase_q} + {{16{1'b0}}, g_ldst[g_li_q]};
+  wire [31:0] g_dword32 = {{28{1'b0}}, g_ti_q} * {{16'd0, g_tdst_q}}
+                          + {{16'd0, g_dstbase_q}} + {{16'd0, g_ldst[g_li_q]}};
   wire [15:0] g_dword   = g_dword32[15:0];
 
-  typedef enum logic [3:0] {
-    G_IDLE = 4'd0, G_SETUP = 4'd1, G_CONST = 4'd2, G_AR = 4'd3, G_R = 4'd4,
-    G_SC_RD = 4'd5, G_SC_RD2 = 4'd6, G_SC_RD3 = 4'd7, G_AW = 4'd8,
-    G_W = 4'd9, G_B = 4'd10, G_NEXT = 4'd11
+  // 流水化搬运引擎：
+  //   gather：非 const 元素 2 拍（AR 握手 → R 握手并写 SPAD），const 1 拍；
+  //   scatter：SPAD 读（SET/WAIT/CAP 3 拍/元素）与 AXI 写（AW/W/B 3 拍/元素）
+  //            用 4 深 FIFO 解耦并行，const lane 1 拍跳过。
+  // 旧状态机每个元素串行走 5~11 拍（SETUP/NEXT 与 AXI 往返逐拍等待），是
+  // 译码开销里最大的一块（85,600 个单 beat 元素 ≈ 74 万拍）。
+  typedef enum logic [1:0] {
+    G_IDLE = 2'd0, G_GATH = 2'd1, G_SCAT = 2'd2
   } g_state_e;
+  typedef enum logic [1:0] {
+    SC_R_SET = 2'd0, SC_R_WAIT = 2'd1, SC_R_CAP = 2'd2, SC_R_DONE = 2'd3
+  } sc_rstate_e;
+  typedef enum logic [1:0] {
+    SC_W_IDLE = 2'd0, SC_W_AW = 2'd1, SC_W_W = 2'd2, SC_W_B = 2'd3
+  } sc_wstate_e;
 
   g_state_e    g_state;
+  sc_rstate_e  g_rstate;
+  sc_wstate_e  g_wstate;
   logic [11:0] g_rd_word_q;
   logic [31:0] g_wdata_q;      // scatter 待写数据
+  logic [31:0] g_awaddr_q;     // scatter 待写字节地址（读侧推进后仍取本笔元素）
+  logic [31:0] g_r_saddr_q;    // scatter 读侧锁存的写回地址
+  logic [31:0] g_fifo_data [0:3];
+  logic [31:0] g_fifo_addr [0:3];
+  logic [1:0]  g_fifo_wp, g_fifo_rp;
+  logic [2:0]  g_fifo_cnt;
   logic        g_wr_en;        // SPAD 写使能（一个 (t,l) 一拍）
   logic        g_arvalid, g_awvalid, g_wvalid, g_bready, g_rready;
   logic        g_busy;
 
   assign g_busy = (g_state != G_IDLE);
-  assign g_wr_en = (g_state == G_CONST) ||
-                   ((g_state == G_R) && m_axi_rvalid);
-
-  // gather：读回来的 beat 按字节地址 bit2 选高低半；const lane 用表里的常数。
-  assign g_wdata = g_lconst[g_li_q]
-                   ? {16'd0, g_lcval[g_li_q]}
-                   : (g_saddr[2] ? m_axi_rdata[63:32] : m_axi_rdata[31:0]);
-
-  assign g_arvalid = (g_state == G_AR);
-  assign g_rready  = (g_state == G_R);
-  assign g_awvalid = (g_state == G_AW) && g_dir_q;         // 仅 scatter
-  assign g_wvalid  = (g_state == G_W) && g_dir_q;
-  assign g_bready  = (g_state == G_B);
 
   // 最后一拍判断：tile 与 lane 都到末尾
   wire [5:0] g_ti_n = {1'b0, g_ti_q} + 6'd1;
   wire [6:0] g_li_n = {1'b0, g_li_q} + 7'd1;
-  wire g_last = ({10'd0, g_ti_n} >= {10'd0, g_tiles_q})
-                && ({9'd0, g_li_n} >= {9'd0, g_lanes_q});
+  wire g_li_end = ({9'd0, g_li_n} >= {9'd0, g_lanes_q});
+  wire g_last   = ({10'd0, g_ti_n} >= {10'd0, g_tiles_q}) && g_li_end;
+  wire g_is_const = g_lconst[g_li_q];
+
+  // gather：读回来的 beat 按字节地址 bit2 选高低半；const lane 用表里的常数。
+  assign g_wdata = g_is_const
+                   ? {16'd0, g_lcval[g_li_q]}
+                   : (g_saddr[2] ? m_axi_rdata[63:32] : m_axi_rdata[31:0]);
+  assign g_wr_en   = (g_state == G_GATH) &&
+                     (g_is_const || (g_gphase && m_axi_rvalid));
+  assign g_arvalid = (g_state == G_GATH) && !g_gphase && !g_is_const;
+  assign g_rready  = (g_state == G_GATH) && g_gphase;
+  assign g_awvalid = (g_state == G_SCAT) && g_dir_q && (g_wstate == SC_W_AW);
+  assign g_wvalid  = (g_state == G_SCAT) && g_dir_q && (g_wstate == SC_W_W);
+  assign g_bready  = (g_state == G_SCAT) && (g_wstate == SC_W_B);
+
+  // scatter FIFO 推/弹：读侧 CAP 推；写侧 IDLE（有货）或 B 握手（还有货）弹。
+  wire g_push = (g_state == G_SCAT) && (g_rstate == SC_R_CAP);
+  wire g_pop  = (g_state == G_SCAT) && (g_fifo_cnt != 3'd0) &&
+                ((g_wstate == SC_W_IDLE) ||
+                 ((g_wstate == SC_W_B) && m_axi_bvalid));
 
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
-      g_state <= G_IDLE; g_ti_q <= 5'd0; g_li_q <= 6'd0;
+      g_state <= G_IDLE; g_rstate <= SC_R_SET; g_wstate <= SC_W_IDLE;
+      g_ti_q <= 5'd0; g_li_q <= 6'd0;
       g_dir_q <= 1'b0; g_done_q <= 1'b0; g_rd_word_q <= 12'd0;
-      g_wdata_q <= 32'd0;
+      g_gphase <= 1'b0; g_wdata_q <= 32'd0; g_awaddr_q <= 32'd0;
+      g_r_saddr_q <= 32'd0;
+      g_fifo_wp <= 2'd0; g_fifo_rp <= 2'd0; g_fifo_cnt <= 3'd0;
+      for (int fi = 0; fi < 4; fi++) begin
+        g_fifo_data[fi] <= 32'd0;
+        g_fifo_addr[fi] <= 32'd0;
+      end
     end else begin
       if (wr_en && (wr_addr == 17'h0400) && !wr_data[0]) begin
-        g_done_q <= 1'b0;       /* 显式清 done（主机 start 前先写一次 0） */
+        g_done_q <= 1'b0;       /* 显式清 done（兼容旧主机） */
       end else if (wr_en && (wr_addr == 17'h0400) && wr_data[0]
           && (dma_state == DMA_IDLE) && !g_busy) begin
-        g_done_q <= 1'b0;       /* start 当拍清旧 done，避免主机读到上一次的完成 */
-        g_state <= G_SETUP;
-        g_ti_q  <= 5'd0;
-        g_li_q  <= 6'd0;
-        g_dir_q <= wr_data[1];
-        g_done_q<= 1'b0;
-      end else begin
-        unique case (g_state)
-          G_IDLE: ;
-          G_SETUP: begin
-            // scatter 时 const lane 没有源数据（填充槽），跳过不回写。
-            if (g_dir_q && g_lconst[g_li_q]) g_state <= G_NEXT;
-            else g_state <= g_lconst[g_li_q] ? G_CONST : (g_dir_q ? G_SC_RD : G_AR);
-          end
-          G_CONST: g_state <= G_NEXT;
-          G_AR:    if (m_axi_arready) g_state <= G_R;      // g_arvalid 已拉高
-          G_R: begin
-            if (m_axi_rvalid) g_state <= G_NEXT;
-          end
-          G_SC_RD: begin
-            g_rd_word_q <= g_dword;
-            g_state     <= G_SC_RD2;
-          end
-          G_SC_RD2: g_state <= G_SC_RD3;   // 等 bank 寄存输出（地址后 2 拍）
-          G_SC_RD3: begin
-            g_wdata_q <= dma_rd_data;
-            g_state   <= G_AW;
-          end
-          G_AW:    if (m_axi_awready) g_state <= G_W;
-          G_W:     if (m_axi_wready)  g_state <= G_B;
-          G_B:     if (m_axi_bvalid)  g_state <= G_NEXT;
-          G_NEXT: begin
+        g_done_q <= 1'b0;       /* start 当拍清旧 done */
+        g_ti_q   <= 5'd0;
+        g_li_q   <= 6'd0;
+        g_dir_q  <= wr_data[1];
+        g_gphase <= 1'b0;
+        if (wr_data[1]) begin
+          g_state    <= G_SCAT;
+          g_rstate   <= SC_R_SET;
+          g_wstate   <= SC_W_IDLE;
+          g_fifo_wp  <= 2'd0;
+          g_fifo_rp  <= 2'd0;
+          g_fifo_cnt <= 3'd0;
+        end else begin
+          g_state <= G_GATH;
+        end
+      end else if (g_state == G_GATH) begin
+        if (g_gphase) begin
+          if (m_axi_rvalid) begin
             if (g_last) begin
               g_state  <= G_IDLE;
               g_done_q <= 1'b1;
-            end else if ({9'd0, g_li_n} >= {9'd0, g_lanes_q}) begin
-              g_li_q  <= 6'd0;
-              g_ti_q  <= g_ti_q + 5'd1;
-              g_state <= G_SETUP;
             end else begin
-              g_li_q  <= g_li_q + 6'd1;
-              g_state <= G_SETUP;
+              g_gphase <= 1'b0;
+              if (g_li_end) begin
+                g_li_q <= 6'd0;
+                g_ti_q <= g_ti_q + 5'd1;
+              end else begin
+                g_li_q <= g_li_q + 6'd1;
+              end
             end
           end
-          default: g_state <= G_IDLE;
+        end else if (g_is_const) begin
+          if (g_last) begin
+            g_state  <= G_IDLE;
+            g_done_q <= 1'b1;
+          end else if (g_li_end) begin
+            g_li_q <= 6'd0;
+            g_ti_q <= g_ti_q + 5'd1;
+          end else begin
+            g_li_q <= g_li_q + 6'd1;
+          end
+        end else if (m_axi_arready) begin
+          g_gphase <= 1'b1;
+        end
+      end else if (g_state == G_SCAT) begin
+        // ---- FIFO 推/弹 ----
+        if (g_push) begin
+          g_fifo_data[g_fifo_wp] <= dma_rd_data;
+          g_fifo_addr[g_fifo_wp] <= g_r_saddr_q;
+          g_fifo_wp <= g_fifo_wp + 2'd1;
+        end
+        if (g_pop)
+          g_fifo_rp <= g_fifo_rp + 2'd1;
+        case ({g_push, g_pop})
+          2'b10:   g_fifo_cnt <= g_fifo_cnt + 3'd1;
+          2'b01:   g_fifo_cnt <= g_fifo_cnt - 3'd1;
+          default: ;
         endcase
+
+        // ---- 读侧（SPAD → FIFO）----
+        case (g_rstate)
+          SC_R_SET: begin
+            if (g_is_const) begin
+              if (g_last) g_rstate <= SC_R_DONE;
+              else if (g_li_end) begin
+                g_li_q <= 6'd0;
+                g_ti_q <= g_ti_q + 5'd1;
+              end else begin
+                g_li_q <= g_li_q + 6'd1;
+              end
+            end else if (g_fifo_cnt < 3'd4) begin
+              g_rd_word_q <= g_dword;
+              g_r_saddr_q <= g_saddr;
+              g_rstate    <= SC_R_WAIT;
+            end
+          end
+          SC_R_WAIT: g_rstate <= SC_R_CAP;
+          SC_R_CAP: begin
+            if (g_last) begin
+              g_rstate <= SC_R_DONE;
+            end else begin
+              g_rstate <= SC_R_SET;
+              if (g_li_end) begin
+                g_li_q <= 6'd0;
+                g_ti_q <= g_ti_q + 5'd1;
+              end else begin
+                g_li_q <= g_li_q + 6'd1;
+              end
+            end
+          end
+          SC_R_DONE: ;
+          default: g_rstate <= SC_R_DONE;
+        endcase
+
+        // ---- 写侧（FIFO → AXI AW/W/B）----
+        if (g_pop) begin
+          g_wdata_q  <= g_fifo_data[g_fifo_rp];
+          g_awaddr_q <= g_fifo_addr[g_fifo_rp];
+        end
+        case (g_wstate)
+          SC_W_IDLE: if (g_fifo_cnt != 3'd0) g_wstate <= SC_W_AW;
+          SC_W_AW:   if (m_axi_awready) g_wstate <= SC_W_W;
+          SC_W_W:    if (m_axi_wready)  g_wstate <= SC_W_B;
+          SC_W_B:    if (m_axi_bvalid) begin
+            if (g_fifo_cnt != 3'd0) g_wstate <= SC_W_AW;
+            else                    g_wstate <= SC_W_IDLE;
+          end
+        endcase
+
+        // ---- 读完、FIFO 空、最后一个写响应也完成 ----
+        if ((g_rstate == SC_R_DONE) && (g_wstate == SC_W_IDLE) &&
+            (g_fifo_cnt == 3'd0)) begin
+          g_state  <= G_IDLE;
+          g_done_q <= 1'b1;
+        end
       end
     end
   end
@@ -1011,11 +1111,11 @@ module cgra_top_tiled (
   assign m_axi_araddr  = g_busy ? g_saddr   : dma_araddr;
   assign m_axi_arlen   = g_busy ? 8'd0      : dma_arlen;
   assign m_axi_awvalid = g_busy ? g_awvalid : dma_awvalid;
-  assign m_axi_awaddr  = g_busy ? {g_saddr[31:3], 3'b000} : dma_awaddr;
+  assign m_axi_awaddr  = g_busy ? {g_awaddr_q[31:3], 3'b000} : dma_awaddr;
   assign m_axi_awlen   = g_busy ? 8'd0      : dma_awlen;
   assign m_axi_wvalid  = g_busy ? g_wvalid  : dma_wvalid;
   assign m_axi_wdata   = g_busy ? {2{g_wdata_q}} : dma_wdata;
-  assign m_axi_wstrb   = g_busy ? (g_saddr[2] ? 8'hF0 : 8'h0F) : dma_wstrb;
+  assign m_axi_wstrb   = g_busy ? (g_awaddr_q[2] ? 8'hF0 : 8'h0F) : dma_wstrb;
   assign m_axi_wlast   = g_busy ? 1'b1      : dma_wlast;
   assign m_axi_bready  = g_busy ? g_bready  : dma_bready;
   assign m_axi_rready  = g_busy ? g_rready  : dma_rready;
