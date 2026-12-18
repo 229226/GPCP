@@ -63,13 +63,14 @@ OpenSTA 2.0.17（2ns 约束），nangate45，pre-layout，存储单独记账。
 
 | 版本 | 关键路径 | cells | 面积 µm² | WNS @2ns | fmax MHz |
 |---|---|---:|---:|---:|---:|
-| 旧基线（Brent-Kung LCU） | 3.787 ns（64-bit 进位链） | 312,266 | 485,508 | -1.829 | **261.2** |
-| Kogge-Stone LCU + 默认 ABC | 2.597 ns（FPU FMA 内部） | 341,741 | 515,334 | -0.636 | **379.4** |
+| 旧基线（默认 LCU） | 3.787 ns（FPU FMA：`inp_pipe_op_q[1]` → `mid_pipe_sum_q[82]`） | 312,266 | 485,508 | -1.829 | **261.2** |
+| Kogge-Stone LCU + 默认 ABC | 2.597 ns（FPU FMA：`inp_pipe_op_q[1]` → `mid_pipe_sum_q[149]`） | 341,741 | 515,334 | -0.636 | **379.4** |
 
 - **+45.3% fmax，面积 +6.1%，cell +9.4%**（261.2 → 379.4 MHz）。
-- 修完进位链后，新的关键路径在 **FPU FMA**：`i_fma.inp_pipe_op_q[1]` →
-  `i_fma.mid_pipe_sum_q[149]`。这说明 integer 前缀加法器已经不再是瓶颈；
-  再往上需要 FPU FMA/DivSqrt 微架构优化（单改 `LAT_COMP_FP64` 只有约 3% 收益）。
+- 基线关键路径的 40+ 级 `NAND3/NOR3` 链实际落在 **FPU FMA** 内部，不是整数 ALU；
+  Kogge-Stone 的收益来自 FMA 内的前缀加法器/LZC 逻辑。新的关键路径仍在
+  **FPU FMA**：`i_fma.inp_pipe_op_q[1]` → `i_fma.mid_pipe_sum_q[149]`。再往上
+  需要 FPU FMA/DivSqrt 微架构优化（FMA 块单改 `NumPipeRegs` 3→6 只有约 3% 收益）。
 - 注意：`abc -fast` 只有 188 MHz，不能用于正式 PPA；正式流程必须用默认 ABC
   （`retime,{D},-M,6;dch,-f;map,-p,-M,1,{D},-f;...`），单次 ABC 约 29 分钟。
 - 快速迭代：`PRE_ABC_ONLY=1 make -C GPCP_RTL/syn syn DESIGN=cpu_top CLK_FREQ_MHZ=500`
