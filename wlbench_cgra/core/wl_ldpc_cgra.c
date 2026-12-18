@@ -486,68 +486,6 @@ static const wl_tiled_layer_t g_tiled_layers[WL_LDPC_CGRA_MB] = {
     {4, 15440, {1,5,11,51}, {0,2,55,0}},
 };
 
-/* pack/scatter：把一组边（k0..k0+n-1）从 post/msg 搬进/搬出切片缓冲。
- * buf 布局 [tile][stride]，每个 tile 内：post 在 0..n-1、msg 在 n..2n-1。
- *
- * 循环顺序 k 外层、t 内层：同一列 col[k] 的 16 个值（t=0..15）在 post 里是
- * 连续的一段（只在 80 边界处折返一次），一次读进 1~2 条 cache line；旧写法
- * t 外层、k 内层，每个 tile 要摸 6 个不同列（6 条 line），16 个 tile 就是
- * 96 次 line 访问。实测 post 工作集 16.6 KB + msg 63 KB 超过 32 KB D$，
- * 换序后 pack/unpack 的 cache 缺失大幅下降。 */
-static void wl_pack_edges(const wl_tiled_layer_t *L, const int32_t *post,
-                          const int32_t *msg, int32_t *buf, int stride,
-                          int k0, int n, int moff, int deg, int c)
-{
-    int k, t, tt;
-    for (k = 0; k < n; k++) {
-        const int32_t *src = post + L->col[k0 + k] * 80;
-        int r0 = c * 16 + L->sh[k0 + k];
-        int n1;
-        if (r0 >= 80)
-            r0 -= 80;
-        n1 = 80 - r0;
-        if (n1 > 16)
-            n1 = 16;
-        for (tt = 0; tt < n1; tt++)
-            buf[tt * stride + k] = src[r0 + tt];
-        for (; tt < 16; tt++)
-            buf[tt * stride + k] = src[tt - n1];
-    }
-    for (t = 0; t < 16; t++) {
-        const int32_t *m = msg + L->lbase + (t + c * 16) * deg + k0;
-        int32_t *p = buf + t * stride;
-        for (k = 0; k < n; k++)
-            p[moff + k] = m[k];
-    }
-}
-
-static void wl_scatter_edges(const wl_tiled_layer_t *L, int32_t *post,
-                             int32_t *msg, const int32_t *buf, int stride,
-                             int k0, int n, int moff, int deg, int c)
-{
-    int k, t, tt;
-    for (k = 0; k < n; k++) {
-        int32_t *dst = post + L->col[k0 + k] * 80;
-        int r0 = c * 16 + L->sh[k0 + k];
-        int n1;
-        if (r0 >= 80)
-            r0 -= 80;
-        n1 = 80 - r0;
-        if (n1 > 16)
-            n1 = 16;
-        for (tt = 0; tt < n1; tt++)
-            dst[r0 + tt] = buf[tt * stride + k];
-        for (; tt < 16; tt++)
-            dst[tt - n1] = buf[tt * stride + k];
-    }
-    for (t = 0; t < 16; t++) {
-        int32_t *m = msg + L->lbase + (t + c * 16) * deg + k0;
-        const int32_t *p = buf + t * stride;
-        for (k = 0; k < n; k++)
-            m[k] = p[moff + k];
-    }
-}
-
 /* 地址生成引擎装/卸一层的一个数组（post 或 msg）。
  *
  * 每个 tile 只处理 5 个列块 c 中的一个“行切片”：tile t 需要
@@ -618,96 +556,195 @@ static void wl_tiled_layer(const wl_tiled_layer_t *L, int32_t *post,
     }
 }
 
-extern void wl_tslice_ldpcst4(int32_t *data);
-extern void wl_tslice_ldpcst2(int32_t *data);
-extern void wl_tslice_ldpcap4(int32_t *data);
-extern void wl_tslice_ldpcap2(int32_t *data);
-extern void wl_tslice_ldpcmerge(int32_t *data);
+extern void wl_tslice_ldpcst4_spad(void);
+extern void wl_tslice_ldpcst2_spad(void);
+extern void wl_tslice_ldpcap4_spad(void);
+extern void wl_tslice_ldpcap2_spad(void);
+extern void wl_tslice_ldpcmerge_spad(void);
 
 /* DEG 8/10 层：每列拆成 4+4(+2) 条边的 stats/apply 分块核。
  * 单核最多 4 条边，避免 slice 单 PE 的 16 寄存器上限。
  * 缓冲布局 [tile][stride]，stride 与各核 span 对齐（11→12、7→8、9→10）。 */
-/* DEG 8/10 层：按核分批，减少换核（IMEM 重装）。
- * 旧做法每个列组 c 依次调 st4/st2/merge/ap4/ap2，5 个核交替 -> 每层约 20 次
- * 换核（81 次/次 decode，微码重装 599 KB）。改成先把 5 个列组都 pack 好，
- * 再依次只调一种核（同核连续调用不换核），最后统一 scatter：
- * 每层换核从约 20 次降到 5 次（st4/st2/merge/ap4/ap2 各一次）。
- * 缓冲：5 组 × (ba, bb, bc)，共 5*(192+192+128)=2560 字 = 10 KB（.bss 余量 17 MB）。 */
+/* ---- 大层（DEG 8/10）接入地址生成引擎 ----
+ *
+ * 旧流程：CPU pack 到主机缓冲 → 逐 tile DMA upload（16 次）→ 核 →
+ * download（16 次）→ CPU unmarshal。和小层一样，现在改成 AGU 做 RAM↔SPAD
+ * 的搬运、核全部走 *_spad() 版本（不逐 tile 上传/下载）；中间结果
+ * (x_raw / a / stats / merge 结果) 放静态 RAM 缓冲 g_big_w，也用 AGU 搬。
+ *
+ * 缓冲布局（每组 c 576 字，tile 步进恒为 12，便于 AGU 统一寻址）：
+ *   [c][0..191]    chunk a（边 0..3）：0..3 x_raw, 4..7 a, 8..10 stats
+ *   [c][192..383]  chunk b（边 4..7）：同上
+ *   [c][384..575]  chunk c（边 8..9，仅 DEG10）：0..1 x_raw, 2..3 a, 4..6 stats
+ */
+#define WL_BGW_PER_C 576
+#define WL_BGW_BA 0
+#define WL_BGW_BB 192
+#define WL_BGW_BC 384
+static int32_t g_big_w[5 * WL_BGW_PER_C] __attribute__((aligned(8)));
+
+typedef struct {
+    int so, sh, dof;    /* 源偏移（字）、tile 内移位、SPAD 字偏移 */
+} wl_agu_lane_t;
+
+/* 跑一次地址生成搬运：dir 0 gather（RAM→SPAD）/ 1 scatter（SPAD→RAM）。 */
+static void wl_agu_go(uint32_t src_byte, int lanes, int tstep, int mod,
+                      int dir, const wl_agu_lane_t *tb)
+{
+    int i;
+    cgracc_target_gather_cfg(CGRA_TARGET_BASE, src_byte, 16u, (uint32_t)lanes,
+                             (uint32_t)tstep, (uint32_t)mod, 128u, 0u);
+    for (i = 0; i < lanes; i++)
+        cgracc_target_gather_lane(CGRA_TARGET_BASE, (uint32_t)i,
+                                  (uint32_t)tb[i].so, (uint32_t)tb[i].sh,
+                                  (uint32_t)tb[i].dof, 0, 0u);
+    if (dir == 0)
+        rt_dcache_flush();
+    (void)cgracc_target_gather_run(CGRA_TARGET_BASE, dir);
+    if (dir != 0)
+        rt_dcache_flush();
+}
+
+/* post 的 n 条边（从 k0 起）↔ SPAD 字 sp0..sp0+n-1：post[col*80+(r+sh)%80] */
+static void wl_big_io_post(const wl_tiled_layer_t *L, int32_t *post,
+                           int k0, int n, int c, int dir, int sp0)
+{
+    wl_agu_lane_t tb[4];
+    int k;
+    for (k = 0; k < n; k++) {
+        tb[k].so = L->col[k0 + k] * 80;
+        tb[k].sh = (c * 16 + L->sh[k0 + k]) % 80;
+        tb[k].dof = sp0 + k;
+    }
+    wl_agu_go((uint32_t)(uintptr_t)post, n, 1, 80, dir, tb);
+}
+
+/* msg 的 n 条边（从 k0 起）↔ SPAD 字 sp0..sp0+n-1：msg[lbase+(c*16+t)*deg+k] */
+static void wl_big_io_msg(const wl_tiled_layer_t *L, int32_t *msg,
+                          int k0, int n, int c, int dir, int sp0)
+{
+    wl_agu_lane_t tb[4];
+    int k;
+    for (k = 0; k < n; k++) {
+        tb[k].so = L->lbase + k0 + k + c * 16 * L->deg;
+        tb[k].sh = 0;
+        tb[k].dof = sp0 + k;
+    }
+    wl_agu_go((uint32_t)(uintptr_t)msg, n, L->deg, 0, dir, tb);
+}
+
+/* 槽位缓冲（g_big_w 内，word_base 起）↔ SPAD 0..n-1，tile 步进 12。 */
+static void wl_big_buf(int word_base, int n, int dir)
+{
+    wl_agu_lane_t tb[11];
+    int i;
+    for (i = 0; i < n; i++) {
+        tb[i].so = word_base + i;
+        tb[i].sh = 0;
+        tb[i].dof = i;
+    }
+    wl_agu_go((uint32_t)(uintptr_t)g_big_w, n, 12, 0, dir, tb);
+}
+
+/* merge 输入：SPAD 0..2 = A（槽 soA 起 3 字），3..5 = B（槽 soB 起 3 字）。 */
+static void wl_big_merge_in(int soA, int soB)
+{
+    wl_agu_lane_t tb[6];
+    int k;
+    for (k = 0; k < 3; k++) {
+        tb[k].so = soA + k;
+        tb[k].sh = 0;
+        tb[k].dof = k;
+        tb[3 + k].so = soB + k;
+        tb[3 + k].sh = 0;
+        tb[3 + k].dof = 3 + k;
+    }
+    wl_agu_go((uint32_t)(uintptr_t)g_big_w, 6, 12, 0, 0, tb);
+}
+
+/* merge 输出（SPAD 6..8）写回 nw 个槽：so[g] 为各槽 stats 起址。 */
+static void wl_big_merge_out(const int *so, int nw)
+{
+    wl_agu_lane_t tb[9];
+    int g, k;
+    for (g = 0; g < nw; g++)
+        for (k = 0; k < 3; k++) {
+            tb[g * 3 + k].so = so[g] + k;
+            tb[g * 3 + k].sh = 0;
+            tb[g * 3 + k].dof = 6 + k;
+        }
+    wl_agu_go((uint32_t)(uintptr_t)g_big_w, 3 * nw, 12, 0, 1, tb);
+}
+
 static void wl_tiled_layer_big(const wl_tiled_layer_t *L, int32_t *post,
                                int32_t *msg)
 {
-    static int32_t ba[5][16 * 12] __attribute__((aligned(8)));
-    static int32_t bb[5][16 * 12] __attribute__((aligned(8)));
-    static int32_t bc[5][16 * 8] __attribute__((aligned(8)));
-    static int32_t bm[5][16 * 10] __attribute__((aligned(8)));
-    int t, c, k, deg = L->deg;
+    const int deg = L->deg;
+    int c, so[3];
 
-    /* 1) pack 全部 5 组 */
+    /* 1) st4：每组 c 两个 4 边块（c 循环内同核连续调用，只换核一次）
+     *    DEG10 追加 st2（2 边块）。 */
     for (c = 0; c < 5; c++) {
-        wl_pack_edges(L, post, msg, ba[c], 12, 0, 4, 4, deg, c);
-        wl_pack_edges(L, post, msg, bb[c], 12, 4, 4, 4, deg, c);
-        if (deg > 8)
-            wl_pack_edges(L, post, msg, bc[c], 8, 8, 2, 2, deg, c);
+        int base = c * WL_BGW_PER_C;
+        wl_big_io_post(L, post, 0, 4, c, 0, 0);
+        wl_big_io_msg(L, msg, 0, 4, c, 0, 4);
+        wl_tslice_ldpcst4_spad();
+        wl_big_buf(base + WL_BGW_BA, 11, 1);
+        wl_big_io_post(L, post, 4, 4, c, 0, 0);
+        wl_big_io_msg(L, msg, 4, 4, c, 0, 4);
+        wl_tslice_ldpcst4_spad();
+        wl_big_buf(base + WL_BGW_BB, 11, 1);
     }
-    /* 2) st4：连续 10 次调用，只换核一次 */
-    for (c = 0; c < 5; c++) {
-        wl_tslice_ldpcst4(ba[c]);
-        wl_tslice_ldpcst4(bb[c]);
-    }
-    /* 3) st2（仅 DEG10） */
-    if (deg > 8) {
-        for (c = 0; c < 5; c++)
-            wl_tslice_ldpcst2(bc[c]);
-    }
-    /* 4) merge：先合并 ba/bb，DEG10 再与 bc 合并 */
-    for (c = 0; c < 5; c++) {
-        for (t = 0; t < 16; t++) {
-            int32_t *pm = bm[c] + t * 10;
-            pm[0] = ba[c][t * 12 + 8]; pm[1] = ba[c][t * 12 + 9]; pm[2] = ba[c][t * 12 + 10];
-            pm[3] = bb[c][t * 12 + 8]; pm[4] = bb[c][t * 12 + 9]; pm[5] = bb[c][t * 12 + 10];
-        }
-    }
-    for (c = 0; c < 5; c++)
-        wl_tslice_ldpcmerge(bm[c]);
     if (deg > 8) {
         for (c = 0; c < 5; c++) {
-            for (t = 0; t < 16; t++) {
-                int32_t *pm = bm[c] + t * 10;
-                pm[0] = pm[6]; pm[1] = pm[7]; pm[2] = pm[8];
-                pm[3] = bc[c][t * 8 + 4]; pm[4] = bc[c][t * 8 + 5]; pm[5] = bc[c][t * 8 + 6];
-            }
-        }
-        for (c = 0; c < 5; c++)
-            wl_tslice_ldpcmerge(bm[c]);
-    }
-    for (c = 0; c < 5; c++) {
-        for (t = 0; t < 16; t++) {
-            int32_t *pm = bm[c] + t * 10;
-            ba[c][t * 12 + 8] = pm[6]; ba[c][t * 12 + 9] = pm[7]; ba[c][t * 12 + 10] = pm[8];
-            bb[c][t * 12 + 8] = pm[6]; bb[c][t * 12 + 9] = pm[7]; bb[c][t * 12 + 10] = pm[8];
-            if (deg > 8) {
-                bc[c][t * 8 + 4] = pm[6]; bc[c][t * 8 + 5] = pm[7]; bc[c][t * 8 + 6] = pm[8];
-            }
+            int base = c * WL_BGW_PER_C;
+            wl_big_io_post(L, post, 8, 2, c, 0, 0);
+            wl_big_io_msg(L, msg, 8, 2, c, 0, 2);
+            wl_tslice_ldpcst2_spad();
+            wl_big_buf(base + WL_BGW_BC, 7, 1);
         }
     }
-    /* 5) ap4 / ap2：同核连续 */
+
+    /* 2) merge：先 a+b；DEG10 再与 c 合并（同一核连续调用，不换核）。 */
     for (c = 0; c < 5; c++) {
-        wl_tslice_ldpcap4(ba[c]);
-        wl_tslice_ldpcap4(bb[c]);
+        int base = c * WL_BGW_PER_C;
+        wl_big_merge_in(base + WL_BGW_BA + 8, base + WL_BGW_BB + 8);
+        wl_tslice_ldpcmerge_spad();
+        so[0] = base + WL_BGW_BA + 8;
+        so[1] = base + WL_BGW_BB + 8;
+        wl_big_merge_out(so, 2);
+        if (deg > 8) {
+            wl_big_merge_in(base + WL_BGW_BA + 8, base + WL_BGW_BC + 4);
+            wl_tslice_ldpcmerge_spad();
+            so[0] = base + WL_BGW_BA + 8;
+            so[1] = base + WL_BGW_BB + 8;
+            so[2] = base + WL_BGW_BC + 4;
+            wl_big_merge_out(so, 3);
+        }
+    }
+
+    /* 3) ap4：每块 gather 11 字（x/a/stats）→ 核 → scatter 回 post/msg。 */
+    for (c = 0; c < 5; c++) {
+        int base = c * WL_BGW_PER_C;
+        wl_big_buf(base + WL_BGW_BA, 11, 0);
+        wl_tslice_ldpcap4_spad();
+        wl_big_io_post(L, post, 0, 4, c, 1, 0);
+        wl_big_io_msg(L, msg, 0, 4, c, 1, 4);
+        wl_big_buf(base + WL_BGW_BB, 11, 0);
+        wl_tslice_ldpcap4_spad();
+        wl_big_io_post(L, post, 4, 4, c, 1, 0);
+        wl_big_io_msg(L, msg, 4, 4, c, 1, 4);
     }
     if (deg > 8) {
-        for (c = 0; c < 5; c++)
-            wl_tslice_ldpcap2(bc[c]);
-    }
-    /* 6) scatter 全部 5 组 */
-    for (c = 0; c < 5; c++) {
-        wl_scatter_edges(L, post, msg, ba[c], 12, 0, 4, 4, deg, c);
-        wl_scatter_edges(L, post, msg, bb[c], 12, 4, 4, 4, deg, c);
-        if (deg > 8)
-            wl_scatter_edges(L, post, msg, bc[c], 8, 8, 2, 2, deg, c);
+        for (c = 0; c < 5; c++) {
+            int base = c * WL_BGW_PER_C;
+            wl_big_buf(base + WL_BGW_BC, 7, 0);
+            wl_tslice_ldpcap2_spad();
+            wl_big_io_post(L, post, 8, 2, c, 1, 0);
+            wl_big_io_msg(L, msg, 8, 2, c, 1, 2);
+        }
     }
 }
-
 
 /* 调试/验证入口：在 RTL 上跑一个 tiled 层的切片核路径（与宏版逐位对比用）。 */
 void wl_tiled_test_layer(int L, int32_t *post, int32_t *msg)

@@ -820,17 +820,20 @@ module cgra_top_tiled (
   // 硬件自己算出每个字的源地址，直接写进对应 tile 的私有 SPAD（gather），
   // 或反向搬回（scatter）。CPU 不再碰数据。
   //
-  // 寄存器（CGRA 窗口，0x0300 起，避开 perf 的 0x100..0x1FF）：
-  //   0x0300 G_CTRL  W[0]=start [1]=dir(0 gather,1 scatter)  R[0]=busy [1]=done
-  //   0x0304 G_SRC   RAM 字节地址（数组基址，4 字节对齐）
-  //   0x0308 G_TILES tile 数（1..16）
-  //   0x030C G_LANES 每 tile 的 lane 数（1..32）
-  //   0x0310 G_TSTEP tile 递增量（字）
-  //   0x0314 G_MOD   取模值（0=不取模；LDPC post 用 80）
-  //   0x0318 G_TDST  SPAD 侧每 tile 步进（字，通常 128）
-  //   0x031C G_DSTB  SPAD 侧基址偏移（字）
-  //   0x0320+8l      e0: [31]=const 标志 [30:16]=const 值 [15:0]=源偏移（字）
-  //   0x0324+8l      e1: [15:0]=移位 [31:16]=目标偏移（字）
+  // 寄存器（CGRA 窗口，0x0400 起，避开 perf 的 0x100..0x1FF）：
+  //   0x0400 G_CTRL  W[0]=start [1]=dir(0 gather,1 scatter)  R[0]=busy [1]=done
+  //   0x0404 G_SRC   RAM 字节地址（数组基址，4 字节对齐；32 位单写）
+  //   0x0408 G_TILES+G_LANES 64 位：lo=G_TILES tile 数（1..16）
+  //                                hi=G_LANES 每 tile lane 数（1..32）
+  //   0x0410 G_TSTEP+G_MOD   64 位：lo=G_TSTEP tile 递增量（字）
+  //                                hi=G_MOD 取模值（0=不取模；LDPC post 用 80）
+  //   0x0418 G_TDST+G_DSTB   64 位：lo=G_TDST SPAD 侧每 tile 步进（字，通常 128）
+  //                                hi=G_DSTB SPAD 侧基址偏移（字）
+  //   0x0420+8l     64 位 lane 项：
+  //                 lo e0: [31]=const 标志 [30:16]=const 值 [15:0]=源偏移（字）
+  //                 hi e1: [15:0]=移位 [31:16]=目标偏移（字）
+  //   （成对寄存器必须一次 64 位写：CVA6 写缓冲会把同一 8 字节字上的两次
+  //     32 位写折叠成一个 64 位写，若按单寄存器解码会丢掉高半边的寄存器。）
   // 每个 (tile t, lane l) 一个字：
   //   x   = t*G_TSTEP + shift[l];  x = G_MOD ? x % G_MOD : x
   //   src = G_SRC/4 + src_off[l] + x
@@ -846,6 +849,16 @@ module cgra_top_tiled (
   logic [15:0] g_lcval [0:31];
   logic [31:0] g_lconst;
 
+  // 主机侧一律按 64 位字写（见 runtime HAL）：CVA6 写缓冲会把同一 8 字节字
+  // 上的两个相邻 32 位写折叠成一次 64 位写（wt_dcache_wbuffer 的 toSize64），
+  // 只认低 32 位的单寄存器解码会丢掉高半边的那个寄存器（实测：MOD/DSTB 丢失，
+  // scatter 用了上一次 post 配置的 residue）。所以成对参数走 64 位打包字：
+  //   0x0404  G_SRC   （单独 32 位写）
+  //   0x0408  {G_LANES[47:32], G_TILES[15:0]}
+  //   0x0410  {G_MOD  [47:32], G_TSTEP[15:0]}
+  //   0x0418  {G_DSTB [47:32], G_TDST [15:0]}
+  //   0x0420+8l {e1[63:32], e0[31:0]}  e0=[31]const [30:16]cval [15:0]src_off
+  //                                    e1=[31:16]dst_off [15:0]shift
   integer gwi;
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
@@ -857,26 +870,25 @@ module cgra_top_tiled (
         g_ldst[gwi] <= 16'd0; g_lcval[gwi] <= 16'd0;
       end
     end else if (wr_en) begin
-      if (wr_addr == 17'h0404) g_src_q  <= wr_data[31:0];
-      else if (wr_addr == 17'h0408) g_tiles_q <= wr_data[15:0];
-      else if (wr_addr == 17'h040C) g_lanes_q <= wr_data[15:0];
-      else if (wr_addr == 17'h0410) g_tstep_q <= wr_data[15:0];
-      else if (wr_addr == 17'h0414) g_mod_q   <= wr_data[15:0];
-      else if (wr_addr == 17'h0418) g_tdst_q  <= wr_data[15:0];
-      else if (wr_addr == 17'h041C) g_dstbase_q <= wr_data[15:0];
-      else if ((wr_addr >= 17'h0420) && (wr_addr < 17'h0420 + 17'd256)) begin
+      if (wr_addr == 17'h0404) g_src_q <= wr_data[31:0];
+      else if (wr_addr == 17'h0408) begin
+        g_tiles_q <= wr_data[15:0];
+        g_lanes_q <= wr_data[47:32];
+      end else if (wr_addr == 17'h0410) begin
+        g_tstep_q <= wr_data[15:0];
+        g_mod_q   <= wr_data[47:32];
+      end else if (wr_addr == 17'h0418) begin
+        g_tdst_q  <= wr_data[15:0];
+        g_dstbase_q <= wr_data[47:32];
+      end else if ((wr_addr >= 17'h0420) && (wr_addr < 17'h0420 + 17'd256)) begin
         logic [4:0] li;
-        /* 0x320 + 8*l：先减去基址再右移 3 位，不能直接取 [7:3]
-         * （0x320 本身在 bit7:3 上是 4，会把 lane0 写到 lane4）。 */
+        /* 0x420 + 8*l：先减去基址再右移 3 位。 */
         li = (wr_addr[7:0] - 8'h20) >> 3;   /* 0..31 */
-        if (!wr_addr[2]) begin
-          g_lsrc[li]   <= wr_data[15:0];
-          g_lconst[li] <= wr_data[31];
-          g_lcval[li]  <= {1'b0, wr_data[30:16]};
-        end else begin
-          g_lshift[li] <= wr_data[15:0];
-          g_ldst[li]   <= wr_data[31:16];
-        end
+        g_lsrc[li]   <= wr_data[15:0];
+        g_lconst[li] <= wr_data[31];
+        g_lcval[li]  <= {1'b0, wr_data[30:16]};
+        g_lshift[li] <= wr_data[47:32];
+        g_ldst[li]   <= wr_data[63:48];
       end
     end
   end

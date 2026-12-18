@@ -325,13 +325,17 @@ int cgracc_target_dcache_sync(uintptr_t base)
  * 地址生成引擎：主机给一张 lane 表 + 步进参数，引擎自己算源地址并直接
  * 读写每个 tile 的私有 SPAD（gather = RAM→SPAD，scatter = SPAD→RAM）。
  *
- * 寄存器（CGRA 窗口）：
- *   0x0300 CTRL  W[0]=start [1]=dir(0 gather,1 scatter)  R[0]=busy [1]=done
- *   0x0304 SRC   RAM 字节地址（数组基址）
- *   0x0308 TILES / 0x030C LANES / 0x0310 TSTEP / 0x0314 MOD
- *   0x0318 TDST  / 0x031C DSTB
- *   0x0320+8l    e0=[31]const,[30:16]const 值,[15:0]源偏移(字)
- *   0x0324+8l    e1=[15:0]移位,[31:16]目标偏移(字)
+ * 寄存器（CGRA 窗口，0x400 段）：
+ *   0x0400 CTRL  W[0]=start [1]=dir(0 gather,1 scatter)  R[0]=busy [1]=done
+ *   0x0404 SRC   RAM 字节地址（数组基址；32 位单写）
+ *   0x0408 {LANES[47:32], TILES[15:0]}   64 位写
+ *   0x0410 {MOD[47:32],   TSTEP[15:0]}   64 位写
+ *   0x0418 {DSTB[47:32],  TDST[15:0]}    64 位写
+ *   0x0420+8l {e1[63:32], e0[31:0]}      64 位写
+ *             e0=[31]const,[30:16]const 值,[15:0]源偏移(字)
+ *             e1=[15:0]移位,[31:16]目标偏移(字)
+ * 成对寄存器用 64 位单写：CVA6 写缓冲会把同一 8 字节字上的两次 32 位写折叠
+ * 成一次 64 位写，高半边的寄存器会丢（实测 MOD/DSTB 没写到）。
  * 每个 (tile t, lane l)：
  *   x   = t*TSTEP + shift[l]; x = MOD ? x % MOD : x
  *   src = SRC/4 + src_off[l] + x
@@ -340,11 +344,8 @@ int cgracc_target_dcache_sync(uintptr_t base)
 #define T_G_CTRL   0x0400u
 #define T_G_SRC    0x0404u
 #define T_G_TILES  0x0408u
-#define T_G_LANES  0x040Cu
 #define T_G_TSTEP  0x0410u
-#define T_G_MOD    0x0414u
 #define T_G_TDST   0x0418u
-#define T_G_DSTB   0x041Cu
 #define T_G_LANE   0x0420u
 
 void cgracc_target_gather_cfg(uintptr_t base, uint32_t src_byte,
@@ -352,13 +353,16 @@ void cgracc_target_gather_cfg(uintptr_t base, uint32_t src_byte,
                               uint32_t tstep, uint32_t mod,
                               uint32_t tdst, uint32_t dstbase)
 {
-    gpcp_cgra_write(base, T_G_SRC,   src_byte);
-    gpcp_cgra_write(base, T_G_TILES, tiles);
-    gpcp_cgra_write(base, T_G_LANES, lanes);
-    gpcp_cgra_write(base, T_G_TSTEP, tstep);
-    gpcp_cgra_write(base, T_G_MOD,   mod);
-    gpcp_cgra_write(base, T_G_TDST,  tdst);
-    gpcp_cgra_write(base, T_G_DSTB,  dstbase);
+    gpcp_cgra_write(base, T_G_SRC, src_byte);
+    gpcp_cgra_write64(base, T_G_TILES,
+                      ((uint64_t)(lanes & 0xFFFFu) << 32) |
+                      (uint64_t)(tiles & 0xFFFFu));
+    gpcp_cgra_write64(base, T_G_TSTEP,
+                      ((uint64_t)(mod & 0xFFFFu) << 32) |
+                      (uint64_t)(tstep & 0xFFFFu));
+    gpcp_cgra_write64(base, T_G_TDST,
+                      ((uint64_t)(dstbase & 0xFFFFu) << 32) |
+                      (uint64_t)(tdst & 0xFFFFu));
 }
 
 /* lane 表项：const 时引擎直接写 cval（不读内存），否则读 src_off+shift。 */
@@ -368,10 +372,10 @@ void cgracc_target_gather_lane(uintptr_t base, uint32_t lane,
 {
     uint32_t a = T_G_LANE + (lane << 3);
     uint32_t e0 = (src_off & 0xFFFFu) | ((cval & 0x7FFFu) << 16);
+    uint32_t e1 = (shift & 0xFFFFu) | (dst_off << 16);
     if (is_const)
         e0 |= 0x80000000u;
-    gpcp_cgra_write(base, a, e0);
-    gpcp_cgra_write(base, a + 4u, (shift & 0xFFFFu) | (dst_off << 16));
+    gpcp_cgra_write64(base, a, ((uint64_t)e1 << 32) | (uint64_t)e0);
 }
 
 /* 启动并等到完成；dir=0 gather（RAM→SPAD），dir=1 scatter（SPAD→RAM）。
