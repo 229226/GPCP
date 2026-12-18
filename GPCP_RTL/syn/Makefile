@@ -74,7 +74,11 @@ PPA_DEP     := $(if $(filter 1,$(FANOUT_FIX)),$(NETLIST_BUF),)
 IMEM_MACRO ?= 0
 MACRO_SEL  := $(if $(filter 1,$(IMEM_MACRO)),$(if $(wildcard $(MACRO_LIB)),$(MACRO_LIB),),)
 MACRO_ARG  := $(MACRO_SEL)
-ABC_D     := $(shell echo $$((1000 / $(CLK_FREQ_MHZ))))
+# ABC -D 的单位是皮秒。注意：把 500MHz 折算成 2000ps 会让 CPU 网的
+# `retime -D 2000` 真正启动并吃爆内存（实测 390k gate 映射 20 分钟/OOM），
+# 因此这里保留 2（2ps 极限目标 → ABC 的“最小延迟”模式）。CPU 全量 ABC
+# 实测约 29 分钟；这是刻意的延迟优先设置，不是 bug 规避，面积优先时可调大。
+ABC_D     := 2
 export LIB OUT CLK_FREQ_MHZ ABC_D HI_CELL LO_CELL HI_PIN LO_PIN PDK_NAME
 export BUF_LEAF BUF_MID BUF_TOP
 # 脚本只看 MACRO_LIB；未开启宏化时为空 -> 走原行为路径。

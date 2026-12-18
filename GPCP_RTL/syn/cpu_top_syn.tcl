@@ -84,10 +84,24 @@ opt_clean -purge
 # abc gives an equivalent gate-level netlist for STA.
 flatten
 opt_clean -purge
-techmap
+techmap -dont_map {$lcu}
 opt -purge
 dfflibmap -liberty $LIB
 opt -undriven
+techmap -map $ROOT/syn/lcu_kogge_stone.v
+techmap
+opt -purge
+# 先落一个 ABC 前的 RTLIL 检查点：ABC 是单线程长任务，调试时不必每次
+# 重跑 read_slang + flatten。PRE_ABC_ONLY=1 时只生成检查点并退出。
+if {[info exists ::env(PRE_ABC_ONLY)] && $::env(PRE_ABC_ONLY) == 1} {
+    write_rtlil $OUT/$DESIGN.pre_abc.il
+    tee -o $OUT/pre_abc_stat.txt stat
+    exit
+}
+# 延迟优先的 ABC 脚本：旧流程的 retime + dch -f + map -p -M 1 -D … -f
+# 在小设计对照里比新版 &nf 明显更快（16x16 乘加：1.10ns vs 1.67ns）。
+# 另外把默认的 Brent-Kung 进位树换成 Kogge-Stone（见 lcu_kogge_stone.v）：
+# 32 位加法器对照延迟 578ps→367ps（-36%），面积 +57%。
 abc -D $ABC_D -liberty $LIB \
     -script "+strash;ifraig;retime,{D},-M,6;strash;dch,-f;map,-p,-M,1,{D},-f;topo;dnsize;buffer,-p,-N,16;upsize;"
 # constant nets -> the library's tie cells (Nangate: LOGIC1_X1/LOGIC0_X1 pin Z,

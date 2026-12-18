@@ -26,12 +26,12 @@ BUF_LEAF = 'BUF_X16'
 BUF_MID = 'BUF_X4'
 BUF_TOP = 'BUF_X2'  # smallest input cap: the FF has to drive these
 DRIVER_PINS = ('Z', 'ZN', 'Q', 'QN')
-EXCLUDE = {'clk', 'rst_n'}
+EXCLUDE = {'clk', 'rst_n', 'clk_i', 'rst_ni'}
 
 DECL = re.compile(r'^\s*(?:wire|reg|input|output|inout)\b')
 DECL_NAME = re.compile(r'\\[^\s,]+|[A-Za-z_$][\w$]*')
 # escaped identifiers end at whitespace or punctuation; plain ones at the same
-REF = re.compile(r'\\[^\s(),;]+|[A-Za-z_$][\w$]*')
+REF = re.compile(r'\\[^\s(),;]+|[A-Za-z_$][\w$]*(?:\[\d+(?::\d+)?\])?')
 
 
 def declared_nets(path):
@@ -125,7 +125,7 @@ def main(inp, outp, threshold, top=BUF_TOP, mid=BUF_MID, leaf=BUF_LEAF):
     occ = {n: [] for n in targets}
     with open(inp) as f:
         for lineno, line in enumerate(f, 1):
-            if DECL.match(line):
+            if DECL.match(line) or line.lstrip().startswith('module '):
                 continue
             for tok in set(REF.findall(line)):
                 if tok in targets:
@@ -180,8 +180,10 @@ def main(inp, outp, threshold, top=BUF_TOP, mid=BUF_MID, leaf=BUF_LEAF):
                     g.write(f'    .Z({out_name})\n')
                     g.write('  );\n')
             out_line = line
-            for (n, out) in repl.get(lineno, []):
-                out_line = replace_token(out_line, n, out, count=1)
+            # never rewrite the module header (port list must keep port names)
+            if not line.lstrip().startswith('module '):
+                for (n, out) in repl.get(lineno, []):
+                    out_line = replace_token(out_line, n, out, count=1)
             g.write(out_line)
             # iEDA's verilog reader wants every declaration before the first
             # instance, so the buffer wires go right after the module header

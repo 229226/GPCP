@@ -34,6 +34,8 @@ def split_top(text):
 
 def bits(expr, widths):
     expr = expr.strip()
+    # allow whitespace before a bit/part select (escaped identifiers)
+    expr = re.sub(r"\s+\[", "[", expr)
     m = re.match(r"^(.*)\[(\d+):(\d+)\]$", expr)
     if m:
         name, hi, lo = m.group(1), int(m.group(2)), int(m.group(3))
@@ -77,14 +79,18 @@ def declared_widths(lines):
 
 
 def expand(line, widths):
-    m = re.match(r"^(\s*)assign\s*\{(.*)\}\s*=\s*\{(.*)\};\s*$", line)
+    m = re.match(r"^(\s*)assign\s*\{(.*)\}\s*=\s*(.*);\s*$", line)
     if not m:
         return None
-    indent, lhs, rhs = m.group(1), m.group(2), m.group(3)
+    indent, lhs, rhs = m.group(1), m.group(2), m.group(3).strip()
     lh, rh = [], []
     for item in split_top(lhs):
         lh += bits(item, widths)
-    for item in split_top(rhs):
+    if rhs.startswith("{") and rhs.endswith("}"):
+        rhs_items = split_top(rhs[1:-1])
+    else:
+        rhs_items = [rhs]
+    for item in rhs_items:
         rh += bits(item, widths)
     if len(lh) != len(rh):
         raise ValueError(f"width mismatch {len(lh)} vs {len(rh)}")
@@ -97,7 +103,7 @@ def main():
     widths = declared_widths(lines)
     out, expanded, skipped = [], 0, 0
     for line in lines:
-        if line.lstrip().startswith("assign {") and "} = {" in line:
+        if line.lstrip().startswith("assign {") and "} =" in line:
             try:
                 new = expand(line, widths)
             except ValueError as exc:
