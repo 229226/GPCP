@@ -895,6 +895,7 @@ module cgra_top_tiled (
 
   logic [4:0]  g_ti_q;   /* 5 位：16 个 tile 时 15+1 不能溢出 */
   logic [5:0]  g_li_q;   /* 6 位：最多 32 个 lane，31+1 不能溢出 */
+  logic [5:0]  g_lbase_q;/* lane 基址：start 时由 CTRL[11:6] 装入，run 从它起取 lanes_q 条 */
   logic        g_dir_q, g_done_q, g_gphase;
 
   // ---- 地址生成（组合）：一个 (tile, lane) 的源/目标 ----
@@ -943,10 +944,11 @@ module cgra_top_tiled (
 
   assign g_busy = (g_state != G_IDLE);
 
-  // 最后一拍判断：tile 与 lane 都到末尾
+  // 最后一拍判断：tile 与 lane 都到末尾。lane 计数相对基址（CTRL[11:6]）：
+  // 基址 + 相对序号才是 lane 表的真实下标，跑满 lanes_q 条即结束。
   wire [5:0] g_ti_n = {1'b0, g_ti_q} + 6'd1;
-  wire [6:0] g_li_n = {1'b0, g_li_q} + 7'd1;
-  wire g_li_end = ({9'd0, g_li_n} >= {9'd0, g_lanes_q});
+  wire [6:0] g_li_rel = {1'b0, g_li_q} - {1'b0, g_lbase_q};
+  wire g_li_end = (({1'b0, g_li_rel} + 7'd1) >= {4'd0, g_lanes_q[6:0]});
   wire g_last   = ({10'd0, g_ti_n} >= {10'd0, g_tiles_q}) && g_li_end;
   wire g_is_const = g_lconst[g_li_q];
 
@@ -971,7 +973,7 @@ module cgra_top_tiled (
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
       g_state <= G_IDLE; g_rstate <= SC_R_SET; g_wstate <= SC_W_IDLE;
-      g_ti_q <= 5'd0; g_li_q <= 6'd0;
+      g_ti_q <= 5'd0; g_li_q <= 6'd0; g_lbase_q <= 6'd0;
       g_dir_q <= 1'b0; g_done_q <= 1'b0; g_rd_word_q <= 12'd0;
       g_gphase <= 1'b0; g_wdata_q <= 32'd0; g_awaddr_q <= 32'd0;
       g_r_saddr_q <= 32'd0;
@@ -985,9 +987,14 @@ module cgra_top_tiled (
         g_done_q <= 1'b0;       /* 显式清 done（兼容旧主机） */
       end else if (wr_en && (wr_addr == 17'h0400) && wr_data[0]
           && (dma_state == DMA_IDLE) && !g_busy) begin
-        g_done_q <= 1'b0;       /* start 当拍清旧 done */
-        g_ti_q   <= 5'd0;
-        g_li_q   <= 6'd0;
+        g_done_q  <= 1'b0;       /* start 当拍清旧 done */
+        g_ti_q    <= 5'd0;
+        g_li_q    <= wr_data[11:6];
+        g_lbase_q <= wr_data[11:6];
+        /* 64 位 start（gather_run_lb）：高 32 位携带本次 SRC；等于低半说明
+         * 是旧的 32 位 CTRL 写被 SoC 半字复制，不更新 SRC。 */
+        if (wr_data[63:32] != wr_data[31:0])
+          g_src_q <= wr_data[63:32];
         g_dir_q  <= wr_data[1];
         g_gphase <= 1'b0;
         if (wr_data[1]) begin
@@ -1009,7 +1016,7 @@ module cgra_top_tiled (
             end else begin
               g_gphase <= 1'b0;
               if (g_li_end) begin
-                g_li_q <= 6'd0;
+                g_li_q <= g_lbase_q;
                 g_ti_q <= g_ti_q + 5'd1;
               end else begin
                 g_li_q <= g_li_q + 6'd1;
@@ -1021,7 +1028,7 @@ module cgra_top_tiled (
             g_state  <= G_IDLE;
             g_done_q <= 1'b1;
           end else if (g_li_end) begin
-            g_li_q <= 6'd0;
+            g_li_q <= g_lbase_q;
             g_ti_q <= g_ti_q + 5'd1;
           end else begin
             g_li_q <= g_li_q + 6'd1;
@@ -1050,7 +1057,7 @@ module cgra_top_tiled (
             if (g_is_const) begin
               if (g_last) g_rstate <= SC_R_DONE;
               else if (g_li_end) begin
-                g_li_q <= 6'd0;
+                g_li_q <= g_lbase_q;
                 g_ti_q <= g_ti_q + 5'd1;
               end else begin
                 g_li_q <= g_li_q + 6'd1;
@@ -1068,7 +1075,7 @@ module cgra_top_tiled (
             end else begin
               g_rstate <= SC_R_SET;
               if (g_li_end) begin
-                g_li_q <= 6'd0;
+                g_li_q <= g_lbase_q;
                 g_ti_q <= g_ti_q + 5'd1;
               end else begin
                 g_li_q <= g_li_q + 6'd1;

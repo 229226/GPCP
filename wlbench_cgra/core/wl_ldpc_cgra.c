@@ -486,11 +486,10 @@ static const wl_tiled_layer_t g_tiled_layers[WL_LDPC_CGRA_MB] = {
     {4, 15440, {1,5,11,51}, {0,2,55,0}},
 };
 
-extern void cgracc_target_gather_setup(uintptr_t base, uint32_t src_byte,
-                                       uint32_t tiles, uint32_t lanes,
-                                       uint32_t tstep, uint32_t mod,
-                                       uint32_t tdst, uint32_t dstbase,
-                                       const uint64_t *lane_e01);
+extern int cgracc_target_gather_run_lb(uintptr_t base, int dir,
+                                       uint32_t lane_base, uint32_t src_byte);
+
+
 
 /* 地址生成引擎装/卸一层的一个数组（post 或 msg）。
  *
@@ -506,13 +505,14 @@ extern void cgracc_target_gather_setup(uintptr_t base, uint32_t src_byte,
  * dir = 0 gather（RAM→SPAD）/ 1 scatter（SPAD→RAM）；
  * zero_msg：首迭代 msg 全 0，gather 用 const lane 直接写 0（不读 RAM）；
  * skip：整次搬运跳过（单迭代译码时 msg scatter 的结果不会再被读）。 */
-static void wl_tiled_gather(const wl_tiled_layer_t *L, int32_t *arr,
+static void wl_tiled_gather(int li, const wl_tiled_layer_t *L, int32_t *arr,
                             int is_msg, int c, int dir,
                             int zero_msg, int skip)
 {
     uint64_t le[6];
     int k;
 
+    (void)li;
     if (skip)
         return;
     if (is_msg && dir == 0 && zero_msg) {
@@ -558,16 +558,16 @@ static void wl_tiled_gather(const wl_tiled_layer_t *L, int32_t *arr,
 /* 层 L 的 80 列：16 tile × 5 次调用，每次每 tile 1 列（12 字）。
  * 数据由地址生成引擎摆进 SPAD（gather），阵列算完再 scatter 回 post/msg；
  * 不再有 CPU pack/unpack，也没有 16-tile 的上传/下载 DMA。 */
-static void wl_tiled_layer(const wl_tiled_layer_t *L, int32_t *post,
+static void wl_tiled_layer(int li, const wl_tiled_layer_t *L, int32_t *post,
                            int32_t *msg, int zero_msg, int skip_msg_out)
 {
     int c;
     for (c = 0; c < 5; c++) {
-        wl_tiled_gather(L, post, 0, c, 0, zero_msg, 0);
-        wl_tiled_gather(L, msg, 1, c, 0, zero_msg, 0);
+        wl_tiled_gather(li, L, post, 0, c, 0, zero_msg, 0);
+        wl_tiled_gather(li, L, msg, 1, c, 0, zero_msg, 0);
         wl_tslice_ldpc6_spad();
-        wl_tiled_gather(L, post, 0, c, 1, zero_msg, 0);
-        wl_tiled_gather(L, msg, 1, c, 1, zero_msg, skip_msg_out);
+        wl_tiled_gather(li, L, post, 0, c, 1, zero_msg, 0);
+        wl_tiled_gather(li, L, msg, 1, c, 1, zero_msg, skip_msg_out);
     }
 }
 
@@ -620,10 +620,10 @@ static void wl_agu_go(uint32_t src_byte, int lanes, int tstep, int mod,
         e1 = ((uint32_t)tb[i].sh & 0xFFFFu) | ((uint32_t)tb[i].dof << 16);
         le[i] = (uint64_t)e0 | ((uint64_t)e1 << 32);
     }
-    cgracc_target_gather_setup(CGRA_TARGET_BASE, src_byte, 16u,
+    cgracc_target_gather_setup(CGRA_TARGET_BASE, 0u, 16u,
                                (uint32_t)lanes, (uint32_t)tstep,
                                (uint32_t)mod, 128u, 0u, le);
-    (void)cgracc_target_gather_run(CGRA_TARGET_BASE, dir);
+    (void)cgracc_target_gather_run_lb(CGRA_TARGET_BASE, dir, 0u, src_byte);
 }
 
 /* post 的 n 条边（从 k0 起）↔ SPAD 字 sp0..sp0+n-1：post[col*80+(r+sh)%80] */
@@ -782,7 +782,7 @@ static void wl_tiled_layer_big(const wl_tiled_layer_t *L, int32_t *post,
 void wl_tiled_test_layer(int L, int32_t *post, int32_t *msg)
 {
     if (g_tiled_layers[L].deg <= 6)
-        wl_tiled_layer(&g_tiled_layers[L], post, msg, 0, 0);
+        wl_tiled_layer(L, &g_tiled_layers[L], post, msg, 0, 0);
     else
         wl_tiled_layer_big(&g_tiled_layers[L], post, msg, 0, 0);
     rt_dcache_flush();    /* 调试入口：让调用方 CPU 读到引擎写回的值 */
@@ -801,9 +801,8 @@ int wl_ldpc_decode_cgra(const int32_t *llr, int max_iter, uint8_t *cw)
     if (max_iter < 1)
         max_iter = 1;
 
-    /* init：post 尽量 64 位拷贝（省一半循环开销）。msg 不清零——tiled 引擎
-     * 路径首迭代 msg gather 用 const 0 lane 直填 SPAD（不读 RAM），后续迭代
-     * 读的是上一轮 scatter 回写的真值；宏版层函数仍直接读 g_msg，保留清零。 */
+    /* init：post 尽量 64 位拷贝。msg 不清零——首迭代 msg gather 用 const 0
+     * lane 直填 SPAD（不读 RAM），后续迭代读上一轮 scatter 回写的真值。 */
     if ((((uintptr_t)llr | (uintptr_t)g_post_cgra) & 7u) == 0u) {
         const uint64_t *s8 = (const uint64_t *)(uintptr_t)llr;
         uint64_t *d8 = (uint64_t *)(uintptr_t)g_post_cgra;
@@ -813,10 +812,6 @@ int wl_ldpc_decode_cgra(const int32_t *llr, int max_iter, uint8_t *cw)
         for (v = 0; v < WL_LDPC_CGRA_N; v++)
             g_post_cgra[v] = llr[v];
     }
-#if !defined(WL_CGRA_TILED) || defined(WL_CGRA_TILED_NO_LDPC)
-    for (v = 0; v < WL_LDPC_CGRA_E; v++)
-        g_msg_cgra[v] = 0;
-#endif
     rt_dcache_flush();    /* init 的 CPU 写落到 RAM，之后交给引擎读 */
 
     for (iter = 0; iter < max_iter; iter++) {
@@ -829,8 +824,8 @@ int wl_ldpc_decode_cgra(const int32_t *llr, int max_iter, uint8_t *cw)
             int skip_msg_out = (max_iter == 1);
             for (L = 0; L < WL_LDPC_CGRA_MB; L++) {
                 if (g_tiled_layers[L].deg <= 6)
-                    wl_tiled_layer(&g_tiled_layers[L], g_post_cgra, g_msg_cgra,
-                                   zero_msg, skip_msg_out);
+                    wl_tiled_layer(L, &g_tiled_layers[L], g_post_cgra,
+                                   g_msg_cgra, zero_msg, skip_msg_out);
                 else
                     wl_tiled_layer_big(&g_tiled_layers[L], g_post_cgra,
                                        g_msg_cgra, zero_msg, skip_msg_out);

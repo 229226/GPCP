@@ -390,6 +390,19 @@ void cgracc_target_gather_setup(uintptr_t base, uint32_t src_byte,
                                 uint32_t tdst, uint32_t dstbase,
                                 const uint64_t *lane_e01)
 {
+    cgracc_target_gather_setup_tab(base, src_byte, tiles, lanes, tstep, mod,
+                                   tdst, dstbase, lane_e01, lanes);
+}
+
+/* lane 基址版配置：写 tab_entries 条表项（可多于每 run 的 lanes——常驻表
+ * 一次装整层，run_lb 从 lane_base 起跑 lanes 条）。 */
+void cgracc_target_gather_setup_tab(uintptr_t base, uint32_t src_byte,
+                                    uint32_t tiles, uint32_t lanes,
+                                    uint32_t tstep, uint32_t mod,
+                                    uint32_t tdst, uint32_t dstbase,
+                                    const uint64_t *lane_e01,
+                                    uint32_t tab_entries)
+{
     uint32_t i;
     gpcp_cgra_write(base, T_G_SRC, src_byte);
     gpcp_cgra_write64(base, T_G_TILES,
@@ -401,7 +414,7 @@ void cgracc_target_gather_setup(uintptr_t base, uint32_t src_byte,
     gpcp_cgra_write64(base, T_G_TDST,
                       ((uint64_t)(dstbase & 0xFFFFu) << 32) |
                       (uint64_t)(tdst & 0xFFFFu));
-    for (i = 0; i < lanes; i++)
+    for (i = 0; i < tab_entries; i++)
         gpcp_cgra_write64(base, T_G_LANE + (i << 3), lane_e01[i]);
 }
 
@@ -424,6 +437,33 @@ int cgracc_target_gather_run(uintptr_t base, int dir)
             break;
     }
     gpcp_cgra_write(base, T_G_CTRL, 1u | ((uint32_t)(dir != 0) << 1));
+    for (i = 0; i < 400000u; i++) {
+        uint32_t s = gpcp_cgra_read(base, T_G_CTRL);
+        if ((s & 2u) && !(s & 1u))
+            return 0;
+    }
+    return -1;
+}
+
+/* lane 基址版 run（tiled 独占）：一次 64 位写完成启动。
+ *   高 32 位 = 本次 SRC（RAM 字节地址）；低 32 位 = CTRL，
+ *   bit0 start、bit1 dir、[11:6] lane 基址。
+ * 用途：lane 表已常驻（写一次用整层），每次搬运只发这一笔 MMIO——
+ * 小层每层从 ~50 次写降到 2+2 次。旧 32 位 CTRL 写（SoC 半字复制）
+ * 高低半相同，硬件据此区分、不会误更新 SRC。 */
+int cgracc_target_gather_run_lb(uintptr_t base, int dir,
+                                uint32_t lane_base, uint32_t src_byte)
+{
+    uint32_t i;
+    __asm__ __volatile__("fence iorw, iorw" ::: "memory");
+    for (i = 0; i < 400000u; i++) {
+        if (!(gpcp_cgra_read(base, T_G_CTRL) & 1u))
+            break;
+    }
+    gpcp_cgra_write64(base, T_G_CTRL,
+                      ((uint64_t)src_byte << 32) | 1u |
+                      ((uint32_t)(dir != 0) << 1) |
+                      ((uint64_t)(lane_base & 0x3Fu) << 6));
     for (i = 0; i < 400000u; i++) {
         uint32_t s = gpcp_cgra_read(base, T_G_CTRL);
         if ((s & 2u) && !(s & 1u))

@@ -210,7 +210,23 @@ void cgracc_target_gather_cfg(uintptr_t base, uint32_t src_byte,
 void cgracc_target_gather_lane(uintptr_t base, uint32_t lane,
                                uint32_t src_off, uint32_t shift,
                                uint32_t dst_off, int is_const, uint32_t cval);
+void cgracc_target_gather_setup(uintptr_t base, uint32_t src_byte,
+                                uint32_t tiles, uint32_t lanes,
+                                uint32_t tstep, uint32_t mod,
+                                uint32_t tdst, uint32_t dstbase,
+                                const uint64_t *lane_e01);
+/* lane 基址版：写 tab_entries 条表项（可多于 lanes=每 run 条数），cfg 同上。 */
+void cgracc_target_gather_setup_tab(uintptr_t base, uint32_t src_byte,
+                                    uint32_t tiles, uint32_t lanes,
+                                    uint32_t tstep, uint32_t mod,
+                                    uint32_t tdst, uint32_t dstbase,
+                                    const uint64_t *lane_e01,
+                                    uint32_t tab_entries);
 int  cgracc_target_gather_run(uintptr_t base, int dir);
+/* lane 基址版：一次 64 位写启动（高 32 位=SRC，低 32 位=CTRL{dir,[11:6]基址}）；
+ * lane 表已常驻时整层只需装一次表、每次搬运一笔 MMIO。 */
+int  cgracc_target_gather_run_lb(uintptr_t base, int dir,
+                                 uint32_t lane_base, uint32_t src_byte);
 
 /* 2D 搬运（LDPC stride=96 视图）：每行 row_words 有效字、行间隔 stride，
  * 只搬有效字、跳过 interior padding。 */
