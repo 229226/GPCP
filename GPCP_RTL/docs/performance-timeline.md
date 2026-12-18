@@ -1,0 +1,57 @@
+# 性能时间线：周期数 × 频率（新口径）
+
+> 口径切换说明（2026-12-18，用户指定）：主指标从「周期数」改为
+> **执行时间 = cycles / fmax**。fmax 取 nangate45 实际综合（Yosys flat +
+> 扇出缓冲修复 + OpenSTA 2ns 约束），不用固定目标频率。
+> 判定规则：净时间改善即接受（允许拿频率换周期数）。
+
+## LDPC 单次译码（Zc=80 / BG2 / 1 iteration）
+
+| commit | 硬件/软件变化 | cells | 面积 µm² | fmax MHz | cycles | 时间 ms |
+|---|---|---|---|---|---|---|
+| `8725e26` | MAC 内部两级流水（阵列 511→808 旧口径），**尚无 AGU/性能计数器** | 32,374 | 84,010 | **1,061.7** | —¹ | — |
+| `75f0adc` | + 性能计数器 + HAL 分核统计 + LDPC 基准 | 40,419 | 100,964 | **1,063.3** | 4,503,080 | **4.235** |
+| `223b103` | + AGU 地址生成引擎（串行状态机，小层接入） | 46,997 | 115,371 | **689.5** | 3,521,715 | **5.108** ⚠ |
+| `e5ffb38` | + AGU 流水化（gather 2 拍/元素、scatter 3 拍）+ IMEM 自增装载 + 多核常驻 | 47,367 | 115,998 | **538.2** | 892,608 | **1.659** |
+| `bea5a7a` | + lane 基址启动（64 位 start 携带 SRC） | 47,496 | ~116,200 | **534.0** | 826,273 | **1.547** |
+| 当前 | + ldpc6 四段合一（纯软件，不动 RTL） | 47,496 | ~116,200 | **534.0** | 797,427 | **1.493** |
+
+¹ `8725e26` 时 LDPC 的 tiled 路径还不存在（42 层尚未上阵列），没有可比的
+端到端周期数；它的 fmax 作为「加入 AGU 之前」的硬件基线。
+
+## 关键结论
+
+1. **频率换周期的交易总体是赚的**：相对 `75f0adc`，周期数 **-82.3%**、
+   fmax **-49.8%**，净执行时间 **-64.7%**（4.235 → 1.493 ms，2.84×）。
+2. **`223b103` 是唯一一次「时间退步」**：周期数当时看是 -21.8%，但 AGU 串行
+   状态机把关键路径拖长，fmax 从 1,063 跌到 689（-35%），
+   时间反而 **+20.6%**（4.235 → 5.108 ms）。只看周期数的口径会把它误判为进步
+   ——这正是引入新指标的直接价值。
+3. **两次降频都发生在 AGU 相关改动上**：
+   - `223b103`（串行 FSM 接入）：1,063 → 689 MHz；
+   - `e5ffb38`（FSM 流水化 + FIFO 解耦）：689 → 538 MHz，但周期数 -74.6%，
+     时间由 5.108 → 1.659 ms，是全程最大的一次净收益；
+   - `bea5a7a`（lane 基址）：538 → 534 MHz（-0.8%），无实质影响。
+4. 面积从 84,010 → 约 116,200 µm²（+38%），主要为性能计数器、AGU 与
+   IMEM 常驻/冲突驱逐逻辑；相对 2.84× 的时间收益，代价可接受。
+
+## 复现
+
+```bash
+# 当前 RTL 综合 + STA（nangate45，500 MHz 约束）
+make -C GPCP_RTL/syn syn DESIGN=cgra_top_tiled CLK_FREQ_MHZ=500
+make -C GPCP_RTL/syn buf DESIGN=cgra_top_tiled CLK_FREQ_MHZ=500
+python3 GPCP_RTL/syn/ppa/fix_netlist_concat.py \
+    GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v
+NETLIST=GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v \
+TOP=cgra_top_tiled PERIOD=2.0 \
+LIB=GPCP_RTL/third_party/pdk/nangate45/lib/NangateOpenCellLibrary_typical.lib \
+MACRO_LIB= sta -no_splash -threads 1 -exit GPCP_RTL/syn/ppa/sta_opensta.tcl
+
+# 周期数
+make -C GPCP_RTL/sim/soc run-wlbench-ldpc-perf
+```
+
+历史快照（`8725e26`/`75f0adc`/`223b103`/`e5ffb38`）用同一流程测量：把该
+commit 的 `cgra_pkg.sv`、`cgra_desc_pkg.sv`、`cgra_pe_p3.sv`、
+`spad_bank_bb64.sv`、`cgra_top_tiled.sv` 取到临时目录后跑上述脚本。

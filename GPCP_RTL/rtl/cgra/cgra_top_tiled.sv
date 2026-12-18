@@ -871,7 +871,12 @@ module cgra_top_tiled (
       end
     end else if (wr_en) begin
       if (wr_addr == 17'h0404) g_src_q <= wr_data[31:0];
-      else if (wr_addr == 17'h0408) begin
+      else if (wr_addr == 17'h0400) begin
+        /* 64 位 start（gather_run_lb）：高 32 位携带本次 SRC 与低半不同才
+         * 更新；相同的半字是旧 32 位 CTRL 写被 SoC 复制的结果，不更新。 */
+        if (wr_data[63:32] != wr_data[31:0])
+          g_src_q <= wr_data[63:32];
+      end else if (wr_addr == 17'h0408) begin
         g_tiles_q <= wr_data[15:0];
         g_lanes_q <= wr_data[47:32];
       end else if (wr_addr == 17'h0410) begin
@@ -991,10 +996,7 @@ module cgra_top_tiled (
         g_ti_q    <= 5'd0;
         g_li_q    <= wr_data[11:6];
         g_lbase_q <= wr_data[11:6];
-        /* 64 位 start（gather_run_lb）：高 32 位携带本次 SRC；等于低半说明
-         * 是旧的 32 位 CTRL 写被 SoC 半字复制，不更新 SRC。 */
-        if (wr_data[63:32] != wr_data[31:0])
-          g_src_q <= wr_data[63:32];
+        /* SRC 由上面的寄存器解码块统一更新（64 位 start 的高半），这里只读。 */
         g_dir_q  <= wr_data[1];
         g_gphase <= 1'b0;
         if (wr_data[1]) begin

@@ -601,7 +601,7 @@ cgra-stubs-kb: $(CGRACC_WB_KB)/.emit_stamp
 	  print("[wlkb] manifest OK: %d kernels = %s"%(len(n), ",".join(n)))'
 
 cgra-stubs-tiled: $(CGRACC_WB_KB)/.emit_stamp
-	@python3 ../../../cgracc/tools/check_stub_contract.py $(CGRACC_WB_KB)
+	@python3 ../../../cgracc/tools/check_stub_contract.py $(CGRACC_WB_KB) --allow-merged-run
 	@python3 -c 'import json,sys; m=json.load(open("$(CGRACC_WB_KB)/manifest.json")); n=[k["name"] for k in m]; \
 	  want=["crc24_parity","crc24_step","crc24_tail","crc24b_step","crc24b_tail", \
 	        "wl_llr_clip_64_blk","wl_scr_llr_64_blk","wl_scr_xor_64_blk", \

@@ -1296,23 +1296,51 @@ def render(kernels: list[dict], header: str = "kernels.h",
                 out.append("            cgracc_imem_owner = %d;" % idx)
                 out.append("        }")
                 out.append("    }")
-            out.append("    for (s = 0; s < %s_SEGMENTS; s++) {" % macro)
-            if rt_expr:
-                out.append("        if (_trip0 == 0u) continue;")
-                out.append("        if (cgracc_target_reg_write(CGRA_TARGET_BASE, 0x7Cu,")
-                out.append("                (%s_seg_loop_ctrl[s] & 0x3FFFFu)"
-                           " | ((_trip0 - 1u) << 18)))" % sym)
+            # 段可合并：无 hw_loop/运行期 trip，且段在 IMEM 行连续（下一段
+            # offset == 本段 offset + rows*PES）、拍数和 == 总行数。直线微码
+            # 下分段 run 与整段 run 等价——段边界只是软件等待点（每边界
+            # ~170 拍 run_row 调用/轮询 + 使能排空）。ldpc6 190 次 × 3 边界
+            # 实测省 5.7 万拍。契约检查器对应 --allow-merged-run。
+            # 段偏移 = 前段行数累计 × 16 槽/行（emitter emit_segments 的
+            # 打包规则），直线段天然连续；这里验证而不是假设。
+            _seg_row_v = _kernel_segments(kernels[idx])
+            _k_parts = kernels[idx].get("parts") or []
+            _seg_off_v = []
+            _acc = 0
+            for _p in _k_parts:
+                _seg_off_v.append(_acc)
+                _acc += int(_p.cycles) * 16
+            _contig = all(
+                _seg_off_v[r + 1] == _seg_off_v[r] + _seg_row_v[r] * 16
+                for r in range(len(_seg_off_v) - 1)) and (
+                    len(_seg_off_v) == len(_seg_row_v))
+            _mergeable = (not rt_expr and not hw_loop and _contig and _k_parts
+                          and sum(_seg_row_v) == _kernel_rows(kernels[idx]))
+            if _mergeable:
+                _total = sum(_seg_row_v)
+                out.append("    /* 段行连续无段间控制：合并一次 run（IMEM 基址起，")
+                out.append("       %d 拍）——段边界只是软件等待点 */" % _total)
+                out.append("    if (cgracc_target_run_row(CGRA_TARGET_BASE,")
+                out.append("            %d, %du))" % (imem_bases[idx] if imem_bases is not None else 0, _total))
+                out.append("        { cgracc_stub_err++; return %s; }" % ret_zero)
+            else:
+                out.append("    for (s = 0; s < %s_SEGMENTS; s++) {" % macro)
+                if rt_expr:
+                    out.append("        if (_trip0 == 0u) continue;")
+                    out.append("        if (cgracc_target_reg_write(CGRA_TARGET_BASE, 0x7Cu,")
+                    out.append("                (%s_seg_loop_ctrl[0] & 0x3FFFFu)"
+                               " | ((_trip0 - 1u) << 18)))" % sym)
+                    out.append("            { cgracc_stub_err++; return %s; }" % ret_zero)
+                elif hw_loop:
+                    out.append("        if (cgracc_target_reg_write(CGRA_TARGET_BASE, 0x7Cu,")
+                    out.append("                %s_seg_loop_ctrl[s]))" % sym)
+                    out.append("            { cgracc_stub_err++; return %s; }" % ret_zero)
+                out.append("        if (cgracc_target_run_row(CGRA_TARGET_BASE,")
+                out.append("                %s%s_seg_offset[s] / %s_PES, %s_seg_cycles[s]))"
+                           % (("%d + " % imem_bases[idx]) if imem_bases is not None else "",
+                              sym, macro, sym))
                 out.append("            { cgracc_stub_err++; return %s; }" % ret_zero)
-            elif hw_loop:
-                out.append("        if (cgracc_target_reg_write(CGRA_TARGET_BASE, 0x7Cu,")
-                out.append("                %s_seg_loop_ctrl[s]))" % sym)
-                out.append("            { cgracc_stub_err++; return %s; }" % ret_zero)
-            out.append("        if (cgracc_target_run_row(CGRA_TARGET_BASE,")
-            out.append("                %s%s_seg_offset[s] / %s_PES, %s_seg_cycles[s]))"
-                       % (("%d + " % imem_bases[idx]) if imem_bases is not None else "",
-                          sym, macro, sym))
-            out.append("            { cgracc_stub_err++; return %s; }" % ret_zero)
-            out.append("    }")
+                out.append("    }")
 
         if slice_mode:
             out.append("    if (!cgracc_spad_only) {")
