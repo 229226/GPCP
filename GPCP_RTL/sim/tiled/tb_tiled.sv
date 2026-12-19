@@ -141,6 +141,7 @@ module tb_tiled (
       .m_axi_rresp    (m_axi_rresp),
       .dma_start      (dma_start),
       .dma_dir        (dma_dir),
+      .dma_tgt        (1'b0),
       .dma_ram_addr   (dma_ram_addr),
       .dma_word       (dma_word),
       .dma_words      (dma_words),

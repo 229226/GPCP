@@ -172,7 +172,7 @@ module gpcp_soc #(
   logic [31:0] t_spad_wdata;
   logic        t_spad_re;
   logic [31:0] t_spad_rdata;
-  logic        t_dma_start, t_dma_dir, t_dma_busy, t_dma_done;
+  logic        t_dma_start, t_dma_dir, t_dma_tgt, t_dma_busy, t_dma_done;
   logic [31:0] t_dbg_o;
   assign dbg_cgra_o = t_dbg_o;
   logic [31:0] t_dma_ram;
@@ -270,6 +270,7 @@ module gpcp_soc #(
         .m_axi_rid      (4'd0),       .m_axi_rresp  (2'd0),
         .dma_start      (t_dma_start),
         .dma_dir        (t_dma_dir),
+        .dma_tgt        (t_dma_tgt),
         .dma_ram_addr   (t_dma_ram),
         .dma_word       (t_dma_word),
         .dma_words      (t_dma_words),
@@ -708,9 +709,9 @@ module gpcp_soc #(
   //   0x0130  W: {tile[3:0], bank, word[5:0]} SPAD word select
   //   0x0138  W: SPAD write data
   //   0x0140  R: SPAD read data
-  //   0x0150  W: DMA {start, dir, word[11:0]}
+  //   0x0150  W: DMA {start, dir, word[11:0]}（bit14=1: RAM→IMEM，word=起始行）
   //   0x0158  W: DMA RAM byte address
-  //   0x0160  W: DMA word count
+  //   0x0160  W: DMA word count（IMEM: 64-bit 槽数）
   //   0x0168  R: {dma_busy, dma_done}
   generate
   if (CGRA_TILED) begin : g_tiled_bridge
@@ -727,6 +728,7 @@ module gpcp_soc #(
     logic [5:0]  sel_spad_word;
     logic [31:0] spad_wdata;
     logic        dma_start_q, dma_dir_q;
+    logic        dma_tgt_q;
     logic [11:0] dma_word_q;
     logic [31:0] dma_ram_q;
     logic [15:0] dma_words_q;
@@ -747,6 +749,7 @@ module gpcp_soc #(
         spad_wdata    <= 32'd0;
         dma_start_q   <= 1'b0;
         dma_dir_q     <= 1'b0;
+        dma_tgt_q     <= 1'b0;
         dma_word_q    <= 12'd0;
         dma_ram_q     <= 32'd0;
         dma_words_q   <= 16'd0;
@@ -791,6 +794,7 @@ module gpcp_soc #(
                            t_spad_we <= 1'b1; end
             9'h150: begin dma_start_q <= cgra_wr_data[0];
                            dma_dir_q   <= cgra_wr_data[1];
+                           dma_tgt_q   <= cgra_wr_data[14];
                            dma_word_q  <= cgra_wr_data[13:2]; end
             9'h158: dma_ram_q   <= cgra_wr_data[31:0];
             9'h160: dma_words_q <= cgra_wr_data[15:0];
@@ -816,6 +820,7 @@ module gpcp_soc #(
     assign t_spad_wdata= spad_wdata;
     assign t_dma_start = dma_start_q;
     assign t_dma_dir   = dma_dir_q;
+    assign t_dma_tgt   = dma_tgt_q;
     assign t_dma_word  = dma_word_q;
     assign t_dma_ram   = dma_ram_q;
     assign t_dma_words = dma_words_q;
@@ -825,7 +830,8 @@ module gpcp_soc #(
     assign t_dbg_waddr = 5'd0; assign t_dbg_wdata = 32'd0; assign t_dbg_raddr = 5'd0;
     assign t_spad_we = 1'b0; assign t_spad_tile = 4'd0; assign t_spad_bank = 1'b0;
     assign t_spad_word = 6'd0; assign t_spad_wdata = 32'd0; assign t_spad_re = 1'b0;
-    assign t_dma_start = 1'b0; assign t_dma_dir = 1'b0; assign t_dma_word = 12'd0;
+    assign t_dma_start = 1'b0; assign t_dma_dir = 1'b0; assign t_dma_tgt = 1'b0;
+    assign t_dma_word = 12'd0;
     assign t_dma_ram = 32'd0; assign t_dma_words = 16'd0;
   end
   endgenerate

@@ -78,9 +78,10 @@ module cgra_top_tiled (
     // Copy engine descriptor (level-sensitive start; busy/done handshake).
     input  logic        dma_start,
     input  logic        dma_dir,        // 0 = RAM->SPAD, 1 = SPAD->RAM
+    input  logic        dma_tgt,        // 0 = SPAD, 1 = IMEM (RAM->IMEM program load)
     input  logic [31:0] dma_ram_addr,   // byte address in SoC RAM
-    input  logic [11:0] dma_word,       // flat SPAD word index (tile*128 + bank*64 + word)
-    input  logic [15:0] dma_words,      // number of 32-bit words
+    input  logic [11:0] dma_word,       // flat SPAD word index (或 IMEM 起始行 when dma_tgt=1)
+    input  logic [15:0] dma_words,      // number of 32-bit words (IMEM: 64-bit slots)
     output logic        dma_busy,
     output logic        dma_done
 );
@@ -101,7 +102,7 @@ module cgra_top_tiled (
   // Write strobes resolved at the top level: comparing a 4-bit tile index
   // against a generate-loop expression is fragile across frontends, so the
   // one-hot vectors are built here and each tile only reads its own bit.
-  logic [15:0] dma_we_oh, mmio_we_oh, imem_we_oh, dbg_we_oh;
+  logic [15:0] dma_we_oh, mmio_we_oh, imem_we_oh, dbg_we_oh, dma_imem_we_oh;
   logic [N-1:0][N-1:0] tile_run;
   logic        jump_any;
   logic        step_en;
@@ -335,7 +336,7 @@ module cgra_top_tiled (
            (dma_state == DMA_RD_DATA && !m_axi_rvalid) ||
            (dma_state == DMA_WR_DATA && m_axi_wvalid && !m_axi_wready)))
         perf_state_dma_wait <= perf_state_dma_wait + 32'd1;
-      if (host_imem_we)
+      if (host_imem_we || dma_imem_we)
         perf_imem_writes <= perf_imem_writes + 32'd1;
       if (host_spad_we)
         perf_mmio_spad_wr <= perf_mmio_spad_wr + 32'd1;
@@ -354,6 +355,13 @@ module cgra_top_tiled (
   logic [5:0]  host_dma_word;
   logic [31:0] host_dma_data;
 
+  // DMA write port into the per-tile IMEMs (RAM -> IMEM program load).
+  // 一个 64-bit beat 写一个 IMEM 槽：beat k 落在 tile k%16、row base+k/16。
+  logic        dma_imem_we;
+  logic [3:0]  dma_imem_tile;
+  logic [8:0]  dma_imem_addr;
+  logic [63:0] dma_imem_data;
+
   // DMA read port into the private SPAD arrays (SPAD -> RAM direction).
   logic [11:0] dma_rd_word;    // flat word the engine wants to read
   logic [31:0] dma_rd_data;
@@ -371,10 +379,12 @@ module cgra_top_tiled (
     mmio_we_oh = 16'd0;
     imem_we_oh = 16'd0;
     dbg_we_oh  = 16'd0;
+    dma_imem_we_oh = 16'd0;
     if (host_dma_we)   dma_we_oh[host_dma_tile]   = 1'b1;
     if (host_spad_we)  mmio_we_oh[host_spad_tile] = 1'b1;
     if (host_imem_we)  imem_we_oh[host_imem_tile] = 1'b1;
     if (host_dbg_we)   dbg_we_oh[host_dbg_tile]   = 1'b1;
+    if (dma_imem_we)   dma_imem_we_oh[dma_imem_tile] = 1'b1;
   end
   // Simulation observability: pack the copy-engine state so the SoC testbench
   // can print it without reaching into hierarchy.
@@ -522,11 +532,13 @@ module cgra_top_tiled (
   assign m_axi_arprot  = AX_PROT;
 
   logic [31:0] dma_ram_q;      // next RAM byte address
-  logic [11:0] dma_word_q;     // next flat SPAD word
-  logic [15:0] dma_left_q;     // words still to move
+  logic [11:0] dma_word_q;     // next flat SPAD word（dma_tgt=1 时保持为 IMEM 起始行）
+  logic [15:0] dma_left_q;     // words still to move（IMEM: 64-bit 槽数）
   logic        dma_dir_q;      // 0 = RAM->SPAD, 1 = SPAD->RAM
+  logic        dma_tgt_q;      // 0 = SPAD, 1 = IMEM
   logic [8:0]  dma_len_q;      // beats in the current burst
   logic [8:0]  dma_beat_q;     // beats already handshaked in this burst
+  logic [15:0] dma_slot_q;     // IMEM: 已写的槽序号（跨 burst 连续，不随 burst 清零）
 
   assign dma_busy = (dma_state != DMA_IDLE);
   assign dma_done = dma_done_q;
@@ -551,7 +563,8 @@ module cgra_top_tiled (
   // derived from local state only, never from the peer's RVALID.
   logic skid_room;
   assign skid_room    = (skid_cnt <= 4'd4);
-  assign dma_rready = (dma_state == DMA_RD_DATA) && skid_room;
+  // IMEM 目标按 64-bit 槽直写，不经过 skid（每 beat 就是一个槽）。
+  assign dma_rready = (dma_state == DMA_RD_DATA) && (dma_tgt_q || skid_room);
 
   // ---------------- write path pack buffer ----------------
   // SPAD is read one word per cycle; two words are packed into each 64-bit beat.
@@ -572,8 +585,10 @@ module cgra_top_tiled (
     logic [15:0] to4k, words, beats;
     to4k  = (16'd4096 - {4'b0, dma_ram_q[11:0]}) >> 3;
     words = dma_left_q;
-    // ceil(words / 2): a beat carries two words, the last one may be half
-    beats = (words + 16'd1) >> 1;
+    if (dma_tgt_q)
+      beats = words;                    // IMEM: 每个 beat 搬一个 64-bit 槽
+    else
+      beats = (words + 16'd1) >> 1;     // SPAD: 每 beat 两个字
     if (beats > 16'd32) beats = 16'd32;
     if (beats > to4k)   beats = to4k;
     if (beats == 16'd0) beats = 16'd1;
@@ -607,9 +622,15 @@ module cgra_top_tiled (
       dma_word_q   <= 12'd0;
       dma_left_q   <= 16'd0;
       dma_dir_q    <= 1'b0;
+      dma_tgt_q    <= 1'b0;
       dma_len_q    <= 9'd0;
       dma_beat_q   <= 9'd0;
+      dma_slot_q   <= 16'd0;
       dma_done_q   <= 1'b0;
+      dma_imem_we  <= 1'b0;
+      dma_imem_tile<= 4'd0;
+      dma_imem_addr<= 9'd0;
+      dma_imem_data<= 64'd0;
       dma_wr_word_q<= 12'd0;
       dma_rd_addr_q<= 12'd0;
       skid_wr      <= 4'd0;
@@ -631,6 +652,7 @@ module cgra_top_tiled (
       dma_araddr <= 32'd0;
       dma_arlen  <= 8'd0;
     end else begin
+      dma_imem_we <= 1'b0;
       // ---- skid buffer drain (one word per cycle into the SPAD) ----
       // Skipped on the start cycle so the load below is not overwritten.
       if (skid_drain && !(dma_start && (dma_state == DMA_IDLE))) begin
@@ -645,8 +667,10 @@ module cgra_top_tiled (
         dma_wr_word_q <= dma_word;   // load here, next to dma_word_q
         dma_left_q  <= dma_words;
         dma_dir_q   <= dma_dir;
+        dma_tgt_q   <= dma_tgt;
         dma_done_q  <= 1'b0;
         dma_beat_q  <= 9'd0;
+        dma_slot_q  <= 16'd0;
         skid_wr     <= 4'd0;
         skid_rd     <= 4'd0;
         skid_cnt    <= 4'd0;
@@ -677,31 +701,48 @@ module cgra_top_tiled (
           // ---------------- R ----------------
           DMA_RD_DATA: begin
             if (m_axi_rvalid && dma_rready) begin
-              // Both halves of the beat enter the skid buffer in one cycle; the
-              // drain logic above removes one per cycle, so the buffer absorbs
-              // the 2:1 rate difference.
-              // wrap the second slot explicitly: skid_wr=7 must fold to 0
-              skid_mem[skid_wr[2:0]]                    <= m_axi_rdata[31:0];
-              skid_mem[(skid_wr[2:0] + 3'd1) & 3'd7]    <= m_axi_rdata[63:32];
-              skid_wr   <= skid_wr + 4'd2;
-              // push adds two words; if the drain also fired this cycle, its
-              // decrement must be folded in because this assignment wins.
-              skid_cnt  <= skid_cnt + 4'd2 - (skid_drain ? 4'd1 : 4'd0);
-              dma_beat_q<= dma_beat_q + 9'd1;
-              // RLAST is authoritative for the end of the burst.
+              dma_beat_q <= dma_beat_q + 9'd1;
               if (m_axi_rlast) begin
                 logic [15:0] moved;
-                moved = {7'd0, dma_len_q} << 1;   // words in this burst
+                moved = dma_tgt_q ? {7'd0, dma_len_q}
+                                  : ({7'd0, dma_len_q} << 1);
                 dma_ram_q <= dma_ram_q + ({23'd0, dma_len_q} << 3);
                 if (dma_left_q <= moved) begin
                   dma_left_q <= 16'd0;
-                  // the skid buffer may still hold the last beat's words: drain
-                  // them before the host is told the transfer is complete
-                  dma_state  <= DMA_RD_DRAIN;
+                  if (dma_tgt_q) begin
+                    // IMEM 直写没有 skid 缓冲，最后一拍写完即可报完成。
+                    dma_state  <= DMA_IDLE;
+                    dma_done_q <= 1'b1;
+                  end else begin
+                    // the skid buffer may still hold the last beat's words: drain
+                    // them before the host is told the transfer is complete
+                    dma_state  <= DMA_RD_DRAIN;
+                  end
                 end else begin
                   dma_left_q <= dma_left_q - moved;
                   dma_state  <= DMA_RD_REQ;
                 end
+              end
+              if (dma_tgt_q) begin
+                // 一个 64-bit beat 直接写一个 IMEM 槽：槽 k -> tile k%16,
+                // row = 起始行 + k/16（与 MMIO 自动推进的槽序一致）。
+                // 槽序号必须跨 burst 连续（dma_beat_q 每个 burst 会清零）。
+                dma_imem_we   <= 1'b1;
+                dma_imem_tile <= dma_slot_q[3:0];
+                dma_imem_addr <= dma_word_q[8:0] + dma_slot_q[15:4];
+                dma_imem_data <= m_axi_rdata;
+                dma_slot_q    <= dma_slot_q + 16'd1;
+              end else begin
+                // Both halves of the beat enter the skid buffer in one cycle; the
+                // drain logic above removes one per cycle, so the buffer absorbs
+                // the 2:1 rate difference.
+                // wrap the second slot explicitly: skid_wr=7 must fold to 0
+                skid_mem[skid_wr[2:0]]                    <= m_axi_rdata[31:0];
+                skid_mem[(skid_wr[2:0] + 3'd1) & 3'd7]    <= m_axi_rdata[63:32];
+                skid_wr   <= skid_wr + 4'd2;
+                // push adds two words; if the drain also fired this cycle, its
+                // decrement must be folded in because this assignment wins.
+                skid_cnt  <= skid_cnt + 4'd2 - (skid_drain ? 4'd1 : 4'd0);
               end
             end
           end
@@ -1217,9 +1258,11 @@ module cgra_top_tiled (
         logic        imem_we;
         logic [8:0]  imem_waddr;
         logic [63:0] imem_wdata;
-        assign imem_we    = imem_we_oh[ti*N+tj];
-        assign imem_waddr = host_imem_addr;
-        assign imem_wdata = host_imem_data;
+        /* 两个写源：主机 MMIO 槽写、拷贝引擎 RAM→IMEM 装载。同一拍只会有
+         * 一个有效（HAL 串行调用），主机优先。 */
+        assign imem_we    = imem_we_oh[ti*N+tj] | dma_imem_we_oh[ti*N+tj];
+        assign imem_waddr = imem_we_oh[ti*N+tj] ? host_imem_addr : dma_imem_addr;
+        assign imem_wdata = imem_we_oh[ti*N+tj] ? host_imem_data : dma_imem_data;
         // Fetch only while the array is busy.  When a run ends `pc_q` freezes
         // at an arbitrary row and the old code kept re-reading `imem[pc_q]`
         // into `inst_q` forever.  If that leftover row happens to be an ST,

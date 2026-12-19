@@ -8,7 +8,8 @@
  *   0x0130 W {tile[3:0], bank, word[5:0]}  SPAD 字选择
  *   0x0138 W 32-bit SPAD 写数据
  *   0x0240 R 32-bit SPAD 读数据（bank 输出寄存，需要一次哑读再读）
- *   0x0150/0x0158/0x0160/0x0268 线性 DMA（RAM <-> 平坦 SPAD 字）
+ *   0x0150/0x0158/0x0160/0x0268 线性 DMA（RAM <-> 平坦 SPAD 字；0x0150 bit14=1
+ *                              时改为 RAM -> IMEM，word 字段复用为起始行）
  *   0x0000/0x0004 控制/状态（与共享 top 同布局）
  *
  * 编译器生成的 tiled 桩按“平坦字地址 = tile*128 + local”调用 upload/download
@@ -45,6 +46,11 @@
 #define T_SPAD_WORDS     (CGRACC_TILED_TILES * CGRACC_TILED_WORDS_PER_TILE)
 #define T_DMA_DONE       (1u << 0)
 #define T_DMA_BUSY       (1u << 1)
+/* 0x0150 bit14：目标选择。0 = 平坦 SPAD（旧行为），1 = per-tile IMEM。
+ * IMEM 模式下 0x0150 的 word[13:2] 复用为起始行号，0x0160 的“字数”是
+ * 64-bit 槽数；拷贝引擎把一个 AXI beat 直接写成一个 IMEM 槽（beat k →
+ * tile k%16、row base+k/16），与 MMIO 自动推进的槽序完全一致。 */
+#define T_DMA_TGT_IMEM   (1u << 14)
 
 /* 逐字 MMIO 与硬件拷贝引擎的分界：小传输（CRC 的 1~2 字）走 MMIO 省去
  * 一次配置/等待；大传输走 DMA（实测 128 字：上行 185 拍 vs MMIO 约 1.2k，
@@ -54,6 +60,11 @@
 #endif
 #ifndef CGRACC_TILED_MMIO_DOWN_WORDS
 #define CGRACC_TILED_MMIO_DOWN_WORDS 4u
+#endif
+/* IMEM 装载至少这么多 64-bit 槽才走拷贝引擎；小段保持 MMIO 自动推进
+ * （小传输的 DMA 启动/确认开销和逐槽写差不多）。 */
+#ifndef CGRACC_TILED_DMA_IMEM_WORDS
+#define CGRACC_TILED_DMA_IMEM_WORDS 32u
 #endif
 
 /* ---- 可选运行统计（-DCGRACC_TILED_STATS 打开；默认不编译，零开销）----
@@ -121,31 +132,22 @@ static inline uint32_t t_spad_get(uintptr_t base, uint32_t word)
     return gpcp_cgra_read(base, TREG_SPAD_RDATA);
 }
 
-/* 一次线性搬运（RAM <-> 平坦 SPAD 字）：RAM 地址必须 8 字节对齐（拷贝引擎
- * 按 64-bit beat 走 AXI），spad_word 是平坦字索引（tile*128 + local），
- * 允许跨 tile 边界；word 字段 12 位、总 SPAD 2048 字。 */
-static int t_dma_run(uintptr_t base, uintptr_t ram, uint32_t spad_word,
-                     uint32_t words, uint32_t dir_out)
+/* 配置新传输前先等上一笔结束（start 只有 IDLE 时生效，忙时写会被忽略）。 */
+static int t_dma_wait_idle(uintptr_t base)
 {
-    uint32_t g;
-
-    if (words == 0u)
-        return 0;
-    if ((ram & 7u) != 0u)
-        return -1;
-    if (spad_word >= T_SPAD_WORDS || words > T_SPAD_WORDS - spad_word)
-        return -1;
-    /* 等上一次传输结束（start 只有 IDLE 时生效，忙时写会被忽略）。 */
-    g = 0;
+    uint32_t g = 0;
     while (gpcp_cgra_read(base, TREG_DMA_STAT) & T_DMA_BUSY) {
         if (++g > 200000u)
             return -1;
     }
-    gpcp_cgra_write(base, TREG_DMA_RAM, (uint32_t)ram);
-    gpcp_cgra_write(base, TREG_DMA_LEN, words);
-    gpcp_cgra_write(base, TREG_DMA_CTRL,
-                    ((spad_word & 0xFFFu) << 2) | ((dir_out & 1u) << 1) | 1u);
-    t_fence();
+    return 0;
+}
+
+/* 等一次拷贝引擎传输完成（写 CTRL 之后调用）。 */
+static int t_dma_wait_done(uintptr_t base)
+{
+    uint32_t g;
+
     /* 先确认本次 start 生效（BUSY 置位 或 旧 done 被清），否则上一次留下
      * 的 done=1 会被错当成本次完成。
      *
@@ -173,6 +175,52 @@ static int t_dma_run(uintptr_t base, uintptr_t ram, uint32_t spad_word,
         if (++g > 200000u)
             return -1;
     }
+}
+
+/* 一次线性搬运（RAM <-> 平坦 SPAD 字）：RAM 地址必须 8 字节对齐（拷贝引擎
+ * 按 64-bit beat 走 AXI），spad_word 是平坦字索引（tile*128 + local），
+ * 允许跨 tile 边界；word 字段 12 位、总 SPAD 2048 字。 */
+static int t_dma_run(uintptr_t base, uintptr_t ram, uint32_t spad_word,
+                     uint32_t words, uint32_t dir_out)
+{
+    if (words == 0u)
+        return 0;
+    if ((ram & 7u) != 0u)
+        return -1;
+    if (spad_word >= T_SPAD_WORDS || words > T_SPAD_WORDS - spad_word)
+        return -1;
+    if (t_dma_wait_idle(base))
+        return -1;
+    gpcp_cgra_write(base, TREG_DMA_RAM, (uint32_t)ram);
+    gpcp_cgra_write(base, TREG_DMA_LEN, words);
+    gpcp_cgra_write(base, TREG_DMA_CTRL,
+                    ((spad_word & 0xFFFu) << 2) | ((dir_out & 1u) << 1) | 1u);
+    t_fence();
+    return t_dma_wait_done(base);
+}
+
+/* RAM -> IMEM 批量装载：words 个 64-bit 槽，起始行 start_row（0..511）。
+ * 拷贝引擎读 AXI 64-bit beat，直接写 tile k%16 / row start_row+k/16 的
+ * IMEM 槽；HAL 只需一次配置，不再逐槽写 0x108。 */
+static int t_dma_imem_run(uintptr_t base, uintptr_t ram, uint32_t start_row,
+                          uint32_t words)
+{
+    if (words == 0u)
+        return 0;
+    if ((ram & 7u) != 0u)
+        return -1;
+    if (start_row > 0x1FFu)
+        return -1;
+    if (words > T_IMEM_WORDS || (uint64_t)start_row * 16u + words > T_IMEM_WORDS)
+        return -1;
+    if (t_dma_wait_idle(base))
+        return -1;
+    gpcp_cgra_write(base, TREG_DMA_RAM, (uint32_t)ram);
+    gpcp_cgra_write(base, TREG_DMA_LEN, words);
+    gpcp_cgra_write(base, TREG_DMA_CTRL,
+                    ((start_row & 0x3FFu) << 2) | T_DMA_TGT_IMEM | 1u);
+    t_fence();
+    return t_dma_wait_done(base);
 }
 
 static int t_upload_impl(uintptr_t base, uint32_t spad_word,
@@ -237,6 +285,10 @@ static int t_load_segment_impl(uintptr_t base, const uint64_t *seg,
         t_fence();
         return 0;
     }
+    /* 大段交给拷贝引擎直接 RAM→IMEM（一个 AXI beat 一个槽）；小段仍走
+     * MMIO 自动推进（省一次 DMA 配置/握手）。 */
+    if (words >= CGRACC_TILED_DMA_IMEM_WORDS && ((uintptr_t)seg & 7u) == 0u)
+        return t_dma_imem_run(base, (uintptr_t)seg, word_offset >> 4, words);
     /* 写一次 SEL 指向首槽（tile 0, row=word_offset/16），之后连续写 DATA64：
      * 硬件每收一个槽自动 tile++（满 16 个换下一 row），MMIO 写减半。 */
     gpcp_cgra_write(base, TREG_IMEM_SEL, (word_offset >> 4) & 0x1FFu);
