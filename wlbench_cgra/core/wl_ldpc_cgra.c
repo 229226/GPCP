@@ -19,6 +19,49 @@
 #include "wl_ldpc_bg2.h"
 #include "wl_ldpc_lanes.h"
 
+#ifdef WL_LDPC_PROFILE
+/* 分阶段 rdcycle 打点（仅 profile 构建；正式构建无任何额外指令）。
+ * 桶：0=层内 host（地址计算/循环/表索引）
+ *     1=AGU lane 表装载  2=gather 等待  3=阵列 kernel 等待  4=scatter 等待
+ *     5=decode 层外 host（LLR 拷贝/硬判决/dcache flush） */
+static inline uint32_t wl_prof_rd(void)
+{
+    uint32_t x;
+    __asm__ __volatile__("rdcycle %0" : "=r"(x));
+    return x;
+}
+#define WL_PROF_N 8
+static uint32_t wl_prof[WL_PROF_N];
+void wl_ldpc_cgra_prof_reset(void)
+{
+    int i;
+    for (i = 0; i < WL_PROF_N; i++) wl_prof[i] = 0u;
+}
+uint32_t wl_ldpc_cgra_prof_get(unsigned i)
+{
+    return i < WL_PROF_N ? wl_prof[i] : 0u;
+}
+#define WL_PROF_START() \
+    uint32_t _t_all = wl_prof_rd(), _t0; \
+    uint32_t _t_load = 0u, _t_gath = 0u, _t_kern = 0u, _t_scat = 0u
+#define WL_PROF_BEG()   (_t0 = wl_prof_rd())
+#define WL_PROF_ADD(v)  ((v) += (wl_prof_rd() - _t0))
+#define WL_PROF_END() \
+    do { \
+        uint32_t _tot = wl_prof_rd() - _t_all; \
+        wl_prof[0] += _tot - (_t_load + _t_gath + _t_kern + _t_scat); \
+        wl_prof[1] += _t_load; \
+        wl_prof[2] += _t_gath; \
+        wl_prof[3] += _t_kern; \
+        wl_prof[4] += _t_scat; \
+    } while (0)
+#else
+#define WL_PROF_START() do { } while (0)
+#define WL_PROF_BEG()   do { } while (0)
+#define WL_PROF_ADD(v)  do { } while (0)
+#define WL_PROF_END()   do { } while (0)
+#endif
+
 
 WL_STATIC_ASSERT(WL_LDPC_CGRA_MB == WL_BG2_ROWS, "BG2 行块数不一致");
 WL_STATIC_ASSERT(WL_LDPC_CGRA_ZC == WL_BG2_Z, "提升因子不一致");
@@ -570,6 +613,8 @@ static void wl_tiled_layer(int li, const wl_tiled_layer_t *L, int32_t *post,
     const int need_msg_out = (!skip_msg_out);
     int c;
 
+    WL_PROF_START();
+    WL_PROF_BEG();
     wl_agu_shape(6u);
     /* msg 表只依赖 zero/deg（同 deg 各层内容一致）：缓存已装表，避免每层重写
      * 6 条 lane（每层 6 条 × 12 拍）。大层会改 lane 0..deg-1，那里会失效。 */
@@ -582,6 +627,7 @@ static void wl_tiled_layer(int li, const wl_tiled_layer_t *L, int32_t *post,
     }
     for (c = 0; c < 4; c++)
         wl_agu_load(6u + (uint32_t)(c * 6), g_small_post[li][c], 6u);
+    WL_PROF_ADD(_t_load);
 
     for (c = 0; c < 5; c++) {
         const uint32_t pb = (c == 0 || c == 4) ? 6u : 6u + (uint32_t)(c * 6);
@@ -590,11 +636,16 @@ static void wl_tiled_layer(int li, const wl_tiled_layer_t *L, int32_t *post,
         if (c == 4)
             wl_agu_load(6u, g_small_post[li][4], 6u);
         /* gather msg（首迭代 const 0）→ gather post → 核 → scatter post */
+        WL_PROF_BEG();
         wl_agu_tstep(deg, 0u);
         wl_agu_run(0, 0u, msrc);
         wl_agu_tstep(1u, 80u);
         wl_agu_run(0, pb, post_src);
+        WL_PROF_ADD(_t_gath);
+        WL_PROF_BEG();
         wl_tslice_ldpc6_spad();
+        WL_PROF_ADD(_t_kern);
+        WL_PROF_BEG();
         wl_agu_run(1, pb, post_src);
         if (need_msg_out) {
             /* 首迭代 gather 用全 0 表；写回要换成真表（padding 为 const）。 */
@@ -609,7 +660,9 @@ static void wl_tiled_layer(int li, const wl_tiled_layer_t *L, int32_t *post,
                 g_small_msg_id = 0;
             }
         }
+        WL_PROF_ADD(_t_scat);
     }
+    WL_PROF_END();
 }
 
 extern void wl_tslice_ldpcst4_spad(void);
@@ -640,18 +693,26 @@ static void wl_tiled_layer_big(int li, const wl_tiled_layer_t *L, int32_t *post,
     const uint32_t msg_lb = 16u;
     int c;
 
+    WL_PROF_START();
+    WL_PROF_BEG();
     g_small_msg_id = -1;      /* 大层重写 lane 0..deg-1（post 表），小层缓存失效 */
     wl_agu_shape((uint32_t)deg);
     wl_agu_load(msg_lb, zero_msg ? g_big_msgz[li] : g_big_msg[li],
                 (uint32_t)deg);
+    WL_PROF_ADD(_t_load);
     for (c = 0; c < 5; c++) {
         const uint32_t msrc =
             msg_src + 4u * (uint32_t)(L->lbase + c * 16 * deg);
+        WL_PROF_BEG();
         wl_agu_load(0u, g_big_post[li][c], (uint32_t)deg);
+        WL_PROF_ADD(_t_load);
+        WL_PROF_BEG();
         wl_agu_tstep((uint32_t)deg, 0u);
         wl_agu_run(0, msg_lb, msrc);
         wl_agu_tstep(1u, 80u);
         wl_agu_run(0, 0u, post_src);
+        WL_PROF_ADD(_t_gath);
+        WL_PROF_BEG();
         wl_tslice_ldpcst4_spad();
         wl_tslice_ldpcst4_b_spad();
         if (deg > 8)
@@ -663,6 +724,8 @@ static void wl_tiled_layer_big(int li, const wl_tiled_layer_t *L, int32_t *post,
         wl_tslice_ldpcap4_b_spad();
         if (deg > 8)
             wl_tslice_ldpcap2_c_spad();
+        WL_PROF_ADD(_t_kern);
+        WL_PROF_BEG();
         wl_agu_run(1, 0u, post_src);
         if (!skip_msg_out) {
             if (zero_msg)
@@ -672,7 +735,9 @@ static void wl_tiled_layer_big(int li, const wl_tiled_layer_t *L, int32_t *post,
             if (zero_msg)
                 wl_agu_load(msg_lb, g_big_msgz[li], (uint32_t)deg);
         }
+        WL_PROF_ADD(_t_scat);
     }
+    WL_PROF_END();
 }
 
 /* 调试/验证入口：在 RTL 上跑一个 tiled 层的切片核路径（与宏版逐位对比用）。 */
@@ -693,6 +758,10 @@ int wl_ldpc_decode_cgra(const int32_t *llr, int max_iter, uint8_t *cw)
 {
     const wl_q16 scale = (wl_q16)WL_LDPC_CGRA_SCALE_Q16;
     int iter, v, ok = 0;
+#ifdef WL_LDPC_PROFILE
+    uint32_t _t_fn = wl_prof_rd();
+    uint32_t _t_layers = 0u;
+#endif
     (void)scale;    /* 共享构建走宏版用 scale；tiled 切片核自带归一化 */
 
     if (max_iter < 1)
@@ -724,12 +793,18 @@ int wl_ldpc_decode_cgra(const int32_t *llr, int max_iter, uint8_t *cw)
             int zero_msg = (iter == 0);
             int skip_msg_out = (max_iter == 1);
             for (L = 0; L < WL_LDPC_CGRA_MB; L++) {
+#ifdef WL_LDPC_PROFILE
+                uint32_t _tL = wl_prof_rd();
+#endif
                 if (g_tiled_layers[L].deg <= 6)
                     wl_tiled_layer(L, &g_tiled_layers[L], g_post_cgra,
                                    g_msg_cgra, zero_msg, skip_msg_out);
                 else
                     wl_tiled_layer_big(L, &g_tiled_layers[L], g_post_cgra,
                                        g_msg_cgra, zero_msg, skip_msg_out);
+#ifdef WL_LDPC_PROFILE
+                _t_layers += wl_prof_rd() - _tL;
+#endif
             }
         }
 #else
@@ -777,6 +852,9 @@ int wl_ldpc_decode_cgra(const int32_t *llr, int max_iter, uint8_t *cw)
             break;
         }
     }
+#ifdef WL_LDPC_PROFILE
+    wl_prof[5] += (wl_prof_rd() - _t_fn) - _t_layers;
+#endif
     return ok ? iter : max_iter;
 }
 

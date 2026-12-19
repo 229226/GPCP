@@ -199,3 +199,25 @@ nangate45（pre-layout；逻辑面积不含存储宏；OpenSTA 2 ns）：
   （同频周期比）——全流程加速比的瓶颈在 host 编排，不在阵列算力。
 - 复现：`make -C GPCP_RTL/sim/soc run-wlbench-ldpc-cpu`（纯 CPU 对照）与
   `run-wlbench-ldpc-perf`（CGRA）。
+
+## 2026-12-20：LDPC 分阶段 profile（rdcycle 打点）
+
+`wlbench_ldpc_prof.c` + `-DWL_LDPC_PROFILE=1`（独立 `BUILD=build/sw_ldpc_prof`，
+不污染正式产物；打点版总 316,581 拍 vs 正常 310,773，差 ~1.9% 为 rdcycle 开销）：
+
+| 阶段 | 拍数 | 占比 |
+|---|---:|---:|
+| gather（AGU gather 等待） | 89,233 | 28.2% |
+| 阵列 kernel 等待 | 88,456 | 27.9% |
+| scatter（AGU scatter 等待） | 67,620 | 21.4% |
+| 层外 host（LLR 拷贝/硬判决/dcache flush） | 36,045 | 11.4% |
+| AGU lane 表装载 | 16,180 | 5.1% |
+| 层内 host（地址计算/循环） | 14,630 | 4.6% |
+
+- **AGU 搬运（gather + scatter）= 156.9k 拍（49.5%）是第一瓶颈**；阵列 kernel
+  等待 88.5k（其中 array_busy 38.7k，320 次调用的启动/轮询开销约 50k）。
+- host C 代码实际只有约 51k 拍（层内 + 层外，16%）；此前按 HAL 账本推断的
+  “CPU 83.5%”主要是 CPU 在轮询等待 AGU/阵列，不是纯计算。
+- 下一步优先级：AGU 流水化 / 合并 burst（-50~80k）→ 减少 run 次数 / 桩开销
+  （-30k）→ 层外 host（-20k）→ 微码 LD/ST（-5~10k）。
+- 复现：`make -C GPCP_RTL/sim/soc run-wlbench-ldpc-prof`。

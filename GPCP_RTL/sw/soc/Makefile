@@ -1211,6 +1211,10 @@ endif
 ifeq ($(WCC_TILED),1)
 WCC_CFLAGS += -DWL_CGRA_TILED=1
 endif
+# LDPC 分阶段 profile：仅 profile 构建加打点（独立 BUILD 目录使用，不污染正式性能）。
+ifeq ($(WL_LDPC_PROFILE),1)
+WCC_CFLAGS += -DWL_LDPC_PROFILE=1
+endif
 
 # 弱化名单 = emit 的 5 个 CRC（从 partition.mk 读，不硬编码）+ 2 个清零原语。
 # 链路里同名强符号来自 wl_fast_zero.o / wb_cgra_soc 的 host_stubs.o；如果
@@ -1355,3 +1359,24 @@ $(LDPC_CPU_BIN): $(LDPC_CPU_ELF)
 
 .PHONY: wlbench_ldpc_cpu
 wlbench_ldpc_cpu: $(LDPC_CPU_BIN)
+
+# ---- LDPC 分阶段 profile 基准（wlbench_ldpc_prof.c + -DWL_LDPC_PROFILE）----
+LDPC_PROF_OBJ := $(BUILD)/wlbench_ldpc_prof.o
+LDPC_PROF_ELF := $(BUILD)/wlbench_ldpc_prof.elf
+LDPC_PROF_BIN := $(BUILD)/wlbench_ldpc_prof.bin
+
+$(LDPC_PROF_OBJ): $(BENCH)/wlbench_ldpc_prof.c $(WCC_FLAGS_STAMP)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) -c $< -o $@
+
+$(LDPC_PROF_ELF): start.S link_wlbench.ld $(LDPC_PROF_OBJ) $(WCC_CHAIN_OBJ) \
+                  $(WCC_STUB_OBJ) $(WCC_RUNTIME_OBJ) $(BUILD)/wl_fast_zero.o
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(LDFLAGS_WB) start.S \
+	    $(LDPC_PROF_OBJ) $(WCC_CHAIN_OBJ) $(WCC_STUB_OBJ) \
+	    $(WCC_RUNTIME_OBJ) $(BUILD)/wl_fast_zero.o -o $@
+
+$(LDPC_PROF_BIN): $(LDPC_PROF_ELF)
+	env -u LD_LIBRARY_PATH $(OBJCOPY) -O binary $< $@
+	@ls -l $@
+
+.PHONY: wlbench_ldpc_prof
+wlbench_ldpc_prof: $(LDPC_PROF_BIN)

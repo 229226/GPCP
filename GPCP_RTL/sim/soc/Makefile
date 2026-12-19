@@ -1291,12 +1291,22 @@ run-wlbench-ldpc-cpu:
 	    --results 0x81E00000 --nwords 8 \
 	    --max-cycles 100000000 \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_ldpc_cpu_dump.txt
-	@python3 - <<'PY'
-import re, pathlib
-p = pathlib.Path("$(ROOT)/$(WCC_TILED_OBJ)/wlbench_ldpc_cpu_dump.txt")
-words = [int(x, 16) for x in re.findall(r'0x[0-9a-fA-F]+', p.read_text())]
-print(f"CPU LDPC decode: cycles={words[0]:,}  iters={words[1]}  magic=0x{words[2]:04X}")
-PY
+	@python3 $(ROOT)/tools/checks/parse_ldpc_cpu.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_ldpc_cpu_dump.txt
+
+# ---- LDPC 分阶段 profile（host / AGU load / gather / kernel / scatter）----
+.PHONY: run-wlbench-ldpc-prof
+run-wlbench-ldpc-prof:
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_ldpc_prof WCC_TILED=1 WL_BSS_CLEAR=0 WL_LDPC_PROFILE=1 \
+	    wlbench_ldpc_prof
+	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	    --load $(ROOT)/build/sw_ldpc_prof/wlbench_ldpc_prof.bin@0x80000000 \
+	    --results 0x81E00000 --nwords 16 \
+	    --max-cycles 30000000 \
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_ldpc_prof_dump.txt
+	@python3 $(ROOT)/tools/checks/parse_ldpc_prof.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_ldpc_prof_dump.txt
 
 # ---- smoke-ops：通信算法 smoke（PSS/SSS）----------------------------------
 # 只保留通信算法门（run-sync=PSS 相关、run-sss=SSS 相关）。非通信基础门
