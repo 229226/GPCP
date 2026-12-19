@@ -813,11 +813,15 @@ int wl_ldpc_decode_cgra(const int32_t *llr, int max_iter, uint8_t *cw)
     if ((((uintptr_t)llr | (uintptr_t)g_post_cgra) & 7u) == 0u) {
         const uint64_t *s8 = (const uint64_t *)(uintptr_t)llr;
         uint64_t *d8 = (uint64_t *)(uintptr_t)g_post_cgra;
-        for (v = 0; v < WL_LDPC_CGRA_N / 2; v += 4) {
-            d8[v] = s8[v];
-            d8[v + 1] = s8[v + 1];
-            d8[v + 2] = s8[v + 2];
-            d8[v + 3] = s8[v + 3];
+        for (v = 0; v < WL_LDPC_CGRA_N / 2; v += 16) {
+            d8[v] = s8[v];       d8[v + 1] = s8[v + 1];
+            d8[v + 2] = s8[v + 2]; d8[v + 3] = s8[v + 3];
+            d8[v + 4] = s8[v + 4]; d8[v + 5] = s8[v + 5];
+            d8[v + 6] = s8[v + 6]; d8[v + 7] = s8[v + 7];
+            d8[v + 8] = s8[v + 8]; d8[v + 9] = s8[v + 9];
+            d8[v + 10] = s8[v + 10]; d8[v + 11] = s8[v + 11];
+            d8[v + 12] = s8[v + 12]; d8[v + 13] = s8[v + 13];
+            d8[v + 14] = s8[v + 14]; d8[v + 15] = s8[v + 15];
         }
     } else {
         for (v = 0; v < WL_LDPC_CGRA_N; v++)

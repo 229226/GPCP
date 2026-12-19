@@ -288,3 +288,15 @@ CPU 侧 LLR init 后原调用 `rt_dcache_flush()`（32 KiB D$ ≈ 4k 拍）。CV
 - 注意第一版直接复制 `ti*tstep` 乘法器做下一地址，fmax 掉到 427.65 MHz；
   改为相对 `g_saddr` 差值 + 寄存 lane 表后才恢复到 502 MHz。面积增加主要来自
   128 个 lane 表预取寄存器和 64-bit lane 表打包 mux。
+
+### 增量：SPAD 广播自增 + init 拷贝 16× 展开（2026-12-20）
+
+- `gpcp_soc.sv`：`0x130` bit14 打开 SPAD local word 自增；`cgracc_target_upload_bcast`
+  改为“一次选择 + 连续写数据”，`cyc_up` **11,759 → 9,649 拍（-17.9%）**。
+- `wl_ldpc_cgra.c`：LLR init 拷贝从 4×uint64 展开到 16×uint64。
+- 结果：**275,326 → 271,889 拍（-1.25%）**，fmax 不变 **502.35 MHz**（CGRA 顶层
+  未改，fmax 沿用 309,719 µm² 的版本）；时间 **548.1 → 541.2 µs（-1.25%）**。
+- smoke 296/296 PASS、stub_err=0。累计相对 305,566 拍基线：**-11.02% 拍**，
+  时间 563.6 → 541.2 µs（**-3.97%**）。
+- 注意：第一次广播自增在 0x138 写脉冲前就递增地址，导致字偏移，smoke 295/296
+  （word[242]）失败；改为在 `t_spad_we` 写脉冲拍之后递增后修复。

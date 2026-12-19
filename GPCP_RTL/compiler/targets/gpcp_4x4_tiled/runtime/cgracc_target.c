@@ -125,10 +125,11 @@ static inline void t_spad_sel(uintptr_t base, uint32_t word)
 
 /* 广播选择：bit15=1，同一 (bank,word) 一次写进 16 个 tile 的私有 SPAD。
  * 用于 tslice 内核的常量区（16 个 tile 内容完全相同）。 */
-static inline void t_spad_sel_bcast(uintptr_t base, uint32_t local)
+/* 广播 + local word 自增：连续常量区只写一次选择，后续只写数据。 */
+static inline void t_spad_sel_bcast_inc(uintptr_t base, uint32_t local)
 {
     gpcp_cgra_write(base, TREG_SPAD_SEL,
-                    0x8000u | (((local >> 6) & 1u) << 6) | (local & 0x3Fu));
+                    0xC000u | (((local >> 6) & 1u) << 6) | (local & 0x3Fu));
 }
 
 static inline uint32_t t_spad_get(uintptr_t base, uint32_t word)
@@ -258,12 +259,13 @@ int cgracc_target_upload_bcast(uintptr_t base, uint32_t local,
     uint32_t t0 = T_STAT_T0();
     if (words && src == 0)
         return -1;
-    for (i = 0; i < words; i++) {
-        uint32_t a = local + i;
-        if (a >= CGRACC_TILED_WORDS_PER_TILE)
-            return -1;
-        t_spad_sel_bcast(base, a);
-        gpcp_cgra_write(base, TREG_SPAD_DATA, src[i]);
+    if (words && local + words > CGRACC_TILED_WORDS_PER_TILE)
+        return -1;
+    /* 连续字区间：0x130 bit14 自动递增，避免每字都写一次选择寄存器。 */
+    if (words) {
+        t_spad_sel_bcast_inc(base, local);
+        for (i = 0; i < words; i++)
+            gpcp_cgra_write(base, TREG_SPAD_DATA, src[i]);
     }
     t_fence();
     T_STAT_ADD(up_words, words);

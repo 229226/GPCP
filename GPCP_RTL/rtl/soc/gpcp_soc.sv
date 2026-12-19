@@ -763,6 +763,7 @@ module gpcp_soc #(
     logic        sel_spad_bank;
     logic [5:0]  sel_spad_word;
     logic        sel_spad_bcast;
+    logic        sel_spad_inc;    // 0x130 bit14：每次 0x138 写后 local word 自增
     logic [31:0] spad_wdata;
     logic        dma_start_q, dma_dir_q;
     logic        dma_tgt_q;
@@ -784,6 +785,7 @@ module gpcp_soc #(
         sel_spad_bank <= 1'b0;
         sel_spad_word <= 6'd0;
         sel_spad_bcast<= 1'b0;
+        sel_spad_inc  <= 1'b0;
         spad_wdata    <= 32'd0;
         dma_start_q   <= 1'b0;
         dma_dir_q     <= 1'b0;
@@ -828,9 +830,11 @@ module gpcp_soc #(
             9'h130: begin sel_spad_tile <= cgra_wr_data[10:7];
                            sel_spad_bank <= cgra_wr_data[6];
                            sel_spad_word <= cgra_wr_data[5:0];
-                           sel_spad_bcast<= cgra_wr_data[15]; end
+                           sel_spad_bcast<= cgra_wr_data[15];
+                           sel_spad_inc  <= cgra_wr_data[14]; end
             9'h138: begin spad_wdata <= cgra_wr_data[31:0];
-                           t_spad_we <= 1'b1; end
+                           t_spad_we <= 1'b1;
+                         end
             9'h150: begin dma_start_q <= cgra_wr_data[0];
                            dma_dir_q   <= cgra_wr_data[1];
                            dma_tgt_q   <= cgra_wr_data[14];
@@ -839,6 +843,16 @@ module gpcp_soc #(
             9'h160: dma_words_q <= cgra_wr_data[15:0];
             default: ;
           endcase
+        end
+        /* 0x138 写的数据在下一拍 t_spad_we 脉冲时才落到 SPAD；数据字地址
+         * 要等这个写脉冲完成后才自增，否则第一字会写到 local+1。 */
+        if (t_spad_we && sel_spad_inc) begin
+          if (sel_spad_word == 6'h3F) begin
+            sel_spad_word <= 6'd0;
+            sel_spad_bank <= ~sel_spad_bank;
+          end else begin
+            sel_spad_word <= sel_spad_word + 6'd1;
+          end
         end
         // a read from the SPAD window requests one word
         if ((core_req.ar.addr[16:0] == 17'h240) && ar_accept)
