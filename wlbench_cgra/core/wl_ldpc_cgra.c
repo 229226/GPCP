@@ -502,30 +502,63 @@ static const wl_tiled_layer_t g_tiled_layers[WL_LDPC_CGRA_MB] = {
  * 这样小层每层从 10 次整表 setup 降到 36 条 lane 写 + 5 次 TSTEP 切换；
  * 大层每 c 从 6~9 次 setup 降到 1 次 8/10 条 lane 写 + 2 次 TSTEP 切换。
  */
-extern int cgracc_target_gather_run_lb_ready(uintptr_t base, int dir,
-                                             uint32_t lane_base, uint32_t src_byte);
+/* 直接内联 MMIO 访问（绕过 HAL 跨 TU 调用）：地址生成引擎寄存器块在 tiled
+ * top 的 0x400 段。原来每次 run/tstep/load 都是一次外部函数调用，几百次
+ * 搬运累计约 1.3 万拍的调用开销；这里改成本编译单元内的 static inline。 */
+#define WL_G_CTRL   0x0400u
+#define WL_G_TILES  0x0408u
+#define WL_G_TSTEP  0x0410u
+#define WL_G_TDST   0x0418u
+#define WL_G_LANE   0x0420u
 
-static void wl_agu_shape(uint32_t lanes)
+static int g_agu_lanes = -1;
+static inline void wl_agu_shape(uint32_t lanes)
 {
-    cgracc_target_gather_tiles(CGRA_TARGET_BASE, 16u, lanes);
-    cgracc_target_gather_dst(CGRA_TARGET_BASE, 128u, 0u);
+    /* tiles=16、tdst=128、dstbase=0 全译码不变，只在 lanes 变化时写。 */
+    if (g_agu_lanes == (int)lanes)
+        return;
+    g_agu_lanes = (int)lanes;
+    *(volatile uint64_t *)(uintptr_t)(CGRA_TARGET_BASE + WL_G_TILES) =
+        ((uint64_t)lanes << 32) | 16u;
+    *(volatile uint64_t *)(uintptr_t)(CGRA_TARGET_BASE + WL_G_TDST) =
+        (uint64_t)128u;
 }
 
-static void wl_agu_tstep(uint32_t tstep, uint32_t mod)
+static inline void wl_agu_tstep(uint32_t tstep, uint32_t mod)
 {
-    cgracc_target_gather_tstep(CGRA_TARGET_BASE, tstep, mod);
+    *(volatile uint64_t *)(uintptr_t)(CGRA_TARGET_BASE + WL_G_TSTEP) =
+        ((uint64_t)(mod & 0xFFFFu) << 32) | (tstep & 0xFFFFu);
 }
 
-static void wl_agu_run(int dir, uint32_t lane_base, uint32_t src_byte)
+static inline void wl_agu_load(uint32_t lane_base, const uint64_t *tab,
+                               uint32_t n)
 {
-    (void)cgracc_target_gather_run_lb_ready(CGRA_TARGET_BASE, dir,
-                                            lane_base, src_byte);
+    volatile uint64_t *dst = (volatile uint64_t *)(uintptr_t)
+        (CGRA_TARGET_BASE + WL_G_LANE + (lane_base << 3));
+    uint32_t i;
+    for (i = 0; i < n; i++)
+        dst[i] = tab[i];
 }
 
-static void wl_agu_load(uint32_t lane_base, const uint64_t *tab, uint32_t n)
+static inline void wl_agu_run(int dir, uint32_t lane_base, uint32_t src_byte)
 {
-    cgracc_target_gather_load(CGRA_TARGET_BASE, lane_base, tab, n);
+    uint32_t i;
+    __asm__ __volatile__("fence iorw, iorw" ::: "memory");
+    *(volatile uint64_t *)(uintptr_t)(CGRA_TARGET_BASE + WL_G_CTRL) =
+        ((uint64_t)src_byte << 32) | 1u |
+        ((uint32_t)(dir != 0) << 1) |
+        ((uint64_t)(lane_base & 0x3Fu) << 6);
+    for (i = 0; i < 400000u; i++) {
+        uint32_t st = *(volatile uint32_t *)(uintptr_t)
+            (CGRA_TARGET_BASE + WL_G_CTRL);
+        if ((st & 2u) && !(st & 1u))
+            return;
+    }
 }
+
+/* 小层 lane 0..5 当前装的 msg 表标识：-1 未知/被破坏，0 = 全 const 0，
+ * deg = 该 deg 的真 msg 表。大层会重写 lane 0..deg-1，入口处置 -1。 */
+static int g_small_msg_id = -1;
 
 /* 小层（DEG<=6）整层：5 个 c 复用一张 msg 表，post 切换表用 lane_base。 */
 static void wl_tiled_layer(int li, const wl_tiled_layer_t *L, int32_t *post,
@@ -538,7 +571,15 @@ static void wl_tiled_layer(int li, const wl_tiled_layer_t *L, int32_t *post,
     int c;
 
     wl_agu_shape(6u);
-    wl_agu_load(0u, zero_msg ? g_small_msgz : g_small_msg[li], 6u);
+    /* msg 表只依赖 zero/deg（同 deg 各层内容一致）：缓存已装表，避免每层重写
+     * 6 条 lane（每层 6 条 × 12 拍）。大层会改 lane 0..deg-1，那里会失效。 */
+    {
+        uint32_t mid = zero_msg ? 0u : (uint32_t)L->deg;
+        if (g_small_msg_id != mid) {
+            wl_agu_load(0u, zero_msg ? g_small_msgz : g_small_msg[li], 6u);
+            g_small_msg_id = mid;
+        }
+    }
     for (c = 0; c < 4; c++)
         wl_agu_load(6u + (uint32_t)(c * 6), g_small_post[li][c], 6u);
 
@@ -557,12 +598,16 @@ static void wl_tiled_layer(int li, const wl_tiled_layer_t *L, int32_t *post,
         wl_agu_run(1, pb, post_src);
         if (need_msg_out) {
             /* 首迭代 gather 用全 0 表；写回要换成真表（padding 为 const）。 */
-            if (zero_msg)
+            if (zero_msg) {
                 wl_agu_load(0u, g_small_msg[li], 6u);
+                g_small_msg_id = (int)deg;
+            }
             wl_agu_tstep(deg, 0u);
             wl_agu_run(1, 0u, msrc);
-            if (zero_msg)
+            if (zero_msg) {
                 wl_agu_load(0u, g_small_msgz, 6u);
+                g_small_msg_id = 0;
+            }
         }
     }
 }
@@ -595,6 +640,7 @@ static void wl_tiled_layer_big(int li, const wl_tiled_layer_t *L, int32_t *post,
     const uint32_t msg_lb = 16u;
     int c;
 
+    g_small_msg_id = -1;      /* 大层重写 lane 0..deg-1（post 表），小层缓存失效 */
     wl_agu_shape((uint32_t)deg);
     wl_agu_load(msg_lb, zero_msg ? g_big_msgz[li] : g_big_msg[li],
                 (uint32_t)deg);
