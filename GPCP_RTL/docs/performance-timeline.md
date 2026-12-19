@@ -240,3 +240,11 @@ nangate45（pre-layout；逻辑面积不含存储宏；OpenSTA 2 ns）：
   单 beat 事务**（每元素 AW→W→B 三拍、64-bit 总线只写 32-bit），不是读侧状态机。
   要再压需做 **64-bit 打包/多 beat burst**（每 beat 两个 SPAD word）或换线性 DMA。
 - 复现：`make -C GPCP_RTL/syn syn DESIGN=cgra_top_tiled` + `buf` + OpenSTA（见上）。
+
+### 追加：删除 init 的整片 D$ flush（软件，2026-12-20）
+
+CPU 侧 LLR init 后原调用 `rt_dcache_flush()`（32 KiB D$ ≈ 4k 拍）。CVA6 D$ 是 WT
+写穿，CPU 写已到 RAM，只需 `fence` 排空 store buffer；删除后 **308,873 → 306,080
+拍（-0.90%）**，fmax 不变（542.15 MHz），时间 0.570 → **0.565 ms**；smoke
+296/296 PASS。profile 也细分为 init / 硬判决+flush 子桶（见
+`run-wlbench-ldpc-prof`：init 14.1k→约 11k、硬判决+flush 21.1k）。

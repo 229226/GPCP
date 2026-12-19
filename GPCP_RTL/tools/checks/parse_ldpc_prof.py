@@ -9,7 +9,7 @@ import re
 import sys
 
 NAMES = ["层内 host", "AGU load", "gather", "kernel", "scatter", "层外 host",
-         "res6", "res7"]
+         "init 拷贝+flush", "硬判决+flush"]
 
 
 def main() -> int:

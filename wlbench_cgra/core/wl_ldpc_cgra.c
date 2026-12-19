@@ -760,6 +760,7 @@ int wl_ldpc_decode_cgra(const int32_t *llr, int max_iter, uint8_t *cw)
     int iter, v, ok = 0;
 #ifdef WL_LDPC_PROFILE
     uint32_t _t_fn = wl_prof_rd();
+    uint32_t _t_init = _t_fn;
     uint32_t _t_layers = 0u;
 #endif
     (void)scale;    /* 共享构建走宏版用 scale；tiled 切片核自带归一化 */
@@ -782,7 +783,12 @@ int wl_ldpc_decode_cgra(const int32_t *llr, int max_iter, uint8_t *cw)
         for (v = 0; v < WL_LDPC_CGRA_N; v++)
             g_post_cgra[v] = llr[v];
     }
-    rt_dcache_flush();    /* init 的 CPU 写落到 RAM，之后交给引擎读 */
+    /* CPU 写是 WT 写穿：LLR 已写到 RAM；只需 fence 排空 store buffer，
+     * 不需要整片 D$ flush（32 KiB ≈ 4k 拍）。 */
+    __asm__ __volatile__("fence" ::: "memory");
+#ifdef WL_LDPC_PROFILE
+    wl_prof[6] += wl_prof_rd() - _t_init;   /* init 拷贝 */
+#endif
 
     for (iter = 0; iter < max_iter; iter++) {
 /* tiled：42 层全部走切片核（DEG<=6 用 wl_tslice_ldpc6，DEG8/10 用分块
@@ -812,6 +818,9 @@ int wl_ldpc_decode_cgra(const int32_t *llr, int max_iter, uint8_t *cw)
 #endif
         /* 引擎直接写 RAM（绕过 D$）：CPU 读硬判决前整片失效一次，之后读到的
          * 就是引擎写的新值。 */
+#ifdef WL_LDPC_PROFILE
+        uint32_t _t_dec = wl_prof_rd();
+#endif
         rt_dcache_flush();
         /* 硬判决：8 字一打包成 64 位存（cw 每字节仍是 0/1）。64 位里
          * 一次取 2 个 int32 的符号位（bit31/63）再并成字节，比 4 字 32 位
@@ -844,6 +853,9 @@ int wl_ldpc_decode_cgra(const int32_t *llr, int max_iter, uint8_t *cw)
             for (v = 0; v < WL_LDPC_CGRA_N; v++)
                 cw[v] = (uint8_t)(g_post_cgra[v] < 0);
         }
+#ifdef WL_LDPC_PROFILE
+        wl_prof[7] += wl_prof_rd() - _t_dec;    /* dcache flush + 硬判决 */
+#endif
         /* 最后一轮不必再判伴随式：ok 与否返回值都是 max_iter，cw 也已写好。 */
         if (iter + 1 < max_iter &&
             wl_ldpc_syndrome_ok(WL_LDPC_CGRA_ZC, cw)) {
@@ -853,7 +865,7 @@ int wl_ldpc_decode_cgra(const int32_t *llr, int max_iter, uint8_t *cw)
         }
     }
 #ifdef WL_LDPC_PROFILE
-    wl_prof[5] += (wl_prof_rd() - _t_fn) - _t_layers;
+    wl_prof[5] += (wl_prof_rd() - _t_fn) - _t_layers - wl_prof[6] - wl_prof[7];
 #endif
     return ok ? iter : max_iter;
 }
