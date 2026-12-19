@@ -79,7 +79,9 @@ MACRO_ARG  := $(MACRO_SEL)
 # 因此这里保留 2（2ps 极限目标 → ABC 的“最小延迟”模式）。CPU 全量 ABC
 # 实测约 29 分钟；这是刻意的延迟优先设置，不是 bug 规避，面积优先时可调大。
 ABC_D     := 2
-export LIB OUT CLK_FREQ_MHZ ABC_D HI_CELL LO_CELL HI_PIN LO_PIN PDK_NAME
+# PERF_EN=0（默认）：PPA 综合不含 perf_* 调试计数器；仿真/bench 的 RTL 默认仍是 1。
+PERF_EN   ?= 0
+export LIB OUT CLK_FREQ_MHZ ABC_D HI_CELL LO_CELL HI_PIN LO_PIN PDK_NAME PERF_EN
 export BUF_LEAF BUF_MID BUF_TOP
 # 脚本只看 MACRO_LIB；未开启宏化时为空 -> 走原行为路径。
 export MACRO_LIB := $(MACRO_SEL)

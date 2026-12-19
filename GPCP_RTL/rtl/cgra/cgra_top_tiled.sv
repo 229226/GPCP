@@ -5,6 +5,12 @@
 `ifndef CGRA_TOP_TILED_SV
 `define CGRA_TOP_TILED_SV
 
+// PERF_EN=1: keep the perf_* debug counters (simulation / bench default).
+// PERF_DISABLE: synthesize without them (PPA area excludes debug infrastructure).
+`ifndef PERF_DISABLE
+  `define PERF_EN 1
+`endif
+
 module cgra_top_tiled (
     input  logic        clk,
     input  logic        rst_n,
@@ -194,6 +200,7 @@ module cgra_top_tiled (
       end
     end
   end
+`ifdef PERF_EN
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
       perf_cycles       <= 32'd0;
@@ -347,6 +354,46 @@ module cgra_top_tiled (
         perf_pe_divergence <= perf_pe_divergence + 32'd1;
     end
   end
+`else
+  // PERF_EN=0: keep the register contract readable (all zero) without any
+  // counter flops or increment logic in the synthesized netlist.
+  always_comb begin
+    perf_cycles = 32'd0;
+    perf_array_busy = 32'd0;
+    perf_array_runs = 32'd0;
+    perf_inst_issued = 32'd0;
+    perf_dma_busy = 32'd0;
+    perf_dma_beats = 32'd0;
+    perf_inst_nop = 32'd0;
+    perf_inst_mac = 32'd0;
+    perf_inst_mul = 32'd0;
+    perf_inst_ld = 32'd0;
+    perf_inst_st = 32'd0;
+    perf_inst_alu = 32'd0;
+    perf_spad_read = 32'd0;
+    perf_spad_write = 32'd0;
+    perf_state_dma = 32'd0;
+    perf_state_cpu = 32'd0;
+    perf_state_dma_wait = 32'd0;
+    perf_spad_bank_conflict = 32'd0;
+    perf_spad_word_conflict = 32'd0;
+    perf_dma_ar_wait = 32'd0;
+    perf_dma_aw_wait = 32'd0;
+    perf_dma_b_wait = 32'd0;
+    perf_dma_data_wait = 32'd0;
+    perf_dma_starts = 32'd0;
+    perf_dma_words = 32'd0;
+    perf_dma_bursts = 32'd0;
+    perf_imem_writes = 32'd0;
+    perf_mmio_spad_wr = 32'd0;
+    perf_mmio_spad_rd = 32'd0;
+    perf_pe_divergence = 32'd0;
+    for (int p = 0; p < 16; p++) begin
+      perf_pe_active[p] = 32'd0;
+      perf_pe_mac[p] = 32'd0;
+    end
+  end
+`endif
   assign cycle_o = cycle_cnt;
   assign irq_o   = done;
   // DMA write port into the private SPAD arrays (one tile/bank/word per beat).

@@ -86,7 +86,8 @@ python3 GPCP_RTL/syn/ppa/fix_netlist_concat.py \
 NETLIST=GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v \
 TOP=cgra_top_tiled PERIOD=2.0 \
 LIB=GPCP_RTL/third_party/pdk/nangate45/lib/NangateOpenCellLibrary_typical.lib \
-MACRO_LIB= sta -no_splash -threads 1 -exit GPCP_RTL/syn/ppa/sta_opensta.tcl
+MACRO_LIB=GPCP_RTL/third_party/pdk/nangate45/lib/fakeram45_512x64.lib \
+sta -no_splash -threads 1 -exit GPCP_RTL/syn/ppa/sta_opensta.tcl
 
 # 周期数
 make -C GPCP_RTL/sim/soc run-wlbench-ldpc-perf
@@ -143,3 +144,33 @@ kernel 真并行（`max(263,237)` 拍/次），整解码实测从 310,773 只降
 isolate 发现清 host 侧 IMEM/常量位图后恢复，但时间原因未定位到根因，按
 “正确性优先”回退该分支（hostgen/wl_tslice/Makefile/cgracc_target.c 全部
 还原，wl_ldpc_cgra.c 只保留上述内联+缓存）。
+
+## 2026-12-20：面积/频率口径修正（存储黑盒 + PERF_EN）
+
+旧综合流程（`IMEM_MACRO=0` 且 `SYNTHESIS` 下 `spad_bank_bb64` 为空壳）会删掉
+IMEM 数组，让 `inst_q`/`spad_rdata` 变成无驱动 → x；综合把 PE 的译码/执行数据
+通路当成 don't-care 折叠。旧记录 "47,819 cells / 116,906 µm² / 554.32 MHz" 是
+折叠后的假值（ABC 前 23,308 gates；真实约 194,978 gates）。
+
+修正内容：
+- `spad_bank_bb64.sv` 的 `` `ifdef SYNTHESIS `` 分支加 `(* blackbox *)`（只影响
+  综合；Verilator 仿真行为不变）；
+- `cgra_top_tiled_syn.tcl` 固定 `-DIMEM_MACRO` + `fakeram45_512x64.lib`；
+- `PERF_EN`：仿真/bench 默认 1（perf_* 计数器保留）；PPA 综合默认 0
+  （tcl 传 `-DPERF_DISABLE`），`PERF_EN=1 make -C syn syn ...` 可综合含 perf 版本。
+
+nangate45（pre-layout；逻辑面积不含存储宏；OpenSTA 2 ns）：
+
+| 版本 | cells | 面积 µm² | 时序 µm² | WNS @2ns | fmax |
+|---|---:|---:|---:|---:|---:|
+| 旧口径（折叠，作废） | 47,819 | 116,906 | 63,925 | +0.196 | 554.32 |
+| 黑盒口径 + perf | 187,650 | 310,831 | 86,389 | -0.052 | 487.30 |
+| **黑盒口径，无 perf（正式）** | **190,441** | **298,180** | **75,856** | **+0.133** | **535.67** |
+
+- 关键路径（无 perf）：DFFR_X1 → … → DFFR_X1，1.867 ns。
+- 存储另计：IMEM 16×17,301 = 276,823 µm²；SPAD 32 个 64×32 bank 若按
+  fakeram45_64x32（1,240.6 µm²/个）估 ≈39,700 µm²（3 读口需读口复制，仅量级）。
+- LDPC：310,773 拍 / 535.67 MHz ≈ **0.580 ms**（旧假口径 0.561 ms）；
+  smoke 296/296 PASS（stub_err=0）；perf 裁剪净省 12.7k µm²（-4.1%）、
+  fmax +48.4 MHz（+9.9%，1,980 个计数器 DFF 与递增/读 mux 不再压时序）。
+- PERF_EN=0 时 perf 读窗口（0x100..）读回 0，仿真/bench 不受影响。

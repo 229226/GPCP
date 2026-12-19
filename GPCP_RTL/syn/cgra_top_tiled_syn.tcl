@@ -1,34 +1,38 @@
 # Synthesis script for cgra_top_tiled (Route-B 4x4 tiled CGRA).
-# Derived from cgra_top_syn.tcl: same methodology ("logic fabric, RAM
-# excluded" pre-layout fmax estimate) and same liberty/ABC settings, so the
-# tiled-vs-shared numbers stay comparable.  Storage that this flow drops:
-#   - per-tile IMEM fakeram45_512x64 macro instances (explicit, kept as
-#     blackboxes only when MACRO_LIB is set, same as cgra_top with IMEM_MACRO)
-#   - the two spad_bank_bb64 banks per tile (inferred $mem_v2 arrays, dropped)
+# Derived from cgra_top_syn.tcl: same methodology (pre-layout fmax estimate)
+# and same liberty/ABC settings, so the tiled-vs-shared numbers stay comparable.
 #
-# Run with:  make -C syn syn DESIGN=cgra_top_tiled [IMEM_MACRO=1]
+# 2026-12-20 口径修正（重要）：
+#   - IMEM 固定按 fakeram45_512x64 黑盒综合（-DIMEM_MACRO + macro liberty）。
+#     旧流程默认删掉 IMEM 数组，读出数据变 x，PE 的译码/执行数据通路会被
+#     当成 don't-care 折叠，面积和 fmax 都会失真。
+#   - spad_bank_bb64 在 `ifdef SYNTHESIS 分支带 (* blackbox *)，读口数据保持
+#     为真实网络（宏本身不参与逻辑面积，单独记账）。
+#   - PERF_EN 默认 0：PPA 面积不含 perf_* 调试计数器；仿真/bench 默认仍是 1，
+#     `PERF_EN=1 make -C syn syn ...` 可综合含 perf 的版本。
+#
+# Run with:  make -C syn syn DESIGN=cgra_top_tiled [PERF_EN=1]
 
 set DESIGN cgra_top_tiled
 set LIB    $::env(LIB)
 set OUT    $::env(OUT)
 set ABC_D  $::env(ABC_D)
 set RTL    [file join [file dirname [info script]] .. rtl cgra]
-set MACRO_LIB [expr {[info exists ::env(MACRO_LIB)] ? $::env(MACRO_LIB) : ""}]
+set ROOT   [file normalize [file join [file dirname [info script]] ..]]
+set FERAM  [file join $ROOT third_party pdk nangate45 lib fakeram45_512x64.lib]
+set PERF_EN [expr {[info exists ::env(PERF_EN)] ? $::env(PERF_EN) : "0"}]
 
 yosys -import
-if {$MACRO_LIB ne ""} {
-  read_liberty -lib $MACRO_LIB
-}
-# CLKGATE_X1（tiled 的 per-tile 时钟门控）是标准库单元：先按黑盒读入，
-# 综合后由 liberty 库正常映射。
+read_liberty -lib $FERAM
 read_liberty -lib $LIB
-if {$MACRO_LIB ne ""} {
-  read_slang --top $DESIGN -DSYNTHESIS --allow-use-before-declare -DIMEM_MACRO \
+if {$PERF_EN} {
+  read_slang --top $DESIGN -DSYNTHESIS -DIMEM_MACRO --allow-use-before-declare \
              $RTL/cgra_pkg.sv $RTL/cgra_desc_pkg.sv $RTL/cgra_pe_p3.sv \
              $RTL/spad_bank_bb64.sv $RTL/cgra_top_tiled.sv
 } else {
-  read_slang --top $DESIGN -DSYNTHESIS --allow-use-before-declare $RTL/cgra_pkg.sv $RTL/cgra_desc_pkg.sv \
-             $RTL/cgra_pe_p3.sv $RTL/spad_bank_bb64.sv $RTL/cgra_top_tiled.sv
+  read_slang --top $DESIGN -DSYNTHESIS -DIMEM_MACRO -DPERF_DISABLE --allow-use-before-declare \
+             $RTL/cgra_pkg.sv $RTL/cgra_desc_pkg.sv $RTL/cgra_pe_p3.sv \
+             $RTL/spad_bank_bb64.sv $RTL/cgra_top_tiled.sv
 }
 
 yosys proc
@@ -60,6 +64,9 @@ hilomap -singleton -hicell $HI_CELL $HI_PIN -locell $LO_CELL $LO_PIN
 setundef -zero
 opt_clean -purge
 
+# NOTE: stat only reads the std-cell liberty on purpose: fakeram45 / spad_bank
+# are storage macros; their area is accounted for separately, not in the
+# "logic fabric" number.  (stat prints 'area unknown' for those cell types.)
 read_liberty -lib $LIB
 tee -o $OUT/synth_check.txt check -mapped
 tee -o $OUT/synth_stat.txt stat -liberty $LIB

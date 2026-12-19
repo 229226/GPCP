@@ -3,6 +3,9 @@
 // Synthesis: 1R1W foundry macro (blackbox; the PPA flow supplies the real cell).
 // Simulation: one write port plus three read ports, so the host window and the
 // copy engine can observe the array without stealing the PE's read port.
+`ifdef SYNTHESIS
+(* blackbox *)
+`endif
 module spad_bank_bb64 (
     input  logic        clk,
     input  logic        we,
