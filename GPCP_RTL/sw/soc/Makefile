@@ -1334,3 +1334,24 @@ $(LDPC_BM_BIN): $(LDPC_BM_ELF)
 
 .PHONY: wlbench_ldpc_perf
 wlbench_ldpc_perf: $(LDPC_BM_BIN)
+
+# ---- LDPC CPU-only 性能基准（与 tiled CGRA 版同负载，用于同平台加速比）----
+LDPC_CPU_OBJ := $(BUILD)/wlbench_ldpc_cpu.o
+LDPC_CPU_ELF := $(BUILD)/wlbench_ldpc_cpu.elf
+LDPC_CPU_BIN := $(BUILD)/wlbench_ldpc_cpu.bin
+
+$(LDPC_CPU_OBJ): $(BENCH)/wlbench_ldpc_cpu.c $(WCC_FLAGS_STAMP)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -c $< -o $@
+
+$(LDPC_CPU_ELF): start.S link_wlbench.ld $(LDPC_CPU_OBJ) $(BUILD)/wlbench.o \
+                 $(WL_PHY_OBJ) $(WL_FX_OBJ) $(WL_HEAVY_OBJ) $(WL_ZERO_OBJ)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(LDFLAGS_WB) start.S \
+	    $(LDPC_CPU_OBJ) $(BUILD)/wlbench.o $(WL_PHY_OBJ) $(WL_FX_OBJ) \
+	    $(WL_HEAVY_OBJ) $(WL_ZERO_OBJ) -o $@
+
+$(LDPC_CPU_BIN): $(LDPC_CPU_ELF)
+	env -u LD_LIBRARY_PATH $(OBJCOPY) -O binary $< $@
+	@ls -l $@
+
+.PHONY: wlbench_ldpc_cpu
+wlbench_ldpc_cpu: $(LDPC_CPU_BIN)

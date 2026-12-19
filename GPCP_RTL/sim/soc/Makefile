@@ -1280,6 +1280,24 @@ run-wlbench-ldpc-perf:
 	python3 $(ROOT)/tools/checks/cgra_util_ldpc.py \
 	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_ldpc_perf_dump.txt
 
+# ---- LDPC 译码（纯 CPU）性能基准：与 tiled CGRA 版同负载，用于同平台加速比 ----
+.PHONY: run-wlbench-ldpc-cpu
+run-wlbench-ldpc-cpu:
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 WL_BSS_CLEAR=0 \
+	    wlbench_ldpc_cpu
+	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	    --load $(WCC_TILED_BUILD)/wlbench_ldpc_cpu.bin@0x80000000 \
+	    --results 0x81E00000 --nwords 8 \
+	    --max-cycles 100000000 \
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_ldpc_cpu_dump.txt
+	@python3 - <<'PY'
+import re, pathlib
+p = pathlib.Path("$(ROOT)/$(WCC_TILED_OBJ)/wlbench_ldpc_cpu_dump.txt")
+words = [int(x, 16) for x in re.findall(r'0x[0-9a-fA-F]+', p.read_text())]
+print(f"CPU LDPC decode: cycles={words[0]:,}  iters={words[1]}  magic=0x{words[2]:04X}")
+PY
+
 # ---- smoke-ops：通信算法 smoke（PSS/SSS）----------------------------------
 # 只保留通信算法门（run-sync=PSS 相关、run-sss=SSS 相关）。非通信基础门
 # （run-overhead / run-ring / run-dma / run-irq / run-cgracc-dot）归

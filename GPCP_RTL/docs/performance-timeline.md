@@ -174,3 +174,28 @@ nangate45（pre-layout；逻辑面积不含存储宏；OpenSTA 2 ns）：
   smoke 296/296 PASS（stub_err=0）；perf 裁剪净省 12.7k µm²（-4.1%）、
   fmax +48.4 MHz（+9.9%，1,980 个计数器 DFF 与递增/读 mux 不再压时序）。
 - PERF_EN=0 时 perf 读窗口（0x100..）读回 0，仿真/bench 不受影响。
+
+## 2026-12-20：LDPC 加速比与周期账本（同平台 CVA6 对照）
+
+新增 `sw/soc/bench/wlbench_ldpc_cpu.c`：与 `wlbench_ldpc_perf.c` 完全同负载
+（Zc=80、BG2、1 次迭代、layered min-sum、同确定性 LLR），但译码走 wlbench 的
+纯 C `wl_ldpc_decode()`，在同一 CVA6 SoC 仿真里用 rdcycle 计时。
+
+| 项 | 数值 |
+|---|---:|
+| CPU-only 译码（CVA6） | 4,065,440 拍 |
+| tiled CGRA 全流程（含 host/DMA/AGU） | 310,773 拍 |
+| **周期加速比（同频）** | **13.08×** |
+| CPU@379.4 / CGRA@535.67 的时间加速比 | **18.47×**（10.72 ms vs 0.580 ms） |
+| 其中 array_busy | 38,740 拍（12.5%） |
+| CPU / host 时间 | 259,545 拍（83.5%） |
+| DMA busy | 13,033 拍（4.2%） |
+
+- HAL 细分：`cyc_run` 51,902（320 次 run，平均 162 拍/次 = 121 阵列 + 41 启动）、
+  `cyc_imem` 13,943（9,824 槽 / 10 次装载）、`cyc_up` 11,650（708 字 MMIO /
+  131 次）；其余约 182k 拍是 host C 代码（每层/每 c 的调度与 AGU 表计算）。
+- 阵列指令构成：ALU 58.6% / LD 22.2% / ST 18.9%；每 PE 活跃 / array_busy 99.76%。
+- 上限：若 host 与 DMA 开销归零，38,740 拍阵列对应 4.07M/38.7k ≈ **105×**
+  （同频周期比）——全流程加速比的瓶颈在 host 编排，不在阵列算力。
+- 复现：`make -C GPCP_RTL/sim/soc run-wlbench-ldpc-cpu`（纯 CPU 对照）与
+  `run-wlbench-ldpc-perf`（CGRA）。
