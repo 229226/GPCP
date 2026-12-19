@@ -41,117 +41,55 @@ void wl_tslice_scrllr16(int32_t *data)
 /* wl_tslice_ldpc6 —— tiled 切片核：DEG<=6 的单列 min-sum（每 tile 1 列）。
  * data[0..5]=post（已按 (r+sh)%80 重排），data[6..11]=msg；与宏版
  * wl_ldpc_layer_*_cgra 的 pass1/pass2 逐位一致：
- *   pass1: x=post-msg 钳 ±32000，a=|x| 夹 32000，累积符号 sm，求 min1/min2/idx1；
- *   pass2: out=(idx1==k?min2:min1)，mag=floor(3*out/4)，按 sm^n 定符号，
- *          回写 post=xc+mag_signed（xc 为钳位后的 x）、msg=mag_signed。
+ *   pass1: x=post-msg，a=min(|x|,32000)，累积符号 sm；x 回写 data[0..5]
+ *   pass2: out_k = 其余 5 条边 a 的最小值（等价 idx1 选 min2、其余 min1），
+ *          mag=floor(3*out/4)，按 sm^n 定符号；data[k]=x+e、data[6+k]=e。
  * DEG<6 的层由 host 把多余边填成 post=+32000,msg=0（x=+32000，不改变
- * min1/min2 与符号奇偶）。 */
+ * min1/min2 与符号奇偶）。min 用 `a < b ? a : b` 写：clang 生成
+ * select(icmp)+操作数同源的形态，cgracc 识别为硬件 OP_MIN（原版嵌套 if
+ * 的掩码 select 展开成 58 xor/23 and，346 拍 → 这里 160 拍）。 */
+static inline int32_t wl_mn(int32_t a, int32_t b)
+{
+    return a < b ? a : b;
+}
+
 void wl_tslice_ldpc6(int32_t *data)
 {
-    int32_t min1 = 0x7fffffff, min2 = 0x7fffffff, idx1 = 0, sm = 0;
-    int32_t x, n, a;
-    x = data[0] - data[6];
-    n = x >> 31;
-    a = (x + n) ^ n;
-    if (a > 32000) a = 32000;
-    sm ^= n;
-    if (a < min1) { min2 = min1; min1 = a; idx1 = 0; }
-    else if (a < min2) min2 = a;
-    x = data[1] - data[7];
-    n = x >> 31;
-    a = (x + n) ^ n;
-    if (a > 32000) a = 32000;
-    sm ^= n;
-    if (a < min1) { min2 = min1; min1 = a; idx1 = 1; }
-    else if (a < min2) min2 = a;
-    x = data[2] - data[8];
-    n = x >> 31;
-    a = (x + n) ^ n;
-    if (a > 32000) a = 32000;
-    sm ^= n;
-    if (a < min1) { min2 = min1; min1 = a; idx1 = 2; }
-    else if (a < min2) min2 = a;
-    x = data[3] - data[9];
-    n = x >> 31;
-    a = (x + n) ^ n;
-    if (a > 32000) a = 32000;
-    sm ^= n;
-    if (a < min1) { min2 = min1; min1 = a; idx1 = 3; }
-    else if (a < min2) min2 = a;
-    x = data[4] - data[10];
-    n = x >> 31;
-    a = (x + n) ^ n;
-    if (a > 32000) a = 32000;
-    sm ^= n;
-    if (a < min1) { min2 = min1; min1 = a; idx1 = 4; }
-    else if (a < min2) min2 = a;
-    x = data[5] - data[11];
-    n = x >> 31;
-    a = (x + n) ^ n;
-    if (a > 32000) a = 32000;
-    sm ^= n;
-    if (a < min1) { min2 = min1; min1 = a; idx1 = 5; }
-    else if (a < min2) min2 = a;
-    {
-        int32_t out = (idx1 == 0) ? min2 : min1;
-        int32_t mag = out - ((out + 3) >> 2);
-        x = data[0] - data[6];
-        n = x >> 31;
-        int32_t mask = sm ^ n;
-        int32_t e = (mag ^ mask) - mask;
-        data[0] = x + e;
-        data[6] = e;
-    }
-    {
-        int32_t out = (idx1 == 1) ? min2 : min1;
-        int32_t mag = out - ((out + 3) >> 2);
-        x = data[1] - data[7];
-        n = x >> 31;
-        int32_t mask = sm ^ n;
-        int32_t e = (mag ^ mask) - mask;
-        data[1] = x + e;
-        data[7] = e;
-    }
-    {
-        int32_t out = (idx1 == 2) ? min2 : min1;
-        int32_t mag = out - ((out + 3) >> 2);
-        x = data[2] - data[8];
-        n = x >> 31;
-        int32_t mask = sm ^ n;
-        int32_t e = (mag ^ mask) - mask;
-        data[2] = x + e;
-        data[8] = e;
-    }
-    {
-        int32_t out = (idx1 == 3) ? min2 : min1;
-        int32_t mag = out - ((out + 3) >> 2);
-        x = data[3] - data[9];
-        n = x >> 31;
-        int32_t mask = sm ^ n;
-        int32_t e = (mag ^ mask) - mask;
-        data[3] = x + e;
-        data[9] = e;
-    }
-    {
-        int32_t out = (idx1 == 4) ? min2 : min1;
-        int32_t mag = out - ((out + 3) >> 2);
-        x = data[4] - data[10];
-        n = x >> 31;
-        int32_t mask = sm ^ n;
-        int32_t e = (mag ^ mask) - mask;
-        data[4] = x + e;
-        data[10] = e;
-    }
-    {
-        int32_t out = (idx1 == 5) ? min2 : min1;
-        int32_t mag = out - ((out + 3) >> 2);
-        x = data[5] - data[11];
-        n = x >> 31;
-        int32_t mask = sm ^ n;
-        int32_t e = (mag ^ mask) - mask;
-        data[5] = x + e;
-        data[11] = e;
-    }
+    int32_t a0, a1, a2, a3, a4, a5;
+    int32_t o0, o1, o2, o3, o4, o5;
+    int32_t sm = 0, x, n, a, mask, mag, e;
+
+#define WL_P1(K) do {                                   \
+        x = data[K] - data[6 + (K)];                    \
+        data[K] = x;                                    \
+        n = x >> 31;                                    \
+        a = (x + n) ^ n;                                \
+        a = wl_mn(a, 32000);                            \
+        sm ^= n;                                        \
+        a##K = a;                                       \
+    } while (0)
+    WL_P1(0); WL_P1(1); WL_P1(2); WL_P1(3); WL_P1(4); WL_P1(5);
+#undef WL_P1
+
+    /* out_k = 其余 5 条边 a 的最小值（共享子式由编译器合并）。 */
+    o0 = wl_mn(wl_mn(a1, a2), wl_mn(wl_mn(a3, a4), a5));
+    o1 = wl_mn(a0, wl_mn(wl_mn(a2, wl_mn(a3, a4)), a5));
+    o2 = wl_mn(wl_mn(a0, a1), wl_mn(wl_mn(a3, a4), a5));
+    o3 = wl_mn(wl_mn(wl_mn(a0, a1), a2), wl_mn(a4, a5));
+    o4 = wl_mn(wl_mn(wl_mn(a0, a1), a2), wl_mn(a3, a5));
+    o5 = wl_mn(wl_mn(wl_mn(a0, a1), a2), wl_mn(a3, a4));
+
+#define WL_P2(K) do {                                   \
+        x = data[K];                                    \
+        n = x >> 31;                                    \
+        mask = sm ^ n;                                  \
+        mag = o##K - ((o##K + 3) >> 2);                 \
+        e = (mag ^ mask) - mask;                        \
+        data[K] = x + e;                                \
+        data[6 + (K)] = e;                              \
+    } while (0)
+    WL_P2(0); WL_P2(1); WL_P2(2); WL_P2(3); WL_P2(4); WL_P2(5);
+#undef WL_P2
 }
 
 /* DEG 分块 stats4：data[0..3]=post，data[4..7]=msg；

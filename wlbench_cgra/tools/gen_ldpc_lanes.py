@@ -54,109 +54,73 @@ print("#ifndef WL_LDPC_LANES_H")
 print("#define WL_LDPC_LANES_H")
 print("#include <stdint.h>")
 print()
-post_lanes = []
+
+# 小层（DEG<=6）：lane 表每项 6 条。post 表每条 (c,k)：src=col*80+shift，
+# dst=k（0..5，const 32000 填 padding）。msg 表与 c 无关：src 偏移=k，c 的
+# 偏移折进 run_lb 的 src_byte；dst=6+k（padding k>=deg 为 const 0）。
+small_post = []
 small_msg = []
 for (deg, lbase, cols, sh) in layers:
     pc, mc = [], []
     for c in range(5):
-        pe, me = [], []
-        for k in range(10):
+        pe = []
+        for k in range(6):
             if k < deg:
                 sv = (c * 16 + sh[k]) % 80
                 pe.append(pack(cols[k] * 80, sv | (k << 16)))
-            elif k < 6:
-                pe.append(pack(0x80000000 | (32000 << 16), k << 16))
             else:
-                pe.append(0)
-            if k < 6:
-                if k < deg:
-                    me.append(pack(lbase + k, (c * 16 * deg) | (k << 16)))
-                else:
-                    me.append(pack(0x80000000, k << 16))
-        pc.append(pe); mc.append(me)
-    post_lanes.append(pc); small_msg.append(mc)
-emit_arr("g_post_lanes", post_lanes, [42, 5, 10])
+                pe.append(pack(0x80000000 | (32000 << 16), k << 16))
+        pc.append(pe)
+    for k in range(6):
+        if k < deg:
+            mc.append(pack(k, (6 + k) << 16))
+        else:
+            mc.append(pack(0x80000000, (6 + k) << 16))
+    small_post.append(pc)
+    small_msg.append(mc)
+emit_arr("g_small_post", small_post, [42, 5, 6])
 print()
+emit_arr("g_small_msg", small_msg, [42, 6])
+print()
+print("/* 首迭代 msg 全 0：6 条 const 0 lane，dst=6..11。 */")
+print("static const uint64_t g_small_msgz[6] = {")
+print("    " + ", ".join(f"0x{pack(0x80000000, (6 + k) << 16):016x}ULL" for k in range(6)) + ",")
+print("};")
+print()
+
+# 大层（DEG8/10）：A/B/C 三块合并成一张表（k=0..deg-1 直落各自 SPAD 块）：
+#   post dst: A 0..3 / B 40..43 / C 64..65；msg dst: A 4..7 / B 44..47 / C 66..67。
+# msg 表与 c 无关（c 偏移折进 src_byte），post 表按 c 的 shift 区分。
 big_post = []
+big_msg = []
+big_msgz = []
 for (deg, lbase, cols, sh) in layers[:4]:
     bp = []
     for c in range(5):
         pe = []
         for k in range(10):
             if k < deg:
-                local = k if k < 4 else (k - 4 if k < 8 else k - 8)
                 sv = (c * 16 + sh[k]) % 80
-                pe.append(pack(cols[k] * 80, sv | (local << 16)))
+                dst = k if k < 4 else (40 + (k - 4) if k < 8 else 64 + (k - 8))
+                pe.append(pack(cols[k] * 80, sv | (dst << 16)))
             else:
                 pe.append(0)
         bp.append(pe)
+    me, ze = [], []
+    for k in range(10):
+        if k < deg:
+            dst = 4 + k if k < 4 else (40 + k if k < 8 else 58 + k)
+            me.append(pack(k, dst << 16))
+            ze.append(pack(0x80000000, dst << 16))
+        else:
+            me.append(0); ze.append(0)
     big_post.append(bp)
-emit_arr("g_big_post_lanes", big_post, [4, 5, 10])
+    big_msg.append(me)
+    big_msgz.append(ze)
+emit_arr("g_big_post", big_post, [4, 5, 10])
 print()
-emit_arr("g_small_msg_lanes", small_msg, [42, 5, 6])
+emit_arr("g_big_msg", big_msg, [4, 10])
 print()
-print("static const uint64_t g_small_msgz_lanes[6] = {")
-print("    " + ", ".join(f"0x{pack(0x80000000, k << 16):016x}ULL" for k in range(6)) + ",")
-print("};")
-print()
-
-big_msg = []
-big_msgz = []
-for (deg, lbase, cols, sh) in layers[:4]:
-    bm, bz = [], []
-    for c in range(5):
-        me, ze = [], []
-        for k in range(10):
-            if k < deg:
-                dst = (4 + (k & 3)) if k < 8 else (2 + (k - 8))
-                me.append(pack(lbase + k + c * 16 * deg,
-                               (dst << 16)))
-                ze.append(pack(0x80000000, dst << 16))
-            else:
-                me.append(0); ze.append(0)
-        bm.append(me); bz.append(ze)
-    big_msg.append(bm); big_msgz.append(bz)
-emit_arr("g_big_msg_lanes", big_msg, [4, 5, 10])
-print()
-emit_arr("g_big_msgz_lanes", big_msgz, [4, 5, 10])
-print()
-
-buf = []
-for c in range(5):
-    for chunk in range(3):
-        n = 11 if chunk < 2 else 7
-        wb = c * 576 + chunk * 192
-        ent = [pack(wb + i, i << 16) for i in range(n)]
-        ent += [0] * (11 - n)
-        buf.append(ent)
-emit_arr("g_big_buf_lanes", buf, [15, 11])
-print()
-
-min_ = []
-mout = []
-for c in range(5):
-    cm, co = [], []
-    for mode in range(2):
-        soA = c * 576 + 8
-        soB = c * 576 + (200 if mode == 0 else 388)
-        ent = []
-        for k in range(3):
-            ent.append(pack(soA + k, k << 16))
-        for k in range(3):
-            ent.append(pack(soB + k, (3 + k) << 16))
-        cm.append(ent)
-        sos = [c * 576 + 8, c * 576 + 200]
-        if mode == 1:
-            sos.append(c * 576 + 388)
-        eo = []
-        for so in sos:
-            for k in range(3):
-                eo.append(pack(so + k, (6 + k) << 16))
-        eo += [0] * (9 - len(eo))
-        co.append(eo)
-    min_.append(cm); mout.append(co)
-emit_arr("g_big_merge_in_lanes", min_, [5, 2, 6])
-print()
-emit_arr("g_big_merge_out_lanes", mout, [5, 2, 9])
+emit_arr("g_big_msgz", big_msgz, [4, 10])
 print()
 print("#endif")

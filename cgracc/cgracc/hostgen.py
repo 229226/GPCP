@@ -226,6 +226,12 @@ void cgracc_target_gather_setup_tab(uintptr_t base, uint32_t src_byte,
                                     uint32_t tdst, uint32_t dstbase,
                                     const uint64_t *lane_e01,
                                     uint32_t tab_entries);
+/* 轻量寄存器写：形状/TSTEP 分块改，lane 表按基址批量装。 */
+void cgracc_target_gather_tiles(uintptr_t base, uint32_t tiles, uint32_t lanes);
+void cgracc_target_gather_tstep(uintptr_t base, uint32_t tstep, uint32_t mod);
+void cgracc_target_gather_dst(uintptr_t base, uint32_t tdst, uint32_t dstbase);
+void cgracc_target_gather_load(uintptr_t base, uint32_t lane_base,
+                               const uint64_t *lane_e01, uint32_t n);
 int  cgracc_target_gather_run(uintptr_t base, int dir);
 /* lane 基址版：一次 64 位写启动（高 32 位=SRC，低 32 位=CTRL{dir,[11:6]基址}）；
  * lane 表已常驻时整层只需装一次表、每次搬运一笔 MMIO。 */

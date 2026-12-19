@@ -500,6 +500,38 @@ void cgracc_target_gather_setup_tab(uintptr_t base, uint32_t src_byte,
         gpcp_cgra_write64(base, T_G_LANE + (i << 3), lane_e01[i]);
 }
 
+/* 轻量寄存器写：形状 / TSTEP 分块改，lane 表按基址批量装（不重写整个 cfg）。
+ * LDPC 调度用它们把“每 c 一次完整 setup”压成“每层装表 + 每次只切 TSTEP”。 */
+void cgracc_target_gather_tiles(uintptr_t base, uint32_t tiles, uint32_t lanes)
+{
+    gpcp_cgra_write64(base, T_G_TILES,
+                      ((uint64_t)(lanes & 0xFFFFu) << 32) |
+                      (uint64_t)(tiles & 0xFFFFu));
+}
+
+void cgracc_target_gather_tstep(uintptr_t base, uint32_t tstep, uint32_t mod)
+{
+    gpcp_cgra_write64(base, T_G_TSTEP,
+                      ((uint64_t)(mod & 0xFFFFu) << 32) |
+                      (uint64_t)(tstep & 0xFFFFu));
+}
+
+void cgracc_target_gather_dst(uintptr_t base, uint32_t tdst, uint32_t dstbase)
+{
+    gpcp_cgra_write64(base, T_G_TDST,
+                      ((uint64_t)(dstbase & 0xFFFFu) << 32) |
+                      (uint64_t)(tdst & 0xFFFFu));
+}
+
+void cgracc_target_gather_load(uintptr_t base, uint32_t lane_base,
+                               const uint64_t *lane_e01, uint32_t n)
+{
+    uint32_t i;
+    for (i = 0; i < n; i++)
+        gpcp_cgra_write64(base, T_G_LANE + ((lane_base + i) << 3),
+                          lane_e01[i]);
+}
+
 /* 启动并等到完成；dir=0 gather（RAM→SPAD），dir=1 scatter（SPAD→RAM）。
  * 调用方负责保证阵列此时空闲（数据摆好后再 run）。 */
 int cgracc_target_gather_run(uintptr_t base, int dir)
