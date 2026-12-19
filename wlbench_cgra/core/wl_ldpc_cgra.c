@@ -550,86 +550,56 @@ static void wl_tiled_layer(int li, const wl_tiled_layer_t *L, int32_t *post,
 }
 
 extern void wl_tslice_ldpcst4_spad(void);
-extern void wl_tslice_ldpcst2_spad(void);
+extern void wl_tslice_ldpcst4_b_spad(void);
+extern void wl_tslice_ldpcst2_c_spad(void);
 extern void wl_tslice_ldpcap4_spad(void);
-extern void wl_tslice_ldpcap2_spad(void);
-extern void wl_tslice_ldpcmerge_spad(void);
+extern void wl_tslice_ldpcap4_b_spad(void);
+extern void wl_tslice_ldpcap2_c_spad(void);
+extern void wl_tslice_ldpcmerge_ab_spad(void);
+extern void wl_tslice_ldpcmerge_abc_spad(void);
 
-/* DEG 8/10 层：每列拆成 4+4(+2) 条边的 stats/apply 分块核。
- * 单核最多 4 条边，避免 slice 单 PE 的 16 寄存器上限。
- * 缓冲布局 [tile][stride]，stride 与各核 span 对齐（11→12、7→8、9→10）。 */
-/* ---- 大层（DEG 8/10）接入地址生成引擎 ----
+/* ---- 大层（DEG 8/10）：中间结果常驻 SPAD ----
  *
- * 旧流程：CPU pack 到主机缓冲 → 逐 tile DMA upload（16 次）→ 核 →
- * download（16 次）→ CPU unmarshal。和小层一样，现在改成 AGU 做 RAM↔SPAD
- * 的搬运、核全部走 *_spad() 版本（不逐 tile 上传/下载）；中间结果
- * (x_raw / a / stats / merge 结果) 放静态 RAM 缓冲 g_big_w，也用 AGU 搬。
- *
- * 缓冲布局（每组 c 576 字，tile 步进恒为 12，便于 AGU 统一寻址）：
- *   [c][0..191]    chunk a（边 0..3）：0..3 x_raw, 4..7 a, 8..10 stats
- *   [c][192..383]  chunk b（边 4..7）：同上
- *   [c][384..575]  chunk c（边 8..9，仅 DEG10）：0..1 x_raw, 2..3 a, 4..6 stats
+ * 每 c 在一块 tile 的 SPAD 前缀 29 字内完成全部 stages：
+ *   A 块 [0..10] ：x_raw 0..3、a 4..7、stats 8..10
+ *   B 块 [40..50]：x_raw 40..43、a 44..47、stats 48..50
+ *   C 块 [64..70]：x_raw 64..65、a 66..67、stats 68..70（仅 DEG10）
+ * 每块后面留出的空洞用于放该核的常量池（11..16 / 51..56 / 71..76），
+ * 避免常量上传踩到相邻块的数据。
+ * st4/st2 直接把 stats 写在块内；merge 在 A/B/C 的 stats 槽之间原地合并；
+ * apply 核直接读对应块的 x/a/stats，输出 post/msg 到同一块。这样彻底去掉了
+ * 旧流程里经全局 g_big_w 的 11/7 字 buffer 往返（每 c 约 928 个元素）。
  */
-#define WL_BGW_PER_C 576
-#define WL_BGW_BA 0
-#define WL_BGW_BB 192
-#define WL_BGW_BC 384
-static int32_t g_big_w[5 * WL_BGW_PER_C] __attribute__((aligned(8)));
-
-/* 跑一次地址生成搬运：dir 0 gather（RAM→SPAD）/ 1 scatter（SPAD→RAM）。
- * le[] 是已打包的 64 位 lane 表项（低 32=e0，高 32=e1），直接交给 HAL；
- * 不再经过中间 lane 结构体，省一遍逐 lane 解包/打包。 */
 static void wl_agu_go_le(uint32_t src_byte, int lanes, int tstep, int mod,
-                         int dir, const uint64_t *le)
+                         int dir, uint32_t dstbase, const uint64_t *le)
 {
     cgracc_target_gather_setup(CGRA_TARGET_BASE, 0u, 16u,
                                (uint32_t)lanes, (uint32_t)tstep,
-                               (uint32_t)mod, 128u, 0u, le);
+                               (uint32_t)mod, 128u, dstbase, le);
     (void)cgracc_target_gather_run_lb(CGRA_TARGET_BASE, dir, 0u, src_byte);
 }
 
-/* post 的 n 条边（从 k0 起）↔ SPAD 字 0..n-1：post[col*80+(r+sh)%80] */
+/* post 的 n 条边（从 k0 起）↔ SPAD 字 dstbase..dstbase+n-1：
+ * post[col*80+(r+sh)%80] */
 static void wl_big_io_post(int li, const wl_tiled_layer_t *L, int32_t *post,
                            int k0, int n, int c, int dir, int sp0)
 {
-    (void)L; (void)sp0;
-    wl_agu_go_le((uint32_t)(uintptr_t)post, n, 1, 80, dir,
+    (void)L;
+    wl_agu_go_le((uint32_t)(uintptr_t)post, n, 1, 80, dir, (uint32_t)sp0,
                  &g_big_post_lanes[li][c][k0]);
 }
 
-/* msg 的 n 条边（从 k0 起）↔ SPAD 字 sp0..sp0+n-1：msg[lbase+(c*16+t)*deg+k]。
- * zero_msg：首迭代 gather 时 msg 全 0，用 const 0 lane 直接填 SPAD。 */
+/* msg 的 n 条边（从 k0 起）↔ SPAD 字 dstbase+4..dstbase+4+n-1：
+ * msg[lbase+(c*16+t)*deg+k]。zero_msg：首迭代 gather 时 msg 全 0。 */
 static void wl_big_io_msg(int li, const wl_tiled_layer_t *L, int32_t *msg,
                           int k0, int n, int c, int dir, int sp0,
                           int zero_msg)
 {
     const uint64_t *le;
-    (void)sp0;
     le = (zero_msg && dir == 0)
          ? &g_big_msgz_lanes[li][c][k0]
          : &g_big_msg_lanes[li][c][k0];
-    wl_agu_go_le((uint32_t)(uintptr_t)msg, n, L->deg, 0, dir, le);
-}
-
-/* 槽位缓冲（g_big_w 内，word_base 起）↔ SPAD 0..n-1，tile 步进 12。 */
-static void wl_big_buf(int word_base, int n, int dir)
-{
-    int idx = word_base / 192;
-    wl_agu_go_le((uint32_t)(uintptr_t)g_big_w, n, 12, 0, dir,
-                 g_big_buf_lanes[idx]);
-}
-
-/* merge 输入/输出表按 (c, mode) 索引：mode0=a+b，mode1=a+bc。 */
-static void wl_big_merge_in(int c, int mode)
-{
-    wl_agu_go_le((uint32_t)(uintptr_t)g_big_w, 6, 12, 0, 0,
-                 g_big_merge_in_lanes[c][mode]);
-}
-
-static void wl_big_merge_out(int c, int mode)
-{
-    wl_agu_go_le((uint32_t)(uintptr_t)g_big_w, mode ? 9 : 6, 12, 0, 1,
-                 g_big_merge_out_lanes[c][mode]);
+    wl_agu_go_le((uint32_t)(uintptr_t)msg, n, L->deg, 0, dir, (uint32_t)sp0, le);
 }
 
 static void wl_tiled_layer_big(int li, const wl_tiled_layer_t *L, int32_t *post,
@@ -638,61 +608,41 @@ static void wl_tiled_layer_big(int li, const wl_tiled_layer_t *L, int32_t *post,
     const int deg = L->deg;
     int c;
 
-    /* 1) st4：每组 c 两个 4 边块（c 循环内同核连续调用，只换核一次）
-     *    DEG10 追加 st2（2 边块）。 */
     for (c = 0; c < 5; c++) {
-        int base = c * WL_BGW_PER_C;
+        /* A 块：4 边 stats */
         wl_big_io_post(li, L, post, 0, 4, c, 0, 0);
-        wl_big_io_msg(li, L, msg, 0, 4, c, 0, 4, zero_msg);
+        wl_big_io_msg(li, L, msg, 0, 4, c, 0, 0, zero_msg);
         wl_tslice_ldpcst4_spad();
-        wl_big_buf(base + WL_BGW_BA, 11, 1);
-        wl_big_io_post(li, L, post, 4, 4, c, 0, 0);
-        wl_big_io_msg(li, L, msg, 4, 4, c, 0, 4, zero_msg);
-        wl_tslice_ldpcst4_spad();
-        wl_big_buf(base + WL_BGW_BB, 11, 1);
-    }
-    if (deg > 8) {
-        for (c = 0; c < 5; c++) {
-            int base = c * WL_BGW_PER_C;
-            wl_big_io_post(li, L, post, 8, 2, c, 0, 0);
-            wl_big_io_msg(li, L, msg, 8, 2, c, 0, 2, zero_msg);
-            wl_tslice_ldpcst2_spad();
-            wl_big_buf(base + WL_BGW_BC, 7, 1);
-        }
-    }
-    /* 2) merge：先 a+b；DEG10 再与 c 合并（同一核连续调用，不换核）。 */
-    for (c = 0; c < 5; c++) {
-        wl_big_merge_in(c, 0);
-        wl_tslice_ldpcmerge_spad();
-        wl_big_merge_out(c, 0);
+        /* B 块：4 边 stats */
+        wl_big_io_post(li, L, post, 4, 4, c, 0, 40);
+        wl_big_io_msg(li, L, msg, 4, 4, c, 0, 40, zero_msg);
+        wl_tslice_ldpcst4_b_spad();
+        /* C 块：2 边 stats（仅 DEG10） */
         if (deg > 8) {
-            wl_big_merge_in(c, 1);
-            wl_tslice_ldpcmerge_spad();
-            wl_big_merge_out(c, 1);
+            wl_big_io_post(li, L, post, 8, 2, c, 0, 64);
+            wl_big_io_msg(li, L, msg, 8, 2, c, 0, 64, zero_msg);
+            wl_tslice_ldpcst2_c_spad();
         }
-    }
-    /* 3) ap4：每块 gather 11 字（x/a/stats）→ 核 → scatter 回 post/msg。 */
-    for (c = 0; c < 5; c++) {
-        int base = c * WL_BGW_PER_C;
-        wl_big_buf(base + WL_BGW_BA, 11, 0);
+        /* merge：A+B；DEG10 再与 C 合并（全部在 SPAD stats 槽原地） */
+        wl_tslice_ldpcmerge_ab_spad();
+        if (deg > 8)
+            wl_tslice_ldpcmerge_abc_spad();
+        /* apply A：读 0..10 → 输出 post 0..3、msg 4..7 */
         wl_tslice_ldpcap4_spad();
         wl_big_io_post(li, L, post, 0, 4, c, 1, 0);
         if (!skip_msg_out)
-            wl_big_io_msg(li, L, msg, 0, 4, c, 1, 4, 0);
-        wl_big_buf(base + WL_BGW_BB, 11, 0);
-        wl_tslice_ldpcap4_spad();
-        wl_big_io_post(li, L, post, 4, 4, c, 1, 0);
+            wl_big_io_msg(li, L, msg, 0, 4, c, 1, 0, 0);
+        /* apply B：读 11..21 → 输出 post 11..14、msg 15..18 */
+        wl_tslice_ldpcap4_b_spad();
+        wl_big_io_post(li, L, post, 4, 4, c, 1, 40);
         if (!skip_msg_out)
-            wl_big_io_msg(li, L, msg, 4, 4, c, 1, 4, 0);
-    }
-    if (deg > 8) {
-        for (c = 0; c < 5; c++) {
-            int base = c * WL_BGW_PER_C;
-            wl_big_buf(base + WL_BGW_BC, 7, 0);
-            wl_tslice_ldpcap2_spad();
-            wl_big_io_post(li, L, post, 8, 2, c, 1, 0);
+            wl_big_io_msg(li, L, msg, 4, 4, c, 1, 40, 0);
+        /* apply C：读 22..28 → 输出 post 22..23、msg 24..25 */
+        if (deg > 8) {
+            wl_tslice_ldpcap2_c_spad();
+            wl_big_io_post(li, L, post, 8, 2, c, 1, 64);
             if (!skip_msg_out)
-                wl_big_io_msg(li, L, msg, 8, 2, c, 1, 2, 0);
+                wl_big_io_msg(li, L, msg, 8, 2, c, 1, 64, 0);
         }
     }
 }

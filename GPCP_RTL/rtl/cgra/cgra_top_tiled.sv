@@ -37,6 +37,7 @@ module cgra_top_tiled (
     input  logic        host_spad_bank,
     input  logic [5:0]  host_spad_word,
     input  logic [31:0] host_spad_wdata,
+    input  logic        host_spad_bcast,   // 1 = 同一字广播写到 16 个 tile
     input  logic        host_spad_re,
     output logic [31:0] host_spad_rdata,
     // AXI4 master: linear copy engine, 64-bit data, INCR bursts.
@@ -381,7 +382,10 @@ module cgra_top_tiled (
     dbg_we_oh  = 16'd0;
     dma_imem_we_oh = 16'd0;
     if (host_dma_we)   dma_we_oh[host_dma_tile]   = 1'b1;
-    if (host_spad_we)  mmio_we_oh[host_spad_tile] = 1'b1;
+    if (host_spad_we) begin
+      if (host_spad_bcast) mmio_we_oh = 16'hFFFF;   // 常量广播：16 个 tile 同写
+      else                 mmio_we_oh[host_spad_tile] = 1'b1;
+    end
     if (host_imem_we)  imem_we_oh[host_imem_tile] = 1'b1;
     if (host_dbg_we)   dbg_we_oh[host_dbg_tile]   = 1'b1;
     if (dma_imem_we)   dma_imem_we_oh[dma_imem_tile] = 1'b1;

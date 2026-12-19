@@ -170,6 +170,7 @@ module gpcp_soc #(
   logic        t_spad_bank;
   logic [5:0]  t_spad_word;
   logic [31:0] t_spad_wdata;
+  logic        t_spad_bcast;
   logic        t_spad_re;
   logic [31:0] t_spad_rdata;
   logic        t_dma_start, t_dma_dir, t_dma_tgt, t_dma_busy, t_dma_done;
@@ -248,6 +249,7 @@ module gpcp_soc #(
         .host_spad_bank (t_spad_bank),
         .host_spad_word (t_spad_word),
         .host_spad_wdata(t_spad_wdata),
+        .host_spad_bcast(t_spad_bcast),
         .host_spad_re   (t_spad_re),
         .host_spad_rdata(t_spad_rdata),
         .m_axi_awvalid  (cg_awvalid), .m_axi_awready(cg_awready),
@@ -726,6 +728,7 @@ module gpcp_soc #(
     logic [3:0]  sel_spad_tile;
     logic        sel_spad_bank;
     logic [5:0]  sel_spad_word;
+    logic        sel_spad_bcast;
     logic [31:0] spad_wdata;
     logic        dma_start_q, dma_dir_q;
     logic        dma_tgt_q;
@@ -746,6 +749,7 @@ module gpcp_soc #(
         sel_spad_tile <= 4'd0;
         sel_spad_bank <= 1'b0;
         sel_spad_word <= 6'd0;
+        sel_spad_bcast<= 1'b0;
         spad_wdata    <= 32'd0;
         dma_start_q   <= 1'b0;
         dma_dir_q     <= 1'b0;
@@ -789,7 +793,8 @@ module gpcp_soc #(
                            t_dbg_we <= 1'b1; end
             9'h130: begin sel_spad_tile <= cgra_wr_data[10:7];
                            sel_spad_bank <= cgra_wr_data[6];
-                           sel_spad_word <= cgra_wr_data[5:0]; end
+                           sel_spad_word <= cgra_wr_data[5:0];
+                           sel_spad_bcast<= cgra_wr_data[15]; end
             9'h138: begin spad_wdata <= cgra_wr_data[31:0];
                            t_spad_we <= 1'b1; end
             9'h150: begin dma_start_q <= cgra_wr_data[0];
@@ -817,6 +822,7 @@ module gpcp_soc #(
     assign t_spad_tile = sel_spad_tile;
     assign t_spad_bank = sel_spad_bank;
     assign t_spad_word = sel_spad_word;
+    assign t_spad_bcast= sel_spad_bcast;
     assign t_spad_wdata= spad_wdata;
     assign t_dma_start = dma_start_q;
     assign t_dma_dir   = dma_dir_q;
@@ -829,7 +835,8 @@ module gpcp_soc #(
     assign t_imem_data = 64'd0; assign t_dbg_tile = 4'd0; assign t_dbg_we = 1'b0;
     assign t_dbg_waddr = 5'd0; assign t_dbg_wdata = 32'd0; assign t_dbg_raddr = 5'd0;
     assign t_spad_we = 1'b0; assign t_spad_tile = 4'd0; assign t_spad_bank = 1'b0;
-    assign t_spad_word = 6'd0; assign t_spad_wdata = 32'd0; assign t_spad_re = 1'b0;
+    assign t_spad_word = 6'd0; assign t_spad_wdata = 32'd0; assign t_spad_bcast = 1'b0;
+    assign t_spad_re = 1'b0;
     assign t_dma_start = 1'b0; assign t_dma_dir = 1'b0; assign t_dma_tgt = 1'b0;
     assign t_dma_word = 12'd0;
     assign t_dma_ram = 32'd0; assign t_dma_words = 16'd0;

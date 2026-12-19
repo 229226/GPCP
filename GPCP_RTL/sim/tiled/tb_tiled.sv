@@ -104,6 +104,7 @@ module tb_tiled (
       .host_spad_bank (host_spad_bank),
       .host_spad_word (host_spad_word),
       .host_spad_wdata(host_spad_wdata),
+      .host_spad_bcast(1'b0),
       .host_spad_re   (host_spad_re),
       .host_spad_rdata(host_spad_rdata),
       .m_axi_awvalid  (m_axi_awvalid),

@@ -606,8 +606,9 @@ cgra-stubs-tiled: $(CGRACC_WB_KB)/.emit_stamp
 	  want=["crc24_parity","crc24_step","crc24_tail","crc24b_step","crc24b_tail", \
 	        "wl_llr_clip_64_blk","wl_scr_llr_64_blk","wl_scr_xor_64_blk", \
 	        "wl_tslice_scrllr16","wl_tslice_ldpc6", \
-	        "wl_tslice_ldpcst4","wl_tslice_ldpcst2","wl_tslice_ldpcap4", \
-	        "wl_tslice_ldpcap2","wl_tslice_ldpcmerge"]; \
+	        "wl_tslice_ldpcst4","wl_tslice_ldpcst4_b","wl_tslice_ldpcst2_c", \
+	        "wl_tslice_ldpcap4","wl_tslice_ldpcap4_b","wl_tslice_ldpcap2_c", \
+	        "wl_tslice_ldpcmerge_ab","wl_tslice_ldpcmerge_abc"]; \
 	  miss=[w for w in want if w not in n]; \
 	  sys.exit("[wlkb] FAIL manifest 缺少内核: %s"%miss) if miss else \
 	  print("[wlkb] tiled manifest OK: %d kernels = %s"%(len(n), ",".join(n)))'

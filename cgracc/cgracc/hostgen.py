@@ -197,6 +197,10 @@ extern "C" {
 
 int cgracc_target_upload(uintptr_t base, uint32_t spad_word,
                          const uint32_t *src, uint32_t words);
+/* 私有 SPAD 常量广播：同一 (bank,word) 一次写进全部 tile（tiled 切片核的
+ * 常量区 16 个 tile 内容相同，避免 16 倍重复 MMIO）。 */
+int cgracc_target_upload_bcast(uintptr_t base, uint32_t local_word,
+                               const uint32_t *src, uint32_t words);
 int cgracc_target_run(uintptr_t base, const uint64_t *prog,
                       uint32_t prog_words, uint32_t cycles);
 int cgracc_target_download(uintptr_t base, uint32_t spad_word,
@@ -1015,11 +1019,16 @@ def render(kernels: list[dict], header: str = "kernels.h",
             out.append("{")
             out.append("    if (cgracc_spad_owner == %d) return 0;" % idx)
             out.append("    CGRACC_STAT_CONST(%d);" % idx)
-            for _dst in _tile_dsts(split, spad_tiles, spad_words_per_tile):
-                out.extend(_chunked_dma(
-                    "cgracc_target_upload", _dst, const_span,
-                    "cgracc_const_%s" % sym, "-1",
-                    "cgracc_const_%s + {off}" % sym))
+            if _is_tslice(name) and spad_tiles > 1:
+                out.append("    if (cgracc_target_upload_bcast(CGRA_TARGET_BASE, %d,"
+                           " cgracc_const_%s, %d))" % (split, sym, const_span))
+                out.append("        { cgracc_stub_err++; return -1; }")
+            else:
+                for _dst in _tile_dsts(split, spad_tiles, spad_words_per_tile):
+                    out.extend(_chunked_dma(
+                        "cgracc_target_upload", _dst, const_span,
+                        "cgracc_const_%s" % sym, "-1",
+                        "cgracc_const_%s + {off}" % sym))
             out.append("    cgracc_spad_owner = %d;" % idx)
             out.append("    return 0;")
             out.append("}")

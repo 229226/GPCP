@@ -123,6 +123,14 @@ static inline void t_spad_sel(uintptr_t base, uint32_t word)
                     | (local & 0x3Fu));
 }
 
+/* 广播选择：bit15=1，同一 (bank,word) 一次写进 16 个 tile 的私有 SPAD。
+ * 用于 tslice 内核的常量区（16 个 tile 内容完全相同）。 */
+static inline void t_spad_sel_bcast(uintptr_t base, uint32_t local)
+{
+    gpcp_cgra_write(base, TREG_SPAD_SEL,
+                    0x8000u | (((local >> 6) & 1u) << 6) | (local & 0x3Fu));
+}
+
 static inline uint32_t t_spad_get(uintptr_t base, uint32_t word)
 {
     t_spad_sel(base, word);
@@ -239,6 +247,28 @@ static int t_upload_impl(uintptr_t base, uint32_t spad_word,
         gpcp_cgra_write(base, TREG_SPAD_DATA, src[i]);
     }
     t_fence();
+    return 0;
+}
+
+/* 常量区广播上传：local 是 tile 内偏移（0..127），同一数据写入全部 16 tile。 */
+int cgracc_target_upload_bcast(uintptr_t base, uint32_t local,
+                               const uint32_t *src, uint32_t words)
+{
+    uint32_t i;
+    uint32_t t0 = T_STAT_T0();
+    if (words && src == 0)
+        return -1;
+    for (i = 0; i < words; i++) {
+        uint32_t a = local + i;
+        if (a >= CGRACC_TILED_WORDS_PER_TILE)
+            return -1;
+        t_spad_sel_bcast(base, a);
+        gpcp_cgra_write(base, TREG_SPAD_DATA, src[i]);
+    }
+    t_fence();
+    T_STAT_ADD(up_words, words);
+    T_STAT_ADD(up_calls, 1u);
+    T_STAT_ELAPSED(t0, cyc_up);
     return 0;
 }
 
