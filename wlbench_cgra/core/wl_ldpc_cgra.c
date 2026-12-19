@@ -502,6 +502,9 @@ static const wl_tiled_layer_t g_tiled_layers[WL_LDPC_CGRA_MB] = {
  * 这样小层每层从 10 次整表 setup 降到 36 条 lane 写 + 5 次 TSTEP 切换；
  * 大层每 c 从 6~9 次 setup 降到 1 次 8/10 条 lane 写 + 2 次 TSTEP 切换。
  */
+extern int cgracc_target_gather_run_lb_ready(uintptr_t base, int dir,
+                                             uint32_t lane_base, uint32_t src_byte);
+
 static void wl_agu_shape(uint32_t lanes)
 {
     cgracc_target_gather_tiles(CGRA_TARGET_BASE, 16u, lanes);
@@ -515,7 +518,8 @@ static void wl_agu_tstep(uint32_t tstep, uint32_t mod)
 
 static void wl_agu_run(int dir, uint32_t lane_base, uint32_t src_byte)
 {
-    (void)cgracc_target_gather_run_lb(CGRA_TARGET_BASE, dir, lane_base, src_byte);
+    (void)cgracc_target_gather_run_lb_ready(CGRA_TARGET_BASE, dir,
+                                            lane_base, src_byte);
 }
 
 static void wl_agu_load(uint32_t lane_base, const uint64_t *tab, uint32_t n)
@@ -688,9 +692,25 @@ int wl_ldpc_decode_cgra(const int32_t *llr, int max_iter, uint8_t *cw)
         /* 引擎直接写 RAM（绕过 D$）：CPU 读硬判决前整片失效一次，之后读到的
          * 就是引擎写的新值。 */
         rt_dcache_flush();
-        /* 硬判决：4 字一打包成 32 位存（cw 每字节仍是 0/1），省 3/4 存储与
-         * 3/4 循环开销；对齐不满足时回退逐字节。 */
-        if ((((uintptr_t)cw | (uintptr_t)g_post_cgra) & 3u) == 0u) {
+        /* 硬判决：8 字一打包成 64 位存（cw 每字节仍是 0/1）。64 位里
+         * 一次取 2 个 int32 的符号位（bit31/63）再并成字节，比 4 字 32 位
+         * 版少 ~1/8 指令且存储减半；8/4 字节对齐不满足时逐级回退。 */
+        if ((((uintptr_t)cw | (uintptr_t)g_post_cgra) & 7u) == 0u) {
+            const uint64_t *p8 = (const uint64_t *)(const void *)g_post_cgra;
+            uint64_t *c8 = (uint64_t *)(void *)cw;
+            uint32_t j;
+            for (j = 0; j < WL_LDPC_CGRA_N / 8; j++) {
+                uint64_t a0 = (p8[j * 4] >> 31) & 0x0000000100000001ULL;
+                uint64_t a1 = (p8[j * 4 + 1] >> 31) & 0x0000000100000001ULL;
+                uint64_t a2 = (p8[j * 4 + 2] >> 31) & 0x0000000100000001ULL;
+                uint64_t a3 = (p8[j * 4 + 3] >> 31) & 0x0000000100000001ULL;
+                a0 = (a0 | (a0 >> 24)) & 0x101ULL;
+                a1 = ((a1 | (a1 >> 24)) & 0x101ULL) << 16;
+                a2 = ((a2 | (a2 >> 24)) & 0x101ULL) << 32;
+                a3 = ((a3 | (a3 >> 24)) & 0x101ULL) << 48;
+                c8[j] = a0 | a1 | a2 | a3;
+            }
+        } else if ((((uintptr_t)cw | (uintptr_t)g_post_cgra) & 3u) == 0u) {
             uint32_t w;
             for (v = 0; v < WL_LDPC_CGRA_N; v += 4) {
                 w = (uint32_t)(g_post_cgra[v] < 0)

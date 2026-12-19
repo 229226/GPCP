@@ -230,10 +230,34 @@ def parse_stub(path: str, kernels: dict[str, Kernel]) -> None:
                                     "words": _ev(m.group(2), k, None)})
 
 
+def _dedupe_kernel_events(kernels: dict[str, Kernel]) -> None:
+    """同一内核的多个入口（完整桩 + 精简 `*_spad` 直通桩）会各自包含一份
+    相同的段装载/run_row 文本；契约校验按“内核占用的 IMEM/运行形状”计，
+    重复的完全相同条目只保留一份。"""
+    for k in kernels.values():
+        seen = set()
+        uniq = []
+        for ld in k.loads:
+            key = (ld["words"], ld["word_offset"], ld["bank"])
+            if key not in seen:
+                seen.add(key)
+                uniq.append(ld)
+        k.loads = uniq
+        seen = set()
+        uniq = []
+        for r in k.runs:
+            key = (r["row"], r["cycles"], r["bank"], r["api"])
+            if key not in seen:
+                seen.add(key)
+                uniq.append(r)
+        k.runs = uniq
+
+
 def check(kernels: dict[str, Kernel], args) -> tuple[list[str], list[str], list[str]]:
     errs, warns, infos = [], [], []
     imem_total = args.imem_words
     rows_per_bank = imem_total // PES
+    _dedupe_kernel_events(kernels)
 
     for k in kernels.values():
         if not k.cycles:

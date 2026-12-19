@@ -543,7 +543,9 @@ WLKB_TARGET_DIR := ../../compiler/targets/$(WLKB_ARCH)
 WLKB_EMIT_PRODUCTS := host_stubs.c kernels.h manifest.json partition.mk cgracc_target.h
 
 # .emit_stamp 的内容 = emit 命令行 + 被扫源/头的 sha256 + model.yaml 的 sha256
-# + cgracc 版本。防的是"变体源或编译器改了却没重 emit，静默跑旧微码"——
+# + cgracc 编译器目录全部 .py 的 sha256（不再取 git HEAD：cgracc 就在主仓
+# 工作树里，每次提交 HEAD 都变，会白触发 ~11 分钟全量 re-emit）。
+# 防的是"变体源或编译器改了却没重 emit，静默跑旧微码"——
 # 变体 wl_crc.c 已与主版不同，这条不是假想风险。
 #
 # 落位断言（写在 recipe 末尾，**每次**都跑，不只是 emit 之后）：
@@ -580,7 +582,7 @@ $(CGRACC_WB_KB)/.emit_stamp: $(WLKB_CORE_SRCS) $(WLKB_EMIT_INCLUDED_SRCS) $(WC_H
 	@mkdir -p $(CGRACC_WB_KB)
 	@sig=$$( { echo '$(WLKB_EMIT_ENV) $(WLKB_EMIT_ARGS)'; \
 	    sha256sum $(WLKB_CORE_SRCS) $(WLKB_EMIT_INCLUDED_SRCS) $(WC_HDR) $(WLKB_TARGET_DIR)/model.yaml $(WLKB_TARGET_DIR)/emitter.py $(WLKB_EMIT_CC_SRCS) 2>/dev/null | sha256sum | cut -d' ' -f1; \
-	    git -C ../../../cgracc rev-parse --short HEAD 2>/dev/null || echo unknown; } ); \
+	    find ../../../cgracc/cgracc -name '*.py' -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1; } ); \
 	 printf '%s\n' "$$sig" > $@.new; \
 	 if cmp -s $@.new $@; then rm -f $@.new; echo "[wlkb] emit stamp 未变，跳过 emit"; else \
 	   echo "[wlkb] emit 变，重新生成 $(CGRACC_WB_KB)（约 200 s）"; \

@@ -1517,14 +1517,61 @@ def render(kernels: list[dict], header: str = "kernels.h",
         if slice_mode:
             # SPAD 常驻版：不碰内存，只做换核+装段+run。给"地址生成引擎
             # 已经把数据摆进每个 tile 的 SPAD"的场景用（LDPC 层核）。
-            out.append("/* %s 的 SPAD 常驻版：数据已由地址生成引擎写入 SPAD。 */"
-                       % name)
+            # 精简直通：直接内联常量属主检查 + IMEM 常驻位图 + run_row，
+            # 不再绕完整桩（spad_only 保存/恢复 + 两次 if 判断）——实测每次
+            # 调用省 ~60 拍（LDPC 320 次调用约 -1.5 万拍）。
+            _segs_v = _kernel_segments(k)
+            _parts_v = k.get("parts") or []
+            _lean_ok = (imem_bases is not None and not rt_expr and not hw_loop
+                        and bool(_parts_v) and len(_parts_v) == len(_segs_v)
+                        and (not const_span or (_is_tslice(name) and spad_tiles > 1)))
+            if _lean_ok:
+                _offs_v = []
+                _acc_v = 0
+                for _pv in _parts_v:
+                    _offs_v.append(_acc_v)
+                    _acc_v += int(_pv.cycles) * 16
+                _contig_v = all(
+                    _offs_v[_r + 1] == _offs_v[_r] + _segs_v[_r] * 16
+                    for _r in range(len(_segs_v) - 1))
+                _lean_ok = (_contig_v and sum(_segs_v) == _kernel_rows(k))
+            out.append("/* %s 的 SPAD 常驻版%s：数据已由地址生成引擎写入 SPAD。 */"
+                       % (name, "（精简直通）" if _lean_ok else ""))
             out.append("void %s_spad(void)" % sym)
             out.append("{")
-            out.append("    int _sv = cgracc_spad_only;")
-            out.append("    cgracc_spad_only = 1;")
-            out.append("    %s(0);" % name)
-            out.append("    cgracc_spad_only = _sv;")
+            if _lean_ok:
+                _base_v = imem_bases[idx]
+                _total_v = sum(_segs_v)
+                out.append("    CGRACC_STAT_CALL(%d);" % idx)
+                if const_span:
+                    out.append("    if (cgracc_spad_owner != %d) {" % idx)
+                    out.append("        CGRACC_STAT_CONST(%d);" % idx)
+                    out.append("        if (cgracc_target_upload_bcast(CGRA_TARGET_BASE, %d,"
+                               " cgracc_const_%s, %d))" % (split, sym, const_span))
+                    out.append("            { cgracc_stub_err++; return; }")
+                    out.append("        cgracc_spad_owner = %d;" % idx)
+                    out.append("    }")
+                out.append("    if (!(cgracc_imem_loaded & (1ull << %d))) {" % idx)
+                out.append("        int s;")
+                out.append("        CGRACC_STAT_IMEM(%d);" % idx)
+                out.append("        cgracc_imem_loaded &= ~cgracc_imem_conflict[%d];" % idx)
+                out.append("        for (s = 0; s < %s_SEGMENTS; s++)" % macro)
+                out.append("            if (cgracc_target_load_segment(CGRA_TARGET_BASE,")
+                out.append("                    %s_prog + %s_seg_offset[s]," % (sym, sym))
+                out.append("                    %s_seg_rows[s] * %s_PES," % (sym, macro))
+                out.append("                    %d * %s_PES + %s_seg_offset[s]))"
+                           % (_base_v, macro, sym))
+                out.append("                { cgracc_stub_err++; return; }")
+                out.append("        cgracc_imem_loaded |= 1ull << %d;" % idx)
+                out.append("    }")
+                out.append("    if (cgracc_target_run_row(CGRA_TARGET_BASE, %d, %du))"
+                           % (_base_v, _total_v))
+                out.append("        cgracc_stub_err++;")
+            else:
+                out.append("    int _sv = cgracc_spad_only;")
+                out.append("    cgracc_spad_only = 1;")
+                out.append("    %s(0);" % name)
+                out.append("    cgracc_spad_only = _sv;")
             out.append("}")
             out.append("")
 
