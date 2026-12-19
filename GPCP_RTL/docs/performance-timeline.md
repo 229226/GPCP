@@ -256,3 +256,35 @@ CPU 侧 LLR init 后原调用 `rt_dcache_flush()`（32 KiB D$ ≈ 4k 拍）。CV
   指针步进替代下标乘法。
 - 实测 **306,080 → 305,566 拍（-0.17%）**，smoke 296/296 PASS；收益远低于预期，
   说明 -O2 已基本展开，AGU 表装载/硬判决的剩余成本主要是 MMIO/ALU 本身。
+
+## 2026-12-20：AGU gather AR 预取 + const 16-tile 广播（RTL）
+
+`cgra_top_tiled.sv` + `gpcp_soc.sv` + `wl_ldpc_cgra.c`：把 gather 的非 const
+元素从 2 拍/元素压到 1 拍/元素，并把首迭代全 const 的 msg gather 改成 16-tile
+广播写。
+
+1. **Gather AR 预取**：当前元素等 R 时，AGU 用下一 (tile,lane) 的源地址发下一
+   个 AR；`gpcp_soc.sv` 的 CGRA AXI slave 增加 1 项读地址队列，允许在 A_RD 期间
+   接收下一笔 AR，单 beat 结束时直接 bypass 启动下一笔，消除 A_IDLE 气泡。
+2. **lane 表寄存化**：32×64-bit lane 表打包为 `g_lane[]`，`g_lane_q/g_lane_n`
+   寄存当前/下一 lane 表项；最后一个 lane/tile 的索引在 start 时锁存
+   (`g_lend_q/g_tend_q`)，运行期只做等值比较，避免 `g_li_q` 索引 mux 进入关键路径。
+3. **const gather 广播**：CTRL[12]=1 时 AGU const lane 一次写全部 16 个 tile
+   (`dma_we_oh=16'hFFFF`)；首迭代 zero-msg gather 用 `wl_agu_run_bcast`，
+   从 16 tile × lane 拍降到 lane 拍。
+
+| 指标 | 改前（305,566 拍基线） | 改后 |
+|---|---:|---:|
+| LDPC cycles（1 iter） | 305,566 | **275,326（-9.90%）** |
+| OpenSTA fmax @2ns | 542.15 MHz | **502.35 MHz（-7.34%）** |
+| 单次译码时间 | 0.5636 ms | **0.5481 ms（-2.76%）** |
+| 面积 | 298,739 µm² | 309,719 µm²（+3.68%） |
+| cells | 190,441 | 198,962 |
+
+- profile：gather 89.2k → **57.6k 拍（-35.4%）**；总 profile 282.5k（含打点开销）。
+- 同平台加速比更新：CPU-only 4,065,440 拍 / 275,326 拍 = **14.77× 同频**；
+  CPU@379.4 / CGRA@502.35 时间加速比 **19.55×**（10.72 ms vs 0.548 ms）。
+- smoke 296/296 逐字一致、stub_err=0；LDPC 275,326 拍、stub_err=0。
+- 注意第一版直接复制 `ti*tstep` 乘法器做下一地址，fmax 掉到 427.65 MHz；
+  改为相对 `g_saddr` 差值 + 寄存 lane 表后才恢复到 502 MHz。面积增加主要来自
+  128 个 lane 表预取寄存器和 64-bit lane 表打包 mux。

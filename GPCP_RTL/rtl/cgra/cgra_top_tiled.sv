@@ -402,6 +402,7 @@ module cgra_top_tiled (
   logic        host_dma_bank;
   logic [5:0]  host_dma_word;
   logic [31:0] host_dma_data;
+  wire         g_const_bcast;   // AGU const gather：同一 (bank,word) 写全部 16 tile
 
   // DMA write port into the per-tile IMEMs (RAM -> IMEM program load).
   // 一个 64-bit beat 写一个 IMEM 槽：beat k 落在 tile k%16、row base+k/16。
@@ -428,7 +429,8 @@ module cgra_top_tiled (
     imem_we_oh = 16'd0;
     dbg_we_oh  = 16'd0;
     dma_imem_we_oh = 16'd0;
-    if (host_dma_we)   dma_we_oh[host_dma_tile]   = 1'b1;
+    if (g_const_bcast) dma_we_oh = 16'hFFFF;   // AGU 常量 gather：16 tile 同写
+    else if (host_dma_we) dma_we_oh[host_dma_tile] = 1'b1;
     if (host_spad_we) begin
       if (host_spad_bcast) mmio_we_oh = 16'hFFFF;   // 常量广播：16 个 tile 同写
       else                 mmio_we_oh[host_spad_tile] = 1'b1;
@@ -935,11 +937,10 @@ module cgra_top_tiled (
   // ================================================================
   logic [31:0] g_src_q;
   logic [15:0] g_tiles_q, g_lanes_q, g_tstep_q, g_mod_q, g_tdst_q, g_dstbase_q;
-  logic [15:0] g_lsrc  [0:31];
-  logic [15:0] g_lshift[0:31];
-  logic [15:0] g_ldst  [0:31];
-  logic [15:0] g_lcval [0:31];
-  logic [31:0] g_lconst;
+  // lane 表按 64-bit 打包（host 写入格式不变）：
+  //   [15:0] src_off, [31] const, [30:16] cval, [47:32] shift, [63:48] dst_off
+  // 读口只做一次 64-bit 索引，避免 g_li_q 同时驱动 5 个大 mux。
+  logic [63:0] g_lane [0:31];
 
   // 主机侧一律按 64 位字写（见 runtime HAL）：CVA6 写缓冲会把同一 8 字节字
   // 上的两个相邻 32 位写折叠成一次 64 位写（wt_dcache_wbuffer 的 toSize64），
@@ -956,11 +957,9 @@ module cgra_top_tiled (
     if (!rst_n) begin
       g_src_q <= 32'd0; g_tiles_q <= 16'd1; g_lanes_q <= 16'd1;
       g_tstep_q <= 16'd1; g_mod_q <= 16'd0; g_tdst_q <= 16'd128;
-      g_dstbase_q <= 16'd0; g_lconst <= 32'd0;
-      for (gwi = 0; gwi < 32; gwi++) begin
-        g_lsrc[gwi] <= 16'd0; g_lshift[gwi] <= 16'd0;
-        g_ldst[gwi] <= 16'd0; g_lcval[gwi] <= 16'd0;
-      end
+      g_dstbase_q <= 16'd0;
+      for (gwi = 0; gwi < 32; gwi++)
+        g_lane[gwi] <= 64'd0;
     end else if (wr_en) begin
       if (wr_addr == 17'h0404) g_src_q <= wr_data[31:0];
       else if (wr_addr == 17'h0400) begin
@@ -981,11 +980,7 @@ module cgra_top_tiled (
         logic [4:0] li;
         /* 0x420 + 8*l：先减去基址再右移 3 位。 */
         li = (wr_addr[7:0] - 8'h20) >> 3;   /* 0..31 */
-        g_lsrc[li]   <= wr_data[15:0];
-        g_lconst[li] <= wr_data[31];
-        g_lcval[li]  <= {1'b0, wr_data[30:16]};
-        g_lshift[li] <= wr_data[47:32];
-        g_ldst[li]   <= wr_data[63:48];
+        g_lane[li] <= wr_data;
       end
     end
   end
@@ -993,24 +988,56 @@ module cgra_top_tiled (
   logic [4:0]  g_ti_q;   /* 5 位：16 个 tile 时 15+1 不能溢出 */
   logic [5:0]  g_li_q;   /* 6 位：最多 32 个 lane，31+1 不能溢出 */
   logic [5:0]  g_lbase_q;/* lane 基址：start 时由 CTRL[11:6] 装入，run 从它起取 lanes_q 条 */
+  logic [5:0]  g_lend_q; /* 最后一个 lane 的索引（lbase + lanes - 1） */
+  logic [4:0]  g_tend_q; /* 最后一个 tile 的索引（tiles - 1） */
+  logic [63:0] g_lane_q; /* 当前 lane 表项（寄存输出，避免索引 mux 进入关键路径） */
+  logic [63:0] g_lane_n; /* 下一 lane 表项（寄存预取） */
   logic        g_dir_q, g_done_q, g_gphase;
+  logic        g_bcast_q;  /* CTRL[12]：const gather 16-tile 广播写 */
 
   // ---- 地址生成（组合）：一个 (tile, lane) 的源/目标 ----
   wire [31:0] g_mval  = {16'd0, g_mod_q};
   wire [31:0] g_row0  = {{28{1'b0}}, g_ti_q} * {{16'd0, g_tstep_q}}
-                        + {{16'd0, g_lshift[g_li_q]}};
+                        + {16'd0, g_lane_q[47:32]};
   wire [31:0] g_row1  = (g_mod_q == 16'd0 || g_row0 < g_mval) ? g_row0 :
                         ((g_row0 - g_mval) < g_mval) ? (g_row0 - g_mval)
                                                      : (g_row0 - 2 * g_mval);
-  wire [31:0] g_sword = (g_src_q >> 2) + {16'd0, g_lsrc[g_li_q]} + g_row1;
+  wire [31:0] g_sword = (g_src_q >> 2) + {16'd0, g_lane_q[15:0]} + g_row1;
   wire [31:0] g_saddr = {g_sword[29:0], 2'b00};   // 字节地址
   wire [31:0] g_dword32 = {{28{1'b0}}, g_ti_q} * {{16'd0, g_tdst_q}}
-                          + {{16'd0, g_dstbase_q}} + {{16'd0, g_ldst[g_li_q]}};
+                          + {{16'd0, g_dstbase_q}} + {16'd0, g_lane_q[63:48]};
   wire [15:0] g_dword   = g_dword32[15:0];
 
+  // 最后一拍判断：tile 与 lane 都到末尾。起点/终点在 start 时锁存成
+  // “最后一个 lane / tile 的索引”，运行期只做等值比较，避免 7 位减法和
+  // 16 位比较器进入关键路径。
+  wire g_li_end = (g_li_q == g_lend_q);
+  wire g_is_const = g_lane_q[31];
+  wire g_bcast_run = g_bcast_q && g_is_const;
+  wire g_last   = (g_bcast_q || (g_ti_q == g_tend_q)) && g_li_end;
+  wire [5:0] g_li_next  = g_li_end ? g_lbase_q : (g_li_q + 6'd1);
+  wire [5:0] g_li_next2 = (g_li_next == g_lend_q) ? g_lbase_q
+                                                   : (g_li_next + 6'd1);
+
+  // 下一个 (tile,lane) 的源地址：gather 在等待当前 R 的同时给下一元素发 AR，
+  // 把每元素 2 拍（AR→R 串行）压到 1 拍；仅非 const 且不是最后一个元素时预取。
+  // 地址按相对当前的差值算（而不是再乘一次 ti*tstep），避免复制乘法器。
+  wire [5:0]  g_nli = g_li_next;
+  wire [31:0] g_dsrc = {16'd0, g_lane_n[15:0]} - {16'd0, g_lane_q[15:0]};
+  wire [31:0] g_dshift = {16'd0, g_lane_n[47:32]} - {16'd0, g_lane_q[47:32]};
+  wire [31:0] g_dtile = g_li_end ? {16'd0, g_tstep_q} : 32'd0;
+  wire [31:0] g_nrow0 = g_row0 + g_dshift + g_dtile;
+  wire [31:0] g_nrow1 = (g_mod_q == 16'd0 || g_nrow0 < g_mval) ? g_nrow0 :
+                        ((g_nrow0 - g_mval) < g_mval) ? (g_nrow0 - g_mval)
+                                                      : (g_nrow0 - 2 * g_mval);
+  wire [31:0] g_nsword = g_sword + g_dsrc + (g_nrow1 - g_row1);
+  wire [31:0] g_nsaddr = {g_nsword[29:0], 2'b00};
+  wire        g_nconst = g_lane_n[31];
+
   // 流水化搬运引擎：
-  //   gather：非 const 元素 2 拍（AR 握手 → R 握手并写 SPAD），const 1 拍；
-  //   scatter：SPAD 读（SET/WAIT/CAP 3 拍/元素）与 AXI 写（AW/W/B 3 拍/元素）
+  //   gather：非 const 元素 1 拍/元素（当前 R 与下一元素 AR 重叠，AR 预取在
+  //           SoC AXI slave 的 1 项读地址队列里）；const 1 拍；
+  //   scatter：SPAD 读（SET/WAIT 2 拍/元素）与 AXI 写（AW/W/B 3 拍/元素）
   //            用 4 深 FIFO 解耦并行，const lane 1 拍跳过。
   // 旧状态机每个元素串行走 5~11 拍（SETUP/NEXT 与 AXI 往返逐拍等待），是
   // 译码开销里最大的一块（85,600 个单 beat 元素 ≈ 74 万拍）。
@@ -1037,6 +1064,7 @@ module cgra_top_tiled (
   logic [2:0]  g_fifo_cnt;
   logic        g_wr_en;        // SPAD 写使能（一个 (t,l) 一拍）
   logic        g_arvalid, g_awvalid, g_wvalid, g_bready, g_rready;
+  logic        g_pf_valid;      // 下一元素的 AR 已被 AXI 接受（预取在途）
   logic        g_busy;
 
   assign g_busy = (g_state != G_IDLE);
@@ -1047,22 +1075,20 @@ module cgra_top_tiled (
                             ? g_dword[11:0] : g_rd_word_q;
   assign dma_rd_word = g_busy ? g_rd_word_c : dma_rd_addr_q;
 
-  // 最后一拍判断：tile 与 lane 都到末尾。lane 计数相对基址（CTRL[11:6]）：
-  // 基址 + 相对序号才是 lane 表的真实下标，跑满 lanes_q 条即结束。
-  wire [5:0] g_ti_n = {1'b0, g_ti_q} + 6'd1;
-  wire [6:0] g_li_rel = {1'b0, g_li_q} - {1'b0, g_lbase_q};
-  wire g_li_end = (({1'b0, g_li_rel} + 7'd1) >= {4'd0, g_lanes_q[6:0]});
-  wire g_last   = ({10'd0, g_ti_n} >= {10'd0, g_tiles_q}) && g_li_end;
-  wire g_is_const = g_lconst[g_li_q];
-
   // gather：读回来的 beat 按字节地址 bit2 选高低半；const lane 用表里的常数。
   assign g_wdata = g_is_const
-                   ? {16'd0, g_lcval[g_li_q]}
+                   ? {1'b0, g_lane_q[30:16]}
                    : (g_saddr[2] ? m_axi_rdata[63:32] : m_axi_rdata[31:0]);
   assign g_wr_en   = (g_state == G_GATH) &&
                      (g_is_const || (g_gphase && m_axi_rvalid));
+  assign g_const_bcast = g_wr_en && g_bcast_run;
   assign g_arvalid = (g_state == G_GATH) && !g_gphase && !g_is_const;
   assign g_rready  = (g_state == G_GATH) && g_gphase;
+  // 当前元素在等 R 时，提前给下一个非 const 元素发 AR（1 项读地址队列在
+  // SoC AXI slave 里，允许在 A_RD 期间接收下一笔读地址）。
+  wire g_pf_arvalid = (g_state == G_GATH) && g_gphase && !g_pf_valid &&
+                      !g_last && !g_nconst;
+  wire g_pf_hs      = g_pf_arvalid && m_axi_arready;
   assign g_awvalid = (g_state == G_SCAT) && g_dir_q && (g_wstate == SC_W_AW);
   assign g_wvalid  = (g_state == G_SCAT) && g_dir_q && (g_wstate == SC_W_W);
   assign g_bready  = (g_state == G_SCAT) && (g_wstate == SC_W_B);
@@ -1078,8 +1104,11 @@ module cgra_top_tiled (
     if (!rst_n) begin
       g_state <= G_IDLE; g_rstate <= SC_R_SET; g_wstate <= SC_W_IDLE;
       g_ti_q <= 5'd0; g_li_q <= 6'd0; g_lbase_q <= 6'd0;
-      g_dir_q <= 1'b0; g_done_q <= 1'b0; g_rd_word_q <= 12'd0;
-      g_gphase <= 1'b0; g_wdata_q <= 32'd0; g_awaddr_q <= 32'd0;
+      g_lend_q <= 6'd0; g_tend_q <= 5'd0;
+      g_lane_q <= 64'd0; g_lane_n <= 64'd0;
+      g_dir_q <= 1'b0; g_bcast_q <= 1'b0; g_done_q <= 1'b0; g_rd_word_q <= 12'd0;
+      g_gphase <= 1'b0; g_pf_valid <= 1'b0;
+      g_wdata_q <= 32'd0; g_awaddr_q <= 32'd0;
       g_r_saddr_q <= 32'd0;
       g_fifo_wp <= 2'd0; g_fifo_rp <= 2'd0; g_fifo_cnt <= 3'd0;
       for (int fi = 0; fi < 4; fi++) begin
@@ -1095,9 +1124,15 @@ module cgra_top_tiled (
         g_ti_q    <= 5'd0;
         g_li_q    <= wr_data[11:6];
         g_lbase_q <= wr_data[11:6];
+        g_lend_q  <= wr_data[11:6] + g_lanes_q[5:0] - 6'd1;
+        g_tend_q  <= g_tiles_q[4:0] - 5'd1;
+        g_lane_q  <= g_lane[wr_data[11:6]];
+        g_lane_n  <= g_lane[wr_data[11:6] + 6'd1];
         /* SRC 由上面的寄存器解码块统一更新（64 位 start 的高半），这里只读。 */
         g_dir_q  <= wr_data[1];
+        g_bcast_q <= wr_data[12];
         g_gphase <= 1'b0;
+        g_pf_valid <= 1'b0;
         if (wr_data[1]) begin
           g_state    <= G_SCAT;
           g_rstate   <= SC_R_SET;
@@ -1114,8 +1149,14 @@ module cgra_top_tiled (
             if (g_last) begin
               g_state  <= G_IDLE;
               g_done_q <= 1'b1;
+              g_pf_valid <= 1'b0;
             end else begin
-              g_gphase <= 1'b0;
+              /* 下一个元素若已有预取 AR 在途（含本拍刚握手），直接进入等 R；
+               * 否则回到 AR 阶段。 */
+              g_gphase <= (!g_nconst && (g_pf_valid || g_pf_hs)) ? 1'b1 : 1'b0;
+              g_pf_valid <= 1'b0;
+              g_lane_q <= g_lane_n;
+              g_lane_n <= g_lane[g_li_next2];
               if (g_li_end) begin
                 g_li_q <= g_lbase_q;
                 g_ti_q <= g_ti_q + 5'd1;
@@ -1123,16 +1164,22 @@ module cgra_top_tiled (
                 g_li_q <= g_li_q + 6'd1;
               end
             end
+          end else if (g_pf_hs) begin
+            g_pf_valid <= 1'b1;
           end
         end else if (g_is_const) begin
           if (g_last) begin
             g_state  <= G_IDLE;
             g_done_q <= 1'b1;
-          end else if (g_li_end) begin
-            g_li_q <= g_lbase_q;
-            g_ti_q <= g_ti_q + 5'd1;
           end else begin
-            g_li_q <= g_li_q + 6'd1;
+            g_lane_q <= g_lane_n;
+            g_lane_n <= g_lane[g_li_next2];
+            if (g_li_end) begin
+              g_li_q <= g_lbase_q;
+              g_ti_q <= g_ti_q + 5'd1;
+            end else begin
+              g_li_q <= g_li_q + 6'd1;
+            end
           end
         end else if (m_axi_arready) begin
           g_gphase <= 1'b1;
@@ -1157,11 +1204,15 @@ module cgra_top_tiled (
           SC_R_SET: begin
             if (g_is_const) begin
               if (g_last) g_rstate <= SC_R_DONE;
-              else if (g_li_end) begin
-                g_li_q <= g_lbase_q;
-                g_ti_q <= g_ti_q + 5'd1;
-              end else begin
-                g_li_q <= g_li_q + 6'd1;
+              else begin
+                g_lane_q <= g_lane_n;
+                g_lane_n <= g_lane[g_li_next2];
+                if (g_li_end) begin
+                  g_li_q <= g_lbase_q;
+                  g_ti_q <= g_ti_q + 5'd1;
+                end else begin
+                  g_li_q <= g_li_q + 6'd1;
+                end
               end
             end else if (g_fifo_cnt < 3'd4) begin
               g_rd_word_q <= g_dword;
@@ -1175,6 +1226,8 @@ module cgra_top_tiled (
               g_rstate <= SC_R_DONE;
             end else begin
               g_rstate <= SC_R_SET;
+              g_lane_q <= g_lane_n;
+              g_lane_n <= g_lane[g_li_next2];
               if (g_li_end) begin
                 g_li_q <= g_lbase_q;
                 g_ti_q <= g_ti_q + 5'd1;
@@ -1188,6 +1241,8 @@ module cgra_top_tiled (
               g_rstate <= SC_R_DONE;
             end else begin
               g_rstate <= SC_R_SET;
+              g_lane_q <= g_lane_n;
+              g_lane_n <= g_lane[g_li_next2];
               if (g_li_end) begin
                 g_li_q <= g_lbase_q;
                 g_ti_q <= g_ti_q + 5'd1;
@@ -1228,8 +1283,8 @@ module cgra_top_tiled (
   // 引擎状态观测（tb 可直接读）：[7:4] state, [3] dir, [2:0] li
   // 写入 dbg_o 的低位在下面 mux 后不可得，这里单开一个端口由 top 输出。
   // ---- AXI 主口 mux：地址生成引擎优先，线性 DMA 其余时间 ----
-  assign m_axi_arvalid = g_busy ? g_arvalid : dma_arvalid;
-  assign m_axi_araddr  = g_busy ? g_saddr   : dma_araddr;
+  assign m_axi_arvalid = g_busy ? (g_arvalid || g_pf_arvalid) : dma_arvalid;
+  assign m_axi_araddr  = g_busy ? (g_arvalid ? g_saddr : g_nsaddr) : dma_araddr;
   assign m_axi_arlen   = g_busy ? 8'd0      : dma_arlen;
   assign m_axi_awvalid = g_busy ? g_awvalid : dma_awvalid;
   assign m_axi_awaddr  = g_busy ? {g_awaddr_q[31:3], 3'b000} : dma_awaddr;

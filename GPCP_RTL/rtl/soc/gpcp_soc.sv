@@ -440,6 +440,12 @@ module gpcp_soc #(
   // (with the same payload) until RREADY arrives, so the beat is latched here
   // whenever the master is not ready in the cycle we first offer it
   logic        a_rpend;
+  // one-entry read-address queue: the CGRA AGU may prefetch the next gather
+  // element's AR while the current single-beat read is in A_RD.  Capturing it
+  // here removes the A_IDLE bubble between consecutive AR/R pairs.
+  logic        a_q_valid;
+  logic [31:0] a_q_addr;
+  logic [7:0]  a_q_len;
 
   // AXI4 handshake rules (both sides):
   //  * a valid, once asserted, is held until the partner's ready is seen - it
@@ -452,7 +458,8 @@ module gpcp_soc #(
   // a_grant; the held read beat (a_rpend) keeps RVALID valid across the gap.
   assign a_grant    = (state == S_IDLE) && !ar_accept && !aw_accept;
   assign cg_awready = (astate == A_IDLE) && a_grant;
-  assign cg_arready = (astate == A_IDLE) && a_grant;
+  assign cg_arready = a_grant && ((astate == A_IDLE) ||
+                                  ((astate == A_RD) && !a_q_valid));
   assign cg_wready  = (astate == A_WR) && a_grant;
   assign cg_rvalid  = (astate == A_RD) && (a_grant || a_rpend);
   assign cg_rdata   = (decode_region({32'b0, a_addr_q}) == R_RAM)
@@ -467,6 +474,9 @@ module gpcp_soc #(
       a_beats  <= 8'd0;
       a_len_q  <= 8'd0;
       a_rpend  <= 1'b0;
+      a_q_valid <= 1'b0;
+      a_q_addr <= 32'b0;
+      a_q_len  <= 8'd0;
     end else begin
       // one default per cycle: RVALID is only "sticky" while the master is
       // unwilling to take the beat offered right now
@@ -505,10 +515,34 @@ module gpcp_soc #(
           if (cg_bvalid && cg_bready) astate <= A_IDLE;
         end
         A_RD: begin
+          // Queue a prefetched AR when it arrives in the middle of a burst.
+          if (cg_arvalid && cg_arready &&
+              !(cg_rvalid && cg_rready && cg_rlast)) begin
+            a_q_valid <= 1'b1;
+            a_q_addr  <= cg_araddr;
+            a_q_len   <= cg_arlen;
+          end
           if (cg_rvalid && cg_rready) begin
-            a_addr_q <= a_addr_q + 32'd8;
-            a_beats  <= a_beats + 8'd1;
-            if (cg_rlast) astate <= A_IDLE;
+            if (cg_rlast) begin
+              if (a_q_valid) begin
+                // Start the queued read without returning to A_IDLE.
+                a_addr_q <= a_q_addr;
+                a_len_q  <= a_q_len;
+                a_beats  <= 8'd0;
+                a_q_valid <= 1'b0;
+              end else if (cg_arvalid && cg_arready) begin
+                // One-beat read ending this cycle: bypass the queue and start
+                // the prefetched element immediately.
+                a_addr_q <= cg_araddr;
+                a_len_q  <= cg_arlen;
+                a_beats  <= 8'd0;
+              end else begin
+                astate <= A_IDLE;
+              end
+            end else begin
+              a_addr_q <= a_addr_q + 32'd8;
+              a_beats  <= a_beats + 8'd1;
+            end
           end
         end
         default: astate <= A_IDLE;

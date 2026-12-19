@@ -604,20 +604,33 @@ static inline void wl_agu_load(uint32_t lane_base, const uint64_t *tab,
     }
 }
 
-static inline void wl_agu_run(int dir, uint32_t lane_base, uint32_t src_byte)
+static inline void wl_agu_run_flags(int dir, uint32_t lane_base,
+                                    uint32_t src_byte, uint32_t flags)
 {
     uint32_t i;
     __asm__ __volatile__("fence iorw, iorw" ::: "memory");
     *(volatile uint64_t *)(uintptr_t)(CGRA_TARGET_BASE + WL_G_CTRL) =
         ((uint64_t)src_byte << 32) | 1u |
         ((uint32_t)(dir != 0) << 1) |
-        ((uint64_t)(lane_base & 0x3Fu) << 6);
+        ((uint64_t)(lane_base & 0x3Fu) << 6) |
+        ((uint64_t)(flags & 1u) << 12);   /* bit12 = const gather 16-tile 广播 */
     for (i = 0; i < 400000u; i++) {
         uint32_t st = *(volatile uint32_t *)(uintptr_t)
             (CGRA_TARGET_BASE + WL_G_CTRL);
         if ((st & 2u) && !(st & 1u))
             return;
     }
+}
+
+static inline void wl_agu_run(int dir, uint32_t lane_base, uint32_t src_byte)
+{
+    wl_agu_run_flags(dir, lane_base, src_byte, 0u);
+}
+
+static inline void wl_agu_run_bcast(int dir, uint32_t lane_base,
+                                    uint32_t src_byte)
+{
+    wl_agu_run_flags(dir, lane_base, src_byte, 1u);
 }
 
 /* 小层 lane 0..5 当前装的 msg 表标识：-1 未知/被破坏，0 = 全 const 0，
@@ -656,10 +669,13 @@ static void wl_tiled_layer(int li, const wl_tiled_layer_t *L, int32_t *post,
             msg_src + 4u * (uint32_t)(L->lbase + c * 16 * L->deg);
         if (c == 4)
             wl_agu_load(6u, g_small_post[li][4], 6u);
-        /* gather msg（首迭代 const 0）→ gather post → 核 → scatter post */
+        /* gather msg（首迭代全 const 0：AGU 16-tile 广播写，1 lane/拍）→ gather post */
         WL_PROF_BEG();
         wl_agu_tstep(deg, 0u);
-        wl_agu_run(0, 0u, msrc);
+        if (zero_msg)
+            wl_agu_run_bcast(0, 0u, msrc);
+        else
+            wl_agu_run(0, 0u, msrc);
         wl_agu_tstep(1u, 80u);
         wl_agu_run(0, pb, post_src);
         WL_PROF_ADD(_t_gath);
@@ -729,7 +745,10 @@ static void wl_tiled_layer_big(int li, const wl_tiled_layer_t *L, int32_t *post,
         WL_PROF_ADD(_t_load);
         WL_PROF_BEG();
         wl_agu_tstep((uint32_t)deg, 0u);
-        wl_agu_run(0, msg_lb, msrc);
+        if (zero_msg)
+            wl_agu_run_bcast(0, msg_lb, msrc);
+        else
+            wl_agu_run(0, msg_lb, msrc);
         wl_agu_tstep(1u, 80u);
         wl_agu_run(0, 0u, post_src);
         WL_PROF_ADD(_t_gath);
