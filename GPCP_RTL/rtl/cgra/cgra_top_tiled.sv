@@ -664,7 +664,7 @@ module cgra_top_tiled (
   // The bank output is registered, so the address must lead the data by one
   // cycle: dma_rd_addr_q is what the bank sees now, dma_word_q is the word whose
   // data is available this cycle.  Both advance once per packed word.
-  assign dma_rd_word = g_busy ? g_rd_word_q : dma_rd_addr_q;
+  // dma_rd_word is driven in the AGU section (g_rd_word_c mux).
 
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
@@ -1041,6 +1041,12 @@ module cgra_top_tiled (
 
   assign g_busy = (g_state != G_IDLE);
 
+  // scatter 读地址：SC_R_SET 拍组合给出当前元素的 SPAD word（比原来的
+  // “先寄存、下一拍读、再下一拍推 FIFO”少一拍）；其余状态用锁存值。
+  wire [11:0] g_rd_word_c = ((g_state == G_SCAT) && (g_rstate == SC_R_SET))
+                            ? g_dword[11:0] : g_rd_word_q;
+  assign dma_rd_word = g_busy ? g_rd_word_c : dma_rd_addr_q;
+
   // 最后一拍判断：tile 与 lane 都到末尾。lane 计数相对基址（CTRL[11:6]）：
   // 基址 + 相对序号才是 lane 表的真实下标，跑满 lanes_q 条即结束。
   wire [5:0] g_ti_n = {1'b0, g_ti_q} + 6'd1;
@@ -1061,8 +1067,9 @@ module cgra_top_tiled (
   assign g_wvalid  = (g_state == G_SCAT) && g_dir_q && (g_wstate == SC_W_W);
   assign g_bready  = (g_state == G_SCAT) && (g_wstate == SC_W_B);
 
-  // scatter FIFO 推/弹：读侧 CAP 推；写侧 IDLE（有货）或 B 握手（还有货）弹。
-  wire g_push = (g_state == G_SCAT) && (g_rstate == SC_R_CAP);
+  // scatter FIFO 推/弹：读侧 WAIT 推（SPAD 地址在 SET 拍组合给出，
+  // 下一拍数据有效），写侧 IDLE（有货）或 B 握手（还有货）弹。
+  wire g_push = (g_state == G_SCAT) && (g_rstate == SC_R_WAIT);
   wire g_pop  = (g_state == G_SCAT) && (g_fifo_cnt != 3'd0) &&
                 ((g_wstate == SC_W_IDLE) ||
                  ((g_wstate == SC_W_B) && m_axi_bvalid));
@@ -1162,7 +1169,20 @@ module cgra_top_tiled (
               g_rstate    <= SC_R_WAIT;
             end
           end
-          SC_R_WAIT: g_rstate <= SC_R_CAP;
+          SC_R_WAIT: begin
+            /* SET 拍已组合给出读地址，本拍 SPAD 数据有效：直接推 FIFO。 */
+            if (g_last) begin
+              g_rstate <= SC_R_DONE;
+            end else begin
+              g_rstate <= SC_R_SET;
+              if (g_li_end) begin
+                g_li_q <= g_lbase_q;
+                g_ti_q <= g_ti_q + 5'd1;
+              end else begin
+                g_li_q <= g_li_q + 6'd1;
+              end
+            end
+          end
           SC_R_CAP: begin
             if (g_last) begin
               g_rstate <= SC_R_DONE;

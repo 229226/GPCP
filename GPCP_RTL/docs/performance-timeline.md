@@ -221,3 +221,22 @@ nangate45（pre-layout；逻辑面积不含存储宏；OpenSTA 2 ns）：
 - 下一步优先级：AGU 流水化 / 合并 burst（-50~80k）→ 减少 run 次数 / 桩开销
   （-30k）→ 层外 host（-20k）→ 微码 LD/ST（-5~10k）。
 - 复现：`make -C GPCP_RTL/sim/soc run-wlbench-ldpc-prof`。
+
+## 2026-12-20：AGU scatter 读侧 3→2 拍（RTL）
+
+`cgra_top_tiled.sv`：scatter 读侧原为 `SC_R_SET → SC_R_WAIT → SC_R_CAP` 三拍，
+改为 SET 拍组合给出 SPAD 读地址（`g_rd_word_c` 直接选 `g_dword`），WAIT 拍数据
+有效即推 FIFO，去掉 CAP 拍（2 拍/元素）。改动约 10 行，面积 +559 µm²（+0.19%）。
+
+| 指标 | 改前 | 改后 |
+|---|---:|---:|
+| LDPC cycles（1 iter） | 310,773 | **308,873（-0.61%）** |
+| fmax（OpenSTA 2ns） | 535.67 MHz | **542.15 MHz（+1.21%）** |
+| 单次译码时间 | 0.580 ms | **0.570 ms（-1.8%）** |
+| 面积 | 298,180 µm² | 298,739 µm²（+0.19%） |
+
+- smoke 296/296 PASS（stub_err=0）。
+- 收益小于预期（scatter 67.6k 只降到约 65.7k）：scatter 的瓶颈在**写侧 AXI
+  单 beat 事务**（每元素 AW→W→B 三拍、64-bit 总线只写 32-bit），不是读侧状态机。
+  要再压需做 **64-bit 打包/多 beat burst**（每 beat 两个 SPAD word）或换线性 DMA。
+- 复现：`make -C GPCP_RTL/syn syn DESIGN=cgra_top_tiled` + `buf` + OpenSTA（见上）。
