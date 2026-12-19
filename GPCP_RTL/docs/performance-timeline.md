@@ -248,3 +248,11 @@ CPU 侧 LLR init 后原调用 `rt_dcache_flush()`（32 KiB D$ ≈ 4k 拍）。CV
 拍（-0.90%）**，fmax 不变（542.15 MHz），时间 0.570 → **0.565 ms**；smoke
 296/296 PASS。profile 也细分为 init / 硬判决+flush 子桶（见
 `run-wlbench-ldpc-prof`：init 14.1k→约 11k、硬判决+flush 21.1k）。
+
+### 软件微优化：AGU 表装载展开 + 硬判决 2× 展开（2026-12-20）
+
+- `wl_agu_load` 对 n=6/8/10 分支展开为连续 64-bit MMIO 写，去掉循环开销；
+- 硬判决循环每迭代处理 16 个 int32（8 个 64-bit 输入 → 2 个 64-bit 输出），
+  指针步进替代下标乘法。
+- 实测 **306,080 → 305,566 拍（-0.17%）**，smoke 296/296 PASS；收益远低于预期，
+  说明 -O2 已基本展开，AGU 表装载/硬判决的剩余成本主要是 MMIO/ALU 本身。

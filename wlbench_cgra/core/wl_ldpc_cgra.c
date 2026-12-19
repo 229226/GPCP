@@ -579,8 +579,29 @@ static inline void wl_agu_load(uint32_t lane_base, const uint64_t *tab,
     volatile uint64_t *dst = (volatile uint64_t *)(uintptr_t)
         (CGRA_TARGET_BASE + WL_G_LANE + (lane_base << 3));
     uint32_t i;
-    for (i = 0; i < n; i++)
-        dst[i] = tab[i];
+    /* n 只会是 6（小层）/ 8 / 10（大层）：展开成连续 MMIO 写，去掉循环
+     * 分支与索引计算（每次表装载 ~1500 条 64-bit 写，循环开销可观）。 */
+    switch (n) {
+    case 6:
+        dst[0] = tab[0]; dst[1] = tab[1]; dst[2] = tab[2];
+        dst[3] = tab[3]; dst[4] = tab[4]; dst[5] = tab[5];
+        break;
+    case 8:
+        dst[0] = tab[0]; dst[1] = tab[1]; dst[2] = tab[2];
+        dst[3] = tab[3]; dst[4] = tab[4]; dst[5] = tab[5];
+        dst[6] = tab[6]; dst[7] = tab[7];
+        break;
+    case 10:
+        dst[0] = tab[0]; dst[1] = tab[1]; dst[2] = tab[2];
+        dst[3] = tab[3]; dst[4] = tab[4]; dst[5] = tab[5];
+        dst[6] = tab[6]; dst[7] = tab[7]; dst[8] = tab[8];
+        dst[9] = tab[9];
+        break;
+    default:
+        for (i = 0; i < n; i++)
+            dst[i] = tab[i];
+        break;
+    }
 }
 
 static inline void wl_agu_run(int dir, uint32_t lane_base, uint32_t src_byte)
@@ -827,18 +848,32 @@ int wl_ldpc_decode_cgra(const int32_t *llr, int max_iter, uint8_t *cw)
          * 版少 ~1/8 指令且存储减半；8/4 字节对齐不满足时逐级回退。 */
         if ((((uintptr_t)cw | (uintptr_t)g_post_cgra) & 7u) == 0u) {
             const uint64_t *p8 = (const uint64_t *)(const void *)g_post_cgra;
-            uint64_t *c8 = (uint64_t *)(void *)cw;
+            const uint64_t *p = p8;
+            uint64_t *q = (uint64_t *)(void *)cw;
             uint32_t j;
-            for (j = 0; j < WL_LDPC_CGRA_N / 8; j++) {
-                uint64_t a0 = (p8[j * 4] >> 31) & 0x0000000100000001ULL;
-                uint64_t a1 = (p8[j * 4 + 1] >> 31) & 0x0000000100000001ULL;
-                uint64_t a2 = (p8[j * 4 + 2] >> 31) & 0x0000000100000001ULL;
-                uint64_t a3 = (p8[j * 4 + 3] >> 31) & 0x0000000100000001ULL;
+            /* 每迭代处理 16 个 int32（8 个 64-bit 输入）→ 2 个 64-bit 输出，
+             * 指针步进替代下标乘法。 */
+            for (j = 0; j < WL_LDPC_CGRA_N / 16; j++) {
+                uint64_t a0 = (p[0] >> 31) & 0x0000000100000001ULL;
+                uint64_t a1 = (p[1] >> 31) & 0x0000000100000001ULL;
+                uint64_t a2 = (p[2] >> 31) & 0x0000000100000001ULL;
+                uint64_t a3 = (p[3] >> 31) & 0x0000000100000001ULL;
+                uint64_t b0 = (p[4] >> 31) & 0x0000000100000001ULL;
+                uint64_t b1 = (p[5] >> 31) & 0x0000000100000001ULL;
+                uint64_t b2 = (p[6] >> 31) & 0x0000000100000001ULL;
+                uint64_t b3 = (p[7] >> 31) & 0x0000000100000001ULL;
                 a0 = (a0 | (a0 >> 24)) & 0x101ULL;
                 a1 = ((a1 | (a1 >> 24)) & 0x101ULL) << 16;
                 a2 = ((a2 | (a2 >> 24)) & 0x101ULL) << 32;
                 a3 = ((a3 | (a3 >> 24)) & 0x101ULL) << 48;
-                c8[j] = a0 | a1 | a2 | a3;
+                b0 = (b0 | (b0 >> 24)) & 0x101ULL;
+                b1 = ((b1 | (b1 >> 24)) & 0x101ULL) << 16;
+                b2 = ((b2 | (b2 >> 24)) & 0x101ULL) << 32;
+                b3 = ((b3 | (b3 >> 24)) & 0x101ULL) << 48;
+                q[0] = a0 | a1 | a2 | a3;
+                q[1] = b0 | b1 | b2 | b3;
+                p += 8;
+                q += 2;
             }
         } else if ((((uintptr_t)cw | (uintptr_t)g_post_cgra) & 3u) == 0u) {
             uint32_t w;
