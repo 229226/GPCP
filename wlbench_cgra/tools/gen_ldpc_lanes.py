@@ -127,6 +127,12 @@ for (deg, lbase, cols, sh) in layers[:4]:
                 sv = (c * 16 + sh[k]) % 80
                 dst = k if k < 4 else (40 + (k - 4) if k < 8 else 64 + (k - 8))
                 pe.append(pack(cols[k] * 80, sv | (dst << 16)))
+            elif deg == 8 and k < 10:
+                # DEG8 的 C 块不用：填（post=32000, msg=0）让 st2_c 算出
+                # （min1=32000, min2=32000, sign=0）——这是 merge_abc 的恒等元，
+                # 于是 DEG8/DEG10 可以跑同一条 8 核微码链。
+                dst = 64 + (k - 8)
+                pe.append(pack(0x80000000 | (32000 << 16), dst << 16))
             else:
                 pe.append(0)
         bp.append(pe)
@@ -135,6 +141,10 @@ for (deg, lbase, cols, sh) in layers[:4]:
         if k < deg:
             dst = 4 + k if k < 4 else (40 + k if k < 8 else 58 + k)
             me.append(pack(k, dst << 16))
+            ze.append(pack(0x80000000, dst << 16))
+        elif deg == 8 and k < 10:
+            dst = 66 + (k - 8)
+            me.append(pack(0x80000000, dst << 16))
             ze.append(pack(0x80000000, dst << 16))
         else:
             me.append(0); ze.append(0)

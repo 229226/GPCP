@@ -149,7 +149,8 @@ def parse_stub(path: str, kernels: dict[str, Kernel]) -> list[dict]:
             continue
         # 合并链桩（tiled LDPC 大层）：函数体带 CHAIN-ROOT 标记，单独校验。
         _mroot = re.search(
-            r"CHAIN-ROOT\s+row=(\d+)\s+cycles=(\d+)\s+members=([\w,]+)", body)
+            r"/\*\s*CHAIN-ROOT\s+row=(\d+)\s+cycles=(\d+)\s+members=([\w,]+)"
+            r"\s*\*/\s*(?:void|int)\s+%s\s*\(" % re.escape(fname), text)
         if _mroot:
             chains.append({
                 "func": fname, "row": int(_mroot.group(1)),

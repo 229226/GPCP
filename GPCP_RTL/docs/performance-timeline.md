@@ -389,3 +389,53 @@ CPU 侧 LLR init 后原调用 `rt_dcache_flush()`（32 KiB D$ ≈ 4k 拍）。CV
   tile/bank 选择必须用上一拍锁存的地址字，否则第二个 tile 起数据错位。
 - 同平台加速比：CPU-only 4,065,440 拍 vs CGRA 236,403 拍 = **17.20× 同频**；
   按各自 fmax 时间加速比 **23.01×**（10.72 vs 0.466 ms）。
+
+## 2026-12-20：常量池重定位 + 常驻位图（236.4k → 226.8k，-9.6k）
+
+LDPC 大层 8 个切片核的 SPAD 常量池原本都落在数据块后面的空洞里（A 族
+11..16、B 族 51..56、C 族 71..76），不同核在同一地址放不同常量，所以每次
+换核（每 c 8 个核交替）都要重传常量：一迭代 131 次 upload ≈ 9.0k 拍。
+
+- **微码常量池重定位**：`cgracc/cgracc/tiled_big.py` 在 emit 后改写
+  `kernels.h` 里 8 个核的直接寻址 LD/ST imm，把常量池搬到 bank1 空闲区
+  80..121（互不重叠、也不与 A/B/C 数据块和 ldpc6 常量区冲突）；hostgen 的
+  常量数组/上传基址同步改为新基址。`CGRACC_TILED_BIG_CHAIN=1` 只在 tiled
+  emit 口径打开（`GPCP_RTL/sw/soc/Makefile` 的 `WLKB_EMIT_ENV`）。
+- **常量常驻位图**：`wl_tslice_ldpc6` + 8 个大层核共用
+  `cgracc_const_loaded`（互不冲突，上传一次长期有效）；任何完整桩/非白名单
+  核或 `cgracc_spad_invalidate*` 都会清 0，避免被别的核常量/动态区覆盖。
+- **结果**：131 次常量重传 → 9 次；cyc_up 9,008 → 743；总周期
+  236,403 → **226,792**（-4.07%）；smoke 296/296 PASS、stub_err=0；
+  无 RTL 改动，fmax 仍 507.62 MHz；时间 465.7 → 446.8 µs。
+
+## 2026-12-20：大层 8 核微码链合并（226.8k → 217.1k，-9.7k）
+
+常量池搬到互不重叠区之后，8 个核的微码区间（固定 IMEM 基址分区）可以按
+`st4_b → st2_c → st4 → merge_ab → merge_abc → ap4 → ap4_b → ap2_c` 串成一条
+链，一次 `run_row(0, 454)` 连续跑完（每 c 的 8 次 run → 1 次，110 次 run 调用
+/轮询消失）：
+
+- **微码跳转**：`tiled_big.patch_kernels_h(chain=True)` 给前 7 个核最后一行的
+  40-bit 指令置 `jmp`（bit34）+ `jtgt`（bits 45:35）= 链上下一个核的基址行
+  （`st4_b@0 → st2_c@66 → st4@424 → merge_ab@333 → merge_abc@359 → ap4@92 →
+  ap4_b@187 → ap2_c@282`），首核在 base row 0，总计 454 拍，不越 512 行。
+  链序满足依赖且不用重排 IMEM 固定分区。
+- **DEG8 跑同一条 8 核链**：DEG8 的 C 块原本空着，若直接跑 st2_c/merge_abc
+  会用垃圾统计破坏 A/B 结果。`gen_ldpc_lanes.py` 给 DEG8 的 post/msg 表各加
+  2 条 const lane（post=32000, msg=0 → dst 64..67），st2_c 算出
+  (min1=32000, min2=32000, sign=0) = merge_abc 的恒等元，于是 DEG8 也跑全 8
+  核而 A/B 结果不变。`wl_tiled_layer_big` 统一 `wl_agu_shape(10)` + 一次
+  `wl_tslice_ldpcbig_spad()`。代价：DEG8 每 c 多 106 拍阵列（20 c 共 +1.1k）。
+- **链桩**：hostgen 生成 `wl_tslice_ldpcbig_spad()`：8 个 `STAT_CALL` + 一次
+  const 掩码检查（不全则调 8 个 prime）+ 一次 IMEM 掩码检查（缺则按原冲突
+  掩码逐个装）+ 一次 `run_row(0, 454)`；`check_stub_contract.py` 识别
+  `CHAIN-ROOT` 标记并校验成员/拍数/起始行。
+- **结果**：总周期 226,792 → **217,076**（M1+M2 相对 236,403 共 **-8.18%**）；
+  array_runs 320 → 210（大层 130 → 20）；smoke 296/296 PASS、stub_err=0；
+  cgracc pytest 与基线一致（11 failed + 203 passed + 98 subtests）。
+  profile（含 M1+M2）：kernel 84,211→68,144、gather 49,557→49,153、
+  scatter 41,278→41,156、AGU load 13,388→13,144、层内 host 14,739→14,453。
+- 无 RTL 改动：fmax 仍 **507.62 MHz**（OpenSTA @2ns），面积 311,760 µm²；
+  单次译码 465.7 → **427.6 µs**（-8.18%）。
+- 同平台加速比：CPU-only 4,065,440 拍 vs CGRA 217,076 拍 = **18.73× 同频**；
+  按各自 fmax 时间加速比 **25.06×**（10.72 vs 0.428 ms）。

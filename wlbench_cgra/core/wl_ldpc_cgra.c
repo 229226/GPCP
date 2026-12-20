@@ -730,24 +730,21 @@ static void wl_tiled_layer(int li, const wl_tiled_layer_t *L, int32_t *post,
     WL_PROF_END();
 }
 
-extern void wl_tslice_ldpcst4_spad(void);
-extern void wl_tslice_ldpcst4_b_spad(void);
-extern void wl_tslice_ldpcst2_c_spad(void);
-extern void wl_tslice_ldpcap4_spad(void);
-extern void wl_tslice_ldpcap4_b_spad(void);
-extern void wl_tslice_ldpcap2_c_spad(void);
-extern void wl_tslice_ldpcmerge_ab_spad(void);
-extern void wl_tslice_ldpcmerge_abc_spad(void);
+/* 大层 8 核合并微码链（hostgen 生成：一次装载/一次 run 连续跑完 8 个核；
+ * 常量池已重定位到互不重叠的 SPAD 区并常驻，见 cgracc/tiled_big.py）。 */
+extern void wl_tslice_ldpcbig_spad(void);
 
 /* ---- 大层（DEG 8/10）：中间结果常驻 SPAD ----
  *
  * 每 c 在一块 tile 的 SPAD 前缀布局：
  *   A 块 [0..10] ：x_raw 0..3、a 4..7、stats 8..10
  *   B 块 [40..50]：x_raw 40..43、a 44..47、stats 48..50
- *   C 块 [64..70]：x_raw 64..65、a 66..67、stats 68..70（仅 DEG10）
- * 每块后面的空洞放该核的常量池（11..16 / 51..56 / 71..76）。
- * A/B/C 三块的数据用一张合并 lane 表一次 gather 全摆好，st4/st2 直接写
- * 块内 stats、merge 原地合并、apply 读对应块；最后 post 一次 scatter。
+ *   C 块 [64..70]：x_raw 64..65、a 66..67、stats 68..70（DEG10 真实数据；
+ *                  DEG8 由 post=32000/msg=0 的 const lane 填成 merge_abc 恒等元）
+ * A/B/C 三块的数据用一张合并 lane 表一次 gather 全摆好，8 个核按
+ *   st4_b → st2_c → st4 → merge_ab → merge_abc → ap4 → ap4_b → ap2_c
+ * 串成一条微码链一次 run 跑完（DEG8 也跑全 8 核，C 块的恒等元保证结果不变）；
+ * 最后 post 一次 scatter。
  */
 static void wl_tiled_layer_big(int li, const wl_tiled_layer_t *L, int32_t *post,
                                int32_t *msg, int zero_msg, int skip_msg_out)
@@ -756,20 +753,21 @@ static void wl_tiled_layer_big(int li, const wl_tiled_layer_t *L, int32_t *post,
     const uint32_t post_src = (uint32_t)(uintptr_t)post;
     const uint32_t msg_src = (uint32_t)(uintptr_t)msg;
     const uint32_t msg_lb = 16u;
+    const uint32_t big_lanes = 10u;   /* 大层表固定 10 条 lane（DEG8 补 2 条 C 块 const） */
     int c;
 
     WL_PROF_START();
     WL_PROF_BEG();
-    g_small_msg_id = -1;      /* 大层重写 lane 0..deg-1（post 表），小层缓存失效 */
-    wl_agu_shape((uint32_t)deg);
+    g_small_msg_id = -1;      /* 大层重写 lane 0..9（post 表），小层缓存失效 */
+    wl_agu_shape(big_lanes);
     wl_agu_load(msg_lb, zero_msg ? g_big_msgz[li] : g_big_msg[li],
-                (uint32_t)deg);
+                big_lanes);
     WL_PROF_ADD(_t_load);
     for (c = 0; c < 5; c++) {
         const uint32_t msrc =
             msg_src + 4u * (uint32_t)(L->lbase + c * 16 * deg);
         WL_PROF_BEG();
-        wl_agu_load(0u, g_big_post[li][c], (uint32_t)deg);
+        wl_agu_load(0u, g_big_post[li][c], big_lanes);
         WL_PROF_ADD(_t_load);
         WL_PROF_BEG();
         wl_agu_tstep((uint32_t)deg, 0u);
@@ -781,27 +779,17 @@ static void wl_tiled_layer_big(int li, const wl_tiled_layer_t *L, int32_t *post,
         WL_POST_GATHER(0u, post_src, g_big_post_burst[li][c]);
         WL_PROF_ADD(_t_gath);
         WL_PROF_BEG();
-        wl_tslice_ldpcst4_spad();
-        wl_tslice_ldpcst4_b_spad();
-        if (deg > 8)
-            wl_tslice_ldpcst2_c_spad();
-        wl_tslice_ldpcmerge_ab_spad();
-        if (deg > 8)
-            wl_tslice_ldpcmerge_abc_spad();
-        wl_tslice_ldpcap4_spad();
-        wl_tslice_ldpcap4_b_spad();
-        if (deg > 8)
-            wl_tslice_ldpcap2_c_spad();
+        wl_tslice_ldpcbig_spad();
         WL_PROF_ADD(_t_kern);
         WL_PROF_BEG();
         WL_POST_SCAT(0u, post_src, g_big_post_burst[li][c]);
         if (!skip_msg_out) {
             if (zero_msg)
-                wl_agu_load(msg_lb, g_big_msg[li], (uint32_t)deg);
+                wl_agu_load(msg_lb, g_big_msg[li], big_lanes);
             wl_agu_tstep((uint32_t)deg, 0u);
             wl_agu_run(1, msg_lb, msrc);
             if (zero_msg)
-                wl_agu_load(msg_lb, g_big_msgz[li], (uint32_t)deg);
+                wl_agu_load(msg_lb, g_big_msgz[li], big_lanes);
         }
         WL_PROF_ADD(_t_scat);
     }

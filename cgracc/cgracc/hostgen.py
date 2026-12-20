@@ -1989,6 +1989,73 @@ def render(kernels: list[dict], header: str = "kernels.h",
             out.append("}")
             out.append("")
 
+    # ---- tiled LDPC 大层 8 核微码链（一次装载/常量常驻/一次 run）----
+    if big_on:
+        if imem_bases is None:
+            raise RuntimeError("tiled_big: 需要固定 IMEM 基址分区")
+        _cplan = tiled_big.chain_plan(kernels)
+        if _cplan is None:
+            raise RuntimeError("tiled_big: 大层链内核不齐")
+        _kidx = {kk["name"]: ii for ii, kk in enumerate(kernels)}
+        _m_list = []
+        _cmask = 0
+        for _m in tiled_big.BIG_CHAIN:
+            if _m not in _kidx:
+                raise RuntimeError("tiled_big: 缺内核 %s" % _m)
+            _ii = _kidx[_m]
+            _rows = _kernel_rows(kernels[_ii])
+            _base_e, _rows_e = _cplan["bases"][_m]
+            if _rows != _rows_e or imem_bases[_ii] != _base_e:
+                raise RuntimeError(
+                    "tiled_big: %s 基址/行数 (%d,%d) 与固定分区 (%d,%d) 不一致"
+                    % (_m, imem_bases[_ii], _rows, _base_e, _rows_e))
+            if layouts[_ii]["const_base"] != tiled_big.CONST_RELOC[_m]:
+                raise RuntimeError("tiled_big: %s 常量池未重定位" % _m)
+            _msym = _sym(_m)
+            _m_list.append((_ii, _m, _msym, _msym.upper(),
+                            _base_e, _kernel_segments(kernels[_ii])))
+            _cmask |= 1 << _ii
+        out.append("/* ---- tiled LDPC 大层 8 核微码链（%s）---- */"
+                   % tiled_big.CHAIN_NAME)
+        out.append("/* CHAIN-ROOT row=%d cycles=%d members=%s */"
+                   % (_cplan["start"], _cplan["total"],
+                      ",".join(tiled_big.BIG_CHAIN)))
+        out.append("void %s_spad(void)" % tiled_big.CHAIN_NAME)
+        out.append("{")
+        for _ii, _m, _msym, _mac, _base, _segs in _m_list:
+            out.append("    CGRACC_STAT_CALL(%d);" % _ii)
+        out.append("    if ((cgracc_const_loaded & 0x%xULL) != 0x%xULL) {"
+                   % (_cmask, _cmask))
+        for _ii, _m, _msym, _mac, _base, _segs in _m_list:
+            out.append("        if (cgracc_prime_%s()) return;" % _msym)
+        out.append("    }")
+        out.append("    if ((cgracc_imem_loaded & 0x%xULL) != 0x%xULL) {"
+                   % (_cmask, _cmask))
+        out.append("        int s;")
+        for _ii, _m, _msym, _mac, _base, _segs in _m_list:
+            out.append("        if (!(cgracc_imem_loaded & (1ull << %d))) {" % _ii)
+            out.append("            CGRACC_STAT_IMEM(%d);" % _ii)
+            out.append("            cgracc_imem_loaded &= ~cgracc_imem_conflict[%d];"
+                       % _ii)
+            out.append("            for (s = 0; s < %s_SEGMENTS; s++)" % _mac)
+            out.append("                if (cgracc_target_load_segment("
+                       "CGRA_TARGET_BASE,")
+            out.append("                        %s_prog + %s_seg_offset[s],"
+                       % (_msym, _msym))
+            out.append("                        %s_seg_rows[s] * %s_PES,"
+                       % (_msym, _mac))
+            out.append("                        %d * %s_PES + %s_seg_offset[s]))"
+                       % (_base, _mac, _msym))
+            out.append("                    { cgracc_stub_err++; return; }")
+            out.append("            cgracc_imem_loaded |= 1ull << %d;" % _ii)
+            out.append("        }")
+        out.append("    }")
+        out.append("    if (cgracc_target_run_row(CGRA_TARGET_BASE, %d, %du))"
+                   % (_cplan["start"], _cplan["total"]))
+        out.append("        cgracc_stub_err++;")
+        out.append("}")
+        out.append("")
+
     out = _rt_lines + out
     return "\n".join(out)
 
