@@ -1,0 +1,220 @@
+"""tiled LDPC 大层（DEG 8/10）内核微码链与 SPAD 常量池重定位配置。
+
+仅在环境变量 ``CGRACC_TILED_BIG_CHAIN=1`` 时启用（``GPCP_RTL/sw/soc/Makefile``
+在 ``WCC_TILED=1`` 的 emit 口径里设置）。当前分两步：
+
+1. 常量池重定位（``CONST_RELOC``）：大层 8 个切片核的 SPAD 常量池原本都落在
+   各数据块后面的空洞里（A 族 11..16、B 族 51..56、C 族 71..76），不同核在同一
+   地址放不同常量，所以每换一次核主机都得重传常量（LDPC 一迭代 131 次 ≈ 9k 拍）。
+   这里把 8 个核的常量池搬到 bank1 的空闲区 80..121（互不重叠，也不与 A/B/C
+   数据块及 ldpc6 常量区冲突），并把微码里直接寻址的 LD/ST imm 同步改写。
+   配合 hostgen 的常量常驻位图（wl_tslice_ldpc6 + 这 8 个核），常量只需传一次。
+
+2. 微码链（``BIG_CHAIN``）：8 个核的微码在 IMEM 里固定区间不重叠，把每个核最后
+   一条指令置 jmp 位（bit34）+ jtgt=链上下一个核的起始行，主机一次 ``run_row``
+   就能连续跑完 8 个核（首核放在 base row 0，总拍数 454）。各核常量池互不冲突
+   且已常驻，所以链内不需要再回主机换常量。
+
+顺序满足数据依赖且首核 base row=0：
+    st4_b → st2_c → st4 → merge_ab → merge_abc → ap4 → ap4_b → ap2_c
+（st4_b/st2_c/st4 互相独立；merge_ab 需 st4+st4_b；merge_abc 需 merge_ab+st2_c；
+ap4/ap4_b/ap2_c 在 merge_abc 之后。）
+"""
+from __future__ import annotations
+
+import os
+import re
+
+BIG_CHAIN = [
+    "wl_tslice_ldpcst4_b",
+    "wl_tslice_ldpcst2_c",
+    "wl_tslice_ldpcst4",
+    "wl_tslice_ldpcmerge_ab",
+    "wl_tslice_ldpcmerge_abc",
+    "wl_tslice_ldpcap4",
+    "wl_tslice_ldpcap4_b",
+    "wl_tslice_ldpcap2_c",
+]
+CHAIN_NAME = "wl_tslice_ldpcbig"
+
+# 每内核常量池的新基址（flat SPAD word，bank1 空闲区；总长 42 字，80..121）。
+CONST_RELOC = {
+    "wl_tslice_ldpcst4": 80,
+    "wl_tslice_ldpcap4": 86,
+    "wl_tslice_ldpcst4_b": 92,
+    "wl_tslice_ldpcap4_b": 98,
+    "wl_tslice_ldpcmerge_ab": 104,
+    "wl_tslice_ldpcst2_c": 108,
+    "wl_tslice_ldpcap2_c": 112,
+    "wl_tslice_ldpcmerge_abc": 118,
+}
+
+# 参与常量常驻位图（互不冲突）的切片核。
+WHITELIST = set(BIG_CHAIN) | {"wl_tslice_ldpc6"}
+
+_OP_LD = 0xE
+_OP_ST = 0xF
+
+
+def enabled() -> bool:
+    return os.environ.get("CGRACC_TILED_BIG_CHAIN") == "1"
+
+
+def _sym(name: str) -> str:
+    return "".join(c if c.isalnum() else "_" for c in name).lower()
+
+
+def _even(n: int) -> int:
+    return (n + 1) & ~1
+
+
+def const_region(lang):
+    """与 hostgen._layout 同口径计算切片核的 (split, const_span)。
+
+    这些核都是单指针 void 切片核：dyn_end = input_words，split=dyn_end，
+    const_span 覆盖 [split, max(consts)+1) 并向偶对齐。
+    """
+    in_base = min(lang.inputs.values()) if lang.inputs else 0
+    dyn_end = in_base
+    for k, b in lang.inputs.items():
+        dyn_end = max(dyn_end, b + lang.input_words.get(k, 0))
+    for k, b in lang.outputs.items():
+        dyn_end = max(dyn_end, b + lang.output_words.get(k, 0))
+    if lang.scalars:
+        dyn_end = max(dyn_end, max(lang.scalars.values()) + 1)
+    scratch = getattr(lang, "scratch", None)
+    if scratch:
+        dyn_end = max(dyn_end, scratch[1])
+    split = dyn_end
+    in_end = split
+    if lang.consts:
+        in_end = max(in_end, max(lang.consts) + 1)
+    ret = getattr(lang, "ret_addr", None)
+    if ret is not None:
+        in_end = max(in_end, ret + 1)
+    return split, _even(max(in_end, split) - split)
+
+
+def chain_plan(built, rows_per_bank: int = 512):
+    """按 hostgen 的固定基址算法算各内核 (base_row, rows)；返回链信息。
+
+    hostgen.render 的固定基址算法：按 kernels 顺序累加，超过 rows_per_bank
+    回绕到 0 行（允许区间重叠 + 冲突掩码）。
+    """
+    if not enabled():
+        return None
+    bases = {}
+    cur = 0
+    for b in built:
+        name = b["name"]
+        rows = sum(int(p.cycles) for p in b["parts"])
+        if cur + rows > rows_per_bank:
+            cur = 0
+        bases[name] = (cur, rows)
+        cur += rows
+    if any(m not in bases for m in BIG_CHAIN):
+        return None
+    total = sum(bases[m][1] for m in BIG_CHAIN)
+    start = bases[BIG_CHAIN[0]][0]
+    return {"bases": bases, "total": total, "start": start}
+
+
+def _patch_prog_block(body: str, units: int, reloc, patches):
+    """改写一个 <sym>_prog 数组块里的 40-bit 字。
+
+    reloc: {old_addr: new_addr} 直接寻址 LD/ST 的 imm 改写；
+    patches: {row_index: jtgt_row} 在指定行末加 jmp 位 + jtgt。
+    """
+    toks = re.findall(r"0x[0-9a-fA-F]+u", body)
+    words = [int(t[:-1], 16) for t in toks]
+    nrows = len(words) // units
+    if len(words) % units:
+        raise RuntimeError("prog 字数 %d 不是 PES %d 的整数倍" % (len(words), units))
+    for ri in range(nrows):
+        base = ri * units
+        row0 = words[base]
+        for c in range(1, units):
+            if words[base + c] != row0:
+                raise RuntimeError("prog 第 %d 行各 PE 槽不一致，无法安全改写" % ri)
+        w = row0
+        if reloc:
+            op = (w >> 30) & 0xF
+            imm = w & 0xFFFF
+            # 只改直接寻址的 LD/ST：地址位 [10:0]，高位 [15:11] 无修饰位
+            if op in (_OP_LD, _OP_ST) and (imm & 0x7800) == 0:
+                a = imm & 0x7FF
+                if a in reloc:
+                    w = (w & ~0xFFFF) | (imm - a + reloc[a])
+        if ri in patches:
+            tgt = patches[ri]
+            if tgt & ~0x7FF:
+                raise RuntimeError("jmp 目标越界: %d" % tgt)
+            if (w >> 34) & 1:
+                raise RuntimeError("第 %d 行已有 jmp，重复打补丁" % ri)
+            w = (w & ~(((1 << 11) - 1) << 35)) | ((tgt & 0x7FF) << 35)
+            w |= 1 << 34
+        for c in range(units):
+            words[base + c] = w
+    lines = []
+    for ri in range(nrows):
+        lines.append(",".join("0x%010xu" % w for w in words[ri * units:(ri + 1) * units]) + ",")
+    out = "\n".join(lines)
+    # 与 emitter 输出布局一致：块头换行后每行一条（行尾逗号），块尾由外层补
+    return out
+
+
+def patch_kernels_h(text: str, built, chain: bool = True):
+    """在 emit 产物 kernels.h 文本上做常量池重定位（以及可选的链 jmp）。"""
+    if not enabled():
+        return text
+    by_name = {b["name"]: b for b in built}
+    plan = chain_plan(built)
+    if plan is None:
+        raise RuntimeError("tiled_big: 大层链内核不齐")
+    bases = plan["bases"]
+    for name, new_base in CONST_RELOC.items():
+        if name not in by_name:
+            raise RuntimeError("tiled_big: 缺内核 %s" % name)
+        split, span = const_region(by_name[name]["lang"])
+        if new_base + span > 128:
+            raise RuntimeError("tiled_big: %s 常量池 [%d,%d) 超出 128 字/tile"
+                               % (name, new_base, new_base + span))
+        reloc = {split + j: new_base + j for j in range(span)}
+        sym = _sym(name)
+        m_pes = re.search(r"#define\s+%s_PES\s+(\d+)" % sym.upper(), text)
+        if not m_pes:
+            raise RuntimeError("tiled_big: 找不到 %s_PES" % sym)
+        units = int(m_pes.group(1))
+        m_prog = re.search(
+            r"(static const uint64_t %s_prog\[\d+\][^=]*= \{\n)(.*?)(\n\};)"
+            % re.escape(sym), text, re.S)
+        if not m_prog:
+            raise RuntimeError("tiled_big: 找不到 %s_prog" % sym)
+        body = m_prog.group(2)
+        # 该内核的段行数 / 拍数自检：必须单段直线（rows == cycles），
+        # 这样最后一行 prog 就是最后执行的一行。
+        m_sr = re.search(r"%s_seg_rows\[\d+\]\s*=\s*\{([^}]*)\}" % re.escape(sym), text)
+        m_sc = re.search(r"%s_seg_cycles\[\d+\]\s*=\s*\{([^}]*)\}" % re.escape(sym), text)
+        if not m_sr or not m_sc:
+            raise RuntimeError("tiled_big: 找不到 %s 的段表" % sym)
+        seg_rows = [int(x) for x in re.findall(r"\d+", m_sr.group(1))]
+        seg_cyc = [int(x) for x in re.findall(r"\d+", m_sc.group(1))]
+        if len(seg_rows) != 1 or seg_rows != seg_cyc:
+            raise RuntimeError("tiled_big: %s 不是单段直线核 rows=%s cycles=%s"
+                               % (name, seg_rows, seg_cyc))
+        nrows = len(re.findall(r"0x[0-9a-fA-F]+u", body)) // units
+        if nrows != seg_rows[0]:
+            raise RuntimeError("tiled_big: %s prog 行数 %d != seg_rows %d"
+                               % (name, nrows, seg_rows[0]))
+        if nrows != bases[name][1]:
+            raise RuntimeError("tiled_big: %s 行数 %d 与链规划 %d 不一致"
+                               % (name, nrows, bases[name][1]))
+        patches = {}
+        if chain:
+            idx = BIG_CHAIN.index(name)
+            if idx + 1 < len(BIG_CHAIN):
+                nxt = BIG_CHAIN[idx + 1]
+                patches[nrows - 1] = bases[nxt][0]
+        new_body = _patch_prog_block(body, units, reloc, patches)
+        text = text[:m_prog.start(2)] + new_body + text[m_prog.end(2):]
+    return text

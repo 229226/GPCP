@@ -21,6 +21,7 @@ import re
 import struct
 
 from .frontend.llvm import _params
+from . import tiled_big
 
 RUNTIME_HEADER = "cgracc_target.h"
 DEFAULT_SPAD_WORDS = 2048
@@ -628,7 +629,8 @@ def render(kernels: list[dict], header: str = "kernels.h",
     spad，必须调用 `cgracc_spad_invalidate()` 让缓存失效。
     """
     layouts = []
-    for k in kernels:
+    big_on = tiled_big.enabled()
+    for idx_k, k in enumerate(kernels):
         lay = _layout(k["lang"])
         if _is_tslice(k["name"]) and lay["dyn_span"] > 0:
             # 切片核是整块 in-place：所有写（含只写不读的 stats 输出槽）都要
@@ -638,11 +640,31 @@ def render(kernels: list[dict], header: str = "kernels.h",
             lay["downloads"] = [(0, _even(lay["dyn_span"]))]
             lay["buf_base"] = 0
             lay["buf_words"] = _even(lay["dyn_span"])
-        if lay["split"] + lay["const_span"] > spad_words:
+        # 常量池基址：默认紧跟动态区；tiled 大层链重定位到 bank1 空闲区
+        # （见 tiled_big.py），8 个核的常量区互不重叠、可同时常驻。
+        lay["const_base"] = lay["split"]
+        if big_on and k["name"] in tiled_big.CONST_RELOC:
+            cb = tiled_big.CONST_RELOC[k["name"]]
+            old_split, old_span = tiled_big.const_region(k["lang"])
+            if (lay["split"] != old_split
+                    or lay["const_span"] != old_span):
+                raise RuntimeError(
+                    "tiled_big: %s 常量区 %s 与重定位规划 (%d,%d) 不一致"
+                    % (k["name"], (lay["split"], lay["const_span"]),
+                       old_split, old_span))
+            lim = spad_words_per_tile if (_is_tslice(k["name"])
+                                          and spad_words_per_tile > 0) \
+                else spad_words
+            if lay["const_span"] and cb + lay["const_span"] > lim:
+                raise RuntimeError(
+                    "tiled_big: %s 重定位常量区 [%d,%d) 超出 %d"
+                    % (k["name"], cb, cb + lay["const_span"], lim))
+            lay["const_base"] = cb
+        if lay["const_base"] + lay["const_span"] > spad_words:
             raise RuntimeError(
                 "内核 %s 的常量区 [%d, %d) 超出 spad 的 %d 字"
-                % (k["name"], lay["split"], lay["split"] + lay["const_span"],
-                   spad_words))
+                % (k["name"], lay["const_base"],
+                   lay["const_base"] + lay["const_span"], spad_words))
         if lay["dyn_span"] and lay["in_base"] + lay["dyn_span"] > spad_words:
             raise RuntimeError(
                 "内核 %s 的输入区 [%d, %d) 超出 spad 的 %d 字"
@@ -802,6 +824,14 @@ def render(kernels: list[dict], header: str = "kernels.h",
         "static unsigned long long cgracc_imem_loaded;",
         *((
             [
+                "/* 常量池常驻位图（仅大层链白名单核）：常量池已重定位到互不",
+                " * 重叠的 SPAD 区，上传一次后长期有效；任何其它核运行或",
+                " * 整块动态上传前后会清 0 失效。 */",
+                "static unsigned long long cgracc_const_loaded;",
+            ]
+        ) if big_on else []),
+        *((
+            [
                 "/* IMEM 固定基址 + 冲突掩码：固定行区间；常驻位图命中即免重装，",
                 " * 装载新内核时只驱逐区间重叠的已驻留内核（清对应位图位）。 */",
                 "static const uint16_t cgracc_imem_base_row[%d] = {%s};"
@@ -867,6 +897,7 @@ def render(kernels: list[dict], header: str = "kernels.h",
         "    cgracc_spad_owner = -1;",
         "    cgracc_imem_owner = -1;",
         "    cgracc_imem_loaded = 0ull;",
+        *(["    cgracc_const_loaded = 0ull;"] if big_on else []),
         "    cgracc_async_const_owner[0] = -1;",
         "    cgracc_async_const_owner[1] = -1;",
         "}",
@@ -876,6 +907,7 @@ def render(kernels: list[dict], header: str = "kernels.h",
         "void cgracc_spad_invalidate_keep_imem(void)",
         "{",
         "    cgracc_spad_owner = -1;",
+        *(["    cgracc_const_loaded = 0ull;"] if big_on else []),
         "    cgracc_async_const_owner[0] = -1;",
         "    cgracc_async_const_owner[1] = -1;",
         "}",
@@ -941,6 +973,7 @@ def render(kernels: list[dict], header: str = "kernels.h",
         split = lay["split"]
         dyn_span = lay["dyn_span"]
         const_span = lay["const_span"]
+        const_base = lay["const_base"]
         buf_base = lay["buf_base"]
         sym, macro = _sym(name), _sym(name).upper()
         slice_mode = _is_tslice(name)
@@ -953,10 +986,11 @@ def render(kernels: list[dict], header: str = "kernels.h",
                 raise RuntimeError(
                     "切片核 %s 只支持单输入指针（in-place）；不支持标量/返回值"
                     % name)
-            if dyn_span <= 0 or split + const_span > spad_words_per_tile:
+            if dyn_span <= 0 or const_base + const_span > spad_words_per_tile:
                 raise RuntimeError(
                     "切片核 %s 每 tile 工作集 [0,%d) 超过 words_per_tile=%d"
-                    % (name, split + const_span, spad_words_per_tile))
+                    % (name, max(split, const_base) + const_span,
+                       spad_words_per_tile))
         # 切片跨度按偶数字对齐：切片 t 的起止地址 = t*stride 字（8 字节对齐），
         # 上传/下载才能走 DMA（逐字 MMIO 的代价是 30+ 拍/字）。
         slice_stride = ((dyn_span + 1) & ~1) if slice_mode else dyn_span
@@ -1001,12 +1035,17 @@ def render(kernels: list[dict], header: str = "kernels.h",
 
         # 常驻区：全局常量表 / 常量 / 返回字。内核只读，spad 一次上传后常驻；
         # 不同内核的常驻区会互相覆盖，所以用 owner 标记在换内核时重传。
+        # tiled 大层链白名单核的常量池重定位到互不重叠的区（见 tiled_big.py），
+        # 改用 cgracc_const_loaded 位图常驻，不必每次换核重传。
+        white = big_on and name in tiled_big.WHITELIST
         if const_span:
-            out.append("/* %s 的常驻区：spad[%d..%d)，换内核后才重传 */"
-                       % (name, split, split + const_span))
+            out.append("/* %s 的常驻区：spad[%d..%d)，%s */"
+                       % (name, const_base, const_base + const_span,
+                          "常驻位图（互不重叠）" if white else "换内核后才重传"))
             out.append("static const uint32_t cgracc_const_%s[%d]"
                        " __attribute__((aligned(8))) = {" % (sym, const_span))
-            for a in range(split, split + const_span):
+            for j in range(const_span):
+                a = split + j
                 if a in lang.consts and float32:
                     raw = struct.unpack("<I", struct.pack(
                         "<f", float(lang.consts[a])))[0]
@@ -1018,24 +1057,34 @@ def render(kernels: list[dict], header: str = "kernels.h",
                 else:
                     raw = 0
                     note = "零填充/输出区"
-                out.append("    0x%08xu,   /* spad[%d] %s */" % (raw, a, note))
+                out.append("    0x%08xu,   /* spad[%d] %s */"
+                           % (raw, const_base + j, note))
             out.append("};")
             out.append("")
             out.append("int cgracc_prime_%s(void)" % sym)
             out.append("{")
-            out.append("    if (cgracc_spad_owner == %d) return 0;" % idx)
+            if white:
+                out.append("    if (cgracc_const_loaded & (1ull << %d)) return 0;"
+                           % idx)
+            else:
+                out.append("    if (cgracc_spad_owner == %d) return 0;" % idx)
             out.append("    CGRACC_STAT_CONST(%d);" % idx)
+            if big_on and not white:
+                out.append("    cgracc_const_loaded = 0ull;")
             if _is_tslice(name) and spad_tiles > 1:
                 out.append("    if (cgracc_target_upload_bcast(CGRA_TARGET_BASE, %d,"
-                           " cgracc_const_%s, %d))" % (split, sym, const_span))
+                           " cgracc_const_%s, %d))" % (const_base, sym, const_span))
                 out.append("        { cgracc_stub_err++; return -1; }")
             else:
-                for _dst in _tile_dsts(split, spad_tiles, spad_words_per_tile):
+                for _dst in _tile_dsts(const_base, spad_tiles, spad_words_per_tile):
                     out.extend(_chunked_dma(
                         "cgracc_target_upload", _dst, const_span,
                         "cgracc_const_%s" % sym, "-1",
                         "cgracc_const_%s + {off}" % sym))
-            out.append("    cgracc_spad_owner = %d;" % idx)
+            if white:
+                out.append("    cgracc_const_loaded |= 1ull << %d;" % idx)
+            else:
+                out.append("    cgracc_spad_owner = %d;" % idx)
             out.append("    return 0;")
             out.append("}")
             out.append("")
@@ -1063,6 +1112,10 @@ def render(kernels: list[dict], header: str = "kernels.h",
             out.append("    uint32_t _trip0 = (uint32_t)(%s);" % rt_c)
             out.append("    if (_trip0 > %du) { cgracc_stub_err++; return %s; }"
                        % (2048, ret_zero))
+        if big_on:
+            # 完整桩会整块上传动态输入（可能盖到别的核的常量池区），先让
+            # 白名单常量位图整体失效，避免后续 spad 直通桩误以为常量还在。
+            out.append("    cgracc_const_loaded = 0ull;")
         if const_span:
             out.append("    if (cgracc_prime_%s()) return %s;" % (sym, ret_zero))
         if rts:
@@ -1543,14 +1596,26 @@ def render(kernels: list[dict], header: str = "kernels.h",
                 _base_v = imem_bases[idx]
                 _total_v = sum(_segs_v)
                 out.append("    CGRACC_STAT_CALL(%d);" % idx)
+                if big_on and not white:
+                    out.append("    cgracc_const_loaded = 0ull;")
                 if const_span:
-                    out.append("    if (cgracc_spad_owner != %d) {" % idx)
-                    out.append("        CGRACC_STAT_CONST(%d);" % idx)
-                    out.append("        if (cgracc_target_upload_bcast(CGRA_TARGET_BASE, %d,"
-                               " cgracc_const_%s, %d))" % (split, sym, const_span))
-                    out.append("            { cgracc_stub_err++; return; }")
-                    out.append("        cgracc_spad_owner = %d;" % idx)
-                    out.append("    }")
+                    if white:
+                        out.append("    if (!(cgracc_const_loaded & (1ull << %d))) {"
+                                   % idx)
+                        out.append("        CGRACC_STAT_CONST(%d);" % idx)
+                        out.append("        if (cgracc_target_upload_bcast(CGRA_TARGET_BASE, %d,"
+                                   " cgracc_const_%s, %d))" % (const_base, sym, const_span))
+                        out.append("            { cgracc_stub_err++; return; }")
+                        out.append("        cgracc_const_loaded |= 1ull << %d;" % idx)
+                        out.append("    }")
+                    else:
+                        out.append("    if (cgracc_spad_owner != %d) {" % idx)
+                        out.append("        CGRACC_STAT_CONST(%d);" % idx)
+                        out.append("        if (cgracc_target_upload_bcast(CGRA_TARGET_BASE, %d,"
+                                   " cgracc_const_%s, %d))" % (const_base, sym, const_span))
+                        out.append("            { cgracc_stub_err++; return; }")
+                        out.append("        cgracc_spad_owner = %d;" % idx)
+                        out.append("    }")
                 out.append("    if (!(cgracc_imem_loaded & (1ull << %d))) {" % idx)
                 out.append("        int s;")
                 out.append("        CGRACC_STAT_IMEM(%d);" % idx)

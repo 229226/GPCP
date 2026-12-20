@@ -536,7 +536,7 @@ WLKB_EMIT_ARGS := compile-c --auto \
 # 约 200 s，且连续两次 emit 产物逐字相同（搜索完整跑完，结果确定）。
 # 不要降回默认值；改这个值等于换口径，stamp 会因签名变化自动重 emit。
 WLKB_EMIT_ENV := CGRA_CUT_BUDGET_S=600 \
-    $(if $(filter 1,$(WCC_TILED)),CGRACC_EMIT_ASYNC=0 CGRA_ROUTE_LINK_ONLY=1 CGRA_LINK_ROUTE_CAP=16 CGRA_CUT_FINE=1)
+    $(if $(filter 1,$(WCC_TILED)),CGRACC_EMIT_ASYNC=0 CGRA_ROUTE_LINK_ONLY=1 CGRA_LINK_ROUTE_CAP=16 CGRA_CUT_FINE=1 CGRACC_TILED_BIG_CHAIN=1)
 WLKB_TARGET_DIR := ../../compiler/targets/$(WLKB_ARCH)
 
 # emit 产物清单（落位断言用）

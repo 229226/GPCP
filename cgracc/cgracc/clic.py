@@ -960,6 +960,7 @@ def _compile_c_auto(args) -> int:
 
     if emit_host:
         from . import hostgen
+        from . import tiled_big
 
         hdir = emit_host
         os.makedirs(hdir, exist_ok=True)
@@ -969,6 +970,9 @@ def _compile_c_auto(args) -> int:
                         for i in range(len(b["parts"]))]}
              for b in built],
             model, name="kernels")
+        # tiled LDPC 大层：常量池重定位（+ 可选微码链 jmp 补丁）。
+        # 仅在 CGRACC_TILED_BIG_CHAIN=1 的 tiled emit 下生效。
+        text = tiled_big.patch_kernels_h(text, built, chain=False)
         with open(os.path.join(hdir, "kernels.h"), "w", encoding="utf-8") as f:
             f.write(text)
         spad = model.store.get("spad") or next(iter(model.store.values()), None)

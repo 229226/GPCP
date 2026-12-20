@@ -129,8 +129,9 @@ def _iter_ev(expr: str, k: Kernel):
     return [_ev(expr, k, None)]
 
 
-def parse_stub(path: str, kernels: dict[str, Kernel]) -> None:
+def parse_stub(path: str, kernels: dict[str, Kernel]) -> list[dict]:
     text = open(path, encoding="utf-8").read()
+    chains: list[dict] = []
     known = {k: v for k, v in kernels.items()}
     # 固定基址分区的冲突掩码表（按内核序号）：
     #   static const unsigned long long cgracc_imem_conflict[N] = {...};
@@ -145,6 +146,16 @@ def parse_stub(path: str, kernels: dict[str, Kernel]) -> None:
         # 流式批处理桩是实验特性（默认不生成，真实 runtime 也没有对应 HAL），
         # 里面用 page/spad 页寄存器，形状不同，不纳入本检查。
         if fname.endswith("_stream") or fname.endswith("_prime"):
+            continue
+        # 合并链桩（tiled LDPC 大层）：函数体带 CHAIN-ROOT 标记，单独校验。
+        _mroot = re.search(
+            r"CHAIN-ROOT\s+row=(\d+)\s+cycles=(\d+)\s+members=([\w,]+)", body)
+        if _mroot:
+            chains.append({
+                "func": fname, "row": int(_mroot.group(1)),
+                "cycles": int(_mroot.group(2)),
+                "members": _mroot.group(3).split(","), "body": body,
+            })
             continue
         # 归属内核：函数名匹配，或者 body 里引用了某个内核的 <sym>_prog
         # 归属内核：先精确函数名（内核桩与内核同名），再按函数体里引用的
@@ -228,6 +239,7 @@ def parse_stub(path: str, kernels: dict[str, Kernel]) -> None:
             else:
                 k.downloads.append({"spad_word": _ev(m.group(1), k, None),
                                     "words": _ev(m.group(2), k, None)})
+    return chains
 
 
 def _dedupe_kernel_events(kernels: dict[str, Kernel]) -> None:
@@ -253,11 +265,60 @@ def _dedupe_kernel_events(kernels: dict[str, Kernel]) -> None:
         k.runs = uniq
 
 
-def check(kernels: dict[str, Kernel], args) -> tuple[list[str], list[str], list[str]]:
+def check(kernels: dict[str, Kernel], args,
+          chains: list[dict] | None = None) -> tuple[list[str], list[str], list[str]]:
     errs, warns, infos = [], [], []
     imem_total = args.imem_words
     rows_per_bank = imem_total // PES
     _dedupe_kernel_events(kernels)
+    for ch in (chains or []):
+        _f = ch["func"]
+        _members = ch["members"]
+        _miss = [m for m in _members if m not in kernels]
+        if _miss:
+            errs.append("链桩 %s 引用了未知内核 %s" % (_f, _miss))
+            continue
+        _sum = sum(kernels[m].rows for m in _members)
+        if ch["cycles"] != _sum:
+            errs.append("链桩 %s 标记 cycles=%d 与成员总拍数 %d 不一致"
+                        % (_f, ch["cycles"], _sum))
+        _runs = re.findall(
+            r"run_row\(\s*CGRA_TARGET_BASE,\s*(\d+)\s*,\s*(\d+)[uUlL]*\)",
+            ch["body"])
+        if len(_runs) != 1:
+            errs.append("链桩 %s 应恰好 1 次 run_row，实际 %d 次"
+                        % (_f, len(_runs)))
+        else:
+            _r, _c = int(_runs[0][0]), int(_runs[0][1])
+            if (_r, _c) != (ch["row"], ch["cycles"]):
+                errs.append("链桩 %s run_row(%d,%d) 与标记 (%d,%d) 不一致"
+                            % (_f, _r, _c, ch["row"], ch["cycles"]))
+            if _r < 0 or _r + _c > rows_per_bank:
+                errs.append("链桩 %s run_row 越界 row=%d cycles=%d"
+                            % (_f, _r, _c))
+        _bases = {}
+        for m in _members:
+            _b = re.search(
+                r"(\d+)\s*\*\s*%s_PES\s*\+\s*%s_seg_offset\[s\]"
+                % (m.upper(), m), ch["body"])
+            if not _b:
+                errs.append("链桩 %s 缺少成员 %s 的微码装载" % (_f, m))
+                continue
+            _base = int(_b.group(1))
+            _bases[m] = _base
+            if _base < 0 or _base + kernels[m].rows > rows_per_bank:
+                errs.append("链桩 %s 成员 %s 装载行越界 base=%d rows=%d"
+                            % (_f, m, _base, kernels[m].rows))
+            if not re.search(r"load_segment\(\s*CGRA_TARGET_BASE,\s*%s_prog"
+                             % m, ch["body"], re.S):
+                errs.append("链桩 %s 缺少成员 %s 的 load_segment" % (_f, m))
+        if _members and _members[0] in _bases and _bases[_members[0]] != ch["row"]:
+            errs.append("链桩 %s 起始行 %d 不是首成员 %s 的装载行 %d"
+                        % (_f, ch["row"], _members[0],
+                           _bases[_members[0]]))
+        if _members:
+            infos.append("%-18s 链桩：%d 核 %d 拍（首行 %d）"
+                         % (_f, len(_members), ch["cycles"], ch["row"]))
 
     for k in kernels.values():
         if not k.cycles:
@@ -389,13 +450,13 @@ def main() -> int:
         print("kernels.h 里没有解析到任何内核", file=sys.stderr)
         return 2
     try:
-        parse_stub(spath, kernels)
+        chains = parse_stub(spath, kernels)
     except Exception as e:                      # noqa: BLE001
         print("解析 host_stubs.c 失败：%r（可能是新写法，需要扩展检查器）" % e,
               file=sys.stderr)
         return 2
 
-    errs, warns, infos = check(kernels, args)
+    errs, warns, infos = check(kernels, args, chains)
 
     if not args.quiet:
         print("== 内核概览 ==")
