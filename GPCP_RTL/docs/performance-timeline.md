@@ -355,3 +355,37 @@ CPU 侧 LLR init 后原调用 `rt_dcache_flush()`（32 KiB D$ ≈ 4k 拍）。CV
   deg8/10 大层 +12 拍/表（大层无 const padding，仅多 1 拍 AR/ lane）。
 - 同平台加速比：CPU-only 4,065,440 拍 vs CGRA 253,893 拍 = **16.01× 同频**；
   按各自 fmax 时间加速比 **21.40×**（10.72 vs 0.501 ms）。
+
+## 2026-12-20：scatter post lane-major burst（253.9k → 236.4k，465.7 µs）
+
+与 gather burst 对称，给 scatter 写侧加 lane-major 16-beat AXI 写 burst：
+
+- **RTL**（`cgra_top_tiled.sv`）：`G_BURST` 在 `dir=1` 时走写 burst：每个非 const
+  lane 一次 `awsize=2`、`awlen=15` 的 16-beat 写（tile 0..15 同一 dst word）。
+  W beat 数据直接从 SPAD 流式读出（B_W 每拍发一拍、同时把读地址按 `tdst` 累加，
+  `wready=0` 时保持地址），用锁存字 `g_rd_word_q` 选择 bank 寄存输出（本拍数据属于
+  上一拍地址）；32-bit beat 放在地址对应的字节 lane（`wstrb=0F/F0`）。读地址不走
+  `ti*tdst` 乘法器（B_AR 用 `dstbase+lane_dst`，B_W 累加），避免乘法链进入 D 端。
+- **SoC**（`gpcp_soc.sv`）：AXI slave 支持 `awsize=2` 写（`a_wsize_q`，地址步长 4B，
+  按字节 strobe 写 RAM）；`cg_awsize` 从 CGRA 接入。
+- **host**（`wl_ldpc_cgra.c`）：`WL_POST_SCAT` 复用 `g_*_post_burst` 标志表
+  （137/210 张可 burst 表，与 gather 相同）。
+
+| 指标 | 改前（0ed0043） | 改后 | 变化 |
+|---|---:|---:|---:|
+| LDPC cycles（1 iter） | 253,893 | **236,403** | **-6.89%** |
+| scatter（profile） | 57,597 | **41,278** | **-28.3%** |
+| AXI AR+AW 总事务 (perf 61) | 22,657 | **13,477** | **-40.5%** |
+| OpenSTA fmax @2ns | 507.14 MHz | **507.62 MHz** | +0.09% |
+| 单次译码时间 | 500.6 µs | **465.7 µs** | **-6.98%** |
+| 面积 | 309,952 µm² | 311,760 µm² | +0.58% |
+| cells | 199,415 | 200,482 | +1,067 |
+
+- 验证：tiled smoke 296/296 逐字一致 PASS、stub_err=0；LDPC 基准 236,403 拍、
+  stub_err=0、退出码 0x600D。
+- 调试中修掉的两个真问题：① `g_burst_const` 未排除 dir=1，scatter burst 的 const
+  padding lane 误触发 SPAD 广播写（smoke 295/296 word[242]）；② 32-bit W beat 需
+  按 AXI 语义放在地址对应的 lane 组（`wstrb 0F/F0`），且 SPAD 读数据是寄存输出，
+  tile/bank 选择必须用上一拍锁存的地址字，否则第二个 tile 起数据错位。
+- 同平台加速比：CPU-only 4,065,440 拍 vs CGRA 236,403 拍 = **17.20× 同频**；
+  按各自 fmax 时间加速比 **23.01×**（10.72 vs 0.466 ms）。
