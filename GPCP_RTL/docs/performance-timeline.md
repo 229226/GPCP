@@ -608,3 +608,21 @@ post gather/scatter 的 AXI burst 原为 arsize=2（32-bit beat，每拍 1 个�
   fmax -1.26%）；同平台加速比 CPU 4,065,440 拍 vs CGRA 151,478 拍 =
   **26.84× 同频** / **36.0× 时间**（10.72 vs 0.298 ms）。相对本轮起点
   335.3 µs 累计 **-11.2%**。
+
+## 2026-12-20：层内核 run 快路径（151.5k → 148.7k，292.2 µs）
+
+同一层内 5 个 c 用的是同一个核，常量/IMEM 位图检查与桩函数调用开销可以省：
+`c == 0` 仍走完整桩（首次装载/检查），`c > 0` 直接
+`cgracc_target_run_row(CGRA_TARGET_BASE, row, cycles)`。
+
+- **改动**：仅 `wlbench_cgra/core/wl_ldpc_cgra.c`；行号/拍数取自 hostgen 的
+  固定基址布局（`wl_tslice_ldpc6_spad` → row 264 / 160 拍，`wl_tslice_ldpcbig_spad`
+  → row 0 / 454 拍），并加了 `extern uint32_t cgracc_stub_err` 用于失败计数。
+  基址若变，smoke 会逐字失败兜底。
+- **结果**：151,478 → **148,666** 拍（**-2,812，-1.86%**），stub_err=0、exit 0x600D。
+- 无 RTL 改动，fmax 沿用 **508.79 MHz**、面积 317,859.4 µm² 不变。
+- 按主指标时间：297.8 → **292.2 µs**（**-1.9%**）；加速比 CPU 4,065,440 拍 vs
+  CGRA 148,666 拍 = **27.35× 同频** / **36.7× 时间**（10.72 vs 0.292 ms）。
+  相对本轮起点 335.3 µs 累计 **-12.9%**。
+- 验证：smoke 296/296 PASS + 18 核契约 PASS；conformance 8/0/4；pytest 11 failed
+  （基线）+ 203 passed + 98 subtests。

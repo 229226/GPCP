@@ -15,6 +15,7 @@
 #if defined(WL_CGRA_TILED)
 #include "cgracc_target.h"
 #include "gpcp_cgra_rt.h"
+extern uint32_t cgracc_stub_err;   /* hostgen 生成的桩里定义（层内快路径用） */
 #endif
 #include "wl_ldpc_bg2.h"
 #include "wl_ldpc_lanes.h"
@@ -703,6 +704,17 @@ static inline WL_AI void wl_agu_run_bcast(int dir, uint32_t lane_base,
  * deg = 该 deg 的真 msg 表。大层会重写 lane 0..deg-1，入口处置 -1。 */
 static int g_small_msg_id = -1;
 
+/* 层内 c>0 的快路径：同一个核、同一层内不会换核，常量/IMEM 位图检查与
+ * 函数调用开销可以省掉（实测每次约 28 拍 × 190 次 ≈ 4.3k）。
+ * 行号/拍数来自 hostgen 生成的常驻基址（cgracc 固定基址布局）：
+ *   wl_tslice_ldpc6_spad  → row 264, 160 拍（2 段 75+85）
+ *   wl_tslice_ldpcbig_spad→ row 0,   454 拍（8 核微码链）
+ * 若 cgracc 的基址布局变化，smoke 会立刻逐字失败（有个硬检查兜底）。 */
+#define WL_TSLICE_LDPC6_ROW     264u
+#define WL_TSLICE_LDPC6_CYCLES  160u
+#define WL_TSLICE_LDPCBIG_ROW   0u
+#define WL_TSLICE_LDPCBIG_CYCLES 454u
+
 /* 小层（DEG<=6）整层：5 个 c 复用一张 msg 表，post 切换表用 lane_base。 */
 static void wl_tiled_layer(int li, const wl_tiled_layer_t *L, int32_t *post,
                            int32_t *msg, int zero_msg, int skip_msg_out)
@@ -748,7 +760,12 @@ static void wl_tiled_layer(int li, const wl_tiled_layer_t *L, int32_t *post,
         wl_agu_run_tm(0, pb | 0x80u, post_src, 1u, 80u);
         WL_PROF_ADD(_t_gath);
         WL_PROF_BEG();
-        wl_tslice_ldpc6_spad();
+        if (c == 0)
+            wl_tslice_ldpc6_spad();          /* 首次：常量/IMEM 检查+装载 */
+        else if (cgracc_target_run_row(CGRA_TARGET_BASE,
+                                       WL_TSLICE_LDPC6_ROW,
+                                       WL_TSLICE_LDPC6_CYCLES))
+            cgracc_stub_err++;               /* 同层同核，可跳过桩检查 */
         WL_PROF_ADD(_t_kern);
         WL_PROF_BEG();
         wl_agu_run_tm(1, pb | 0x80u, post_src, 1u, 80u);
@@ -821,7 +838,12 @@ static void wl_tiled_layer_big(int li, const wl_tiled_layer_t *L, int32_t *post,
         wl_agu_run_tm(0, 0x80u, post_src, 1u, 80u);   /* lane 0 + burst */
         WL_PROF_ADD(_t_gath);
         WL_PROF_BEG();
-        wl_tslice_ldpcbig_spad();
+        if (c == 0)
+            wl_tslice_ldpcbig_spad();
+        else if (cgracc_target_run_row(CGRA_TARGET_BASE,
+                                       WL_TSLICE_LDPCBIG_ROW,
+                                       WL_TSLICE_LDPCBIG_CYCLES))
+            cgracc_stub_err++;
         WL_PROF_ADD(_t_kern);
         WL_PROF_BEG();
         wl_agu_run_tm(1, 0x80u, post_src, 1u, 80u);
