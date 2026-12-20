@@ -502,3 +502,40 @@ call/ret + 寄存器保存，几百次搬运累计上万拍。给这些 helper�
   g_post_cgra）：200,801 拍无收益（flush 开销很小，+250 为布局噪声）；
   ② init 用拷贝引擎 DMA 做 RAM→SPAD→RAM 整块复制：194,648 拍更慢
   （6 次 DMA + 轮询开销 > CPU 64-bit 成组拷贝的 11.5k）。
+
+## 2026-12-20：AGU burst 改 64-bit beat 打包（188.1k → 172.8k，335.3 µs，-9.8%）
+
+post gather/scatter 的 AXI burst 原为 arsize=2（32-bit beat，每拍 1 个字）。
+把段内连续源字按 8 字节对齐成 64-bit beat（arsize=3/awsize=3），一拍搬两个
+相邻 tile 的字：
+
+- **RTL（`cgra_top_tiled.sv`）**：
+  - 分段/拍数组合逻辑重写：`p0 = g_sword[0]`（段首字地址奇偶）、
+    `t1c = ti==0 ? bend_init : 15`、`lenc = (t1c - ti + p0) >> 1`（总拍数）、
+    `g_barlen = lenc`。新增 `g_tl_q/g_th_q`（当前 beat 低/高字所属 tile，16=
+    该半无效）、`g_t1_q`（段末 tile）。
+  - gather B_AR：按 `p0` 装 `tl/th`（奇段首拍低半无效，th=ti）；B_R 每拍按
+    `g_lastbeat`（下一低字 > t1）推进：`tl_valid` 时 `tl/th += 2`，否则
+    `tl = th+1, th += 2`；段末按 `g_seg2_q` 回 B_AR（`ti = bend_q+1`）。
+  - scatter B_W 同步用 `g_tl_q/g_th_q` 推进；`m_axi_wdata = {pair_hi, pair_lo}`，
+    `pair_lo/hi = tile_dma_rd[tl/th]`（所有 tile 共享同一局部字地址，16 个 tile
+    并行输出），`wstrb = {{4{g_th_valid}}, {4{g_tl_valid}}}`，
+    `wlast = g_lastbeat`。`m_axi_awaddr/araddr = {g_sword[29:1], 3'b000}`。
+  - gather 写 SPAD：`g_burst_pair` 时 `dma_we_oh` 同时置 tl/th 两位，写数据
+    高字用 `host_dma_data_hi = m_axi_rdata[63:32]`（per-tile 用 `th_sel_tile`
+    选高半）。
+  - 约束：`tdst[6:0] == 0`（LDPC 固定 128），保证各 tile 局部字地址一致。
+- **host**：无需改动（`WL_POST_GATHER/SCAT` 仍 `|0x80` 走 burst）。
+- **结果**：总周期 188,059 → **172,779**（-15,280，**-8.13%**）；
+  `agu_ar` 1,082 不变；profile（total 191,242 → 175,962）：gather
+  38,400→**30,760**（-7,640）、scatter 25,730→**18,090**（-7,640）、
+  kernel 66,885、host 11,529、init 11,528、硬判决+flush 22,981、AGU load 9,668。
+- **综合/STA（nangate45, 2ns, PERF_DISABLE）**：cells 204,826；面积
+  312,711.7 → **317,360.1 µm²**（+1.49%）；WNS +0.0226 → **+0.0593 ns**；
+  fmax 505.70 → **515.27 MHz**（+1.89%）。
+- 验证：tiled smoke 18 核契约 PASS、296/296 逐字一致、exit 0x600D、
+  stub_err=0；tiled conformance 8 passed/0 failed/4 skipped；cgracc pytest
+  11 failed（基线）+ 203 passed + 98 subtests。
+- 按主指标时间：371.9 → **335.3 µs**（**-9.83%** 净时间改善，cycles -8.13%
+  + fmax +1.89%）；同平台加速比 CPU 4,065,440 拍 vs CGRA 172,779 拍 =
+  **23.53× 同频** / **31.96× 时间**（10.72 vs 0.335 ms）。
