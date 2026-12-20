@@ -667,6 +667,31 @@ static inline WL_AI void wl_agu_run_tm(int dir, uint32_t lane_base,
     }
 }
 
+/* 大层 msg 的合并写版本：0x0520 写后**读同一个地址**轮询状态。CVA6 的
+ * NR_NI 规则为空，不同地址的 load 可以越过 pending store——0x0520 写后读
+ * 0x0400 会读到上一轮的 done=1 提前返回，导致 start 还在写缓冲里、下一笔
+ * run 就被当成已完成（这正是“大层 msg 合并写差 1 个字”的根因）。
+ * 读 0x0520 走同地址 store→load 保序，多花约 13 拍/次但正确。 */
+static inline WL_AI void wl_agu_run_tm_same(int dir, uint32_t lane_base,
+                                            uint32_t src_byte, uint32_t tstep,
+                                            uint32_t mod)
+{
+    uint32_t i;
+    *(volatile uint64_t *)(uintptr_t)(CGRA_TARGET_BASE + WL_G_RUN) =
+        ((uint64_t)src_byte << 32)
+        | ((uint64_t)(tstep & 0xFFFFu) << 16)
+        | (mod ? (1ull << 15) : 0ull)
+        | 1u
+        | ((uint32_t)(dir != 0) << 1)
+        | ((uint64_t)lane_base << 6);
+    for (i = 0; i < 400000u; i++) {
+        uint32_t st = *(volatile uint32_t *)(uintptr_t)
+            (CGRA_TARGET_BASE + WL_G_RUN);
+        if ((st & 2u) && !(st & 1u))
+            return;
+    }
+}
+
 static inline WL_AI void wl_agu_run(int dir, uint32_t lane_base, uint32_t src_byte)
 {
     wl_agu_run_flags(dir, lane_base, src_byte);
@@ -830,11 +855,10 @@ static void wl_tiled_layer_big(int li, const wl_tiled_layer_t *L, int32_t *post,
         wl_agu_fence();       /* post 表每 c 重写，写完后再启动 */
         WL_PROF_ADD(_t_load);
         WL_PROF_BEG();
-        wl_agu_tstep((uint32_t)deg, 0u);
         if (zero_msg)
-            wl_agu_run_bcast(0, msg_lb, msrc);
+            wl_agu_run_tm_same(0, msg_lb | 0x40u, msrc, (uint32_t)deg, 0u);
         else
-            wl_agu_run(0, msg_lb, msrc);
+            wl_agu_run_tm_same(0, msg_lb, msrc, (uint32_t)deg, 0u);
         wl_agu_run_tm(0, 0x80u, post_src, 1u, 80u);   /* lane 0 + burst */
         WL_PROF_ADD(_t_gath);
         WL_PROF_BEG();
@@ -852,8 +876,7 @@ static void wl_tiled_layer_big(int li, const wl_tiled_layer_t *L, int32_t *post,
                 wl_agu_load(msg_lb, g_big_msg[li], big_lanes);
                 wl_agu_fence();
             }
-            wl_agu_tstep((uint32_t)deg, 0u);
-            wl_agu_run(1, msg_lb, msrc);
+            wl_agu_run_tm_same(1, msg_lb, msrc, (uint32_t)deg, 0u);
             if (zero_msg) {
                 wl_agu_load(msg_lb, g_big_msgz[li], big_lanes);
                 wl_agu_fence();

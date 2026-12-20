@@ -484,6 +484,10 @@ module cgra_top_tiled (
       rd_data = {48'b0, cycle_cnt};
     else if (rd_addr == 17'h0400)
       rd_data = {62'b0, g_done_q, g_busy};
+    else if (rd_addr == 17'h0520)
+      /* 0x0520 的读回：与 start 写同地址，保证 store→load 同地址保序，
+       * 主机不需要 fence 也能确知 start 已被本引擎接收。 */
+      rd_data = {62'b0, g_done_q, g_busy};
     else if (rd_addr >= 17'h0100 && rd_addr < 17'h0200) begin
       unique case (rd_addr[7:2])
         6'd0:    rd_data = {32'b0, perf_cycles};

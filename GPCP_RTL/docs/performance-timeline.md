@@ -626,3 +626,51 @@ post gather/scatter 的 AXI burst 原为 arsize=2（32-bit beat，每拍 1 个�
   相对本轮起点 335.3 µs 累计 **-12.9%**。
 - 验证：smoke 296/296 PASS + 18 核契约 PASS；conformance 8/0/4；pytest 11 failed
   （基线）+ 203 passed + 98 subtests。
+
+## 2026-12-21：大层 msg 合并写的“差 1 个字”根因修复（148.7k → 148.2k，291.3 µs）
+
+**现象**：09bd333 把 AGU 的 TSTEP/MOD 折进 0x0520 合并写后，大层 msg 的
+gather/scatter 仍走旧的 `0x0410`+`0x0400`+fence 路径。尝试把它们也换成
+`wl_agu_run_tm`（0x0520 一笔写）时，tiled smoke 稳定只有 1 个字不同：
+`word[242]`（= `phy_post_ber_ppm`，LDPC 译码后误比特率）得到 0x00083009，
+golden 是 0x00069b1f。`phy_tb_ok/fail`、所有 CRC/校验和字都相同，所以这不是
+链路坏了，而是 LDPC 内部 msg 数据被轻微污染、译码结果变差。
+
+**定位过程（每一步都是实跑 smoke）**：
+| 配置 | smoke |
+|---|---|
+| msg gather 新 + msg scatter 新（无 fence） | **FAIL**（295/296，word242） |
+| msg gather 旧（fence）+ msg scatter 新 | PASS |
+| msg gather 新 + msg scatter 旧（fence） | PASS |
+| 任意配置 + `run_tm` 里加 fence（写前或写后） | PASS |
+| 任意配置 + 写后读**同一个** 0x0520 地址轮询 | PASS |
+
+**根因**：`cgra_top_tiled` 的 0x0520 是 write-only，而 `wl_agu_run_tm` 原来写
+0x0520 后去读 **0x0400** 的 busy/done。CVA6 的 `NrNonIdempotentRules=2` 但
+`NonIdempotentAddrBase/Length` 全是 0（等于没有 NR_NI 区间），因此对 MMIO 的
+load 可以越过还在写缓冲里的 store。于是 0x0520 的 start 写还没到 CGRA 时，
+轮询读到的是**上一轮 run 的 done=1**，函数提前返回；下一笔 run 被当成已完成
+（如果 AGU 还 busy 则 start 直接被丢弃），造成偶发漏搬/串行化错误。旧
+`wl_agu_run_flags` 写 0x0400 后读的也是 0x0400（**同地址**），RISC-V 同地址
+store→load 保序，所以旧路径一直是对的；09bd333 里 `wl_agu_run_tm` 的
+0x0520→0x0400 组合是第一个踩到这个坑的。
+
+**修复（`cgra_top_tiled.sv` + `wl_ldpc_cgra.c`）**：
+- RTL：在 0x0520 增加读回（`{62'b0, g_done_q, g_busy}`）。只加一个读 mux
+  分支，综合面积 317,859.4 → **317,684.6 µm²**（-0.055%，属噪声量级），
+  WNS 保持 **+0.0346 ns**、OpenSTA fmax 保持 **508.79 MHz**。
+- 软件：新增 `wl_agu_run_tm_same`（写 0x0520 后轮询 **0x0520**），只用于
+  大层 msg gather/scatter；其余 run 保持原 `wl_agu_run_tm`。这样大层 msg
+  不再走 `0x0410` 单独写 + fence，仍能省一笔配置写。
+
+**结果**：148,666 → **148,226 拍**（-440，-0.30%），stub_err=0、exit 0x600D；
+smoke 296/296 逐字一致（cycles 6,880,064 → 6,880,370，+0.004% 属噪声）。
+按 fmax 508.79 MHz：292.2 → **291.3 µs**；同平台加速比
+CPU 4,065,440 拍 vs 148,226 = **27.43× 同频** / **36.8× 时间**。
+- 验证：tiled smoke 18 核契约 PASS + 296/296；conformance 8 passed/0 failed/4 skipped；
+  cgracc pytest 11 failed（基线）+ 203 passed + 98 subtests。
+
+**重要遗留**：`wl_agu_run_tm`（0x0400 轮询）在理论上仍存在同类窗口，只是
+09bd333 之后的所有实测路径（小层 msg/post、大层 post）都没有触发。若后续
+再出现“偶发差 1 个字”，优先把对应调用换成 `wl_agu_run_tm_same`（约
+13 拍/次的代价），不要用“多跑几次就过”掩盖。
