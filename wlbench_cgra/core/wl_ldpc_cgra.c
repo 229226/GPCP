@@ -648,17 +648,16 @@ static inline void wl_agu_run_bcast(int dir, uint32_t lane_base,
  * burst 要求非 const lane 的 shift+16<=80（tstep=1、mod=80 下 16 个 tile 的
  * 源地址连续），判定是常量数组查表，运行期无函数调用开销。 */
 #if WL_LDPC_POST_BURST
-/* g_*_post_burst 表直接是 0/0x80（lane_base bit7→CTRL[13]），调用点只需
- * 一次 lbu + or，run 路径本身与普通 3 参数调用完全一致。 */
-#define WL_POST_GATHER(lb, src, flag) \
-    wl_agu_run(0, (lb) | (uint32_t)(flag), (src))
-#define WL_POST_SCAT(lb, src, flag) \
-    wl_agu_run(1, (lb) | (uint32_t)(flag), (src))
+/* RTL 的 burst 路径已支持按 lane 动态分段（跨 mod 80 的 lane 拆成两段
+ * burst），所以所有 post 表都直接走 burst（lane_base bit7→CTRL[13]），不再
+ * 查可 burst 标志表。 */
+#define WL_POST_GATHER(lb, src) \
+    wl_agu_run(0, (lb) | 0x80u, (src))
+#define WL_POST_SCAT(lb, src) \
+    wl_agu_run(1, (lb) | 0x80u, (src))
 #else
-#define WL_POST_GATHER(lb, src, flag) \
-    ((void)(flag), wl_agu_run(0, (lb), (src)))
-#define WL_POST_SCAT(lb, src, flag) \
-    ((void)(flag), wl_agu_run(1, (lb), (src)))
+#define WL_POST_GATHER(lb, src) wl_agu_run(0, (lb), (src))
+#define WL_POST_SCAT(lb, src) wl_agu_run(1, (lb), (src))
 #endif
 
 /* 小层 lane 0..5 当前装的 msg 表标识：-1 未知/被破坏，0 = 全 const 0，
@@ -705,13 +704,13 @@ static void wl_tiled_layer(int li, const wl_tiled_layer_t *L, int32_t *post,
         else
             wl_agu_run(0, 0u, msrc);
         wl_agu_tstep(1u, 80u);
-        WL_POST_GATHER(pb, post_src, g_small_post_burst[li][c]);
+        WL_POST_GATHER(pb, post_src);
         WL_PROF_ADD(_t_gath);
         WL_PROF_BEG();
         wl_tslice_ldpc6_spad();
         WL_PROF_ADD(_t_kern);
         WL_PROF_BEG();
-        WL_POST_SCAT(pb, post_src, g_small_post_burst[li][c]);
+        WL_POST_SCAT(pb, post_src);
         if (need_msg_out) {
             /* 首迭代 gather 用全 0 表；写回要换成真表（padding 为 const）。 */
             if (zero_msg) {
@@ -776,13 +775,13 @@ static void wl_tiled_layer_big(int li, const wl_tiled_layer_t *L, int32_t *post,
         else
             wl_agu_run(0, msg_lb, msrc);
         wl_agu_tstep(1u, 80u);
-        WL_POST_GATHER(0u, post_src, g_big_post_burst[li][c]);
+        WL_POST_GATHER(0u, post_src);
         WL_PROF_ADD(_t_gath);
         WL_PROF_BEG();
         wl_tslice_ldpcbig_spad();
         WL_PROF_ADD(_t_kern);
         WL_PROF_BEG();
-        WL_POST_SCAT(0u, post_src, g_big_post_burst[li][c]);
+        WL_POST_SCAT(0u, post_src);
         if (!skip_msg_out) {
             if (zero_msg)
                 wl_agu_load(msg_lb, g_big_msg[li], big_lanes);
@@ -831,14 +830,24 @@ int wl_ldpc_decode_cgra(const int32_t *llr, int max_iter, uint8_t *cw)
         const uint64_t *s8 = (const uint64_t *)(uintptr_t)llr;
         uint64_t *d8 = (uint64_t *)(uintptr_t)g_post_cgra;
         for (v = 0; v < WL_LDPC_CGRA_N / 2; v += 16) {
-            d8[v] = s8[v];       d8[v + 1] = s8[v + 1];
-            d8[v + 2] = s8[v + 2]; d8[v + 3] = s8[v + 3];
-            d8[v + 4] = s8[v + 4]; d8[v + 5] = s8[v + 5];
-            d8[v + 6] = s8[v + 6]; d8[v + 7] = s8[v + 7];
-            d8[v + 8] = s8[v + 8]; d8[v + 9] = s8[v + 9];
-            d8[v + 10] = s8[v + 10]; d8[v + 11] = s8[v + 11];
-            d8[v + 12] = s8[v + 12]; d8[v + 13] = s8[v + 13];
-            d8[v + 14] = s8[v + 14]; d8[v + 15] = s8[v + 15];
+            /* 先成组取满 16 个 64-bit（128B 两行），再成组写回：避免编译器按
+             * ld→sd 成对调度时后面的 load 要等前一条 store 的数据依赖。 */
+            uint64_t t0 = s8[v],      t1 = s8[v + 1];
+            uint64_t t2 = s8[v + 2],  t3 = s8[v + 3];
+            uint64_t t4 = s8[v + 4],  t5 = s8[v + 5];
+            uint64_t t6 = s8[v + 6],  t7 = s8[v + 7];
+            uint64_t t8 = s8[v + 8],  t9 = s8[v + 9];
+            uint64_t t10 = s8[v + 10], t11 = s8[v + 11];
+            uint64_t t12 = s8[v + 12], t13 = s8[v + 13];
+            uint64_t t14 = s8[v + 14], t15 = s8[v + 15];
+            d8[v] = t0;      d8[v + 1] = t1;
+            d8[v + 2] = t2;  d8[v + 3] = t3;
+            d8[v + 4] = t4;  d8[v + 5] = t5;
+            d8[v + 6] = t6;  d8[v + 7] = t7;
+            d8[v + 8] = t8;  d8[v + 9] = t9;
+            d8[v + 10] = t10; d8[v + 11] = t11;
+            d8[v + 12] = t12; d8[v + 13] = t13;
+            d8[v + 14] = t14; d8[v + 15] = t15;
         }
     } else {
         for (v = 0; v < WL_LDPC_CGRA_N; v++)

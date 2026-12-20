@@ -439,3 +439,40 @@ LDPC 大层 8 个切片核的 SPAD 常量池原本都落在数据块后面的空
   单次译码 465.7 → **427.6 µs**（-8.18%）。
 - 同平台加速比：CPU-only 4,065,440 拍 vs CGRA 217,076 拍 = **18.73× 同频**；
   按各自 fmax 时间加速比 **25.06×**（10.72 vs 0.428 ms）。
+
+## 2026-12-20：RTL 动态 per-lane burst 分段 + init16 成组拷贝（217.1k → 200.6k，396.6 µs）
+
+之前 burst 只对 `shift+16<=80`（不跨 mod 80）的表启用（137/210 张），其余 73 张
+post 表退回逐元素 gather/scatter（AR/AW 事务多）。现在 RTL 在 burst 状态机里
+按 lane 动态分段，所有 post 表都走 burst：
+
+- **RTL（`cgra_top_tiled.sv`）**：新增 `g_bend_q[4:0]`（当前段末 tile）、`g_seg2_q`
+  （本 lane 是否还有第二段）。组合逻辑：
+  `g_bwrap = (mod>=16) && (shift+16>mod)`（post 表 tstep=1/mod=80 下 16 个 tile
+  的源地址最多跨一次 mod 边界），`g_bend_init = bwrap ? (mod-shift-1) : 15`；
+  AXI `arlen/awlen = g_barlen = (ti==0) ? bend_init : (15-ti)`，`wlast = (ti==bend_q)`。
+  跨 mod 时拆两段：tile 0..bend（地址 `shift..mod-1`）发一笔，再 tile bend+1..15
+  （地址回绕 `0..`）发第二笔；B_AR 按 `ti==0` 装 `bend/seg2`，否则装 `15/0`。
+  - gather R beat 写各 tile 同 dst 不变；第二段 B_AR 的 `g_rd_word_c` 用
+    `(ti==0) ? dword0 : rd_word_q` 保持 SPAD 读地址连续累加。
+  - scatter W 侧 SPAD 读地址继续按 tile 累加（`g_sb_next = rd_word_q + tdst`），
+    AXI 地址回绕只影响 `g_saddr`；B_B 收到 bvalid 后若 `g_seg2_q` 则 ti+1 回 B_AR
+    发第二笔写。
+- **host（`wl_ldpc_cgra.c`）**：`WL_POST_GATHER/WL_POST_SCAT` 去掉 flags 参数，
+  固定 `|0x80`（bit7→CTRL[13] 全表 burst）；不再查 `g_*_post_burst` 标志表
+  （生成器仍产出，暂留未删）。init 拷贝改成先连续取 16 个 uint64 再成组写回
+  （避免 ld→sd 成对调度时后 load 等前 store 的数据依赖），init 桶省 ~1.9k 拍。
+- **结果**：总周期 217,076 → **200,551**（-16,525，**-7.61%**）；
+  `agu_ar` 6,580 → **1,082**（-83.6%，所有 post 表全 burst）。
+  profile（M2 → 本次，total 226,420 → 209,850）：scatter 41,156→**30,304**
+  （-10,852）、gather 49,153→**46,242**（-2,911）、init 13,710→**11,785**
+  （-1,925）、kernel 68,144→67,862（-282）、AGU load 13,144→12,943、
+  层内 host 14,453→14,082、硬判决+flush 21,694。
+- **综合/STA（nangate45, 2ns, PERF_DISABLE）**：cells 200,482 → 201,516；
+  面积 311,760 → **312,711.7 µm²**（+0.31%）；WNS +0.030 → **+0.0226 ns**；
+  fmax 507.62 → **505.70 MHz**（-0.38%）。
+- 验证：tiled smoke 18 核契约 PASS、296/296 逐字一致、exit 0x600D、
+  stub_err=0；LDPC 基准 200,551 拍。
+- 按主指标时间：427.6 → **396.6 µs**（**-7.25%** 净时间改善，cycles -7.61% 抵消
+  fmax -0.38%）；同平台加速比 CPU 4,065,440 拍 vs CGRA 200,551 拍 =
+  **20.27× 同频** / **27.02× 时间**（10.72 vs 0.397 ms）。
