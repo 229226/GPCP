@@ -180,6 +180,7 @@ module gpcp_soc #(
   logic [11:0] t_dma_word;
   logic [15:0] t_dma_words;
   logic [7:0]  cg_awlen, cg_arlen;
+  logic [2:0]  cg_awsize;
   logic [63:0] cg_wdata;
   logic [7:0]  cg_wstrb;
   logic        cg_wlast;
@@ -203,7 +204,7 @@ module gpcp_soc #(
         .din    (32'b0),
         .m_axi_awvalid(cg_awvalid), .m_axi_awready(cg_awready),
         .m_axi_awid(), .m_axi_awaddr(cg_awaddr),
-        .m_axi_awlen(cg_awlen), .m_axi_awsize(), .m_axi_awburst(),
+        .m_axi_awlen(cg_awlen), .m_axi_awsize(cg_awsize), .m_axi_awburst(),
         .m_axi_wvalid(cg_wvalid), .m_axi_wready(cg_wready),
         .m_axi_wdata(cg_wdata), .m_axi_wstrb(cg_wstrb), .m_axi_wlast(cg_wlast),
         .m_axi_bvalid(cg_bvalid), .m_axi_bready(cg_bready),
@@ -255,7 +256,7 @@ module gpcp_soc #(
         .host_spad_rdata(t_spad_rdata),
         .m_axi_awvalid  (cg_awvalid), .m_axi_awready(cg_awready),
         .m_axi_awid     (),           .m_axi_awaddr (cg_awaddr),
-        .m_axi_awlen    (cg_awlen),   .m_axi_awsize (),
+        .m_axi_awlen    (cg_awlen),   .m_axi_awsize (cg_awsize),
         .m_axi_awburst  (),           .m_axi_awcache(),
         .m_axi_awprot   (),
         .m_axi_wvalid   (cg_wvalid),  .m_axi_wready (cg_wready),
@@ -434,6 +435,7 @@ module gpcp_soc #(
   logic [31:0] a_addr_q;
   logic [7:0]  a_beats, a_len_q;
   logic [2:0]  a_size_q;
+  logic [2:0]  a_wsize_q;   /* AW size: 2=32-bit beat (burst scatter), 3=64-bit */
   logic        a_grant;
   // read data already offered but not yet accepted: RVALID must stay asserted
   // (with the same payload) until RREADY arrives, so the beat is latched here
@@ -491,6 +493,7 @@ module gpcp_soc #(
       a_beats  <= 8'd0;
       a_len_q  <= 8'd0;
       a_size_q <= 3'd3;
+      a_wsize_q <= 3'd3;
       a_rpend  <= 1'b0;
       a_q_valid <= 1'b0;
       a_q_addr <= 32'b0;
@@ -510,10 +513,11 @@ module gpcp_soc #(
       unique case (astate)
         A_IDLE: begin
           if (cg_awvalid && cg_awready) begin
-            a_addr_q <= cg_awaddr;
-            a_len_q  <= cg_awlen;
-            a_beats  <= 8'd0;
-            astate   <= A_WR;
+            a_addr_q  <= cg_awaddr;
+            a_len_q   <= cg_awlen;
+            a_wsize_q <= cg_awsize;
+            a_beats   <= 8'd0;
+            astate    <= A_WR;
           end else if (cg_arvalid && cg_arready) begin
             a_addr_q <= cg_araddr;
             a_len_q  <= cg_arlen;
@@ -524,7 +528,7 @@ module gpcp_soc #(
         end
         A_WR: begin
           if (cg_wvalid && cg_wready) begin
-            a_addr_q <= a_addr_q + 32'd8;
+            a_addr_q <= a_addr_q + ((a_wsize_q == 3'd2) ? 32'd4 : 32'd8);
             a_beats  <= a_beats + 8'd1;
             if (cg_wlast) astate <= A_B;
           end
@@ -1118,7 +1122,9 @@ module gpcp_soc #(
             if (core_req.w.last) state <= S_B;
             else                 state <= S_WR;
           end else if (cg_wvalid && cg_wready) begin
-            // CGRA AXI slave: one 64-bit beat of a write burst (CPU has priority)
+            // CGRA AXI slave: one beat of a write burst (CPU has priority).
+            // Byte strobes cover both 64-bit beats and 32-bit beats (burst
+            // scatter puts its 4 bytes on the addressed lane group).
             if (decode_region({32'b0, a_addr_q}) == R_RAM) begin
               for (int b = 0; b < 8; b++)
                 if (cg_wstrb[b])

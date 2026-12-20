@@ -652,9 +652,13 @@ static inline void wl_agu_run_bcast(int dir, uint32_t lane_base,
  * 一次 lbu + or，run 路径本身与普通 3 参数调用完全一致。 */
 #define WL_POST_GATHER(lb, src, flag) \
     wl_agu_run(0, (lb) | (uint32_t)(flag), (src))
+#define WL_POST_SCAT(lb, src, flag) \
+    wl_agu_run(1, (lb) | (uint32_t)(flag), (src))
 #else
 #define WL_POST_GATHER(lb, src, flag) \
     ((void)(flag), wl_agu_run(0, (lb), (src)))
+#define WL_POST_SCAT(lb, src, flag) \
+    ((void)(flag), wl_agu_run(1, (lb), (src)))
 #endif
 
 /* 小层 lane 0..5 当前装的 msg 表标识：-1 未知/被破坏，0 = 全 const 0，
@@ -707,7 +711,7 @@ static void wl_tiled_layer(int li, const wl_tiled_layer_t *L, int32_t *post,
         wl_tslice_ldpc6_spad();
         WL_PROF_ADD(_t_kern);
         WL_PROF_BEG();
-        wl_agu_run(1, pb, post_src);
+        WL_POST_SCAT(pb, post_src, g_small_post_burst[li][c]);
         if (need_msg_out) {
             /* 首迭代 gather 用全 0 表；写回要换成真表（padding 为 const）。 */
             if (zero_msg) {
@@ -790,7 +794,7 @@ static void wl_tiled_layer_big(int li, const wl_tiled_layer_t *L, int32_t *post,
             wl_tslice_ldpcap2_c_spad();
         WL_PROF_ADD(_t_kern);
         WL_PROF_BEG();
-        wl_agu_run(1, 0u, post_src);
+        WL_POST_SCAT(0u, post_src, g_big_post_burst[li][c]);
         if (!skip_msg_out) {
             if (zero_msg)
                 wl_agu_load(msg_lb, g_big_msg[li], (uint32_t)deg);
