@@ -156,6 +156,7 @@ module gpcp_soc #(
 
   // ---- tiled-only ports ----
   logic        t_imem_we;
+  logic        t_imem_bcast;
   logic [3:0]  t_imem_tile;
   logic [8:0]  t_imem_addr;
   logic [63:0] t_imem_data;
@@ -174,6 +175,7 @@ module gpcp_soc #(
   logic        t_spad_re;
   logic [31:0] t_spad_rdata;
   logic        t_dma_start, t_dma_dir, t_dma_tgt, t_dma_busy, t_dma_done;
+  logic        t_dma_imem_bcast;
   logic [31:0] t_dbg_o;
   assign dbg_cgra_o = t_dbg_o;
   logic [31:0] t_dma_ram;
@@ -237,6 +239,7 @@ module gpcp_soc #(
         .irq_o          (cgra_irq),
         .dbg_o          (t_dbg_o),
         .host_imem_we   (t_imem_we),
+        .host_imem_bcast(t_imem_bcast),
         .host_imem_tile (t_imem_tile),
         .host_imem_addr (t_imem_addr),
         .host_imem_data (t_imem_data),
@@ -275,6 +278,7 @@ module gpcp_soc #(
         .dma_start      (t_dma_start),
         .dma_dir        (t_dma_dir),
         .dma_tgt        (t_dma_tgt),
+        .dma_imem_bcast (t_dma_imem_bcast),
         .dma_ram_addr   (t_dma_ram),
         .dma_word       (t_dma_word),
         .dma_words      (t_dma_words),
@@ -779,6 +783,7 @@ module gpcp_soc #(
   generate
   if (CGRA_TILED) begin : g_tiled_bridge
     logic [3:0]  sel_imem_tile;
+    logic        sel_imem_bcast;
     logic [8:0]  sel_imem_addr;
     logic [3:0]  imem_wr_tile_q;
     logic [8:0]  imem_wr_addr_q;
@@ -793,6 +798,7 @@ module gpcp_soc #(
     logic        sel_spad_inc;    // 0x130 bit14：每次 0x138 写后 local word 自增
     logic [31:0] spad_wdata;
     logic        dma_start_q, dma_dir_q;
+    logic        dma_imem_bcast_q;
     logic        dma_tgt_q;
     logic [11:0] dma_word_q;
     logic [31:0] dma_ram_q;
@@ -801,6 +807,7 @@ module gpcp_soc #(
     always_ff @(posedge clk_i or negedge rst_ni) begin
       if (!rst_ni) begin
         sel_imem_tile <= 4'd0;
+        sel_imem_bcast<= 1'b0;
         sel_imem_addr <= 9'd0;
         imem_wr_tile_q <= 4'd0;
         imem_wr_addr_q <= 9'd0;
@@ -816,6 +823,7 @@ module gpcp_soc #(
         spad_wdata    <= 32'd0;
         dma_start_q   <= 1'b0;
         dma_dir_q     <= 1'b0;
+        dma_imem_bcast_q <= 1'b0;
         dma_tgt_q     <= 1'b0;
         dma_word_q    <= 12'd0;
         dma_ram_q     <= 32'd0;
@@ -834,6 +842,7 @@ module gpcp_soc #(
         if (cgra_wr_en) begin
           unique case (cgra_wr_addr[8:0])
             9'h100: begin sel_imem_tile <= cgra_wr_data[12:9];
+                           sel_imem_bcast<= cgra_wr_data[15];
                            sel_imem_addr <= cgra_wr_data[8:0]; end
             9'h108: begin
                 slot_data      <= cgra_wr_data;
@@ -843,7 +852,10 @@ module gpcp_soc #(
                 /* 自动推进下一个槽：同 row 内 tile 0..15，满 16 个后 row+1。
                  * 主机每段只需写一次 SEL，随后连续写 DATA64 即可（旧写法
                  * 每次重写 SEL 仍然兼容：下一次 SEL 写会覆盖这里的自增）。 */
-                if (sel_imem_tile == 4'd15) begin
+                if (sel_imem_bcast) begin
+                  sel_imem_tile <= 4'd0;
+                  sel_imem_addr <= sel_imem_addr + 9'd1;
+                end else if (sel_imem_tile == 4'd15) begin
                   sel_imem_tile <= 4'd0;
                   sel_imem_addr <= sel_imem_addr + 9'd1;
                 end else begin
@@ -865,6 +877,7 @@ module gpcp_soc #(
             9'h150: begin dma_start_q <= cgra_wr_data[0];
                            dma_dir_q   <= cgra_wr_data[1];
                            dma_tgt_q   <= cgra_wr_data[14];
+                           dma_imem_bcast_q <= cgra_wr_data[15];
                            dma_word_q  <= cgra_wr_data[13:2]; end
             9'h158: dma_ram_q   <= cgra_wr_data[31:0];
             9'h160: dma_words_q <= cgra_wr_data[15:0];
@@ -887,6 +900,7 @@ module gpcp_soc #(
       end
     end
 
+    assign t_imem_bcast = sel_imem_bcast;
     assign t_imem_tile = t_imem_we ? imem_wr_tile_q : sel_imem_tile;
     assign t_imem_addr = t_imem_we ? imem_wr_addr_q : sel_imem_addr;
     assign t_imem_data = slot_data;
@@ -902,17 +916,19 @@ module gpcp_soc #(
     assign t_dma_start = dma_start_q;
     assign t_dma_dir   = dma_dir_q;
     assign t_dma_tgt   = dma_tgt_q;
+    assign t_dma_imem_bcast = dma_imem_bcast_q;
     assign t_dma_word  = dma_word_q;
     assign t_dma_ram   = dma_ram_q;
     assign t_dma_words = dma_words_q;
   end else begin : g_tiled_off
-    assign t_imem_we = 1'b0; assign t_imem_tile = 4'd0; assign t_imem_addr = 9'd0;
+    assign t_imem_we = 1'b0; assign t_imem_bcast = 1'b0; assign t_imem_tile = 4'd0; assign t_imem_addr = 9'd0;
     assign t_imem_data = 64'd0; assign t_dbg_tile = 4'd0; assign t_dbg_we = 1'b0;
     assign t_dbg_waddr = 5'd0; assign t_dbg_wdata = 32'd0; assign t_dbg_raddr = 5'd0;
     assign t_spad_we = 1'b0; assign t_spad_tile = 4'd0; assign t_spad_bank = 1'b0;
     assign t_spad_word = 6'd0; assign t_spad_wdata = 32'd0; assign t_spad_bcast = 1'b0;
     assign t_spad_re = 1'b0;
     assign t_dma_start = 1'b0; assign t_dma_dir = 1'b0; assign t_dma_tgt = 1'b0;
+    assign t_dma_imem_bcast = 1'b0;
     assign t_dma_word = 12'd0;
     assign t_dma_ram = 32'd0; assign t_dma_words = 16'd0;
   end

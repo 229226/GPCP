@@ -674,3 +674,48 @@ CPU 4,065,440 拍 vs 148,226 = **27.43× 同频** / **36.8× 时间**。
 09bd333 之后的所有实测路径（小层 msg/post、大层 post）都没有触发。若后续
 再出现“偶发差 1 个字”，优先把对应调用换成 `wl_agu_run_tm_same`（约
 13 拍/次的代价），不要用“多跑几次就过”掩盖。
+
+## 2026-12-21：IMEM 16-tile 广播装载 + 数组 run 同地址轮询（148.2k → 134.9k，265.3 µs，-8.97%）
+
+**背景**：profile 里 `kernel` 桶 66,614 拍中有 `cyc_imem` 11,644（9,824 个 IMEM 槽）
+和 `cyc_run` 52,362（210 次 run，其中 array_busy 39,690，差 12,672 为启动/轮询开销）。
+两部分都可以用“16 tile 微码完全相同”这个事实和同地址 MMIO 保序来压。
+
+**1) IMEM 广播装载（`cyc_imem 11,644 → 2,356`，-9,288 拍）**
+- 所有 `wl_tslice_*` 核的 16 tile 微码**逐行完全相同**（emitter 按单 PE 程序广播）。
+- `kernels.h` 新增紧凑数组 `*_prog_b`：每行只保留 tile0 的一个 64-bit 槽
+  （原 `*_prog` 仍是 [row][tile] 16 份副本，保持旧接口/契约不变）。
+- 新 HAL `cgracc_target_load_segment_bcast(base, seg_b, rows, word_offset)`：
+  `rows >= 32` 时用拷贝引擎，一行一个 AXI beat，RTL 同时写 16 个 tile；
+  小段走 MMIO 广播（0x0100 SEL bit15=1）。hostgen 对所有 `wl_tslice_*` 的
+  IMEM 装载改用它。
+- RTL/SoC：`cgra_top_tiled` 的 host IMEM 写口新增 `host_imem_bcast`
+  （`imem_we_oh=16'hFFFF`）；拷贝引擎新增 `dma_imem_bcast`（0x0150 bit15），
+  DMA 一个 beat 写一整行到 16 tile。SoC tiled 桥接 SEL[15]/CTRL[15] 透传。
+- 效果：9,824 槽 → 614 行；`cyc_imem` **11,644 → 2,356 拍**。
+
+**2) 数组 run 同地址轮询（`cyc_run 52,362 → 48,501`，-3,861 拍）**
+- `t_run_row_impl` 原来写 0x0004 启动后 `t_fence()` 再读 0x0000 状态；
+  和 AGU 的 0x0520→0x0400 是同一类问题（CVA6 NR_NI 规则为空，不同地址
+  load 可越过 pending store），fence 每次约 14 拍 × 210 run。
+- RTL 把 0x0004 的读回改为 `{62'b0, done, busy}`（与 start 写同地址），
+  `t_run_row_impl` 写 0x0004 后轮询 0x0004，去掉 fence。每 run 省约 18 拍。
+
+**结果**：
+- 拍数 **148,226 → 134,926**（**-13,300，-8.97%**），stub_err=0、exit 0x600D。
+- profile（total 150,839 → 137,395）：kernel **66,614 → 53,367**
+  （其中 cyc_imem 11,644→2,356、cyc_run 52,362→48,501），其余桶基本不变
+  （gather 13,306→12,298、scatter 14,931→15,581 为布局噪声）。
+- 综合/STA（nangate45, 2ns, PERF_DISABLE）：cells 205,238→204,265；面积
+  **317,684.6 → 316,495.3 µm²**（-0.37%）；WNS **+0.0340 ns**；OpenSTA fmax
+  **508.64 MHz**（相对 508.79 仅 -0.03%，视为持平）。
+- 按主指标时间：291.3 → **265.3 µs**（**-8.94%**）；同平台加速比
+  CPU 4,065,440 拍 vs 134,926 拍 = **30.13× 同频** / **40.4× 时间**
+  （10.72 vs 0.265 ms）。相对本轮起点 335.3 µs 累计 **-20.9%**。
+- 验证：tiled smoke 18 核契约 PASS、**296/296 逐字一致**；conformance
+  8 passed/0 failed/4 skipped；cgracc pytest 11 failed（基线）+ 203 passed
+  + 98 subtests。contract checker 已支持 `load_segment_bcast` / `*_prog_b`
+  的归属与字数核算（广播按 rows×16 计）。
+
+**备注**：IMEM 广播只对 `_is_tslice(name)` 的核启用（单 PE 程序广播生成，
+16 tile 相同）；CRC/其它核仍走原 `load_segment`，不受影响。

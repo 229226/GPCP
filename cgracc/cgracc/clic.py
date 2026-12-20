@@ -973,6 +973,7 @@ def _compile_c_auto(args) -> int:
         # tiled LDPC 大层：常量池重定位 + 微码链 jmp 补丁。
         # 仅在 CGRACC_TILED_BIG_CHAIN=1 的 tiled emit 下生效。
         text = tiled_big.patch_kernels_h(text, built, chain=True)
+        text = _add_bcast_prog_arrays(text)
         with open(os.path.join(hdir, "kernels.h"), "w", encoding="utf-8") as f:
             f.write(text)
         spad = model.store.get("spad") or next(iter(model.store.values()), None)
@@ -1049,3 +1050,31 @@ def _compile_c_auto(args) -> int:
 # cli 的辅助在 cli 模块底部才需要（本模块函数体运行时才解析全局名），
 # 放在文件末尾保证 cli ↔ clic 双向导入都安全。
 from .cli import _critical_path, _roots
+def _add_bcast_prog_arrays(text: str) -> str:
+    """给 `wl_tslice_*` 的 16-tile 完全相同的微码补一份紧凑数组。
+
+    原始 `*_prog` 是 [row][tile] 布局（每行 16 个重复槽）；IMEM 广播装载
+    只需要每行一份，`*_prog_b` 就是取每行 tile0 的紧凑数组，主机侧可直接
+    用 DMA 一行一个 beat 广播写 16 个 tile。
+    """
+    import re
+    extra = []
+    pat = re.compile(
+        r"static const uint64_t (\w+_prog)\[(\d+)\][^{]*\{(.*?)\};", re.S)
+    for m in pat.finditer(text):
+        name, n, body = m.group(1), int(m.group(2)), m.group(3)
+        if "wl_tslice" not in name or n % 16 != 0:
+            continue
+        vals = re.findall(r"0x[0-9a-fA-F]+u", body)
+        if len(vals) != n:
+            continue
+        rows = n // 16
+        compact = vals[0::16]
+        lines = []
+        for i in range(0, rows, 16):
+            lines.append(",".join(compact[i:i + 16]))
+        extra.append(
+            "static const uint64_t %s_b[%d]\n"
+            "    __attribute__((aligned(8))) = {\n%s\n};\n" %
+            (name, rows, ",\n".join(lines)))
+    return text + "\n" + "\n".join(extra)

@@ -51,6 +51,9 @@
  * 64-bit 槽数；拷贝引擎把一个 AXI beat 直接写成一个 IMEM 槽（beat k →
  * tile k%16、row base+k/16），与 MMIO 自动推进的槽序完全一致。 */
 #define T_DMA_TGT_IMEM   (1u << 14)
+/* 0x0150 bit15：IMEM 广播模式。一个 AXI beat = 一整行，同时写 16 个 tile；
+ * 0x0160 的字数变成“行数”。用于 wl_tslice_* 这类 16 tile 微码完全相同的核。 */
+#define T_DMA_IMEM_BCAST (1u << 15)
 
 /* 逐字 MMIO 与硬件拷贝引擎的分界：小传输（CRC 的 1~2 字）走 MMIO 省去
  * 一次配置/等待；大传输走 DMA（实测 128 字：上行 185 拍 vs MMIO 约 1.2k，
@@ -211,8 +214,8 @@ static int t_dma_run(uintptr_t base, uintptr_t ram, uint32_t spad_word,
 /* RAM -> IMEM 批量装载：words 个 64-bit 槽，起始行 start_row（0..511）。
  * 拷贝引擎读 AXI 64-bit beat，直接写 tile k%16 / row start_row+k/16 的
  * IMEM 槽；HAL 只需一次配置，不再逐槽写 0x108。 */
-static int t_dma_imem_run(uintptr_t base, uintptr_t ram, uint32_t start_row,
-                          uint32_t words)
+static int t_dma_imem_run_ex(uintptr_t base, uintptr_t ram, uint32_t start_row,
+                             uint32_t words, int bcast)
 {
     if (words == 0u)
         return 0;
@@ -220,16 +223,28 @@ static int t_dma_imem_run(uintptr_t base, uintptr_t ram, uint32_t start_row,
         return -1;
     if (start_row > 0x1FFu)
         return -1;
-    if (words > T_IMEM_WORDS || (uint64_t)start_row * 16u + words > T_IMEM_WORDS)
+    if (bcast) {
+        if (words > T_IMEM_ROWS || start_row + words > T_IMEM_ROWS)
+            return -1;
+    } else if (words > T_IMEM_WORDS ||
+               (uint64_t)start_row * 16u + words > T_IMEM_WORDS) {
         return -1;
+    }
     if (t_dma_wait_idle(base))
         return -1;
     gpcp_cgra_write(base, TREG_DMA_RAM, (uint32_t)ram);
     gpcp_cgra_write(base, TREG_DMA_LEN, words);
     gpcp_cgra_write(base, TREG_DMA_CTRL,
-                    ((start_row & 0x3FFu) << 2) | T_DMA_TGT_IMEM | 1u);
+                    ((start_row & 0x3FFu) << 2) | T_DMA_TGT_IMEM |
+                    (bcast ? T_DMA_IMEM_BCAST : 0u) | 1u);
     t_fence();
     return t_dma_wait_done(base);
+}
+
+static int t_dma_imem_run(uintptr_t base, uintptr_t ram, uint32_t start_row,
+                          uint32_t words)
+{
+    return t_dma_imem_run_ex(base, ram, start_row, words, 0);
 }
 
 static int t_upload_impl(uintptr_t base, uint32_t spad_word,
@@ -303,6 +318,37 @@ static int t_dcache_sync_impl(uintptr_t base)
 
 /* 微码在 host 侧是 [row][16 PE] 的行主序 64-bit 槽；tiled 每个 tile 有自己的
  * IMEM，所以按 k%16 选 tile、offset/16 + k/16 选行分发。 */
+/* IMEM 广播装载：微码 16 个 tile 逐字相同（切片核按单 PE 程序广播生成），
+ * 只写一份行数据，硬件同时写 16 个 tile。`seg` 仍是 [row][tile] 布局，
+ * 取每行 tile0 的槽即可；rows = 总槽数/16。SEL[15]=1 进入广播模式，写
+ * DATA64 后只推进 row（不推进 tile）。省 15/16 的 MMIO 写。 */
+static int t_load_segment_bcast_impl(uintptr_t base, const uint64_t *seg,
+                                     uint32_t rows, uint32_t word_offset)
+{
+    uint32_t r;
+    if (rows && seg == 0)
+        return -1;
+    if ((word_offset & 15u) != 0u)
+        return -1;
+    if ((uint64_t)word_offset + (uint64_t)rows * 16u > (uint64_t)T_IMEM_WORDS)
+        return -1;
+    if (rows == 0) {
+        t_fence();
+        return 0;
+    }
+    /* seg 是 hostgen 生成的紧凑数组（每行一个 64-bit 槽，不含 16 tile
+     * 复制）。大段直接 DMA 一行一个 beat 广播写 16 tile；小段 MMIO。 */
+    if (rows >= CGRACC_TILED_DMA_IMEM_WORDS && rows <= T_IMEM_ROWS)
+        return t_dma_imem_run_ex(base, (uintptr_t)seg,
+                                 word_offset >> 4, rows, 1);
+    gpcp_cgra_write(base, TREG_IMEM_SEL,
+                    0x8000u | ((word_offset >> 4) & 0x1FFu));
+    for (r = 0; r < rows; r++)
+        gpcp_cgra_write64(base, TREG_IMEM_DATA, seg[r]);
+    t_fence();
+    return 0;
+}
+
 static int t_load_segment_impl(uintptr_t base, const uint64_t *seg,
                                uint32_t words, uint32_t word_offset)
 {
@@ -340,8 +386,24 @@ static int t_run_row_impl(uintptr_t base, uint32_t row, uint32_t cycles)
      * 风险（cgra_top_tiled 已支持 [31] start | [15:0] cycles 打包写）。 */
     gpcp_cgra_write(base, GPCP_CGRA_NUM_CYCLES,
                     (cycles & 0xFFFFu) | T_RUN_START | ((row & 0x3FFu) << 17));
-    t_fence();
-    return rt_wait_array(base);
+    /* 写 0x0004 后读同一个地址：tiled top 的 0x0004 读回 busy/done，
+     * CVA6 同地址 store→load 保序，省掉每次 run 的 fence（~14 拍）。 */
+    {
+        uint32_t g = 0;
+        uint32_t st = gpcp_cgra_read(base, GPCP_CGRA_NUM_CYCLES);
+        while (!(st & (GPCP_CGRA_STATUS_BUSY | GPCP_CGRA_STATUS_DONE))) {
+            if (++g > RT_SPIN_LIMIT)
+                return -1;
+            st = gpcp_cgra_read(base, GPCP_CGRA_NUM_CYCLES);
+        }
+        g = 0;
+        while (st & GPCP_CGRA_STATUS_BUSY) {
+            if (++g > RT_SPIN_LIMIT)
+                return -1;
+            st = gpcp_cgra_read(base, GPCP_CGRA_NUM_CYCLES);
+        }
+    }
+    return 0;
 }
 
 int cgracc_target_reg_write(uintptr_t base, uint32_t reg, uint32_t value)
@@ -382,6 +444,17 @@ int cgracc_target_load_segment(uintptr_t base, const uint64_t *seg,
     uint32_t t0 = T_STAT_T0();
     int rc = t_load_segment_impl(base, seg, words, word_offset);
     T_STAT_ADD(imem_words, words);
+    T_STAT_ADD(imem_calls, 1u);
+    T_STAT_ELAPSED(t0, cyc_imem);
+    return rc;
+}
+
+int cgracc_target_load_segment_bcast(uintptr_t base, const uint64_t *seg,
+                                     uint32_t rows, uint32_t word_offset)
+{
+    uint32_t t0 = T_STAT_T0();
+    int rc = t_load_segment_bcast_impl(base, seg, rows, word_offset);
+    T_STAT_ADD(imem_words, rows * 16u);
     T_STAT_ADD(imem_calls, 1u);
     T_STAT_ELAPSED(t0, cyc_imem);
     return rc;

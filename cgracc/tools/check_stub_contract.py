@@ -166,7 +166,7 @@ def parse_stub(path: str, kernels: dict[str, Kernel]) -> list[dict]:
         k = known.get(fname)
         if k is None:
             for sym, kk in known.items():
-                if re.search(r"\b%s_prog\b" % sym, body):
+                if re.search(r"\b%s_prog(?:_b)?\b" % sym, body):
                     k = kk
                     break
         if k is None:
@@ -193,6 +193,11 @@ def parse_stub(path: str, kernels: dict[str, Kernel]) -> list[dict]:
             for w, off in zip(_iter_ev(m.group(2), k), _iter_ev(m.group(3), k)):
                 k.loads.append({"words": w, "word_offset": off,
                                 "bank": _ev(m.group(4), k, None)})
+        for m in re.finditer(
+                r"load_segment_bcast\(\s*CGRA_TARGET_BASE,\s*([^,]+),\s*([^,]+),"
+                r"\s*([^)]+)\)", body, re.S):
+            for r, off in zip(_iter_ev(m.group(2), k), _iter_ev(m.group(3), k)):
+                k.loads.append({"words": r * 16, "word_offset": off, "bank": 0})
         for m in re.finditer(
                 r"load_segment\(\s*CGRA_TARGET_BASE,\s*([^,]+),\s*([^,]+),"
                 r"\s*([^)]+)\)", body, re.S):
@@ -310,7 +315,7 @@ def check(kernels: dict[str, Kernel], args,
             if _base < 0 or _base + kernels[m].rows > rows_per_bank:
                 errs.append("链桩 %s 成员 %s 装载行越界 base=%d rows=%d"
                             % (_f, m, _base, kernels[m].rows))
-            if not re.search(r"load_segment\(\s*CGRA_TARGET_BASE,\s*%s_prog"
+            if not re.search(r"load_segment(?:_bcast)?\(\s*CGRA_TARGET_BASE,\s*%s_prog"
                              % m, ch["body"], re.S):
                 errs.append("链桩 %s 缺少成员 %s 的 load_segment" % (_f, m))
         if _members and _members[0] in _bases and _bases[_members[0]] != ch["row"]:

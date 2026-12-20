@@ -255,6 +255,9 @@ int cgracc_target_download_2d(uintptr_t base, uint32_t spad_word,
  * 一次装（多块 DMA）实测会内容错位。 */
 int cgracc_target_load_segment(uintptr_t base, const uint64_t *seg,
                                uint32_t words, uint32_t word_offset);
+/* 16 tile 微码完全相同时的广播装载：rows = 总槽数/16。 */
+int cgracc_target_load_segment_bcast(uintptr_t base, const uint64_t *seg,
+                                     uint32_t rows, uint32_t word_offset);
 int cgracc_target_run_row(uintptr_t base, uint32_t row, uint32_t cycles);
 /* 双 bank 常驻：微码装到指定 IMEM bank，并从这个 bank 取指运行。 */
 int cgracc_target_load_segment_bank(uintptr_t base, const uint64_t *seg,
@@ -1341,11 +1344,18 @@ def render(kernels: list[dict], header: str = "kernels.h",
                 out.append("            CGRACC_STAT_IMEM(%d);" % idx)
                 out.append("            cgracc_imem_loaded &= ~cgracc_imem_conflict[%d];" % idx)
                 out.append("            for (s = 0; s < %s_SEGMENTS; s++)" % macro)
-                out.append("                if (cgracc_target_load_segment(CGRA_TARGET_BASE,")
-                out.append("                        %s_prog + %s_seg_offset[s]," % (sym, sym))
-                out.append("                        %s_seg_rows[s] * %s_PES,"
-                           " %d * %s_PES + %s_seg_offset[s]))"
-                           % (sym, macro, imem_bases[idx], macro, sym))
+                _load_fn = ("cgracc_target_load_segment_bcast" if slice_mode
+                            else "cgracc_target_load_segment")
+                out.append("                if (%s(CGRA_TARGET_BASE," % _load_fn)
+                if slice_mode:
+                    out.append("                        %s_prog_b + %s_seg_offset[s] / %s_PES,"
+                               % (sym, sym, macro))
+                    out.append("                        %s_seg_rows[s]," % sym)
+                else:
+                    out.append("                        %s_prog + %s_seg_offset[s]," % (sym, sym))
+                    out.append("                        %s_seg_rows[s] * %s_PES," % (sym, macro))
+                out.append("                        %d * %s_PES + %s_seg_offset[s]))"
+                           % (imem_bases[idx], macro, sym))
                 out.append("                    { cgracc_stub_err++; return %s; }" % ret_zero)
                 out.append("            cgracc_imem_loaded |= 1ull << %d;" % idx)
                 out.append("        }")
@@ -1356,10 +1366,17 @@ def render(kernels: list[dict], header: str = "kernels.h",
                 out.append("        if (cgracc_imem_owner != %d) {" % idx)
                 out.append("            CGRACC_STAT_IMEM(%d);" % idx)
                 out.append("            for (s = 0; s < %s_SEGMENTS; s++)" % macro)
-                out.append("                if (cgracc_target_load_segment(CGRA_TARGET_BASE,")
-                out.append("                        %s_prog + %s_seg_offset[s]," % (sym, sym))
-                out.append("                        %s_seg_rows[s] * %s_PES,"
-                           " %s_seg_offset[s]))" % (sym, macro, sym))
+                _load_fn = ("cgracc_target_load_segment_bcast" if slice_mode
+                            else "cgracc_target_load_segment")
+                out.append("                if (%s(CGRA_TARGET_BASE," % _load_fn)
+                if slice_mode:
+                    out.append("                        %s_prog_b + %s_seg_offset[s] / %s_PES,"
+                               % (sym, sym, macro))
+                    out.append("                        %s_seg_rows[s]," % sym)
+                else:
+                    out.append("                        %s_prog + %s_seg_offset[s]," % (sym, sym))
+                    out.append("                        %s_seg_rows[s] * %s_PES," % (sym, macro))
+                out.append("                        %s_seg_offset[s]))" % sym)
                 out.append("                    { cgracc_stub_err++; return %s; }" % ret_zero)
                 out.append("            cgracc_imem_owner = %d;" % idx)
                 out.append("        }")
@@ -1621,9 +1638,16 @@ def render(kernels: list[dict], header: str = "kernels.h",
                 out.append("        CGRACC_STAT_IMEM(%d);" % idx)
                 out.append("        cgracc_imem_loaded &= ~cgracc_imem_conflict[%d];" % idx)
                 out.append("        for (s = 0; s < %s_SEGMENTS; s++)" % macro)
-                out.append("            if (cgracc_target_load_segment(CGRA_TARGET_BASE,")
-                out.append("                    %s_prog + %s_seg_offset[s]," % (sym, sym))
-                out.append("                    %s_seg_rows[s] * %s_PES," % (sym, macro))
+                _load_fn = ("cgracc_target_load_segment_bcast" if slice_mode
+                            else "cgracc_target_load_segment")
+                out.append("            if (%s(CGRA_TARGET_BASE," % _load_fn)
+                if slice_mode:
+                    out.append("                    %s_prog_b + %s_seg_offset[s] / %s_PES,"
+                               % (sym, sym, macro))
+                    out.append("                    %s_seg_rows[s]," % sym)
+                else:
+                    out.append("                    %s_prog + %s_seg_offset[s]," % (sym, sym))
+                    out.append("                    %s_seg_rows[s] * %s_PES," % (sym, macro))
                 out.append("                    %d * %s_PES + %s_seg_offset[s]))"
                            % (_base_v, macro, sym))
                 out.append("                { cgracc_stub_err++; return; }")
@@ -2038,12 +2062,20 @@ def render(kernels: list[dict], header: str = "kernels.h",
             out.append("            cgracc_imem_loaded &= ~cgracc_imem_conflict[%d];"
                        % _ii)
             out.append("            for (s = 0; s < %s_SEGMENTS; s++)" % _mac)
-            out.append("                if (cgracc_target_load_segment("
-                       "CGRA_TARGET_BASE,")
-            out.append("                        %s_prog + %s_seg_offset[s],"
-                       % (_msym, _msym))
-            out.append("                        %s_seg_rows[s] * %s_PES,"
-                       % (_msym, _mac))
+            _bcast = _is_tslice(_m)
+            _load_fn = ("cgracc_target_load_segment_bcast" if _bcast
+                        else "cgracc_target_load_segment")
+            out.append("                if (%s(" % _load_fn
+                       + "CGRA_TARGET_BASE,")
+            if _bcast:
+                out.append("                        %s_prog_b + %s_seg_offset[s] / %s_PES,"
+                           % (_msym, _msym, _mac))
+                out.append("                        %s_seg_rows[s]," % _msym)
+            else:
+                out.append("                        %s_prog + %s_seg_offset[s],"
+                           % (_msym, _msym))
+                out.append("                        %s_seg_rows[s] * %s_PES,"
+                           % (_msym, _mac))
             out.append("                        %d * %s_PES + %s_seg_offset[s]))"
                        % (_base, _mac, _msym))
             out.append("                    { cgracc_stub_err++; return; }")

@@ -27,6 +27,7 @@ module cgra_top_tiled (
     output logic [31:0] dbg_o,
     // Microcode load port: tile index + 9-bit row, one 64-bit slot per write.
     input  logic        host_imem_we,
+    input  logic        host_imem_bcast,   /* 1=同一槽写入 16 个 tile（微码完全相同时用） */
     input  logic [3:0]  host_imem_tile,
     input  logic [8:0]  host_imem_addr,
     input  logic [63:0] host_imem_data,
@@ -86,6 +87,7 @@ module cgra_top_tiled (
     input  logic        dma_start,
     input  logic        dma_dir,        // 0 = RAM->SPAD, 1 = SPAD->RAM
     input  logic        dma_tgt,        // 0 = SPAD, 1 = IMEM (RAM->IMEM program load)
+    input  logic        dma_imem_bcast, // dma_tgt=1 时 1 个 beat 写 16 个 tile 的同一行
     input  logic [31:0] dma_ram_addr,   // byte address in SoC RAM
     input  logic [11:0] dma_word,       // flat SPAD word index (或 IMEM 起始行 when dma_tgt=1)
     input  logic [15:0] dma_words,      // number of 32-bit words (IMEM: 64-bit slots)
@@ -443,9 +445,15 @@ module cgra_top_tiled (
       if (host_spad_bcast) mmio_we_oh = 16'hFFFF;   // 常量广播：16 个 tile 同写
       else                 mmio_we_oh[host_spad_tile] = 1'b1;
     end
-    if (host_imem_we)  imem_we_oh[host_imem_tile] = 1'b1;
+    if (host_imem_we) begin
+      if (host_imem_bcast) imem_we_oh = 16'hFFFF;   /* IMEM 广播装载：16 tile 同写 */
+      else                 imem_we_oh[host_imem_tile] = 1'b1;
+    end
     if (host_dbg_we)   dbg_we_oh[host_dbg_tile]   = 1'b1;
-    if (dma_imem_we)   dma_imem_we_oh[dma_imem_tile] = 1'b1;
+    if (dma_imem_we) begin
+      if (dma_imem_bcast) dma_imem_we_oh = 16'hFFFF;
+      else                dma_imem_we_oh[dma_imem_tile] = 1'b1;
+    end
   end
   // Simulation observability: pack the copy-engine state so the SoC testbench
   // can print it without reaching into hierarchy.
@@ -479,7 +487,10 @@ module cgra_top_tiled (
     if (rd_addr == 17'h0000)
       rd_data = {32'b0, cycle_cnt, 13'b0, 1'b0, done, busy};
     else if (rd_addr == 17'h0004)
-      rd_data = {48'b0, num_cycles};
+      /* 与 start 写同地址的状态读回：t_run_row_impl 写 0x0004 后轮询这里，
+       * 同地址 store→load 保序，不再需要 fence（CVA6 NR_NI 规则为空，
+       * 不同地址的 load 可越过 pending store）。 */
+      rd_data = {62'b0, done, busy};
     else if (rd_addr == 17'h0008)
       rd_data = {48'b0, cycle_cnt};
     else if (rd_addr == 17'h0400)
@@ -795,9 +806,13 @@ module cgra_top_tiled (
                 // 一个 64-bit beat 直接写一个 IMEM 槽：槽 k -> tile k%16,
                 // row = 起始行 + k/16（与 MMIO 自动推进的槽序一致）。
                 // 槽序号必须跨 burst 连续（dma_beat_q 每个 burst 会清零）。
+                // bcast：一个 beat 是一整行（16 tile 同数据），只推进 row。
                 dma_imem_we   <= 1'b1;
                 dma_imem_tile <= dma_slot_q[3:0];
-                dma_imem_addr <= dma_word_q[8:0] + dma_slot_q[15:4];
+                if (dma_imem_bcast)
+                  dma_imem_addr <= dma_word_q[8:0] + dma_slot_q[8:0];
+                else
+                  dma_imem_addr <= dma_word_q[8:0] + dma_slot_q[15:4];
                 dma_imem_data <= m_axi_rdata;
                 dma_slot_q    <= dma_slot_q + 16'd1;
               end else begin
