@@ -948,6 +948,11 @@ module cgra_top_tiled (
   // ================================================================
   logic [31:0] g_src_q;
   logic [15:0] g_tiles_q, g_lanes_q, g_tstep_q, g_mod_q, g_tdst_q, g_dstbase_q;
+  // 本次 run 实际使用的 TSTEP/MOD：0x0438 的“一次写启动”把 TSTEP/MOD 与
+  // start 放在同一个 64 位字里（见下），start 当拍从这里锁存；走旧的
+  // 0x0400 启动时才取 0x0410 的常驻值。这样 TSTEP→start 不再需要主机
+  // 侧的 fence 保序（两次 MMIO 写换成一次）。
+  logic [15:0] g_tstep_r, g_mod_r;
   // lane 表按 64-bit 打包（host 写入格式不变）：
   //   [15:0] src_off, [31] const, [30:16] cval, [47:32] shift, [63:48] dst_off
   // 读口只做一次 64-bit 索引，避免 g_li_q 同时驱动 5 个大 mux。
@@ -968,22 +973,30 @@ module cgra_top_tiled (
     if (!rst_n) begin
       g_src_q <= 32'd0; g_tiles_q <= 16'd1; g_lanes_q <= 16'd1;
       g_tstep_q <= 16'd1; g_mod_q <= 16'd0; g_tdst_q <= 16'd128;
+      g_tstep_r <= 16'd1; g_mod_r <= 16'd0;
       g_dstbase_q <= 16'd0;
       for (gwi = 0; gwi < 32; gwi++)
         g_lane[gwi] <= 64'd0;
     end else if (wr_en) begin
       if (wr_addr == 17'h0404) g_src_q <= wr_data[31:0];
-      else if (wr_addr == 17'h0400) begin
+      else if (wr_addr == 17'h0400 || wr_addr == 17'h0520) begin
         /* 64 位 start（gather_run_lb）：高 32 位携带本次 SRC 与低半不同才
-         * 更新；相同的半字是旧 32 位 CTRL 写被 SoC 复制的结果，不更新。 */
+         * 更新；相同的半字是旧 32 位 CTRL 写被 SoC 复制的结果，不更新。
+         * 0x0438 是“配置+启动”合并字：高半同样是 SRC。 */
         if (wr_data[63:32] != wr_data[31:0])
           g_src_q <= wr_data[63:32];
+        if (wr_addr == 17'h0520) begin
+          g_tstep_r <= wr_data[31:16];
+          g_mod_r   <= wr_data[15] ? 16'd80 : 16'd0;
+        end
       end else if (wr_addr == 17'h0408) begin
         g_tiles_q <= wr_data[15:0];
         g_lanes_q <= wr_data[47:32];
       end else if (wr_addr == 17'h0410) begin
         g_tstep_q <= wr_data[15:0];
         g_mod_q   <= wr_data[47:32];
+        g_tstep_r <= wr_data[15:0];
+        g_mod_r   <= wr_data[47:32];
       end else if (wr_addr == 17'h0418) begin
         g_tdst_q  <= wr_data[15:0];
         g_dstbase_q <= wr_data[47:32];
@@ -1013,10 +1026,10 @@ module cgra_top_tiled (
   logic [4:0]  g_t1_q;     /* 当前 segment 的最后一个 tile */
 
   // ---- 地址生成（组合）：一个 (tile, lane) 的源/目标 ----
-  wire [31:0] g_mval  = {16'd0, g_mod_q};
-  wire [31:0] g_row0  = {{28{1'b0}}, g_ti_q} * {{16'd0, g_tstep_q}}
+  wire [31:0] g_mval  = {16'd0, g_mod_r};
+  wire [31:0] g_row0  = {{28{1'b0}}, g_ti_q} * {{16'd0, g_tstep_r}}
                         + {16'd0, g_lane_q[47:32]};
-  wire [31:0] g_row1  = (g_mod_q == 16'd0 || g_row0 < g_mval) ? g_row0 :
+  wire [31:0] g_row1  = (g_mod_r == 16'd0 || g_row0 < g_mval) ? g_row0 :
                         ((g_row0 - g_mval) < g_mval) ? (g_row0 - g_mval)
                                                      : (g_row0 - 2 * g_mval);
   wire [31:0] g_sword = (g_src_q >> 2) + {16'd0, g_lane_q[15:0]} + g_row1;
@@ -1035,9 +1048,9 @@ module cgra_top_tiled (
   // 约束：tdst 低 7 位为 0（LDPC 固定 tdst=128），这样各 tile 的 SPAD
   // 局部字地址相同（g_dword[6:0]），一个读地址可并行读出 tl/th 两个 tile。
   wire [16:0] g_bshift17 = {1'b0, g_lane_q[47:32]};
-  wire [16:0] g_bbound_w = {1'b0, g_mod_q} - g_bshift17;
-  wire        g_bwrap    = (g_mod_q >= 16'd16) &&
-                           (g_bshift17 + 17'd16 > {1'b0, g_mod_q});
+  wire [16:0] g_bbound_w = {1'b0, g_mod_r} - g_bshift17;
+  wire        g_bwrap    = (g_mod_r >= 16'd16) &&
+                           (g_bshift17 + 17'd16 > {1'b0, g_mod_r});
   wire [4:0]  g_bend_init = g_bwrap ? (g_bbound_w[4:0] - 5'd1) : 5'd15;
   wire        g_p0        = g_sword[0];
   wire [4:0]  g_t1c       = (g_ti_q == 5'd0) ? g_bend_init : 5'd15;
@@ -1065,9 +1078,9 @@ module cgra_top_tiled (
   wire [5:0]  g_nli = g_li_next;
   wire [31:0] g_dsrc = {16'd0, g_lane_n[15:0]} - {16'd0, g_lane_q[15:0]};
   wire [31:0] g_dshift = {16'd0, g_lane_n[47:32]} - {16'd0, g_lane_q[47:32]};
-  wire [31:0] g_dtile = g_li_end ? {16'd0, g_tstep_q} : 32'd0;
+  wire [31:0] g_dtile = g_li_end ? {16'd0, g_tstep_r} : 32'd0;
   wire [31:0] g_nrow0 = g_row0 + g_dshift + g_dtile;
-  wire [31:0] g_nrow1 = (g_mod_q == 16'd0 || g_nrow0 < g_mval) ? g_nrow0 :
+  wire [31:0] g_nrow1 = (g_mod_r == 16'd0 || g_nrow0 < g_mval) ? g_nrow0 :
                         ((g_nrow0 - g_mval) < g_mval) ? (g_nrow0 - g_mval)
                                                       : (g_nrow0 - 2 * g_mval);
   wire [31:0] g_nsword = g_sword + g_dsrc + (g_nrow1 - g_row1);
@@ -1212,8 +1225,8 @@ module cgra_top_tiled (
     end else begin
       if (wr_en && (wr_addr == 17'h0400) && !wr_data[0]) begin
         g_done_q <= 1'b0;       /* 显式清 done（兼容旧主机） */
-      end else if (wr_en && (wr_addr == 17'h0400) && wr_data[0]
-          && (dma_state == DMA_IDLE) && !g_busy) begin
+      end else if (wr_en && (wr_addr == 17'h0400 || wr_addr == 17'h0520)
+          && wr_data[0] && (dma_state == DMA_IDLE) && !g_busy) begin
         g_done_q  <= 1'b0;       /* start 当拍清旧 done */
         g_ti_q    <= 5'd0;
         g_li_q    <= wr_data[11:6];

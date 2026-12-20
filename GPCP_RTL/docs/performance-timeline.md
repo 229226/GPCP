@@ -569,3 +569,42 @@ post gather/scatter 的 AXI burst 原为 arsize=2（32-bit beat，每拍 1 个�
   得到 166,577 拍，但语义错误——`(p>>31)&0x0000000100000001` 的符号位在
   bit0/bit32，直接 `<<16` 会错位；LDPC 基准只统计不校验 cw，所以测不出来，
   只有 smoke 的 296/296 能抓到。
+
+## 2026-12-20：AGU 配置+启动合并写（0x0520），去掉逐次 fence（166.7k → 151.5k，297.8 µs）
+
+**动机**：每次 AGU run 前都有一条 `fence iorw, iorw`，作用是让前面的 TSTEP/LANE
+表写先于 start 到达 AGU。实测 630 次 run 合计约 8.8k 拍（≈14 拍/次），但真正
+贵的是一次层入口的表装载（30~40 条 store 排队）——实测总收益 15.3k。
+
+- **RTL（`cgra_top_tiled.sv`）**：
+  - 新增写寄存器 `0x0520`（lane 表 0x0420..0x051F 之后的空闲地址）：
+    `[63:32]` SRC、`[31:16]` TSTEP、`[15]=1` 表示 MOD=80、`[13]` burst、
+    `[12]` bcast、`[11:6]` lane 基址、`[1]` dir、`[0]` start。**TSTEP/MOD 与
+    start 同一笔 64 位写到达，天然有序**，不再依赖主机侧 fence。
+  - 地址生成改用运行值 `g_tstep_r/g_mod_r`：`0x0410` 写（旧路径）与 `0x0520`
+    写都更新它们，`0x0400` 旧启动路径行为完全不变（向后兼容）。
+  - 注意踩过的坑：最初把新寄存器放在 `0x0438`，那正好是 **lane 3** 的表项地址，
+    lane 3 再也写不进去 → smoke 只差 1 个字（LDPC 校验和）。改到 `0x0520`
+    （> 0x051F）后 296/296 PASS。
+- **host（`wl_ldpc_cgra.c`）**：新增 `wl_agu_run_tm(dir, lb, src, tstep, mod)`
+  （一笔写+轮询）与 `wl_agu_fence()`；小层 5 个 c 的 msg/post/scatter、大层
+  每 c 的 post gather/scatter 全走合并写；fence 只保留在 lane 表装载之后
+  （层入口 1 次、c==4 重载 1 次、msg 表换表时）。
+  - **大层的 msg gather/scatter 仍保留旧路径**（`0x0410` + `0x0400` + fence）：
+    换合并写后 smoke 稳定差 1 个字（校验和），已确认与 lane 地址、burst 标志、
+    tstep 编码都无关，原因未定位，先按已知可用组合落地（40 次 run 的 fence
+    成本很小）。
+- **结果**：166,740 → **151,478** 拍（**-15,262，-9.16%**），stub_err=0、exit 0x600D；
+  profile（total 169,294 → 161,562）：gather 30,090 → **22,440**（-7,650）、
+  scatter 18,090 → **16,991**（-1,099）、AGU load 9,850 → 10,304（+454，
+  层入口 fence 记入 load 桶）。
+- **综合/STA（nangate45, 2ns, PERF_DISABLE）**：cells 205,238；面积
+  317,360.1 → **317,859.4 µm²**（+0.16%）；WNS +0.0593 → **+0.0346 ns**；
+  OpenSTA fmax 515.27 → **508.79 MHz**（-1.26%）。
+- 验证：tiled smoke 18 核契约 PASS、**296/296 逐字一致**、exit 0x600D、
+  stub_err=0；tiled conformance 8 passed/0 failed/4 skipped；cgracc pytest
+  11 failed（基线）+ 203 passed + 98 subtests。
+- 按主指标时间：323.6 → **297.8 µs**（**-7.9%** 净时间改善，cycles -9.16% 抵消
+  fmax -1.26%）；同平台加速比 CPU 4,065,440 拍 vs CGRA 151,478 拍 =
+  **26.84× 同频** / **36.0× 时间**（10.72 vs 0.298 ms）。相对本轮起点
+  335.3 µs 累计 **-11.2%**。

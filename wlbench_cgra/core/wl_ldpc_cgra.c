@@ -556,6 +556,12 @@ static const wl_tiled_layer_t g_tiled_layers[WL_LDPC_CGRA_MB] = {
 #define WL_G_TSTEP  0x0410u
 #define WL_G_TDST   0x0418u
 #define WL_G_LANE   0x0420u
+/* 0x0438：TSTEP/MOD 与 start 合并成一次 64 位写。
+ *   [63:32] SRC 字节地址  [31:16] TSTEP  [15]=1 表示 MOD=80（否则 0）
+ *   [13] burst  [12] bcast  [11:6] lane 基址  [1] dir  [0] start
+ * 这样"改 TSTEP → 启动"只剩一笔 MMIO 写，主机不再需要每次 run 前
+ * 排空 store buffer（fence），只需在 lane 表装载后 fence 一次。 */
+#define WL_G_RUN    0x0520u
 
 /* 这些热点 helper 每次 run/tstep/load 都会被调用（若被 -fno-inline 当
  * 普通函数调用，几百次搬运累计上万拍），所以显式 always_inline。 */
@@ -632,6 +638,34 @@ static inline WL_AI void wl_agu_run_flags(int dir, uint32_t lane_base,
     }
 }
 
+/* lane 表装载之后排空一次 store buffer：表写必须先于后续任何 start 到达
+ * AGU。run 本身用 0x0438（TSTEP 与 start 同一笔写），不再逐次 fence。 */
+static inline WL_AI void wl_agu_fence(void)
+{
+    __asm__ __volatile__("fence iorw, iorw" ::: "memory");
+}
+
+/* 一笔 64 位写同时给定 TSTEP/MOD 并启动，然后轮询完成。 */
+static inline WL_AI void wl_agu_run_tm(int dir, uint32_t lane_base,
+                                       uint32_t src_byte, uint32_t tstep,
+                                       uint32_t mod)
+{
+    uint32_t i;
+    *(volatile uint64_t *)(uintptr_t)(CGRA_TARGET_BASE + WL_G_RUN) =
+        ((uint64_t)src_byte << 32)
+        | ((uint64_t)(tstep & 0xFFFFu) << 16)
+        | (mod ? (1ull << 15) : 0ull)
+        | 1u
+        | ((uint32_t)(dir != 0) << 1)
+        | ((uint64_t)lane_base << 6);
+    for (i = 0; i < 400000u; i++) {
+        uint32_t st = *(volatile uint32_t *)(uintptr_t)
+            (CGRA_TARGET_BASE + WL_G_CTRL);
+        if ((st & 2u) && !(st & 1u))
+            return;
+    }
+}
+
 static inline WL_AI void wl_agu_run(int dir, uint32_t lane_base, uint32_t src_byte)
 {
     wl_agu_run_flags(dir, lane_base, src_byte);
@@ -693,40 +727,43 @@ static void wl_tiled_layer(int li, const wl_tiled_layer_t *L, int32_t *post,
     }
     for (c = 0; c < 4; c++)
         wl_agu_load(6u + (uint32_t)(c * 6), g_small_post[li][c], 6u);
+    wl_agu_fence();          /* lane 表写先于本层所有 start 到达 AGU */
     WL_PROF_ADD(_t_load);
 
     for (c = 0; c < 5; c++) {
         const uint32_t pb = (c == 0 || c == 4) ? 6u : 6u + (uint32_t)(c * 6);
         const uint32_t msrc =
             msg_src + 4u * (uint32_t)(L->lbase + c * 16 * L->deg);
-        if (c == 4)
+        if (c == 4) {
             wl_agu_load(6u, g_small_post[li][4], 6u);
-        /* gather msg（首迭代全 const 0：AGU 16-tile 广播写，1 lane/拍）→ gather post */
+            wl_agu_fence();
+        }
+        /* gather msg（首迭代全 const 0：AGU 16-tile 广播写，1 lane/拍）→
+         * gather post。TSTEP 与 start 合并成一次 0x0438 写。 */
         WL_PROF_BEG();
-        wl_agu_tstep(deg, 0u);
         if (zero_msg)
-            wl_agu_run_bcast(0, 0u, msrc);
+            wl_agu_run_tm(0, 0x40u, msrc, deg, 0u);
         else
-            wl_agu_run(0, 0u, msrc);
-        wl_agu_tstep(1u, 80u);
-        WL_POST_GATHER(pb, post_src);
+            wl_agu_run_tm(0, 0u, msrc, deg, 0u);
+        wl_agu_run_tm(0, pb | 0x80u, post_src, 1u, 80u);
         WL_PROF_ADD(_t_gath);
         WL_PROF_BEG();
         wl_tslice_ldpc6_spad();
         WL_PROF_ADD(_t_kern);
         WL_PROF_BEG();
-        WL_POST_SCAT(pb, post_src);
+        wl_agu_run_tm(1, pb | 0x80u, post_src, 1u, 80u);
         if (need_msg_out) {
             /* 首迭代 gather 用全 0 表；写回要换成真表（padding 为 const）。 */
             if (zero_msg) {
                 wl_agu_load(0u, g_small_msg[li], 6u);
                 g_small_msg_id = (int)deg;
+                wl_agu_fence();
             }
-            wl_agu_tstep(deg, 0u);
-            wl_agu_run(1, 0u, msrc);
+            wl_agu_run_tm(1, 0u, msrc, deg, 0u);
             if (zero_msg) {
                 wl_agu_load(0u, g_small_msgz, 6u);
                 g_small_msg_id = 0;
+                wl_agu_fence();
             }
         }
         WL_PROF_ADD(_t_scat);
@@ -766,12 +803,14 @@ static void wl_tiled_layer_big(int li, const wl_tiled_layer_t *L, int32_t *post,
     wl_agu_shape(big_lanes);
     wl_agu_load(msg_lb, zero_msg ? g_big_msgz[li] : g_big_msg[li],
                 big_lanes);
+    wl_agu_fence();           /* msg 表先于本层所有 start 到达 AGU */
     WL_PROF_ADD(_t_load);
     for (c = 0; c < 5; c++) {
         const uint32_t msrc =
             msg_src + 4u * (uint32_t)(L->lbase + c * 16 * deg);
         WL_PROF_BEG();
         wl_agu_load(0u, g_big_post[li][c], big_lanes);
+        wl_agu_fence();       /* post 表每 c 重写，写完后再启动 */
         WL_PROF_ADD(_t_load);
         WL_PROF_BEG();
         wl_agu_tstep((uint32_t)deg, 0u);
@@ -779,21 +818,24 @@ static void wl_tiled_layer_big(int li, const wl_tiled_layer_t *L, int32_t *post,
             wl_agu_run_bcast(0, msg_lb, msrc);
         else
             wl_agu_run(0, msg_lb, msrc);
-        wl_agu_tstep(1u, 80u);
-        WL_POST_GATHER(0u, post_src);
+        wl_agu_run_tm(0, 0x80u, post_src, 1u, 80u);   /* lane 0 + burst */
         WL_PROF_ADD(_t_gath);
         WL_PROF_BEG();
         wl_tslice_ldpcbig_spad();
         WL_PROF_ADD(_t_kern);
         WL_PROF_BEG();
-        WL_POST_SCAT(0u, post_src);
+        wl_agu_run_tm(1, 0x80u, post_src, 1u, 80u);
         if (!skip_msg_out) {
-            if (zero_msg)
+            if (zero_msg) {
                 wl_agu_load(msg_lb, g_big_msg[li], big_lanes);
+                wl_agu_fence();
+            }
             wl_agu_tstep((uint32_t)deg, 0u);
             wl_agu_run(1, msg_lb, msrc);
-            if (zero_msg)
+            if (zero_msg) {
                 wl_agu_load(msg_lb, g_big_msgz[li], big_lanes);
+                wl_agu_fence();
+            }
         }
         WL_PROF_ADD(_t_scat);
     }
