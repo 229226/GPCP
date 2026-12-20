@@ -476,3 +476,29 @@ post 表退回逐元素 gather/scatter（AR/AW 事务多）。现在 RTL 在 bur
 - 按主指标时间：427.6 → **396.6 µs**（**-7.25%** 净时间改善，cycles -7.61% 抵消
   fmax -0.38%）；同平台加速比 CPU 4,065,440 拍 vs CGRA 200,551 拍 =
   **20.27× 同频** / **27.02× 时间**（10.72 vs 0.397 ms）。
+
+## 2026-12-20：AGU host helper 强制内联（200.6k → 188.1k，371.9 µs，-6.23%）
+
+WCC core 为弱符号替换统一加了 `-fno-inline`，导致 `wl_ldpc_cgra.c` 里本意
+“直接内联绕过 HAL 跨 TU 调用”的 static inline helper（`wl_agu_shape/tstep/
+load/run/run_flags/run_bcast`）全被编译成真正的函数调用：每次 run 嵌套 2~3 层
+call/ret + 寄存器保存，几百次搬运累计上万拍。给这些 helper（及 profile 用的
+`wl_prof_rd`）加 `__attribute__((always_inline))`（文件顶部 `WL_AI` 宏）：
+
+- **改动**：仅 `wlbench_cgra/core/wl_ldpc_cgra.c` 一行宏 + 7 个函数标记，
+  不改算法、不改 RTL。
+- **结果**：总周期 200,551 → **188,059**（-12,492，**-6.23%**）；
+  无 RTL 改动，fmax 仍 505.70 MHz（WNS +0.0226 ns，面积 312,711.7 µm²）；
+  单次译码时间 396.6 → **371.9 µs**（**-6.23%**）。
+- **profile（total 209,850 → 191,242）**：gather 46,242→**38,400**（-7,842）、
+  scatter 30,304→**25,730**（-4,574）、AGU load 12,943→**9,668**（-3,275）、
+  层内 host 14,082→**11,529**（-2,553）、kernel 67,862→66,885、
+  init 11,785→11,528、硬判决+flush 21,694→22,981（代码布局/缓存抖动）。
+- 验证：tiled smoke 18 核契约 PASS、296/296 逐字一致、exit 0x600D、
+  stub_err=0；LDPC 基准 188,059 拍。
+- 同平台加速比：CPU 4,065,440 拍 vs CGRA 188,059 拍 = **21.62× 同频** /
+  **28.81× 时间**（10.72 vs 0.372 ms）。
+- 同期试过并回退：① 首迭代跳过 `rt_dcache_flush`（WT 写不分配+64B 对齐
+  g_post_cgra）：200,801 拍无收益（flush 开销很小，+250 为布局噪声）；
+  ② init 用拷贝引擎 DMA 做 RAM→SPAD→RAM 整块复制：194,648 拍更慢
+  （6 次 DMA + 轮询开销 > CPU 64-bit 成组拷贝的 11.5k）。
