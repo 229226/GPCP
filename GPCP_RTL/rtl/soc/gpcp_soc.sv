@@ -417,9 +417,6 @@ module gpcp_soc #(
   endfunction
 
   logic aw_accept, ar_accept;
-  assign aw_accept = (state == S_IDLE) & core_req.aw_valid & core_req.w_valid & ~core_req.ar_valid;
-  assign ar_accept = (state == S_IDLE) & core_req.ar_valid;
-
   assign rd_bpb = 8'b1 << rd_size_q;
 
   // ---------------------------------------------------------------- CGRA AXI slave
@@ -446,6 +443,15 @@ module gpcp_soc #(
   logic        a_q_valid;
   logic [31:0] a_q_addr;
   logic [7:0]  a_q_len;
+
+  // CGRA 优先级：只要 CGRA 有在途/待发 AXI 请求，CPU 暂缓接收新请求。
+  // AGU 的 gather/scatter 与 CPU 轮询共用总线；让 CGRA 连续完成一笔 burst
+  // 可以避免每个 beat 都被取指打断。
+  wire cg_bus_req = cg_arvalid || cg_awvalid || cg_wvalid ||
+                    (astate != A_IDLE);
+  assign aw_accept = (state == S_IDLE) & core_req.aw_valid & core_req.w_valid &
+                     ~core_req.ar_valid & ~cg_bus_req;
+  assign ar_accept = (state == S_IDLE) & core_req.ar_valid & ~cg_bus_req;
 
   // AXI4 handshake rules (both sides):
   //  * a valid, once asserted, is held until the partner's ready is seen - it

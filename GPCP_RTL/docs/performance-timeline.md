@@ -300,3 +300,17 @@ CPU 侧 LLR init 后原调用 `rt_dcache_flush()`（32 KiB D$ ≈ 4k 拍）。CV
   时间 563.6 → 541.2 µs（**-3.97%**）。
 - 注意：第一次广播自增在 0x138 写脉冲前就递增地址，导致字偏移，smoke 295/296
   （word[242]）失败；改为在 `t_spad_we` 写脉冲拍之后递增后修复。
+
+## 2026-12-20：SoC AXI 给 CGRA 优先（CPU 让总线）
+
+`gpcp_soc.sv`：CGRA 有在途/待发 AXI 请求（`cg_arvalid/cg_awvalid/cg_wvalid`
+或 `astate != A_IDLE`）时，CPU 暂缓接收新请求（`ar_accept/aw_accept` 屏蔽）。
+之前 CPU 的 AGU 轮询/取指会不断插入总线，gather/scatter 每拍都被打断；
+让 CGRA 连续完成一笔 burst 后：
+
+- **271,889 → 259,977 拍（-4.38%）**，fmax 不变 **502.35 MHz**（只改 SoC
+  仲裁，CGRA 顶层 RTL 未变）；单次译码 **517.5 µs**（vs 上版 541.2 µs，**-4.38%**）。
+- profile：gather 57.7k→55.2k，scatter 67.6k→60.5k，kernel 86.1k→83.8k；
+  total profile 280.1k→268.3k。
+- smoke 296/296 PASS，stub_err=0。
+- 累计相对 305,566 拍基线：**-14.9% 拍、-8.18% 时间**。
