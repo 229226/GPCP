@@ -314,3 +314,44 @@ CPU 侧 LLR init 后原调用 `rt_dcache_flush()`（32 KiB D$ ≈ 4k 拍）。CV
   total profile 280.1k→268.3k。
 - smoke 296/296 PASS，stub_err=0。
 - 累计相对 305,566 拍基线：**-14.9% 拍、-8.18% 时间**。
+
+## 2026-12-20：post gather lane-major burst（AR 事务 -58%，253.9k）
+
+在 259,977 拍基线（15ba354）上重新实现 post gather 的 lane-major burst，并用
+新增的 perf[62] `agu_ar`（AGU 发起的 AXI AR 握手计数）直接验证 AR 事务数。
+
+- **RTL**（`cgra_top_tiled.sv`）：AGU 新增 `G_BURST`（CTRL[13]）：每个非 const
+  lane 一次 `arsize=2`、`arlen=15` 的 16-beat AXI 读（16 个连续 32-bit word），
+  R beat 依次写 tile 0..15 的同一 dst word；const lane 在 B_AR 拍一次 16-tile
+  广播写（1 拍，替代普通模式 16 拍）；`g_ti_q` 复用为 beat 号。perf[62]
+  `agu_ar` 统计 `g_busy && arvalid && arready`。
+- **SoC**（`gpcp_soc.sv`）：AXI slave 支持 `arsize=2` 读（`a_size_q`，数据按
+  `a_addr_q[2]` 选 64-bit RAM word 的高低半、地址步长 4B）；`cg_arsize` 从 CGRA
+  接入，1 项读地址队列保存 `a_q_size`。
+- **host**（`wl_ldpc_cgra.c` + `gen_ldpc_lanes.py`）：`g_small_post_burst` /
+  `g_big_post_burst` 由生成器按 `shift+16<=80`（mod=80、tstep=1 不跨边界）预生成
+  （实际使用 137/210 张表可 burst）；不可 burst 的表继续普通 per-element gather。
+  控制位编进 `lane_base` 参数空闲高位：bit6→CTRL[12]（bcast）、bit7→CTRL[13]
+  （burst），`wl_agu_run_flags` 去掉 flags 参数/掩码（66B，比基线 76B 更短），
+  `wl_agu_run` 为纯尾跳转。调用点只多一次 `lbu + or`。
+
+| 指标 | 改前（15ba354） | 改后 | 变化 |
+|---|---:|---:|---:|
+| AGU AR 事务数 (perf 62) | 15,760 | **6,580** | **-58.2%** |
+| AXI AR+AW 总事务 (perf 61) | 31,837 | **22,657** | **-28.8%** |
+| LDPC cycles（1 iter） | 259,977 | **253,893** | **-2.34%** |
+| OpenSTA fmax @2ns | 502.35 MHz | **507.14 MHz** | +0.95% |
+| 单次译码时间 | 517.5 µs | **500.6 µs** | **-3.26%** |
+| 面积 | 309,719 µm² | 309,952 µm² | +0.08% |
+| cells | 198,962 | 199,415 | +453 |
+
+- 验证：tiled smoke 296/296 逐字一致 PASS、stub_err=0（burst 版）；LDPC 基准
+  253,893 拍、stub_err=0、退出码 0x600D。
+- 关键教训（host 侧对每调用几条指令极敏感）：同代码只改 `.rodata` 标志表的
+  A/B 显示 burst 本身省 5,981 拍（265,169→259,188）；但最初把标志作为第 4 个
+  args/谓词传入时，`wl_agu_run_flags` 每次调用多 6 条移位/或指令（840 次调用）
+  几乎吃光收益（净 -345）。改用 lane_base 高位编码后拿到完整 -6,084 拍。
+  另：单表探针实测 deg4/deg3 小层表 burst 省 42~58 拍/表，deg6 基本持平，
+  deg8/10 大层 +12 拍/表（大层无 const padding，仅多 1 拍 AR/ lane）。
+- 同平台加速比：CPU-only 4,065,440 拍 vs CGRA 253,893 拍 = **16.01× 同频**；
+  按各自 fmax 时间加速比 **21.40×**（10.72 vs 0.501 ms）。

@@ -604,16 +604,21 @@ static inline void wl_agu_load(uint32_t lane_base, const uint64_t *tab,
     }
 }
 
+/* lane_base 参数的低 6 位是 CTRL[11:6] 起始 lane（实际只用 0..29，<32）；
+ * 高位的空闲 bit6/bit7 直接映射 CTRL[12]/CTRL[13]，随 <<6 一起进入 CTRL：
+ *   0x40 = CTRL[12] const gather 16-tile 广播
+ *   0x80 = CTRL[13] post gather lane-major burst
+ * 这样 run 路径不需要额外的 flags 参数/移位掩码（每次 run 少几条指令，
+ * 840 次调用上就是几千拍）。 */
 static inline void wl_agu_run_flags(int dir, uint32_t lane_base,
-                                    uint32_t src_byte, uint32_t flags)
+                                    uint32_t src_byte)
 {
     uint32_t i;
     __asm__ __volatile__("fence iorw, iorw" ::: "memory");
     *(volatile uint64_t *)(uintptr_t)(CGRA_TARGET_BASE + WL_G_CTRL) =
         ((uint64_t)src_byte << 32) | 1u |
         ((uint32_t)(dir != 0) << 1) |
-        ((uint64_t)(lane_base & 0x3Fu) << 6) |
-        ((uint64_t)(flags & 1u) << 12);   /* bit12 = const gather 16-tile 广播 */
+        ((uint64_t)lane_base << 6);
     for (i = 0; i < 400000u; i++) {
         uint32_t st = *(volatile uint32_t *)(uintptr_t)
             (CGRA_TARGET_BASE + WL_G_CTRL);
@@ -624,14 +629,33 @@ static inline void wl_agu_run_flags(int dir, uint32_t lane_base,
 
 static inline void wl_agu_run(int dir, uint32_t lane_base, uint32_t src_byte)
 {
-    wl_agu_run_flags(dir, lane_base, src_byte, 0u);
+    wl_agu_run_flags(dir, lane_base, src_byte);
 }
 
 static inline void wl_agu_run_bcast(int dir, uint32_t lane_base,
                                     uint32_t src_byte)
 {
-    wl_agu_run_flags(dir, lane_base, src_byte, 1u);
+    wl_agu_run_flags(dir, lane_base | 0x40u, src_byte);
 }
+
+
+#ifndef WL_LDPC_POST_BURST
+#define WL_LDPC_POST_BURST 1
+#endif
+
+/* post gather：可 burst 的表（g_*_post_burst 由 gen_ldpc_lanes.py 编译期判定）
+ * 走 lane-major 16-beat AGU burst，其余回退普通 per-element gather。
+ * burst 要求非 const lane 的 shift+16<=80（tstep=1、mod=80 下 16 个 tile 的
+ * 源地址连续），判定是常量数组查表，运行期无函数调用开销。 */
+#if WL_LDPC_POST_BURST
+/* g_*_post_burst 表直接是 0/0x80（lane_base bit7→CTRL[13]），调用点只需
+ * 一次 lbu + or，run 路径本身与普通 3 参数调用完全一致。 */
+#define WL_POST_GATHER(lb, src, flag) \
+    wl_agu_run(0, (lb) | (uint32_t)(flag), (src))
+#else
+#define WL_POST_GATHER(lb, src, flag) \
+    ((void)(flag), wl_agu_run(0, (lb), (src)))
+#endif
 
 /* 小层 lane 0..5 当前装的 msg 表标识：-1 未知/被破坏，0 = 全 const 0，
  * deg = 该 deg 的真 msg 表。大层会重写 lane 0..deg-1，入口处置 -1。 */
@@ -677,7 +701,7 @@ static void wl_tiled_layer(int li, const wl_tiled_layer_t *L, int32_t *post,
         else
             wl_agu_run(0, 0u, msrc);
         wl_agu_tstep(1u, 80u);
-        wl_agu_run(0, pb, post_src);
+        WL_POST_GATHER(pb, post_src, g_small_post_burst[li][c]);
         WL_PROF_ADD(_t_gath);
         WL_PROF_BEG();
         wl_tslice_ldpc6_spad();
@@ -750,7 +774,7 @@ static void wl_tiled_layer_big(int li, const wl_tiled_layer_t *L, int32_t *post,
         else
             wl_agu_run(0, msg_lb, msrc);
         wl_agu_tstep(1u, 80u);
-        wl_agu_run(0, 0u, post_src);
+        WL_POST_GATHER(0u, post_src, g_big_post_burst[li][c]);
         WL_PROF_ADD(_t_gath);
         WL_PROF_BEG();
         wl_tslice_ldpcst4_spad();
@@ -789,6 +813,7 @@ void wl_tiled_test_layer(int L, int32_t *post, int32_t *msg)
         wl_tiled_layer_big(L, &g_tiled_layers[L], post, msg, 0, 0);
     rt_dcache_flush();    /* 调试入口：让调用方 CPU 读到引擎写回的值 */
 }
+
 #endif /* WL_CGRA_TILED */
 
 static int32_t g_post_cgra[WL_LDPC_CGRA_N] __attribute__((aligned(8)));

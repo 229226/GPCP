@@ -52,7 +52,7 @@ NAMES = {
     18: "dma_b_wait", 19: "dma_data_wait", 20: "dma_starts", 21: "ring_done",
     54: "state_dma", 55: "state_dma_wait", 56: "state_cpu",
     57: "imem_writes", 58: "mmio_spad_wr", 59: "mmio_spad_rd",
-    60: "dma_words", 61: "dma_bursts", 63: "pe_divergence",
+    60: "dma_words", 61: "dma_bursts", 62: "agu_ar", 63: "pe_divergence",
 }
 
 wall = w32(0)

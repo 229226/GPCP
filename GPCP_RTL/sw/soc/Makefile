@@ -1215,6 +1215,10 @@ endif
 ifeq ($(WL_LDPC_PROFILE),1)
 WCC_CFLAGS += -DWL_LDPC_PROFILE=1
 endif
+# LDPC post gather burst 开关：WL_LDPC_BURST=0 编普通 per-element gather 对照。
+ifeq ($(WL_LDPC_BURST),0)
+WCC_CFLAGS += -DWL_LDPC_POST_BURST=0
+endif
 
 # 弱化名单 = emit 的 5 个 CRC（从 partition.mk 读，不硬编码）+ 2 个清零原语。
 # 链路里同名强符号来自 wl_fast_zero.o / wb_cgra_soc 的 host_stubs.o；如果

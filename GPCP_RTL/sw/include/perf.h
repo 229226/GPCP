@@ -54,7 +54,7 @@
  *   59 mmio_spad_rd      host 逐字 MMIO 读 SPAD 次数（小传输下载）
  *   60 dma_words         DMA 描述符累计搬运字数（up+down）
  *   61 dma_bursts        AXI AR/AW 握手次数（DMA 事务数，含分块）
- *   62 （保留）
+ *   62 agu_ar            AGU 发起的 AXI AR 握手次数（burst gather 观测）
  *   63 pe_divergence     16 个 tile 同拍 op 不一致的周期数（切片核恒 0）
  * 12/13 为 SPAD bank/word 冲突（tiled 私有 2 bank/tile，PE 与 host 写同拍）；
  * 16..20 为 DMA 等待/启动计数；55 为 DMA 忙且等待的总拍数。
@@ -64,6 +64,7 @@
 #define PERF_MMIO_SPAD_RD        59
 #define PERF_DMA_WORDS           60
 #define PERF_DMA_BURSTS          61
+#define PERF_AGU_AR              62
 #define PERF_PE_DIVERGENCE       63
 
 static inline void perf_clear(void)

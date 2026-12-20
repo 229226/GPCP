@@ -185,6 +185,7 @@ module gpcp_soc #(
   logic        cg_wlast;
   logic        cg_bvalid, cg_bready;
   logic        cg_arvalid, cg_arready;
+  logic [2:0]  cg_arsize;
   logic [31:0] cg_araddr;
   logic        cg_rvalid, cg_rready, cg_rlast;
   logic [63:0] cg_rdata;
@@ -209,7 +210,7 @@ module gpcp_soc #(
         .m_axi_bid(4'd0), .m_axi_bresp(2'd0),
         .m_axi_arvalid(cg_arvalid), .m_axi_arready(cg_arready),
         .m_axi_arid(), .m_axi_araddr(cg_araddr),
-        .m_axi_arlen(cg_arlen), .m_axi_arsize(), .m_axi_arburst(),
+        .m_axi_arlen(cg_arlen), .m_axi_arsize(cg_arsize), .m_axi_arburst(),
         .m_axi_rvalid(cg_rvalid), .m_axi_rready(cg_rready),
         .m_axi_rdata(cg_rdata), .m_axi_rlast(cg_rlast),
         .m_axi_rid(4'd0), .m_axi_rresp(2'd0),
@@ -264,7 +265,7 @@ module gpcp_soc #(
         .m_axi_bid      (4'd0),       .m_axi_bresp  (2'd0),
         .m_axi_arvalid  (cg_arvalid), .m_axi_arready(cg_arready),
         .m_axi_arid     (),           .m_axi_araddr (cg_araddr),
-        .m_axi_arlen    (cg_arlen),   .m_axi_arsize (),
+        .m_axi_arlen    (cg_arlen),   .m_axi_arsize (cg_arsize),
         .m_axi_arburst  (),           .m_axi_arcache(),
         .m_axi_arprot   (),
         .m_axi_rvalid   (cg_rvalid),  .m_axi_rready (cg_rready),
@@ -432,6 +433,7 @@ module gpcp_soc #(
 
   logic [31:0] a_addr_q;
   logic [7:0]  a_beats, a_len_q;
+  logic [2:0]  a_size_q;
   logic        a_grant;
   // read data already offered but not yet accepted: RVALID must stay asserted
   // (with the same payload) until RREADY arrives, so the beat is latched here
@@ -443,6 +445,7 @@ module gpcp_soc #(
   logic        a_q_valid;
   logic [31:0] a_q_addr;
   logic [7:0]  a_q_len;
+  logic [2:0]  a_q_size;
 
   // CGRA 优先级：只要 CGRA 有在途/待发 AXI 请求，CPU 暂缓接收新请求。
   // AGU 的 gather/scatter 与 CPU 轮询共用总线；让 CGRA 连续完成一笔 burst
@@ -468,8 +471,16 @@ module gpcp_soc #(
                                   ((astate == A_RD) && !a_q_valid));
   assign cg_wready  = (astate == A_WR) && a_grant;
   assign cg_rvalid  = (astate == A_RD) && (a_grant || a_rpend);
+  // 32-bit read beats (arsize=2, used by the AGU burst gather): pick the
+  // addressed 32-bit half of the 64-bit RAM word and return it in lane 0.
+  wire [63:0] a_ram_word = ram[a_addr_q[25:3]];
   assign cg_rdata   = (decode_region({32'b0, a_addr_q}) == R_RAM)
-                      ? ram[a_addr_q[25:3]] : 64'b0;
+                      ? ((a_size_q == 3'd2)
+                         ? {32'b0, a_addr_q[2] ? a_ram_word[63:32]
+                                               : a_ram_word[31:0]}
+                         : a_ram_word)
+                      : 64'b0;
+  wire [31:0] a_step = (a_size_q == 3'd2) ? 32'd4 : 32'd8;
   assign cg_rlast   = (a_beats == a_len_q);
   assign cg_bvalid  = (astate == A_B);
 
@@ -479,10 +490,12 @@ module gpcp_soc #(
       a_addr_q <= 32'b0;
       a_beats  <= 8'd0;
       a_len_q  <= 8'd0;
+      a_size_q <= 3'd3;
       a_rpend  <= 1'b0;
       a_q_valid <= 1'b0;
       a_q_addr <= 32'b0;
       a_q_len  <= 8'd0;
+      a_q_size <= 3'd3;
     end else begin
       // one default per cycle: RVALID is only "sticky" while the master is
       // unwilling to take the beat offered right now
@@ -504,6 +517,7 @@ module gpcp_soc #(
           end else if (cg_arvalid && cg_arready) begin
             a_addr_q <= cg_araddr;
             a_len_q  <= cg_arlen;
+            a_size_q <= cg_arsize;
             a_beats  <= 8'd0;
             astate   <= A_RD;
           end
@@ -527,6 +541,7 @@ module gpcp_soc #(
             a_q_valid <= 1'b1;
             a_q_addr  <= cg_araddr;
             a_q_len   <= cg_arlen;
+            a_q_size  <= cg_arsize;
           end
           if (cg_rvalid && cg_rready) begin
             if (cg_rlast) begin
@@ -534,6 +549,7 @@ module gpcp_soc #(
                 // Start the queued read without returning to A_IDLE.
                 a_addr_q <= a_q_addr;
                 a_len_q  <= a_q_len;
+                a_size_q <= a_q_size;
                 a_beats  <= 8'd0;
                 a_q_valid <= 1'b0;
               end else if (cg_arvalid && cg_arready) begin
@@ -541,12 +557,13 @@ module gpcp_soc #(
                 // the prefetched element immediately.
                 a_addr_q <= cg_araddr;
                 a_len_q  <= cg_arlen;
+                a_size_q <= cg_arsize;
                 a_beats  <= 8'd0;
               end else begin
                 astate <= A_IDLE;
               end
             end else begin
-              a_addr_q <= a_addr_q + 32'd8;
+              a_addr_q <= a_addr_q + a_step;
               a_beats  <= a_beats + 8'd1;
             end
           end

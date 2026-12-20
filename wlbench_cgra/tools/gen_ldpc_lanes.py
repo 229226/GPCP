@@ -32,6 +32,26 @@ def pack(e0, e1):
     return (e0 & 0xFFFFFFFF) | ((e1 & 0xFFFFFFFF) << 32)
 
 
+def burstable(lanes):
+    """16 tile (tstep=1, mod=80) 连续可 burst：非 const lane 的 shift+16<=80。"""
+    for v in lanes:
+        if (v & 0x80000000) != 0:
+            continue
+        if ((v >> 32) & 0xFFFF) + 16 > 80:
+            return 0
+    return 1
+
+
+def emit_u8(name, arr, dims):
+    """burst 标志表直接存 0 / 0x80：0x80 是 lane_base 参数的空闲 bit7，
+    左移 6 位正好到 CTRL[13]（burst）；调用点只需 pb | flag。"""
+    dims_s = "".join(f"[{d}]" for d in dims)
+    print(f"static const uint8_t {name}{dims_s} = {{")
+    for row in arr:
+        print("    {" + ", ".join("128" if int(x) else "0" for x in row) + "},")
+    print("};")
+
+
 def emit_arr(name, arr, dims):
     dims_s = "".join(f"[{d}]" for d in dims)
     print(f"static const uint64_t {name}{dims_s} = {{")
@@ -80,6 +100,10 @@ for (deg, lbase, cols, sh) in layers:
     small_msg.append(mc)
 emit_arr("g_small_post", small_post, [42, 5, 6])
 print()
+emit_u8("g_small_post_burst",
+        [[burstable(small_post[li][c]) for c in range(5)] for li in range(42)],
+        [42, 5])
+print()
 emit_arr("g_small_msg", small_msg, [42, 6])
 print()
 print("/* 首迭代 msg 全 0：6 条 const 0 lane，dst=6..11。 */")
@@ -118,6 +142,10 @@ for (deg, lbase, cols, sh) in layers[:4]:
     big_msg.append(me)
     big_msgz.append(ze)
 emit_arr("g_big_post", big_post, [4, 5, 10])
+print()
+emit_u8("g_big_post_burst",
+        [[burstable(big_post[li][c]) for c in range(5)] for li in range(4)],
+        [4, 5])
 print()
 emit_arr("g_big_msg", big_msg, [4, 10])
 print()
