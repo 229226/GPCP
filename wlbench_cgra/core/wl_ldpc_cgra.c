@@ -19,12 +19,15 @@
 #include "wl_ldpc_bg2.h"
 #include "wl_ldpc_lanes.h"
 
+/* -fno-inline 是弱符号替换要求，本文件内热点 helper 需显式强制内联。 */
+#define WL_AI __attribute__((always_inline))
+
 #ifdef WL_LDPC_PROFILE
 /* 分阶段 rdcycle 打点（仅 profile 构建；正式构建无任何额外指令）。
  * 桶：0=层内 host（地址计算/循环/表索引）
  *     1=AGU lane 表装载  2=gather 等待  3=阵列 kernel 等待  4=scatter 等待
  *     5=decode 层外 host（LLR 拷贝/硬判决/dcache flush） */
-static inline uint32_t wl_prof_rd(void)
+static inline WL_AI uint32_t wl_prof_rd(void)
 {
     uint32_t x;
     __asm__ __volatile__("rdcycle %0" : "=r"(x));
@@ -554,8 +557,10 @@ static const wl_tiled_layer_t g_tiled_layers[WL_LDPC_CGRA_MB] = {
 #define WL_G_TDST   0x0418u
 #define WL_G_LANE   0x0420u
 
+/* 这些热点 helper 每次 run/tstep/load 都会被调用（若被 -fno-inline 当
+ * 普通函数调用，几百次搬运累计上万拍），所以显式 always_inline。 */
 static int g_agu_lanes = -1;
-static inline void wl_agu_shape(uint32_t lanes)
+static inline WL_AI void wl_agu_shape(uint32_t lanes)
 {
     /* tiles=16、tdst=128、dstbase=0 全译码不变，只在 lanes 变化时写。 */
     if (g_agu_lanes == (int)lanes)
@@ -567,13 +572,13 @@ static inline void wl_agu_shape(uint32_t lanes)
         (uint64_t)128u;
 }
 
-static inline void wl_agu_tstep(uint32_t tstep, uint32_t mod)
+static inline WL_AI void wl_agu_tstep(uint32_t tstep, uint32_t mod)
 {
     *(volatile uint64_t *)(uintptr_t)(CGRA_TARGET_BASE + WL_G_TSTEP) =
         ((uint64_t)(mod & 0xFFFFu) << 32) | (tstep & 0xFFFFu);
 }
 
-static inline void wl_agu_load(uint32_t lane_base, const uint64_t *tab,
+static inline WL_AI void wl_agu_load(uint32_t lane_base, const uint64_t *tab,
                                uint32_t n)
 {
     volatile uint64_t *dst = (volatile uint64_t *)(uintptr_t)
@@ -610,7 +615,7 @@ static inline void wl_agu_load(uint32_t lane_base, const uint64_t *tab,
  *   0x80 = CTRL[13] post gather lane-major burst
  * 这样 run 路径不需要额外的 flags 参数/移位掩码（每次 run 少几条指令，
  * 840 次调用上就是几千拍）。 */
-static inline void wl_agu_run_flags(int dir, uint32_t lane_base,
+static inline WL_AI void wl_agu_run_flags(int dir, uint32_t lane_base,
                                     uint32_t src_byte)
 {
     uint32_t i;
@@ -627,12 +632,12 @@ static inline void wl_agu_run_flags(int dir, uint32_t lane_base,
     }
 }
 
-static inline void wl_agu_run(int dir, uint32_t lane_base, uint32_t src_byte)
+static inline WL_AI void wl_agu_run(int dir, uint32_t lane_base, uint32_t src_byte)
 {
     wl_agu_run_flags(dir, lane_base, src_byte);
 }
 
-static inline void wl_agu_run_bcast(int dir, uint32_t lane_base,
+static inline WL_AI void wl_agu_run_bcast(int dir, uint32_t lane_base,
                                     uint32_t src_byte)
 {
     wl_agu_run_flags(dir, lane_base | 0x40u, src_byte);
