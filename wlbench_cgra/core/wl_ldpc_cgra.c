@@ -897,46 +897,35 @@ int wl_ldpc_decode_cgra(const int32_t *llr, int max_iter, uint8_t *cw)
         uint32_t _t_dec = wl_prof_rd();
 #endif
         rt_dcache_flush();
-        /* 硬判决：8 字一打包成 64 位存（cw 每字节仍是 0/1）。64 位里
-         * 一次取 2 个 int32 的符号位（bit31/63）再并成字节，比 4 字 32 位
-         * 版少 ~1/8 指令且存储减半；8/4 字节对齐不满足时逐级回退。 */
-        if ((((uintptr_t)cw | (uintptr_t)g_post_cgra) & 7u) == 0u) {
-            const uint64_t *p8 = (const uint64_t *)(const void *)g_post_cgra;
-            const uint64_t *p = p8;
-            uint64_t *q = (uint64_t *)(void *)cw;
-            uint32_t j;
-            /* 每迭代处理 16 个 int32（8 个 64-bit 输入）→ 2 个 64-bit 输出，
-             * 指针步进替代下标乘法。 */
-            for (j = 0; j < WL_LDPC_CGRA_N / 16; j++) {
-                uint64_t a0 = (p[0] >> 31) & 0x0000000100000001ULL;
-                uint64_t a1 = (p[1] >> 31) & 0x0000000100000001ULL;
-                uint64_t a2 = (p[2] >> 31) & 0x0000000100000001ULL;
-                uint64_t a3 = (p[3] >> 31) & 0x0000000100000001ULL;
-                uint64_t b0 = (p[4] >> 31) & 0x0000000100000001ULL;
-                uint64_t b1 = (p[5] >> 31) & 0x0000000100000001ULL;
-                uint64_t b2 = (p[6] >> 31) & 0x0000000100000001ULL;
-                uint64_t b3 = (p[7] >> 31) & 0x0000000100000001ULL;
-                a0 = (a0 | (a0 >> 24)) & 0x101ULL;
-                a1 = ((a1 | (a1 >> 24)) & 0x101ULL) << 16;
-                a2 = ((a2 | (a2 >> 24)) & 0x101ULL) << 32;
-                a3 = ((a3 | (a3 >> 24)) & 0x101ULL) << 48;
-                b0 = (b0 | (b0 >> 24)) & 0x101ULL;
-                b1 = ((b1 | (b1 >> 24)) & 0x101ULL) << 16;
-                b2 = ((b2 | (b2 >> 24)) & 0x101ULL) << 32;
-                b3 = ((b3 | (b3 >> 24)) & 0x101ULL) << 48;
-                q[0] = a0 | a1 | a2 | a3;
-                q[1] = b0 | b1 | b2 | b3;
+        /* 硬判决：每次 64-bit 读装两个 int32，符号位（bit31/63）右移后直接
+         * 按字节存 0/1。`srliw 31` / `srli 63` 各一条指令就得到 0/1，不需要
+         * 掩码/移位拼字节；16 元素/迭代 = 8 ld + 16 srl + 16 sb + 3 循环
+         * = 43 条指令，比原来打包成 64-bit 的 61 条少 30%（cw 是字节数组，
+         * 64-bit 打包要多做 8 次 (x|(x>>24))&0x101 的字节摊开）。
+         * 只需要 post 8 字节对齐（cw 只做 sb，任意对齐都行）。 */
+        if (((uintptr_t)g_post_cgra & 7u) == 0u) {
+            const uint64_t *p = (const uint64_t *)(const void *)g_post_cgra;
+            for (v = 0; v < WL_LDPC_CGRA_N / 16; v++) {
+                uint64_t w0 = p[0], w1 = p[1], w2 = p[2], w3 = p[3];
+                uint64_t w4 = p[4], w5 = p[5], w6 = p[6], w7 = p[7];
+                cw[0] = (uint8_t)((w0 >> 31) & 1u);
+                cw[1] = (uint8_t)((w0 >> 63) & 1u);
+                cw[2] = (uint8_t)((w1 >> 31) & 1u);
+                cw[3] = (uint8_t)((w1 >> 63) & 1u);
+                cw[4] = (uint8_t)((w2 >> 31) & 1u);
+                cw[5] = (uint8_t)((w2 >> 63) & 1u);
+                cw[6] = (uint8_t)((w3 >> 31) & 1u);
+                cw[7] = (uint8_t)((w3 >> 63) & 1u);
+                cw[8] = (uint8_t)((w4 >> 31) & 1u);
+                cw[9] = (uint8_t)((w4 >> 63) & 1u);
+                cw[10] = (uint8_t)((w5 >> 31) & 1u);
+                cw[11] = (uint8_t)((w5 >> 63) & 1u);
+                cw[12] = (uint8_t)((w6 >> 31) & 1u);
+                cw[13] = (uint8_t)((w6 >> 63) & 1u);
+                cw[14] = (uint8_t)((w7 >> 31) & 1u);
+                cw[15] = (uint8_t)((w7 >> 63) & 1u);
                 p += 8;
-                q += 2;
-            }
-        } else if ((((uintptr_t)cw | (uintptr_t)g_post_cgra) & 3u) == 0u) {
-            uint32_t w;
-            for (v = 0; v < WL_LDPC_CGRA_N; v += 4) {
-                w = (uint32_t)(g_post_cgra[v] < 0)
-                  | ((uint32_t)(g_post_cgra[v + 1] < 0) << 8)
-                  | ((uint32_t)(g_post_cgra[v + 2] < 0) << 16)
-                  | ((uint32_t)(g_post_cgra[v + 3] < 0) << 24);
-                ((uint32_t *)(uintptr_t)cw)[v >> 2] = w;
+                cw += 16;
             }
         } else {
             for (v = 0; v < WL_LDPC_CGRA_N; v++)
