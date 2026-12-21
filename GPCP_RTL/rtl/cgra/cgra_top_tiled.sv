@@ -988,6 +988,10 @@ module cgra_top_tiled (
   //   0x0420+8l {e1[63:32], e0[31:0]}  e0=[31]const [30:16]cval [15:0]src_off
   //                                    e1=[31:16]dst_off [15:0]shift
   integer gwi;
+  logic g_run_finish;   /* 本拍结束当前 run（下面 assign，用于 lane 自动步进） */
+  logic [5:0]  g_lbase_q;/* lane 基址：start 时由 CTRL[11:6] 装入，run 从它起取 lanes_q 条 */
+  logic [5:0]  g_lend_q; /* 最后一个 lane 的索引（lbase + lanes - 1） */
+  logic        g_step_q; /* CTRL[14]：run 完成后所用 lane 的 shift +16 mod 80 */
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
       g_src_q <= 32'd0; g_tiles_q <= 16'd1; g_lanes_q <= 16'd1;
@@ -997,44 +1001,55 @@ module cgra_top_tiled (
       pe_bank_flip <= 1'b0;
       for (gwi = 0; gwi < 32; gwi++)
         g_lane[gwi] <= 64'd0;
-    end else if (wr_en) begin
-      if (wr_addr == 17'h0528)
-        pe_bank_flip <= wr_data[0];
-      if (wr_addr == 17'h0404) g_src_q <= wr_data[31:0];
-      else if (wr_addr == 17'h0400 || wr_addr == 17'h0520) begin
-        /* 64 位 start（gather_run_lb）：高 32 位携带本次 SRC 与低半不同才
-         * 更新；相同的半字是旧 32 位 CTRL 写被 SoC 复制的结果，不更新。
-         * 0x0438 是“配置+启动”合并字：高半同样是 SRC。 */
-        if (wr_data[63:32] != wr_data[31:0])
-          g_src_q <= wr_data[63:32];
-        if (wr_addr == 17'h0520) begin
-          g_tstep_r <= wr_data[31:16];
-          g_mod_r   <= wr_data[15] ? 16'd80 : 16'd0;
+    end else begin
+      if (wr_en) begin
+        if (wr_addr == 17'h0528)
+          pe_bank_flip <= wr_data[0];
+        if (wr_addr == 17'h0404) g_src_q <= wr_data[31:0];
+        else if (wr_addr == 17'h0400 || wr_addr == 17'h0520) begin
+          /* 64 位 start（gather_run_lb）：高 32 位携带本次 SRC 与低半不同才
+           * 更新；相同的半字是旧 32 位 CTRL 写被 SoC 复制的结果，不更新。
+           * 0x0438 是“配置+启动”合并字：高半同样是 SRC。 */
+          if (wr_data[63:32] != wr_data[31:0])
+            g_src_q <= wr_data[63:32];
+          if (wr_addr == 17'h0520) begin
+            g_tstep_r <= wr_data[31:16];
+            g_mod_r   <= wr_data[15] ? 16'd80 : 16'd0;
+          end
+        end else if (wr_addr == 17'h0408) begin
+          g_tiles_q <= wr_data[15:0];
+          g_lanes_q <= wr_data[47:32];
+        end else if (wr_addr == 17'h0410) begin
+          g_tstep_q <= wr_data[15:0];
+          g_mod_q   <= wr_data[47:32];
+          g_tstep_r <= wr_data[15:0];
+          g_mod_r   <= wr_data[47:32];
+        end else if (wr_addr == 17'h0418) begin
+          g_tdst_q  <= wr_data[15:0];
+          g_dstbase_q <= wr_data[47:32];
+        end else if ((wr_addr >= 17'h0420) && (wr_addr < 17'h0420 + 17'd256)) begin
+          logic [4:0] li;
+          /* 0x420 + 8*l：先减去基址再右移 3 位。 */
+          li = (wr_addr[7:0] - 8'h20) >> 3;   /* 0..31 */
+          g_lane[li] <= wr_data;
         end
-      end else if (wr_addr == 17'h0408) begin
-        g_tiles_q <= wr_data[15:0];
-        g_lanes_q <= wr_data[47:32];
-      end else if (wr_addr == 17'h0410) begin
-        g_tstep_q <= wr_data[15:0];
-        g_mod_q   <= wr_data[47:32];
-        g_tstep_r <= wr_data[15:0];
-        g_mod_r   <= wr_data[47:32];
-      end else if (wr_addr == 17'h0418) begin
-        g_tdst_q  <= wr_data[15:0];
-        g_dstbase_q <= wr_data[47:32];
-      end else if ((wr_addr >= 17'h0420) && (wr_addr < 17'h0420 + 17'd256)) begin
-        logic [4:0] li;
-        /* 0x420 + 8*l：先减去基址再右移 3 位。 */
-        li = (wr_addr[7:0] - 8'h20) >> 3;   /* 0..31 */
-        g_lane[li] <= wr_data;
+      end
+      /* CTRL[14]（start 的 lane_base bit8）：本次 run 完成后把所用
+       * lane 的 shift 自动步进 +16 mod 80。shift 恒为 0..79，模 80 下
+       * +16 只改高 3 位（shift[6:4] = 16 的商）：低 4 位不变、商 +1 mod 5，
+       * 因此只需每 lane 一个 3-bit mod5 递增，不进地址乘法关键路径。 */
+      if (g_run_finish && g_step_q) begin
+        for (gwi = 0; gwi < 32; gwi = gwi + 1) begin
+          if ((gwi >= g_lbase_q) && (gwi <= g_lend_q))
+            g_lane[gwi][38:36] <= (g_lane[gwi][38:36] == 3'd4) ? 3'd0
+                                                               : (g_lane[gwi][38:36] + 3'd1);
+        end
       end
     end
   end
 
   logic [4:0]  g_ti_q;   /* 5 位：16 个 tile 时 15+1 不能溢出 */
   logic [5:0]  g_li_q;   /* 6 位：最多 32 个 lane，31+1 不能溢出 */
-  logic [5:0]  g_lbase_q;/* lane 基址：start 时由 CTRL[11:6] 装入，run 从它起取 lanes_q 条 */
-  logic [5:0]  g_lend_q; /* 最后一个 lane 的索引（lbase + lanes - 1） */
   logic [4:0]  g_tend_q; /* 最后一个 tile 的索引（tiles - 1） */
   logic [63:0] g_lane_q; /* 当前 lane 表项（寄存输出，避免索引 mux 进入关键路径） */
   logic [63:0] g_lane_n; /* 下一 lane 表项（寄存预取） */
@@ -1155,6 +1170,22 @@ module cgra_top_tiled (
 
   assign g_busy = (g_state != G_IDLE);
 
+  /* 当前 run 在本拍结束（与状态机里所有 g_done_q<=1 的分支一一对应）。
+   * 与 g_step_q 相与后作为 lane 表 shift 自动步进的写使能。 */
+  assign g_run_finish =
+      ((g_state == G_GATH) && g_gphase && m_axi_rvalid && g_last) ||
+      ((g_state == G_GATH) && !g_gphase && g_is_const && g_last) ||
+      ((g_state == G_BURST) && !g_dir_q && (g_bstate == B_AR) &&
+       g_is_const && g_li_end) ||
+      ((g_state == G_BURST) && !g_dir_q && (g_bstate == B_R) &&
+       m_axi_rvalid && g_lastbeat && !g_seg2_q && g_li_end) ||
+      ((g_state == G_BURST) && g_dir_q && (g_bstate == B_AR) &&
+       g_is_const && g_li_end) ||
+      ((g_state == G_BURST) && g_dir_q && (g_bstate == B_B) &&
+       m_axi_bvalid && !g_seg2_q && g_li_end) ||
+      ((g_state == G_SCAT) && (g_rstate == SC_R_DONE) &&
+       (g_wstate == SC_W_IDLE) && (g_fifo_cnt == 3'd0));
+
 `ifndef SYNTHESIS
   /* ---- 仿真断言：三类静默数据损坏的早期拦截 ----
    * ① AGU 忙时再次 start：CVA6 写缓冲/同地址轮询漏写会让“上一笔未完成就
@@ -1259,6 +1290,7 @@ module cgra_top_tiled (
       g_lend_q <= 6'd0; g_tend_q <= 5'd0;
       g_lane_q <= 64'd0; g_lane_n <= 64'd0;
       g_dir_q <= 1'b0; g_bcast_q <= 1'b0; g_burst_q <= 1'b0;
+      g_step_q <= 1'b0;
       g_bend_q <= 5'd15; g_seg2_q <= 1'b0;
       g_tl_q <= 6'd16; g_th_q <= 6'd16; g_t1_q <= 5'd15;
       g_done_q <= 1'b0; g_rd_word_q <= 12'd0;
@@ -1287,6 +1319,7 @@ module cgra_top_tiled (
         g_dir_q  <= wr_data[1];
         g_bcast_q <= wr_data[12];
         g_burst_q <= wr_data[13];
+        g_step_q  <= wr_data[14];
         g_gphase <= 1'b0;
         g_pf_valid <= 1'b0;
         if (wr_data[1] && !wr_data[13]) begin

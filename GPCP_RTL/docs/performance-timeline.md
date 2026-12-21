@@ -823,3 +823,43 @@ CPU 4,065,440 拍 vs 148,226 = **27.43× 同频** / **36.8× 时间**。
   conformance 8 passed/0 failed/4 skipped；cgracc pytest 11 failed（既有基线）
   + 203 passed + 98 subtests；正/混合 LLR 1/2 迭代硬件与 Python 参考逐字一致
   （fnv 0xc1520745 / 0x369ca906 / 0x4b50c0f3）。
+
+
+## 2026-12-21：小层 lane 表 shift 自动步进 + 大层入口统一预热（97.8k → 87.8k，174.7 µs，-10.2%）
+
+**改动**：
+- **RTL（cgra_top_tiled）**：AGU start 的 CTRL[14]（`lane_base` 参数 bit8，锁存
+  `g_step_q`）= 本次 run 完成后把所用 lane（`g_lbase_q..g_lend_q`）的 shift
+  自动 +16 mod 80。shift 恒为 0..79，模 80 加 16 不改变低 4 位（80=5×16），
+  只需对 `shift[6:4]`（`g_lane[k][38:36]`）做 3-bit mod5 递增；`g_run_finish`
+  覆盖 gather/scatter 的 const、非 burst、burst（B_AR/B_R/B_B）与 G_SCAT 全部
+  完成分支，与 `g_done_q` 同拍生效，不进地址生成乘法路径。
+- **软件（wl_ldpc_cgra.c）**：
+  - 小层 post 不再装 4 张表（lanes 6..29）+ S(0) 后重载 c=4 表：只把
+    `g_small_post[li][0]` 各装一张到 lanes 6..11（gather 表）和 lanes 12..17
+    （scatter 表），5 次 G(0..4) / S(0..4) 都带 `0x100`（CTRL[14]）自动步进
+    （post 表跨 c 仅 shift 差 +16c mod 80，const/src/dst 不变）。每层 post
+    lane 写 30→12 条（连同 msg 表最多 36→18 条），并去掉一次 reload + fence。
+  - 大层新增 `big_ready`（类比小层 `small_ready`）：进入大层区第一层的 c=0
+    走一次 `wl_tslice_ldpcbig_spad()`（首次装常量/IMEM，且该次内核就是本层
+    c=0 的计算本身，不是空跑），同区后续大层 c=0 与 c>0 一样直接
+    `cgracc_target_run_row`；每迭代少 3 次进桩检查/统计。小层分支清
+    `big_ready`（若层序再遇大层会重新预热）。
+
+**结果**：
+- perf（rdcycle 墙钟）：97,782 → **87,783 拍**（**-9,999，-10.23%**），
+  stub_err=0、exit 0x600D、迭代数 1；仿真总周期 1,472,308 → 1,406,801。
+- profile（total 103,521 → 92,395）：层内 host 11,706 → 8,668；AGU load
+  9,986 → 6,224；gather 26,374 → 25,589；kernel 18,489 → 19,347（AGU 变快
+  后等待内核的占比自然变大）；scatter 21,980 → 17,756；层外 host 993；
+  init 61；硬判决+flush 9,141。
+- **综合/STA（nangate45, 2ns, PERF_DISABLE）**：cells 204,822 → 204,610；
+  面积 318,065.2 → **316,739.5 µm²**（-0.42%）；WNS +0.0200 → **+0.0099 ns**；
+  OpenSTA fmax 505.06 → **502.49 MHz**（-0.51%）。
+- 按主指标时间：193.6 → **174.7 µs**（**-9.77%**）；同平台加速比 CPU
+  4,065,440 拍 vs 87,783 拍 = **46.31× 同频** / **61.4× 时间**
+  （10.72 vs 0.175 ms）。
+- 验证：LDPC 分层差分门 PASS（42/42 层、1/2/1 迭代 post/cw 0 diff，
+  9,057,290 拍）；tiled smoke **296/296 逐字一致** + 19 核契约 PASS、
+  stub_err=0/sat=0（6,816,919 拍）；conformance 8 passed/0 failed/4 skipped；
+  cgracc pytest 11 failed（既有基线）+ 215 passed + 98 subtests。

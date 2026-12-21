@@ -544,10 +544,14 @@ static const wl_tiled_layer_t g_tiled_layers[WL_LDPC_CGRA_MB] = {
  *
  * lane 表只有 32 项：
  *   小层：0..5 msg 表（c 的偏移折进 src_byte，全层共用；padding 为 const 0），
- *         6..29 常驻 post 的 c=0..3，c=4 复用 6..11（此时 c=0 已用完）。
+ *         6..11 post gather 表、12..17 post scatter 表（都装 c=0 那一张；
+ *         run 时 lane_base bit8 置 CTRL[14]，RTL 在 run 完成后把所用 6 条
+ *         lane 的 shift 自动 +16 mod 80，5 次 gather/scatter 各自步进用
+ *         c=0..4，不再重载 c=4 表）。
  *   大层：0..deg-1 每 c 写入 post 表（shift 依 c），16..16+deg-1 常驻 msg 表。
- * 这样小层每层从 10 次整表 setup 降到 36 条 lane 写 + 5 次 TSTEP 切换；
- * 大层每 c 从 6~9 次 setup 降到 1 次 8/10 条 lane 写 + 2 次 TSTEP 切换。
+ * 这样小层每层从 36 条 lane 写降到 18 条（post 12 条 + msg 复用）+ 5 次
+ * TSTEP 切换；大层每 c 从 6~9 次 setup 降到 1 次 8/10 条 lane 写 +
+ * 2 次 TSTEP 切换。
  */
 /* 直接内联 MMIO 访问（绕过 HAL 跨 TU 调用）：地址生成引擎寄存器块在 tiled
  * top 的 0x400 段。原来每次 run/tstep/load 都是一次外部函数调用，几百次
@@ -854,8 +858,12 @@ static void wl_tiled_layer(int li, const wl_tiled_layer_t *L, int32_t *post,
     WL_PROF_START();
     WL_PROF_BEG();
     wl_agu_shape(6u);
-    for (c = 0; c < 4; c++)
-        wl_agu_load(6u + (uint32_t)(c * 6), g_small_post[li][c], 6u);
+    /* post gather/scatter 各装一张 c=0 表在 lanes 6..11 / 12..17；
+     * 每次 run 带 0x100（CTRL[14]）→ RTL run 结束后把所用 6 条 lane 的
+     * shift 自动 +16 mod 80。gather 表依次服务 G(0..4)，scatter 表依次
+     * 服务 S(0..4)，c=4 不再重载（12 条 lane 写替代原来的 30 条）。 */
+    wl_agu_load(6u, g_small_post[li][0], 6u);
+    wl_agu_load(12u, g_small_post[li][0], 6u);
     wl_agu_fence();               /* lane 表写先于后续 start 到达 AGU */
     wl_pe_set_bank(0);            /* 层起始：数组空闲，bank0 */
     WL_PROF_ADD(_t_load);
@@ -868,7 +876,7 @@ static void wl_tiled_layer(int li, const wl_tiled_layer_t *L, int32_t *post,
         wl_agu_run_tm(0, 0x40u, msg_src + mb, deg, 0u);
     else
         wl_agu_run_tm(0, 0u, msg_src + mb, deg, 0u);
-    wl_agu_run_tm(0, 6u | 0x80u, post_src, 1u, 80u);
+    wl_agu_run_tm(0, 6u | 0x80u | 0x100u, post_src, 1u, 80u);
     WL_PROF_ADD(_t_gath);
 
     wl_row_start(krow, kcyc);
@@ -877,26 +885,18 @@ static void wl_tiled_layer(int li, const wl_tiled_layer_t *L, int32_t *post,
         const uint32_t oth = ((uint32_t)c & 1u) ^ 1u;
         if (c > 0) {
             const int pc = c - 1;
-            const uint32_t pb = (pc == 0 || pc == 4) ? 6u
-                                                     : 6u + (uint32_t)(pc * 6);
             WL_PROF_BEG();
             wl_agu_set_bank(oth);
-            wl_agu_run_tm(1, pb | 0x80u, post_src, 1u, 80u);
+            wl_agu_run_tm(1, 12u | 0x80u | 0x100u, post_src, 1u, 80u);
             if (need_msg_out) {
                 wl_small_msg_tab(li, 0, (int)deg);
                 wl_agu_run_tm(1, 0u, msg_src + mb + (uint32_t)pc * mc,
                               deg, 0u);
             }
-            if (pc == 0) {
-                /* c=0 post 表（lanes 6..11）已被 S(0) 用完：换成 c=4 的表 */
-                wl_agu_load(6u, g_small_post[li][4], 6u);
-                wl_agu_fence();
-            }
             WL_PROF_ADD(_t_scat);
         }
         if (c + 1 < 5) {
             const int nc = c + 1;
-            const uint32_t pb = (nc == 4) ? 6u : 6u + (uint32_t)(nc * 6);
             WL_PROF_BEG();
             wl_agu_set_bank(oth);
             wl_small_msg_tab(li, zero_msg, (int)deg);
@@ -906,7 +906,7 @@ static void wl_tiled_layer(int li, const wl_tiled_layer_t *L, int32_t *post,
             else
                 wl_agu_run_tm(0, 0u, msg_src + mb + (uint32_t)nc * mc,
                               deg, 0u);
-            wl_agu_run_tm(0, pb | 0x80u, post_src, 1u, 80u);
+            wl_agu_run_tm(0, 6u | 0x80u | 0x100u, post_src, 1u, 80u);
             WL_PROF_ADD(_t_gath);
         }
         WL_PROF_BEG();
@@ -921,7 +921,7 @@ static void wl_tiled_layer(int li, const wl_tiled_layer_t *L, int32_t *post,
     /* ---- S(4)（bank0）---- */
     WL_PROF_BEG();
     wl_agu_set_bank(0);
-    wl_agu_run_tm(1, 6u | 0x80u, post_src, 1u, 80u);
+    wl_agu_run_tm(1, 12u | 0x80u | 0x100u, post_src, 1u, 80u);
     if (need_msg_out) {
         wl_small_msg_tab(li, 0, (int)deg);
         wl_agu_run_tm(1, 0u, msg_src + mb + 4u * mc, deg, 0u);
@@ -947,7 +947,8 @@ extern void wl_tslice_ldpcbig_spad(void);
  * 最后 post 一次 scatter。
  */
 static void wl_tiled_layer_big(int li, const wl_tiled_layer_t *L, int32_t *post,
-                               int32_t *msg, int zero_msg, int skip_msg_out)
+                               int32_t *msg, int zero_msg, int skip_msg_out,
+                               int run_stub)
 {
     const int deg = L->deg;
     const uint32_t post_src = (uint32_t)(uintptr_t)post;
@@ -981,7 +982,10 @@ static void wl_tiled_layer_big(int li, const wl_tiled_layer_t *L, int32_t *post,
         wl_agu_run_tm(0, 0x80u, post_src, 1u, 80u);   /* lane 0 + burst */
         WL_PROF_ADD(_t_gath);
         WL_PROF_BEG();
-        if (c == 0)
+        /* 进入大层区第一层的 c=0 走一次桩（首次装载常量/IMEM，且该次
+         * 内核就是本层 c=0 的计算本身，不是空跑）；之后同区大层 c=0 与
+         * c>0 一样直接 run_row，不再每层 c=0 进桩查位图/统计。 */
+        if (c == 0 && run_stub)
             wl_tslice_ldpcbig_spad();
         else if (cgracc_target_run_row(CGRA_TARGET_BASE,
                                        WL_TSLICE_LDPCBIG_ROW,
@@ -1012,7 +1016,7 @@ void wl_tiled_test_layer(int L, int32_t *post, int32_t *msg)
     if (g_tiled_layers[L].deg <= 6)
         wl_tiled_layer(L, &g_tiled_layers[L], post, msg, 0, 0);
     else
-        wl_tiled_layer_big(L, &g_tiled_layers[L], post, msg, 0, 0);
+        wl_tiled_layer_big(L, &g_tiled_layers[L], post, msg, 0, 0, 1);
     rt_dcache_flush();    /* 调试入口：让调用方 CPU 读到引擎写回的值 */
 }
 
@@ -1251,6 +1255,7 @@ static int wl_ldpc_decode_cgra_body(const int32_t *llr, int max_iter,
             int zero_msg = (iter == 0);
             int skip_msg_out = (max_iter == 1);
             int small_ready = 0;
+            int big_ready = 0;
             for (L = 0; L < WL_LDPC_CGRA_MB; L++) {
 #ifdef WL_LDPC_PROFILE
                 uint32_t _tL = wl_prof_rd();
@@ -1265,12 +1270,15 @@ static int wl_ldpc_decode_cgra_body(const int32_t *llr, int max_iter,
                         wl_ldpc6_const_both();
                         small_ready = 1;
                     }
+                    big_ready = 0;   /* 小层段后若再遇大层需重新进桩预热 */
                     wl_tiled_layer(L, &g_tiled_layers[L], g_post_cgra,
                                    g_msg_cgra, zero_msg, skip_msg_out);
                 } else {
                     small_ready = 0;
                     wl_tiled_layer_big(L, &g_tiled_layers[L], g_post_cgra,
-                                       g_msg_cgra, zero_msg, skip_msg_out);
+                                       g_msg_cgra, zero_msg, skip_msg_out,
+                                       !big_ready);
+                    big_ready = 1;
                 }
 #ifdef WL_LDPC_PROFILE
                 _t_layers += wl_prof_rd() - _tL;
