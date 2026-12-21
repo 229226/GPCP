@@ -159,7 +159,7 @@ uint32_t fft_checksum(int n)
  * 全部文件级 static（.bss），不占栈。
  */
 static uint8_t g_lc_info[WL_LDPC_K_MAX];
-static uint8_t g_lc_cw[WL_LDPC_N_MAX];
+static uint8_t g_lc_cw[WL_LDPC_N_MAX] __attribute__((aligned(8)));
 static int32_t g_lc_llr[WL_LDPC_N_MAX];
 
 /* ---------------------------------------------------------------- MMSE MIMO */

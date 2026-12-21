@@ -3951,6 +3951,18 @@ def postprocess_lang(lang: Lang) -> Lang:
     缺了这一步，扫描路径（--auto）拿到的图节点数会大 2~3 倍：常量子图 CSE
     能把循环展开复制出的定标常数去重，是切段能否通过的关键。
     """
+    # 符号位打包类内核（wl_tslice_signpack*）：lshr_bits 的掩码节点与
+    # 其后的 & 常数合并后，原掩码常量成为死常量；DCE 已删死节点，这里
+    # 顺手把常量池/定标表里的死项清掉，避免挤占每 tile 128 字的 SPAD。
+    if "wl_tslice_signpack" in getattr(lang, "sig", ""):
+        _ref = {n.get("imm") for n in lang.nodes
+                if n["op"] in ("ld", "st") and isinstance(n.get("imm"), int)}
+        _ref |= set(lang.inputs.values()) | set(lang.outputs.values())
+        _ref |= set(getattr(lang, "scalars", {}).values())
+        _dead = [a for a in lang.consts if a not in _ref]
+        for _a in _dead:
+            lang.consts.pop(_a, None)
+        lang.scales = {a: q for a, q in lang.scales.items() if a in _ref}
     # LLVM 的 reassociate 会把长 `or` 归约线性化成左深链（判决位内核的 64 位
     # 判决字就是 31 层串行三元组，实测是该段的关键路径）。`|` 可结合，
     # 这里把链重建成平衡树，只改依赖形状、不改语义。CGRA_NO_ORBAL=1 可关。

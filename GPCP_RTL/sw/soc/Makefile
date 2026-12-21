@@ -524,7 +524,8 @@ WLKB_EMIT_ARGS := compile-c --auto \
        --outline-bound "wl_tslice_ldpcst2:%0=-40000:40000" \
        --outline-bound "wl_tslice_ldpcap4:%0=-40000:40000" \
        --outline-bound "wl_tslice_ldpcap2:%0=-40000:40000" \
-       --outline-bound "wl_tslice_ldpcmerge:%0=-40000:40000") \
+       --outline-bound "wl_tslice_ldpcmerge:%0=-40000:40000" \
+       --outline-bound "wl_tslice_signpack:%0=-40000:40000") \
     --max-prog-words 16384 \
     -I $(abspath $(WC_INC_DIR)) -I $(abspath $(WC_CORE_DIR)) \
     --emit-host $(abspath $(CGRACC_WB_KB)) --emit-build $(abspath $(CGRACC_WB_KB))

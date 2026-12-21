@@ -897,6 +897,122 @@ void wl_tiled_test_layer(int L, int32_t *post, int32_t *msg)
     rt_dcache_flush();    /* 调试入口：让调用方 CPU 读到引擎写回的值 */
 }
 
+
+/* ---- CGRA 硬判决：符号位打包 ----
+ * 16 个 tile 并行跑 wl_tslice_signpack（每 tile 一次 96 个 int32 → 24 个
+ * 打包字，输出留在本组第一个输入字的位置 data[4*l]）。按 cw 的 16-tile
+ * 字块组织数据：每块 16 个连续 cw 字 = 64 个元素（字块 l 对 tile t 是
+ * cw 字 W0 + 16*l + t，装元素 E + 64*l + 4*t + 0..3）。
+ *   pass0: cw 字 [0,384)   24 块；pass1: [384,768) 24 块；
+ *   pass2: cw 字 [768,1040) 17 块（每 tile 17 个打包字）。
+ * 上传：AGU gather（非 burst，tstep=4）— lane k=4*i+b 取元素
+ *   E + 512*r + 64*i + b + 4*t 写到 tile t 的 local 32*r + k；
+ *   32 条 lane 表统一（src_off=64*(k/4)+k%4、shift=0、dst_off=k），每 8 块
+ *   一次 run：改 base=E+512*r、dstbase=32*r、tstep=4；pass2 尾块 4 lane。
+ * 输出：AGU burst scatter（两 tile 合 64-bit beat），lane l 的 shift=16*l、
+ *   dst_off=4*l，一次 run 按 tile 对写回 16 个字。
+ * 返回 0 成功；-1 中途失败（调用方 flush 后回退 CPU 硬判决）。 */
+extern void wl_tslice_signpack_spad(void);
+static const uint64_t g_spk_up_lanes[32] = {
+    0x0000000000000000ULL,
+    0x0001000000000001ULL,
+    0x0002000000000002ULL,
+    0x0003000000000003ULL,
+    0x0004000000000040ULL,
+    0x0005000000000041ULL,
+    0x0006000000000042ULL,
+    0x0007000000000043ULL,
+    0x0008000000000080ULL,
+    0x0009000000000081ULL,
+    0x000a000000000082ULL,
+    0x000b000000000083ULL,
+    0x000c0000000000c0ULL,
+    0x000d0000000000c1ULL,
+    0x000e0000000000c2ULL,
+    0x000f0000000000c3ULL,
+    0x0010000000000100ULL,
+    0x0011000000000101ULL,
+    0x0012000000000102ULL,
+    0x0013000000000103ULL,
+    0x0014000000000140ULL,
+    0x0015000000000141ULL,
+    0x0016000000000142ULL,
+    0x0017000000000143ULL,
+    0x0018000000000180ULL,
+    0x0019000000000181ULL,
+    0x001a000000000182ULL,
+    0x001b000000000183ULL,
+    0x001c0000000001c0ULL,
+    0x001d0000000001c1ULL,
+    0x001e0000000001c2ULL,
+    0x001f0000000001c3ULL,
+};
+static const uint64_t g_spk_sc_lanes[24] = {
+    0x0000000000000000ULL,
+    0x0004001000000000ULL,
+    0x0008002000000000ULL,
+    0x000c003000000000ULL,
+    0x0010004000000000ULL,
+    0x0014005000000000ULL,
+    0x0018006000000000ULL,
+    0x001c007000000000ULL,
+    0x0020008000000000ULL,
+    0x0024009000000000ULL,
+    0x002800a000000000ULL,
+    0x002c00b000000000ULL,
+    0x003000c000000000ULL,
+    0x003400d000000000ULL,
+    0x003800e000000000ULL,
+    0x003c00f000000000ULL,
+    0x0040010000000000ULL,
+    0x0044011000000000ULL,
+    0x0048012000000000ULL,
+    0x004c013000000000ULL,
+    0x0050014000000000ULL,
+    0x0054015000000000ULL,
+    0x0058016000000000ULL,
+    0x005c017000000000ULL,
+};
+static int wl_signpack_cgra(const int32_t *post, uint8_t *cw)
+{
+    static const uint32_t p_e[3] = { 0u, 1536u, 3072u };
+    static const uint32_t p_w[3] = { 0u, 384u, 768u };
+    static const uint32_t p_k[3] = { 24u, 24u, 17u };
+    const uint32_t post_b = (uint32_t)(uintptr_t)post;
+    const uint32_t cw_b = (uint32_t)(uintptr_t)cw;
+    const uint32_t err0 = cgracc_stub_err;
+    uint32_t pass, r;
+    g_agu_lanes = -1;       /* 下面直接改 TILES/TDST，绕过 shape 缓存 */
+    g_small_msg_id = -1;    /* lane 0..31 被本函数覆盖，小层 msg 表缓存失效 */
+    for (pass = 0; pass < 3u; pass++) {
+        const uint32_t nb = p_k[pass];
+        const uint32_t nrun = (nb + 7u) >> 3;   /* 每 run 8 块（32 lane） */
+        wl_agu_load(0u, g_spk_up_lanes, 32u);
+        for (r = 0; r < nrun; r++) {
+            const uint32_t lanes = (nb > 8u * r + 8u) ? 32u
+                                 : ((nb - 8u * r) << 2);
+            *(volatile uint64_t *)(uintptr_t)(CGRA_TARGET_BASE + WL_G_TILES) =
+                ((uint64_t)lanes << 32) | 16u;
+            /* 0x418: TDST=128（低 32）+ DSTB=32*r（高 32） */
+            *(volatile uint64_t *)(uintptr_t)(CGRA_TARGET_BASE + WL_G_TDST) =
+                ((uint64_t)(32u * r) << 32) | 128u;
+            wl_agu_fence();
+            wl_agu_run_tm_same(0, 0u,
+                               post_b + 4u * (p_e[pass] + 512u * r), 4u, 0u);
+        }
+        wl_tslice_signpack_spad();
+        if (cgracc_stub_err != err0)
+            return -1;
+        wl_agu_load(0u, g_spk_sc_lanes, nb);
+        *(volatile uint64_t *)(uintptr_t)(CGRA_TARGET_BASE + WL_G_TILES) =
+            ((uint64_t)nb << 32) | 16u;
+        *(volatile uint64_t *)(uintptr_t)(CGRA_TARGET_BASE + WL_G_TDST) = 128u;
+        wl_agu_fence();
+        /* lane_base bit7 → CTRL[13] burst；tstep=1、mod=0 */
+        wl_agu_run_tm_same(1, 0x80u, cw_b + 4u * p_w[pass], 1u, 0u);
+    }
+    return 0;
+}
 #endif /* WL_CGRA_TILED */
 
 static int32_t g_post_cgra[WL_LDPC_CGRA_N] __attribute__((aligned(8)));
@@ -978,18 +1094,28 @@ int wl_ldpc_decode_cgra(const int32_t *llr, int max_iter, uint8_t *cw)
 #else
         WL_LDPC_CALL_ALL_LAYERS(g_post_cgra, g_msg_cgra, scale);
 #endif
-        /* 引擎直接写 RAM（绕过 D$）：CPU 读硬判决前整片失效一次，之后读到的
-         * 就是引擎写的新值。 */
+        /* 硬判决：tiled 路径优先把符号位打包下放到 16 tile 的 CGRA 切片核
+         * （wl_tslice_signpack，见 wl_signpack_cgra）；需要 post 8 字节、
+         * cw 4 字节对齐。对齐不满足或搬运/核失败时回退 CPU 硬判决。
+         * 引擎直接写 RAM 绕过 D$：CPU 读 post/cw 之前整片 D$ 失效一次。 */
 #ifdef WL_LDPC_PROFILE
         uint32_t _t_dec = wl_prof_rd();
 #endif
+        {
+        int sign_done = 0;
+#if defined(WL_CGRA_TILED) && !defined(WL_CGRA_TILED_NO_LDPC)
+        if ((((uintptr_t)g_post_cgra & 7u) == 0u) &&
+            (((uintptr_t)cw & 3u) == 0u) &&
+            wl_signpack_cgra(g_post_cgra, cw) == 0) {
+            rt_dcache_flush();       /* 引擎写 cw 到 RAM：CPU 读前 D$ 失效 */
+            sign_done = 1;
+        }
+#endif
+        if (!sign_done) {
         rt_dcache_flush();
-        /* 硬判决：每次 64-bit 读装两个 int32，符号位（bit31/63）右移后直接
-         * 按字节存 0/1。`srliw 31` / `srli 63` 各一条指令就得到 0/1，不需要
-         * 掩码/移位拼字节；16 元素/迭代 = 8 ld + 16 srl + 16 sb + 3 循环
-         * = 43 条指令，比原来打包成 64-bit 的 61 条少 30%（cw 是字节数组，
-         * 64-bit 打包要多做 8 次 (x|(x>>24))&0x101 的字节摊开）。
-         * 只需要 post 8 字节对齐（cw 只做 sb，任意对齐都行）。 */
+        /* CPU 硬判决（回退）：每次 64-bit 读装两个 int32，符号位
+         * （bit31/63）右移后直接按字节存 0/1。16 元素/迭代 = 8 ld +
+         * 16 srl + 16 sb + 3 循环 = 43 条指令。只需 post 8 字节对齐。 */
         if (((uintptr_t)g_post_cgra & 7u) == 0u) {
             const uint64_t *p = (const uint64_t *)(const void *)g_post_cgra;
             for (v = 0; v < WL_LDPC_CGRA_N / 16; v++) {
@@ -1017,6 +1143,8 @@ int wl_ldpc_decode_cgra(const int32_t *llr, int max_iter, uint8_t *cw)
         } else {
             for (v = 0; v < WL_LDPC_CGRA_N; v++)
                 cw[v] = (uint8_t)(g_post_cgra[v] < 0);
+        }
+        }   /* if (!sign_done) */
         }
 #ifdef WL_LDPC_PROFILE
         wl_prof[7] += wl_prof_rd() - _t_dec;    /* dcache flush + 硬判决 */

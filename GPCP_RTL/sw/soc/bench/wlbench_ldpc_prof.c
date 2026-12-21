@@ -51,7 +51,7 @@ static uint32_t rdcycle_(void)
 int main(void)
 {
     static int32_t llr[WL_LDPC_CGRA_N];
-    static uint8_t cw[WL_LDPC_CGRA_N];
+    static uint8_t cw[WL_LDPC_CGRA_N] __attribute__((aligned(8)));
     uint32_t *res = (uint32_t *)RESULT_BASE;
     uint32_t t0, t1;
     int i, it;

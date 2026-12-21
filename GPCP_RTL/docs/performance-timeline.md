@@ -719,3 +719,64 @@ CPU 4,065,440 拍 vs 148,226 = **27.43× 同频** / **36.8× 时间**。
 
 **备注**：IMEM 广播只对 `_is_tslice(name)` 的核启用（单 PE 程序广播生成，
 16 tile 相同）；CRC/其它核仍走原 `load_segment`，不受影响。
+
+## 2026-12-21：硬判决下放 CGRA 切片核（134.9k → 126.6k，248.9 µs，-6.17%）
+
+**背景**：profile 里"硬判决 + flush"桶 16,981 拍（硬判决本体 ≈16.9k：CPU 1 IPC
+约 11k 条指令 + 读 post/cw 的冷 D$ 行填充 ≈5.5k），是当时 CPU 侧最大单项。
+把 `cw[i] = post[i] < 0` 的符号位打包交给 16 个 tile 的切片核并行做。
+
+**新内核 `wl_tslice_signpack`（`wlbench_cgra/core/wl_tslice.c`）**：
+- 每 tile 输入 `data[0..95]`（96 个 int32）→ 输出 24 个 32-bit 打包字，
+  每字 4 字节分别是 4 个 int32 的符号位（0/1，小端），与主机 `post[j] < 0`
+  逐字节一致；输出原地写到 `data[4*i]`（只覆盖本组 4 个输入字的第一个，
+  写依赖本组 4 个 ld 的数据依赖，与其它组地址不相交，调度乱序也安全）。
+- 4 个掩码常量（1 / 256 / 65536 / 16777216）走 hostgen 常量池
+  （`spad[100,103,106,109]`，`const_span=14`，不碰动态区 0..95）。
+- 单 PE 顺序调度 388 拍 / 388 行（24×16 条数据通路 + 4 条常量 ld），
+  SPAD 用量 0..95 数据 + 96..109 常量，无溢出/无段间中转。
+
+**编译器（`cgracc/cgracc/frontend/lower.py`、`llvm.py`）**：
+- `lshr_bits` 的 `(x>>k) & M1` 与紧随其后的常数 `& M2` 合并成单条 `and`
+  （按位与可结合；否则 `(w>>31)&1` 降成 `shr+and+and` 三拍，24 字多 48 拍）。
+  符号位打包 24 字从 484 节点/拍降到 388。
+- 仅对 `wl_tslice_signpack*` 清理合并后变成死常量的 `lang.consts/scales`
+  （否则常量池被 511/131071/… 等死掩码占满，spad 装不下）。
+- 已核对 9 个既有切片核的段行数逐字不变（ldpc6 160、st4 66、…、merge 29）。
+
+**主机侧（`wlbench_cgra/core/wl_ldpc_cgra.c`：`wl_signpack_cgra` + 解码分支）**：
+- 按 cw 的 16-tile 字块组织数据：每块 16 个连续 cw 字 = 64 元素，字块 l 对
+  tile t 是 cw 字 `W0+16l+t`，装元素 `E+64l+4t+0..3`。
+  3 个 pass：24 / 24 / 17 块（1536+1536+1088=4160 元素，65 块=1040 字）。
+- **上传**：AGU gather（非 burst，tstep=4）。统一 32 条 lane 表
+  （`src_off=64*(k/4)+k%4`、`shift=0`、`dst_off=k`）；每 8 块一次 run
+  （改 base=E+512r、dstbase=32r、TILES lanes=32；pass2 尾块 4 lane），
+  共 9 次 run 搬 4160 字。相比 48 次逐 tile DMA（每次约 94 拍握手，
+  实测 cyc_up 9,141）省到 ~5k 拍。
+- **计算**：`wl_tslice_signpack_spad()`（精简直通 stub，首次装常量+IMEM，
+  之后只 run_row），每 pass 一次共 3×388 拍。
+- **输出**：AGU burst scatter（64-bit beat 打包相邻两 tile）。lane l 的
+  `shift=16*l`、`dst_off=4*l`，每 pass 一次 run 按 tile 对写 16 字
+  （24/24/17 lane，520 beats），比非 burst scatter（3.17 拍/字，实测
+  3.3k 拍）省约 2.5k。
+- 直接写 TILES/TDST（0x408/0x418）并在每次 start 前 `fence`；开始前把
+  `g_agu_lanes/g_small_msg_id` 置 -1（lane 0..31 被覆盖，下轮层必须重装）。
+- 对齐：要求 post 8 字节、cw 4 字节对齐（`g_lc_cw`/bench cw 加
+  `aligned(8)`）；不满足或 HAL/核失败则 `rt_dcache_flush()` 后回退原 CPU
+  硬判决。成功路径在 CGRA 写完 cw 后调用一次 `rt_dcache_flush()`。
+
+**结果**：
+- 拍数 **134,926 → 126,603**（**-8,323，-6.17%**），stub_err=0、exit 0x600D。
+- profile（total 129,326）：硬判决+flush **16,981 → 8,919**（-8,062），
+  其余桶基本不变。
+- 无 RTL 改动：fmax 沿用 **508.64 MHz**、面积 316,495.3 µm²、WNS
+  +0.0340 ns 不变（按软件改动沿用当前 fmax 口径）。
+- 按主指标时间：265.3 → **248.9 µs**（**-6.17%**）；同平台加速比
+  CPU 4,065,440 拍 vs 126,603 拍 = **32.11× 同频** / **43.1× 时间**
+  （10.72 vs 0.249 ms）。
+- 验证：tiled smoke 19 核契约 PASS、**296/296 逐字一致**；conformance
+  8 passed/0 failed/4 skipped；cgracc pytest 11 failed（既有基线）+ 203
+  passed + 98 subtests。
+- 实测排除的变体：①逐 tile DMA 上传（48 次小 DMA）总 9,141 拍，太贵；
+  ②非 burst scatter 3.17 拍/字；③unroll 17/24/32 项 lane 表装载反而
+  +1.1k 拍（已回退）；④自检：perf 数据上 CGRA cw 与 CPU 参考逐字节 0 差异。

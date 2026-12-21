@@ -359,3 +359,30 @@ void wl_tslice_ldpcmerge_abc(int32_t *data)
     data[48] = m1; data[49] = m2; data[50] = ss;
     data[68] = m1; data[69] = m2; data[70] = ss;
 }
+
+/* wl_tslice_signpack —— 硬判决符号位打包（tiled 切片核，32-bit 打包字）。
+ *
+ * 每 tile 输入 data[0..95]（96 个 int32 = 24 个 32-bit 字，原地处理），
+ * 输出写到 data[4*i]（i=0..23）：该组的 4 个输入符号位按小端打包成 1 个
+ * 字（byte0=elem0 … byte3=elem3，每字节 0/1），与主机硬判决
+ * `cw[j] = post[j] < 0` 的输出字节逐位一致。
+ *
+ * 输出复写每组自己的第一个输入字：每个输出只依赖本组 4 个输入（数据依赖
+ * 保证写在该组 4 个 ld 之后），与其它组地址不相交，调度重排也安全。
+ * 4 个掩码常量（1 / 256 / 65536 / 16777216）由 hostgen 常量池放在动态区
+ * 之后（spad[96..109]），所以主机只需上传/维护 data[0..95]。
+ * 24*16 + 4 = 388 拍（单 PE 顺序调度）；数据区 0..95 + 常量区 < 128 字。 */
+void wl_tslice_signpack(int32_t *data)
+{
+    int i;
+    for (i = 0; i < 24; i++) {
+        int32_t w0 = data[4 * i + 0];
+        int32_t w1 = data[4 * i + 1];
+        int32_t w2 = data[4 * i + 2];
+        int32_t w3 = data[4 * i + 3];
+        data[4 * i] = ((w0 >> 31) & 1)
+                    | ((w1 >> 31) & 256)
+                    | ((w2 >> 31) & 65536)
+                    | ((w3 >> 31) & 16777216);
+    }
+}

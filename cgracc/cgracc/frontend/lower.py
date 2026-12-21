@@ -100,6 +100,9 @@ class Lang:
     node_mask: dict = field(default_factory=dict)   # 节点 -> 位掩码上界（% 0xFFFFFFFF）
     # 由「位不重叠的 or/xor」折成纯 add 的节点（assoc 会把这类链重平衡成树）
     bitadd: set = field(default_factory=set)
+    # lshr_bits 生成的掩码节点 -> (shr 节点, 屏蔽位数 k, 掩码)；后续再与常数
+    # 做 & 时合并成一个掩码（避免 (x>>k & M1) & M2 产生两条 and 节点）。
+    node_lshr: dict = field(default_factory=dict)
     notes: list = field(default_factory=list)
     sig: str = ""                                    # 原始 LLVM 签名（生成主机桩用）
     # 纯 i32 字段的结构体参数：名 -> 字数（主机按 spad 字整块搬运）
@@ -471,6 +474,28 @@ class Emitter:
             return b
         if self._is_const(b, -1):
             return a
+        # 合并 (x>>k & M1) & M2 成单条 and：lshr_bits 为了把硬件算术右移
+        # 变回逻辑右移先 & 了 (1<<(32-k))-1，调用方（如符号位提取）往往
+        # 紧接着再 & 一个更小的常数；两步 and 合成一步（语义等价：按位与
+        # 可结合）。只对紧邻的常数掩码生效，不改变其它内核的图。
+        _li = getattr(self.lang, "node_lshr", None)
+        if _li and a.node in _li and math.isfinite(b.lo) and b.lo == b.hi \
+                and float(b.lo).is_integer() and b.q == 0:
+            _sh, _k, _m1, _mm = _li[a.node]
+            _m2 = int(b.lo) & 0xFFFFFFFF
+            _nm = _m1 & _m2
+            if _nm == _m1:
+                return a
+            if _nm != 0:
+                _cb = self._raw_cache.get((_nm, 0))
+                if _cb is None:
+                    _cb = self._const_cache.get(float(_nm))
+                if _cb is None:
+                    _cb = self.raw(_nm)
+                _nid = self._node("and", [_sh, _cb.node])
+                _m = _nm if a.mask is None else (a.mask & _m2)
+                self.lang.node_mask[_nid] = _m
+                return V(_nid, 0, 0.0, float(_nm), mask=_m)
         lo, hi = -math.inf, math.inf
         for m, _ in ((a, b), (b, a)):
             if m.lo == m.hi and math.isfinite(m.lo) and m.lo >= 0:
@@ -593,6 +618,7 @@ class Emitter:
         # 就是 `(gt >> 31) & 1`，靠这一步才拿到"只占第 0 位"的事实）。
         m = mask if a.mask is None else ((a.mask >> k) & mask)
         self.lang.node_mask[nid] = m
+        self.lang.node_lshr[nid] = (shifted, k, mask, m)
         return V(nid, 0, 0.0, float(mask), mask=m)
 
     def ashr_bits(self, a: V, k: int) -> V:
