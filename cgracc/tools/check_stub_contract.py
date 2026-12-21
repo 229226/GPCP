@@ -285,9 +285,13 @@ def check(kernels: dict[str, Kernel], args,
             errs.append("链桩 %s 引用了未知内核 %s" % (_f, _miss))
             continue
         _sum = sum(kernels[m].rows for m in _members)
-        if ch["cycles"] != _sum:
-            errs.append("链桩 %s 标记 cycles=%d 与成员总拍数 %d 不一致"
-                        % (_f, ch["cycles"], _sum))
+        # 链里每条核间 jmp 在阵列里多花 1 拍取指（跳转行执行完再取目标行），
+        # 所以合法周期 = 成员行数之和 + 跳转气泡数（len(members)）。旧的
+        # == _sum 契约会逼链桩少给 8 拍，把最后一个核尾部指令截断。
+        _ok_cycles = (_sum, _sum + len(_members))
+        if ch["cycles"] not in _ok_cycles:
+            errs.append("链桩 %s 标记 cycles=%d 与成员总拍数 %d（或含跳转气泡 %d）不一致"
+                        % (_f, ch["cycles"], _sum, _sum + len(_members)))
         _runs = re.findall(
             r"run_row\(\s*CGRA_TARGET_BASE,\s*(\d+)\s*,\s*(\d+)[uUlL]*\)",
             ch["body"])

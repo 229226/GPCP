@@ -17,6 +17,7 @@
 
 #include "wl_ldpc.h"
 #include "wl_ldpc_cgra.h"
+extern int wl_ldpc_decode_cgra_inplace(int32_t *llr, int max_iter, uint8_t *cw);
 
 #define RESULT_BASE 0x81E00000u
 #define EXIT_MAGIC  0x600Du
@@ -61,7 +62,7 @@ int main(void)
 
     wl_ldpc_cgra_prof_reset();
     t0 = rdcycle_();
-    it = wl_ldpc_decode_cgra(llr, 1, cw);
+    it = wl_ldpc_decode_cgra_inplace(llr, 1, cw);
     t1 = rdcycle_();
 
     res[0] = t1 - t0;

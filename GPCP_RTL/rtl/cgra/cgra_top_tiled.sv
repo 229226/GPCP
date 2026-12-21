@@ -994,9 +994,12 @@ module cgra_top_tiled (
       g_tstep_q <= 16'd1; g_mod_q <= 16'd0; g_tdst_q <= 16'd128;
       g_tstep_r <= 16'd1; g_mod_r <= 16'd0;
       g_dstbase_q <= 16'd0;
+      pe_bank_flip <= 1'b0;
       for (gwi = 0; gwi < 32; gwi++)
         g_lane[gwi] <= 64'd0;
     end else if (wr_en) begin
+      if (wr_addr == 17'h0528)
+        pe_bank_flip <= wr_data[0];
       if (wr_addr == 17'h0404) g_src_q <= wr_data[31:0];
       else if (wr_addr == 17'h0400 || wr_addr == 17'h0520) begin
         /* 64 位 start（gather_run_lb）：高 32 位携带本次 SRC 与低半不同才
@@ -1036,6 +1039,10 @@ module cgra_top_tiled (
   logic [63:0] g_lane_q; /* 当前 lane 表项（寄存输出，避免索引 mux 进入关键路径） */
   logic [63:0] g_lane_n; /* 下一 lane 表项（寄存预取） */
   logic        g_dir_q, g_done_q, g_gphase;
+  /* PE-side SPAD bank flip: 写 0x0528 bit0。仅作用于 PE 的 ld/st 地址 bit6
+   *（bank 选择），host/AGU/DMA 端口仍用物理地址（dstbase bit6）。用于小层
+   * c 迭代 SPAD 双缓冲：kernel 逻辑地址 0..63 交替映射到 bank0/bank1。 */
+  logic        pe_bank_flip;
   logic        g_bcast_q;  /* CTRL[12]：const gather 16-tile 广播写 */
   logic        g_burst_q;  /* CTRL[13]：post gather 按 lane 做 16-beat AXI burst */
   logic [4:0]  g_bend_q;   /* burst 当前段最后一个 tile 索引（跨 mod 分段时 <15） */
@@ -1747,24 +1754,27 @@ module cgra_top_tiled (
         // 冲突观测：PE 的 ST 与 host/DMA 的写落在同一 bank / 同一字（PE 优先，
         // host 写被丢弃）。每个 tile 私有 2 bank，PE 每拍最多 1 次访存，所以
         // 冲突只会出现在“PE 写 + host 写”同拍。
+        /* PE 侧 bank 位经 0x0528 翻转；host/AGU/DMA 用物理 bank（host_bank）。 */
+        logic pe_wbank;
+        assign pe_wbank = spad_waddr[6] ^ pe_bank_flip;
         assign tile_bank_conf[ti*N+tj] = spad_we && host_sel_tile &&
-                                         (spad_waddr[6] == host_bank);
+                                         (pe_wbank == host_bank);
         assign tile_word_conf[ti*N+tj] = spad_we && host_sel_tile &&
-                                         (spad_waddr[6] == host_bank) &&
+                                         (pe_wbank == host_bank) &&
                                          (spad_waddr[5:0] == host_word);
 
-        assign bank0_we = (spad_we && (spad_waddr[6] == 1'b0)) ||
+        assign bank0_we = (spad_we && (pe_wbank == 1'b0)) ||
                           (host_sel_tile && (host_bank == 1'b0));
-        assign bank1_we = (spad_we && (spad_waddr[6] == 1'b1)) ||
+        assign bank1_we = (spad_we && (pe_wbank == 1'b1)) ||
                           (host_sel_tile && (host_bank == 1'b1));
 
         // Write address/data mux: PE ST has priority, host fills otherwise.
         logic [5:0]  b0_waddr, b1_waddr;
         logic [31:0] b0_wdata, b1_wdata;
-        assign b0_waddr = (spad_we && (spad_waddr[6] == 1'b0)) ? spad_waddr[5:0] : host_word;
-        assign b1_waddr = (spad_we && (spad_waddr[6] == 1'b1)) ? spad_waddr[5:0] : host_word;
-        assign b0_wdata = (spad_we && (spad_waddr[6] == 1'b0)) ? spad_wdata : host_wdata;
-        assign b1_wdata = (spad_we && (spad_waddr[6] == 1'b1)) ? spad_wdata : host_wdata;
+        assign b0_waddr = (spad_we && (pe_wbank == 1'b0)) ? spad_waddr[5:0] : host_word;
+        assign b1_waddr = (spad_we && (pe_wbank == 1'b1)) ? spad_waddr[5:0] : host_word;
+        assign b0_wdata = (spad_we && (pe_wbank == 1'b0)) ? spad_wdata : host_wdata;
+        assign b1_wdata = (spad_we && (pe_wbank == 1'b1)) ? spad_wdata : host_wdata;
 
         logic [31:0] host_rd_b0, host_rd_b1;
         logic [31:0] dma_rd_b0, dma_rd_b1;
@@ -1800,7 +1810,7 @@ module cgra_top_tiled (
         logic spad_bank_q;
         always_ff @(posedge tile_clk or negedge rst_n) begin
             if (!rst_n) spad_bank_q <= 1'b0;
-            else        spad_bank_q <= spad_raddr[6];
+            else        spad_bank_q <= spad_raddr[6] ^ pe_bank_flip;
         end
         assign spad_rdata = spad_bank_q ? bank1_rdata : bank0_rdata;
         assign tile_host_rd[ti][tj] = host_spad_bank ? host_rd_b1 : host_rd_b0;

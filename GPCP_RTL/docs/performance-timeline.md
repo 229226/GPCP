@@ -780,3 +780,46 @@ CPU 4,065,440 拍 vs 148,226 = **27.43× 同频** / **36.8× 时间**。
 - 实测排除的变体：①逐 tile DMA 上传（48 次小 DMA）总 9,141 拍，太贵；
   ②非 burst scatter 3.17 拍/字；③unroll 17/24/32 项 lane 表装载反而
   +1.1k 拍（已回退）；④自检：perf 数据上 CGRA cw 与 CPU 参考逐字节 0 差异。
+
+## 2026-12-21：小层双 bank 流水 + 原地 LLR + 两个旧基线正确性修复（126.6k → 97.8k，193.6 µs，-22.3%）
+
+**改动**：
+- **RTL（cgra_top_tiled）**：新增寄存器 `0x0528` = PE 端 SPAD bank 翻转 bit0，
+  只作用于 PE 的 ld/st 地址 bit6（bank 选择）；host/AGU/DMA 仍用物理 bank
+  （`0x418` DSTB bit6）。为小层 c 迭代双 bank 流水提供硬件支持。
+- **RTL（gpcp_soc，旧基线 bug）**：tiled 外设写只按 `cgra_wr_addr[8:0]` 译码，
+  而 AGU lane 表在 `0x420..0x518`；lane 28/29（`0x500`/`0x508`）的低 9 位
+  正好是 `0x100`/`0x108`，每次装 post 表都会被误当成 IMEM_SEL/DATA 写进某个
+  tile 的 IMEM 一行（覆盖微码一条指令，个别 tile 少做一次更新）。限定
+  `cgra_wr_addr[16:9] == 0` 窗口后修复；单层探针 16 tile 结果一致。
+- **软件（wl_ldpc_cgra）**：
+  - 小层双 bank 流水：`bank(c)=c&1`，G(c)→K(c) 异步启动，K(c) 运行期间在另一
+    bank 上做 S(c-1) 与 G(c+1)，c=4 表在 S(0) 后重载；PE 用 `0x0528` 切 bank。
+  - `wl_agu_run_tm` 轮询改读 `0x0520` 同地址（修旧基线“190 次里 129 次 AGU
+    仍 busy 就返回”的隐藏问题）；`wl_agu_shape`/`wl_agu_set_bank` 带 DSTB bank。
+  - 原地 LLR：`wl_ldpc_decode_cgra_inplace`（跳过 4160 字 init 拷贝，fence 保留），
+    `wl_ldpc.c` tiled 路径与 perf/prof 基准改调 inplace。
+  - signpack 每次硬判决先自上传常量池 `g_spk_const[14]`（多迭代/多码块掩码被
+    大层常量覆盖问题）；bank1 常量 80/83 单独写避免盖大层常量区。
+  - **修复 c=0 msg gather 漏加 lbase 偏移**（首迭代 zero_msg 掩盖，多迭代
+    才暴露；已用 Python 参考对比正/混合 LLR 1/2 迭代逐字一致）。
+- **编译器（cgracc，旧基线 bug）**：大层 8 核微码链周期 = 成员行数之和少 8 拍；
+  每条链内 `jmp` 多 1 拍取指气泡，实际需 462 拍。`tiled_big.chain_plan` 的
+  total 改为 `sum + len(BIG_CHAIN)`，`check_stub_contract.py` 允许含气泡周期。
+  454 拍时最后一个核 `ap2_c` 尾部 8 条指令被截断，大层最后一列静默不写回。
+
+**综合/STA（带 `0x0528` 的 cgra_top_tiled）**：cells 204,822；面积
+**318,065.2 µm²**（+0.49% vs 316,495.3）；WNS **+0.0200 ns**；OpenSTA fmax
+**505.06 MHz**（-0.70% vs 508.64）。
+
+**结果**：
+- perf（rdcycle 墙钟）：**97,795 拍**（基线 126,603 → **-22.8%**），
+  stub_err=0、exit 0x600D、迭代数 1；仿真总周期 1,472,308。
+- 按主指标时间：248.9 → **193.6 µs**（**-22.2%**）；相对 134,926/265.3 µs
+  的基线为 **-27.0%**。
+- profile（total 103,521）：层内 host 11,706；AGU load 9,986；gather 26,374；
+  kernel 18,489；scatter 21,980；层外 host 997；init 60；硬判决+flush 9,121。
+- 验证：tiled smoke 19 核契约 PASS + **296/296 逐字一致**、stub_err/sat=0；
+  conformance 8 passed/0 failed/4 skipped；cgracc pytest 11 failed（既有基线）
+  + 203 passed + 98 subtests；正/混合 LLR 1/2 迭代硬件与 Python 参考逐字一致
+  （fnv 0xc1520745 / 0x369ca906 / 0x4b50c0f3）。

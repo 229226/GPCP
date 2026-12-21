@@ -839,7 +839,13 @@ module gpcp_soc #(
         t_spad_re   <= 1'b0;
         dma_start_q <= 1'b0;
 
-        if (cgra_wr_en) begin
+        /* 只译码 0x000..0x1FF 的外设窗（IMEM/SPAD/DMA/DBG 间接口）。
+         * 不能只看低 9 位：tiled top 的 AGU lane 表寄存器在 0x420..0x518，
+         * lane 28(0x500)/lane 29(0x508) 的低 9 位正好是 0x100/0x108，
+         * 以前会被这里同时当成 IMEM_SEL/IMEM_DATA 写，把 lane 表项写进
+         * 某个 tile 的 IMEM 一行（LDPC 小层每次装 post 表都会误写，表现为
+         * 个别 tile 某条指令执行异常/丢更新）。 */
+        if (cgra_wr_en && (cgra_wr_addr[16:9] == 8'd0)) begin
           unique case (cgra_wr_addr[8:0])
             9'h100: begin sel_imem_tile <= cgra_wr_data[12:9];
                            sel_imem_bcast<= cgra_wr_data[15];

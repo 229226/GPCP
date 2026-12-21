@@ -14,6 +14,9 @@
 
 #if WL_CGRA_LEAF
 #include "wl_ldpc_cgra.h"
+/* 原地版声明放在这里（不改公共头，避免扰动 emit 签名）：tiled 路径用它
+ * 省掉 4160 字 init 拷贝。 */
+extern int wl_ldpc_decode_cgra_inplace(int32_t *llr, int max_iter, uint8_t *cw);
 #endif
 
 /* 基矩阵与常量必须自洽，防止生成物漂移后静默算错。 */
@@ -405,8 +408,16 @@ int wl_ldpc_decode(int zc, const int32_t *llr, int max_iter, int layered,
      * 其它工作点（Zc=208 重负载、flooding）保留参考实现。
      * 叶核路径的伴随式校验直接读 BG2 移位表，不需要 wl_ldpc_build，
      * 所以把 build 放到叶核分派之后。 */
-    if (zc == WL_LDPC_CGRA_ZC && layered)
+    if (zc == WL_LDPC_CGRA_ZC && layered) {
+#ifdef WL_CGRA_TILED
+        /* tiled：llr 直接作 post 工作区（省 4160 字拷贝）；调用方必须传可写
+         * 的 LLR 缓冲（PHY 的 llr_cb 与基准的 static llr 都可写）。 */
+        return wl_ldpc_decode_cgra_inplace((int32_t *)(uintptr_t)llr,
+                                           max_iter, cw);
+#else
         return wl_ldpc_decode_cgra(llr, max_iter, cw);
+#endif
+    }
 #endif
     if (wl_ldpc_build(zc) != 0)
         return 0;

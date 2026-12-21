@@ -114,7 +114,11 @@ def chain_plan(built, rows_per_bank: int = 512):
         cur += rows
     if any(m not in bases for m in BIG_CHAIN):
         return None
-    total = sum(bases[m][1] for m in BIG_CHAIN)
+    # 链周期 = 各核行数之和 + 每核一次跳转气泡。jmp 在阵列里多花 1 拍
+    # 取指（跳转行本身执行完再取目标行），8 核链 7 条 jmp 加上最后一拍
+    # 排空共需 +len(BIG_CHAIN) 拍；少给会让最后一个核 ap2_c 的尾部指令
+    # （行 325..332，C 块 apply 的 ST）被截断，大层最后一列静默不写回。
+    total = sum(bases[m][1] for m in BIG_CHAIN) + len(BIG_CHAIN)
     start = bases[BIG_CHAIN[0]][0]
     return {"bases": bases, "total": total, "start": start}
 

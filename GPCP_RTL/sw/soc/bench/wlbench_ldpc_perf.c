@@ -1,6 +1,6 @@
 /* GPCP SoC — LDPC 译码（tiled CGRA）性能基准
  *
- * 口径：只跑一次 `wl_ldpc_decode_cgra(llr, 1, cw)`（Zc=80、BG2、1 次迭代、
+ * 口径：只跑一次 `wl_ldpc_decode_cgra_inplace(llr, 1, cw)`（Zc=80、BG2、1 次迭代、
  * 分层 min-sum、42 层全部走 tiled 切片核），不跑整链 smoke。这样
  *   - 硬件性能计数器（perf 0..63）只覆盖 LDPC 译码；
  *   - HAL 统计（-DCGRACC_TILED_STATS）给出搬运字数/次数/CPU 侧耗时；
@@ -24,6 +24,7 @@
 
 #include "wl_ldpc.h"
 #include "wl_ldpc_cgra.h"
+extern int wl_ldpc_decode_cgra_inplace(int32_t *llr, int max_iter, uint8_t *cw);
 #include "cgracc_target.h"
 #include "gpcp_cgra.h"
 
@@ -93,7 +94,7 @@ int main(void)
 #endif
 
     t0 = rdcycle_();
-    it = wl_ldpc_decode_cgra(llr, 1, cw);
+    it = wl_ldpc_decode_cgra_inplace(llr, 1, cw);
     t1 = rdcycle_();
 
     res[0] = t1 - t0;
