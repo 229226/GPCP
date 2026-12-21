@@ -56,6 +56,7 @@ class Kernel:
         self.runs: list[dict] = []       # {row, cycles, bank}
         self.uploads: list[dict] = []    # {spad_word, words}
         self.downloads: list[dict] = []
+        self.prog_b: list[int] = []      # 紧凑微码（每行一条 64-bit 槽；tslice 核）
         self.has_owner_guard = False
         self.has_loaded_bit = False
         self.conflict_idx = None
@@ -89,6 +90,13 @@ def parse_kernels_h(path: str) -> dict[str, Kernel]:
         sym = m.group(1).lower()
         k = out.setdefault(sym, Kernel(sym))
         k.offset = [int(x) for x in re.findall(r"\d+", m.group(2))]
+    # 紧凑微码数组（tslice 核）：prog_b[rows]，每项一行 64-bit 槽（含 jmp 位）。
+    for m in re.finditer(
+            r"(\w+)_prog_b\[\d+\][^=]*=\s*\{(.*?)\};", text, re.S):
+        sym = m.group(1).lower()
+        k = out.setdefault(sym, Kernel(sym))
+        k.prog_b = [int(x.rstrip("uUlL"), 16)
+                    for x in re.findall(r"0x[0-9a-fA-F]+[uUlL]*", m.group(2))]
     return out
 
 
@@ -248,6 +256,46 @@ def parse_stub(path: str, kernels: dict[str, Kernel]) -> list[dict]:
     return chains
 
 
+def _sim_chain_exec_rows(imem: list[int], start_row: int, cycles: int):
+    """按 cgra_top_tiled 的取指时序模拟一次 run，返回实际执行到的 IMEM 行集合。
+
+    与 RTL 一致：start 沿装入 pc=start_row / inst=NOP；busy 期间每拍
+    inst<=imem[pc]，pc<= (inst.jmp ? jtgt : (tile_run ? pc+1 : pc))；
+    cycle_cnt>=cycles 后 busy 落 0。jmp 会多花 1 拍取指（跳转行执行完
+    下一拍才取目标行），所以 N 核链需要 sum(rows)+N 拍，少给会截断末核。
+    """
+    pc = start_row
+    inst = 0
+    tile_run = 0
+    cnt = 0
+    fetched: list[int] = []
+    while True:
+        jmp = (inst >> 34) & 1
+        jt = (inst >> 35) & 0x7FF
+        fetched.append(pc)
+        ni = imem[pc] if 0 <= pc < len(imem) else 0
+        npc = jt if jmp else (pc + 1 if tile_run else pc)
+        tile_run = 1
+        pc = npc
+        inst = ni
+        if cnt >= cycles:
+            break
+        cnt += 1
+    # 某拍取到的指令在下一拍进 ID 执行；最后一拍取到的还没执行。
+    return set(fetched[:-1])
+
+
+def _chain_min_cycles(imem: list[int], start_row: int, member_rows: set[int],
+                      cycles_hint: int) -> int:
+    """求让链内所有成员行都执行到的最小 cycles（按集合包含判断）。"""
+    lo = max(1, cycles_hint - 64)
+    hi = cycles_hint + 64
+    for c in range(lo, hi + 1):
+        if member_rows <= _sim_chain_exec_rows(imem, start_row, c):
+            return c
+    return hi
+
+
 def _dedupe_kernel_events(kernels: dict[str, Kernel]) -> None:
     """同一内核的多个入口（完整桩 + 精简 `*_spad` 直通桩）会各自包含一份
     相同的段装载/run_row 文本；契约校验按“内核占用的 IMEM/运行形状”计，
@@ -326,6 +374,33 @@ def check(kernels: dict[str, Kernel], args,
             errs.append("链桩 %s 起始行 %d 不是首成员 %s 的装载行 %d"
                         % (_f, ch["row"], _members[0],
                            _bases[_members[0]]))
+        # 取指模拟：链里每条成员核的每一行都必须在 cycles 内执行到。
+        # 只校验「cycles >= 成员行数之和」不够——jmp 每跳一次多 1 拍气泡，
+        # 少给会在最后一个核尾部截断指令（2026-12-21 大层链 454 vs 462 的
+        # bug：ap2_c 尾部 8 条 ST 没执行，大层最后一列静默不写回）。
+        if all(m in _bases and kernels[m].prog_b for m in _members):
+            _max_row = max(_bases[m] + kernels[m].rows for m in _members)
+            _imem = [0] * (_max_row + 1)
+            _member_rows: set[int] = set()
+            for m in _members:
+                _b = _bases[m]
+                for i, w in enumerate(kernels[m].prog_b):
+                    if _b + i < len(_imem):
+                        _imem[_b + i] = w
+                        _member_rows.add(_b + i)
+            _need = _chain_min_cycles(_imem, ch["row"], _member_rows, ch["cycles"])
+            _ran = _sim_chain_exec_rows(_imem, ch["row"], ch["cycles"])
+            _miss_rows = []
+            for m in _members:
+                _b = _bases[m]
+                _miss_rows += [(_b + i) for i in range(kernels[m].rows)
+                               if (_b + i) not in _ran]
+            if _miss_rows:
+                errs.append(
+                    "链桩 %s cycles=%d 不足：%d 行未执行（至少需 %d 拍），"
+                    "例如成员 %s 的行 %s"
+                    % (_f, ch["cycles"], len(_miss_rows), _need,
+                       _members[-1], _miss_rows[:8]))
         if _members:
             infos.append("%-18s 链桩：%d 核 %d 拍（首行 %d）"
                          % (_f, len(_members), ch["cycles"], ch["row"]))

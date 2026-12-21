@@ -793,6 +793,9 @@ module gpcp_soc #(
     logic [31:0] dbg_wdata;
     logic [3:0]  sel_spad_tile;
     logic        sel_spad_bank;
+`ifndef SYNTHESIS
+    logic        oow_wr_q;   /* 上一拍是否有外设窗口外的 CGRA 写（断言用） */
+`endif
     logic [5:0]  sel_spad_word;
     logic        sel_spad_bcast;
     logic        sel_spad_inc;    // 0x130 bit14：每次 0x138 写后 local word 自增
@@ -817,6 +820,9 @@ module gpcp_soc #(
         dbg_wdata     <= 32'd0;
         sel_spad_tile <= 4'd0;
         sel_spad_bank <= 1'b0;
+`ifndef SYNTHESIS
+        oow_wr_q      <= 1'b0;
+`endif
         sel_spad_word <= 6'd0;
         sel_spad_bcast<= 1'b0;
         sel_spad_inc  <= 1'b0;
@@ -845,6 +851,15 @@ module gpcp_soc #(
          * 以前会被这里同时当成 IMEM_SEL/IMEM_DATA 写，把 lane 表项写进
          * 某个 tile 的 IMEM 一行（LDPC 小层每次装 post 表都会误写，表现为
          * 个别 tile 某条指令执行异常/丢更新）。 */
+`ifndef SYNTHESIS
+        /* 外设写窗口外（0x200..0x5FF，例如 AGU lane 表 0x500/0x508）的写
+         * 不得触发任何外设写脉冲；旧译码只看低 9 位，会把 lane 28/29 别名成
+         * IMEM_SEL/DATA（0x100/0x108）写坏某 tile 的 IMEM 一行。这里延迟一
+         * 拍检查寄存器写脉冲，防止窗口译码再被放宽。 */
+        oow_wr_q <= cgra_wr_en && (cgra_wr_addr[16:9] != 8'd0);
+        if (oow_wr_q && (t_imem_we || t_spad_we || t_dbg_we))
+          $error("[gpcp_soc] CGRA 外设窗口外写触发了外设写脉冲");
+`endif
         if (cgra_wr_en && (cgra_wr_addr[16:9] == 8'd0)) begin
           unique case (cgra_wr_addr[8:0])
             9'h100: begin sel_imem_tile <= cgra_wr_data[12:9];

@@ -1155,6 +1155,28 @@ module cgra_top_tiled (
 
   assign g_busy = (g_state != G_IDLE);
 
+`ifndef SYNTHESIS
+  /* ---- 仿真断言：三类静默数据损坏的早期拦截 ----
+   * ① AGU 忙时再次 start：CVA6 写缓冲/同地址轮询漏写会让“上一笔未完成就
+   *    发下一笔”，表现为 lane 表/地址错位；RTL 里 start 在忙时被忽略，
+   *    主机侧却以为已启动（旧基线 190 次里 129 次提前返回的根源）。
+   * ② 阵列忙时再次 start：内核未等完就切 bank/重装 SPAD。
+   * ③ PE 与 host/DMA 同拍写同一 bank/字：SPAD 写口 PE 优先，host 写被
+   *    静默丢弃（LDPC 路径应为 0；非 0 说明调度没有错开 bank）。 */
+  always_ff @(posedge clk) begin
+    if (rst_n) begin
+      if (wr_en && (wr_addr == 17'h0520 || wr_addr == 17'h0400) &&
+          wr_data[0] && g_busy)
+        $error("[cgra_top_tiled] AGU start while busy: addr=%h", wr_addr);
+      if (packed_start && busy)
+        $error("[cgra_top_tiled] array start while busy: row=%0d cycles=%0d",
+               start_row_w, wr_data[15:0]);
+      if (|tile_bank_conf)
+        $error("[cgra_top_tiled] SPAD bank conflict: mask=%h", tile_bank_conf);
+    end
+  end
+`endif
+
   // scatter 读地址：SC_R_SET 拍组合给出当前元素的 SPAD word（比原来的
   // “先寄存、下一拍读、再下一拍推 FIFO”少一拍）；其余状态用锁存值。
   // burst scatter：B_AR 拍读 tile 0（AW 同拍），B_W 每拍读下一个 tile 的同一

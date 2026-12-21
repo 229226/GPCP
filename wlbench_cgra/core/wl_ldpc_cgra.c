@@ -682,6 +682,8 @@ static inline WL_AI void wl_agu_run_flags(int dir, uint32_t lane_base,
         ((uint32_t)(dir != 0) << 1) |
         ((uint64_t)lane_base << 6);
     for (i = 0; i < 400000u; i++) {
+        /* 同 wl_agu_run_tm：轮询必须读 start 的同一地址（0x0400），不同
+         * 地址的 load 会越过写缓冲里的 store 提前返回。 */
         uint32_t st = *(volatile uint32_t *)(uintptr_t)
             (CGRA_TARGET_BASE + WL_G_CTRL);
         if ((st & 2u) && !(st & 1u))
