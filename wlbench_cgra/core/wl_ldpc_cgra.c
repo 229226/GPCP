@@ -1016,6 +1016,35 @@ void wl_tiled_test_layer(int L, int32_t *post, int32_t *msg)
     rt_dcache_flush();    /* 调试入口：让调用方 CPU 读到引擎写回的值 */
 }
 
+/* 单层差分测试台（wlbench_ldpc_layers）用的只读描述访问器与小层预热。
+ * 描述表是 static，测试台要按 L 生成参考输入/参考结果，因此开一个窄口子；
+ * 不改动正常解码路径。 */
+int wl_tiled_layer_desc(int L, int *deg, int *lbase, int *cols, int *shs)
+{
+    const wl_tiled_layer_t *t;
+    int i;
+    if (L < 0 || L >= WL_LDPC_CGRA_MB)
+        return -1;
+    t = &g_tiled_layers[L];
+    *deg = t->deg;
+    *lbase = t->lbase;
+    for (i = 0; i < t->deg; i++) {
+        cols[i] = t->col[i];
+        shs[i] = t->sh[i];
+    }
+    return 0;
+}
+
+/* 小层切片核前置：装/检查 ldpc6 的常量与 IMEM（与解码主循环里的
+ * small_ready 预热一致），供单层测试台在跨大层后直接跑小层。
+ * 注意：解码主循环保持内联调用（两次调用不跨函数边界），不经过这里——
+ * 实测走函数调用会让 42 层每层多 ~1 拍，perf 墙钟 97,782 → 97,930。 */
+void wl_tiled_preheat_small(void)
+{
+    wl_tslice_ldpc6_spad();
+    wl_ldpc6_const_both();
+}
+
 
 /* ---- CGRA 硬判决：符号位打包 ----
  * 16 个 tile 并行跑 wl_tslice_signpack（每 tile 一次 96 个 int32 → 24 个

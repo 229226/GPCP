@@ -1241,7 +1241,9 @@ run-wlbench-cgra-chain-smoke: all
 # 微码用 --arch gpcp_4x4_tiled 重新生成（独立 emit 目录 wb_cgra_tiled + tiled HAL）。
 # 判定契约与共享版完全相同（复用 check_wlbench_cgra_chain.py + 变体 golden）。
 .PHONY: run-wlbench-cgra-tiled-smoke
-run-wlbench-cgra-tiled-smoke:
+# 先跑 LDPC 分层差分门（42 层单层 + 整解码 2 迭代）：它是 LDPC/流水/常量改动的
+# 最小正确性门，失败时不必再等 6 分钟的整链 smoke。
+run-wlbench-cgra-tiled-smoke: run-wlbench-ldpc-layers
 	@# 独立 OBJ 目录构建 CGRA_TILED=1 的 SoC 模型，不覆盖共享 Vgpcp_soc。
 	env -u LD_LIBRARY_PATH $(MAKE) all CGRA_TILED=1 OBJ=$(WCC_TILED_OBJ)
 	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
@@ -1262,6 +1264,21 @@ run-wlbench-cgra-tiled-smoke:
 	@echo "--- CGRA 利用率（tiled 阵列）---"
 	python3 $(ROOT)/tools/checks/cgra_util_chain.py \
 	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_tiled_dump.txt
+
+# ---- LDPC 分层差分门（42 层单层 + 整解码 2 迭代）：改 LDPC/流水/常量前先跑 ----
+.PHONY: run-wlbench-ldpc-layers
+run-wlbench-ldpc-layers:
+	env -u LD_LIBRARY_PATH $(MAKE) all CGRA_TILED=1 OBJ=$(WCC_TILED_OBJ)
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_ldpc_layers WCC_TILED=1 WL_BSS_CLEAR=0 \
+	    wlbench_ldpc_layers
+	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	    --load $(ROOT)/build/sw_ldpc_layers/wlbench_ldpc_layers.bin@0x80000000 \
+	    --results 0x81E00000 --nwords 16 \
+	    --max-cycles 30000000 \
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_ldpc_layers_dump.txt
+	python3 $(ROOT)/tools/checks/check_ldpc_layers.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_ldpc_layers_dump.txt
 
 # ---- LDPC 译码（tiled CGRA）性能基准：单次 decode 1 iter，采集全量计数器 ----
 .PHONY: run-wlbench-ldpc-perf

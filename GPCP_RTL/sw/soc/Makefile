@@ -1385,3 +1385,26 @@ $(LDPC_PROF_BIN): $(LDPC_PROF_ELF)
 
 .PHONY: wlbench_ldpc_prof
 wlbench_ldpc_prof: $(LDPC_PROF_BIN)
+
+# ---- LDPC 分层差分门（42 层单层 + 整解码 2 迭代；wlbench_ldpc_layers.c）----
+# 覆盖首迭代 zero_msg=1 掩盖的非零 msg 路径：单层与 host 金版逐字比 post/msg，
+# 整解码与 host 金版 42 层调度逐字比 post/cw/迭代数（混合 LLR，同 perf 源）。
+LDPC_LAY_OBJ := $(BUILD)/wlbench_ldpc_layers.o
+LDPC_LAY_ELF := $(BUILD)/wlbench_ldpc_layers.elf
+LDPC_LAY_BIN := $(BUILD)/wlbench_ldpc_layers.bin
+
+$(LDPC_LAY_OBJ): $(BENCH)/wlbench_ldpc_layers.c $(WCC_FLAGS_STAMP)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) -c $< -o $@
+
+$(LDPC_LAY_ELF): start.S link_wlbench.ld $(LDPC_LAY_OBJ) $(WCC_CHAIN_OBJ) \
+                 $(WCC_STUB_OBJ) $(WCC_RUNTIME_OBJ) $(BUILD)/wl_fast_zero.o
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(LDFLAGS_WB) start.S \
+	    $(LDPC_LAY_OBJ) $(WCC_CHAIN_OBJ) $(WCC_STUB_OBJ) \
+	    $(WCC_RUNTIME_OBJ) $(BUILD)/wl_fast_zero.o -o $@
+
+$(LDPC_LAY_BIN): $(LDPC_LAY_ELF)
+	env -u LD_LIBRARY_PATH $(OBJCOPY) -O binary $< $@
+	@ls -l $@
+
+.PHONY: wlbench_ldpc_layers
+wlbench_ldpc_layers: $(LDPC_LAY_BIN)
