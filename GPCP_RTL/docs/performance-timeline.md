@@ -863,3 +863,67 @@ CPU 4,065,440 拍 vs 148,226 = **27.43× 同频** / **36.8× 时间**。
   9,057,290 拍）；tiled smoke **296/296 逐字一致** + 19 核契约 PASS、
   stub_err=0/sat=0（6,816,919 拍）；conformance 8 passed/0 failed/4 skipped；
   cgracc pytest 11 failed（既有基线）+ 215 passed + 98 subtests。
+
+
+## 2026-12-22：大层双 bank 流水 + scatter B/AW 重叠 + signpack dpair burst 上传（87.8k → 78.5k，155.6 µs，-10.9%）
+
+**1) 大层双 bank 流水 + post 表自动步进（kernel 19,347→13,956，AGU load 6,224→4,811）**
+- **RTL `cgra_top_tiled`**：`0x0528` 增加 bit1 `pe_flip32` 模式——`pe_bank_flip`
+  只作用于 SPAD 逻辑地址 0..31（大层数据区），>=32 的常量池不随 bank 翻转；
+  小层仍用旧全范围模式（bit1=0）。
+- **数据区压缩**：大层每 c 数据由 A[0..10]/B[40..50]/C[64..70] 压缩到
+  0..28（A 0..10、B 11..21、C 22..28），`tiled_big.py` 新增 `_data_reloc`
+  重写 8 个核微码的 LD/ST 数据地址；`gen_ldpc_lanes.py` 同步改 big post/msg
+  的 dst。常量池 `CONST_RELOC` 改到 32..59 与 96..109（避开双 bank 数据区
+  0..28 / 64..92，且 >=32 不受 flip32 影响）。
+- **软件**：大层 lane 布局改为 0..9 post gather、10..19 msg、20..29 post
+  scatter，post 两张表都装 c=0、run 带 CTRL[14] 自动 +16 mod 80 步进（去掉
+  每 c 重装 10 条 + fence）；5 个 c 在双 bank 上异步流水（与内核 K(c) 在
+  另一 bank 上先 S(c-1) 再 G(c+1)，内核用 0x0004 row_start/row_wait 异步），
+  首个大层 c=0 仍走同步桩兼作常量/IMEM 预热与当次计算。zero_msg 迭代的
+  msg scatter 临时换真 msg 表写完再换回（修复 2 迭代路径）。
+- **结果**：profile kernel 19,347→13,956（-5,391）、AGU load 6,224→4,811
+  （-1,413）。
+
+**2) AGU burst scatter B 响应与下一 AW 重叠（scatter 17,756→17,041，-715）**
+- **RTL `gpcp_soc`**：`cg_awready` 在 `A_B` 拍且 B 握手（`cg_bvalid&&cg_bready`）
+  时也开放；`A_B` 同拍若收到 AW 则直接锁存新参数进 `A_WR`，否则回 `A_IDLE`。
+- **RTL `cgra_top_tiled`**：B_B 等 B 的同一拍用组合 next 信号（`g_ovl_*`）
+  提前给下一笔 AW——同 lane 跨 mod 第二段（ti=bend+1）或下一非 const lane
+  （ti=0）；AWADDR/AWLEN 走 mux；B+AW 同拍握手成功则 B_B 直接进 B_W 并
+  同步装载下一 lane/段寄存器、tl/th 与 SPAD 读地址预取（`g_rd_word_c` 提前
+  一拍给 `g_ovl_dword0`）；const 后继/末 lane 走原 B_B 路径。
+
+**3) signpack 上传 dpair burst（硬判决+flush 9,141→6,496，-2,645）**
+- **RTL**：AGU 新增 CTRL[2]（`g_dpair_q`）burst gather 模式：每 lane 一个
+  64 元素块，AR 32×64-bit beat；beat j 把低/高 32 位写到同一 tile
+  （tile=j>>1）的 bank0/bank1 同一 word（word 基址每 2 拍 +1，`g_dpair_word`
+  = dst_off + beat[0]），一次写双 bank（SPAD 写口按双 bank 分别使能），
+  32 拍搬 64 字（2 字/拍）。
+- **编译/布局**：`tiled_big.py` 新增 signpack 地址重定位 `_spk_addr`：旧
+  4i+b → b0 bank0 word2i（兼输出字）、b1 bank1 word2i、b2 bank0 word2i+1、
+  b3 bank1 word2i+1；常量池 96..109 迁到 112..125（`SIGNPACK_CONST_BASE`，
+  hostgen 布局同步覆盖）。数据占 bank0/bank1 words0..47。
+- **软件**：lane 表每 lane 对应 1 个 block（src_off=64l、dst_off=2l），
+  pass 内一次 dpair run 上传（3 pass 共 3 次 run vs 原 9 次）；输出 scatter
+  lane 的 dst_off 改 2l；常量池手动上传改 112。
+
+**综合/STA（nangate45, 2ns, PERF_DISABLE）**：cells 204,610→**211,078**；
+面积 316,739.5→**323,081.7 µm²**（+2.00%）；WNS +0.0099→**+0.0187 ns**；
+OpenSTA fmax 502.49→**504.71 MHz**（+0.44%）。
+
+**结果**：
+- perf（rdcycle 墙钟）：87,783 → **78,521 拍**（**-9,262，-10.55%**），
+  stub_err=0、exit 0x600D、迭代数 1；仿真总周期 1,406,801→1,344,583。
+- profile（total 92,395→82,261）：层内 host 8,648；AGU load 4,811；
+  gather 25,618；kernel 13,956；scatter 17,041；硬判决+flush 6,496。
+- 按主指标时间：174.7 → **155.6 µs**（**-10.9%**）；相对 97.8k/193.6 µs
+  基线 **-19.6%**；同平台加速比 CPU 4,065,440 拍 vs 78,521 拍 =
+  **51.78× 同频** / **68.9× 时间**（10.72 vs 0.156 ms）。
+- 验证：分层差分门 PASS（42/42 层 + 1/2/1 迭代 post/cw 0 diff，
+  9,021,175 拍）；tiled smoke **296/296 逐字一致** + 19 核契约 PASS、
+  stub_err=0/sat=0（6,808,064 拍）；conformance 8 passed/0 failed/4 skipped；
+  cgracc pytest 11 failed（既有基线）+ 215 passed + 98 subtests。
+- 坑：大层双 bank 流水后 zero_msg 迭代 msg scatter 必须把 msg 表从
+  const-0 广播表换回真表再写回（原同步实现自带 swap，重写时漏掉导致
+  2 迭代解码 post 全错；差分门立即定位）。

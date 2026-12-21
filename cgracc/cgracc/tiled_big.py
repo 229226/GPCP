@@ -37,20 +37,60 @@ BIG_CHAIN = [
 ]
 CHAIN_NAME = "wl_tslice_ldpcbig"
 
-# 每内核常量池的新基址（flat SPAD word，bank1 空闲区；总长 42 字，80..121）。
+# 每内核常量池的新基址（flat SPAD word）。大层双 bank 流水布局：
+#   逻辑数据区压缩到 0..28（A 0..10 / B 11..21 / C 22..28），PE 端
+#   pe_flip32 模式下整个数据区随 pe_bank_flip 在物理 bank0 0..28 与
+#   bank1 64..92 间切换；常量区必须避开这两段且地址 >=32（不参与 flip）：
+#   32..59 与 96..109（96..109 与 signpack 常量区重叠，靠 signpack 后
+#   清 const 位图、下一迭代大层首层重新上传保证）。
+#   总长 42 字。
 CONST_RELOC = {
-    "wl_tslice_ldpcst4": 80,
-    "wl_tslice_ldpcap4": 86,
-    "wl_tslice_ldpcst4_b": 92,
-    "wl_tslice_ldpcap4_b": 98,
-    "wl_tslice_ldpcmerge_ab": 104,
-    "wl_tslice_ldpcst2_c": 108,
-    "wl_tslice_ldpcap2_c": 112,
-    "wl_tslice_ldpcmerge_abc": 118,
+    "wl_tslice_ldpcst4": 32,      # 6 -> 32..37
+    "wl_tslice_ldpcap4": 38,      # 6 -> 38..43
+    "wl_tslice_ldpcst4_b": 44,    # 6 -> 44..49
+    "wl_tslice_ldpcap4_b": 50,    # 6 -> 50..55
+    "wl_tslice_ldpcmerge_ab": 56, # 4 -> 56..59
+    "wl_tslice_ldpcmerge_abc": 96,# 4 -> 96..99
+    "wl_tslice_ldpcst2_c": 100,   # 4 -> 100..103
+    "wl_tslice_ldpcap2_c": 104,   # 6 -> 104..109
 }
+
+
+def _data_reloc(old: int):
+    """大层数据区重排：原 A 0..10 / B 40..50 / C 64..70 → 紧凑 0..28。"""
+    if 0 <= old <= 10:
+        return old
+    if 40 <= old <= 50:
+        return old - 29
+    if 64 <= old <= 70:
+        return old - 42
+    return None
 
 # 参与常量常驻位图（互不冲突）的切片核。
 WHITELIST = set(BIG_CHAIN) | {"wl_tslice_ldpc6"}
+
+# signpack 的输入改用 dpair burst gather 布局（见 _spk_addr）：
+#   每个 4 元素组旧地址 4i+b -> b0: bank0 word 2i（兼输出字）、b1: bank1 word 2i、
+#   b2: bank0 word 2i+1、b3: bank1 word 2i+1（bank1 即 +64）。
+# 数据占 bank0 words0..47 + bank1 words0..47（物理 0..47 / 64..111），原常量池
+# 96..109 与数据冲突，迁到 112..125（bank1 words48..61）。
+SIGNPACK_CONST_BASE = 112
+
+
+def _spk_addr(old: int):
+    """signpack 地址重定位：数据 0..95 -> 双 bank 布局；常量 96..109 -> +16。"""
+    if 0 <= old <= 95:
+        i, b = divmod(old, 4)
+        if b == 0:
+            return 2 * i
+        if b == 1:
+            return 64 + 2 * i
+        if b == 2:
+            return 2 * i + 1
+        return 64 + 2 * i + 1
+    if 96 <= old <= 109:
+        return old + 16
+    return None
 
 _OP_LD = 0xE
 _OP_ST = 0xF
@@ -123,7 +163,7 @@ def chain_plan(built, rows_per_bank: int = 512):
     return {"bases": bases, "total": total, "start": start}
 
 
-def _patch_prog_block(body: str, units: int, reloc, patches):
+def _patch_prog_block(body: str, units: int, reloc, patches, addr_fn=None):
     """改写一个 <sym>_prog 数组块里的 40-bit 字。
 
     reloc: {old_addr: new_addr} 直接寻址 LD/ST 的 imm 改写；
@@ -141,14 +181,21 @@ def _patch_prog_block(body: str, units: int, reloc, patches):
             if words[base + c] != row0:
                 raise RuntimeError("prog 第 %d 行各 PE 槽不一致，无法安全改写" % ri)
         w = row0
-        if reloc:
-            op = (w >> 30) & 0xF
-            imm = w & 0xFFFF
-            # 只改直接寻址的 LD/ST：地址位 [10:0]，高位 [15:11] 无修饰位
-            if op in (_OP_LD, _OP_ST) and (imm & 0x7800) == 0:
-                a = imm & 0x7FF
-                if a in reloc:
-                    w = (w & ~0xFFFF) | (imm - a + reloc[a])
+        op = (w >> 30) & 0xF
+        imm = w & 0xFFFF
+        if op in (_OP_LD, _OP_ST) and (imm & 0x7800) == 0:
+            a = imm & 0x7FF
+            new_a = None
+            if addr_fn is not None:
+                new_a = addr_fn(a)
+            elif reloc and a in reloc:
+                new_a = reloc[a]
+            else:
+                nd = _data_reloc(a)
+                if nd is not None:
+                    new_a = nd
+            if new_a is not None and new_a != a:
+                w = (w & ~0xFFFF) | (imm - a + new_a)
         if ri in patches:
             tgt = patches[ri]
             if tgt & ~0x7FF:
@@ -220,5 +267,20 @@ def patch_kernels_h(text: str, built, chain: bool = True):
                 nxt = BIG_CHAIN[idx + 1]
                 patches[nrows - 1] = bases[nxt][0]
         new_body = _patch_prog_block(body, units, reloc, patches)
+        text = text[:m_prog.start(2)] + new_body + text[m_prog.end(2):]
+    # signpack：输入数据双 bank 重排 + 常量池迁到 112..125。
+    if "wl_tslice_signpack" in by_name:
+        sym = "wl_tslice_signpack"
+        m_pes = re.search(r"#define\s+%s_PES\s+(\d+)" % sym.upper(), text)
+        if not m_pes:
+            raise RuntimeError("tiled_big: 找不到 signpack_PES")
+        units = int(m_pes.group(1))
+        m_prog = re.search(
+            r"(static const uint64_t %s_prog\[\d+\][^=]*= \{\n)(.*?)(\n\};)"
+            % re.escape(sym), text, re.S)
+        if not m_prog:
+            raise RuntimeError("tiled_big: 找不到 signpack_prog")
+        new_body = _patch_prog_block(m_prog.group(2), units, {}, {},
+                                     addr_fn=_spk_addr)
         text = text[:m_prog.start(2)] + new_body + text[m_prog.end(2):]
     return text

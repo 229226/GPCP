@@ -410,6 +410,8 @@ module cgra_top_tiled (
   logic        host_dma_bank;
   logic [5:0]  host_dma_word;
   logic [31:0] host_dma_data;
+  logic        g_dpair_we;      // burst gather dpair：一拍写同一 tile 的双 bank
+  logic [5:0]  g_dpair_word;
   wire         g_const_bcast;   // AGU const gather：同一 (bank,word) 写全部 16 tile
 
   // DMA write port into the per-tile IMEMs (RAM -> IMEM program load).
@@ -437,6 +439,7 @@ module cgra_top_tiled (
     dbg_we_oh  = 16'd0;
     dma_imem_we_oh = 16'd0;
     if (g_const_bcast) dma_we_oh = 16'hFFFF;   // AGU 常量 gather：16 tile 同写
+    else if (g_dpair_we) dma_we_oh[g_dp_beat_q[4:1]] = 1'b1;
     else if (g_burst_pair) begin
       if (g_tl_valid) dma_we_oh[g_tl_q[3:0]] = 1'b1;
       if (g_th_valid) dma_we_oh[g_th_q[3:0]] = 1'b1;
@@ -681,8 +684,10 @@ module cgra_top_tiled (
   // The skid buffer holds DATA only; the destination index advances separately
   // in dma_wr_word_q so each drained word lands in the next SPAD slot.
   assign host_dma_tile = g_wr_en ? g_dword[10:7] : dma_wr_word_q[10:7];
-  assign host_dma_bank = g_wr_en ? g_dword[6]    : dma_wr_word_q[6];
-  assign host_dma_word = g_wr_en ? g_dword[5:0]  : dma_wr_word_q[5:0];
+  assign host_dma_bank = g_wr_en ? (g_dpair_q ? 1'b0 : g_dword[6])
+                                 : dma_wr_word_q[6];
+  assign host_dma_word = g_wr_en ? (g_dpair_q ? g_dpair_word : g_dword[5:0])
+                                 : dma_wr_word_q[5:0];
   assign host_dma_data = g_wr_en ? g_wdata       : skid_mem[skid_rd[2:0]];
   /* 64-bit beat 的高 32 位（pair 模式下写到 th tile）。 */
   wire [31:0] host_dma_data_hi = g_burst_pair ? m_axi_rdata[63:32] : 32'd0;
@@ -999,12 +1004,15 @@ module cgra_top_tiled (
       g_tstep_r <= 16'd1; g_mod_r <= 16'd0;
       g_dstbase_q <= 16'd0;
       pe_bank_flip <= 1'b0;
+      pe_flip32 <= 1'b0;
       for (gwi = 0; gwi < 32; gwi++)
         g_lane[gwi] <= 64'd0;
     end else begin
       if (wr_en) begin
-        if (wr_addr == 17'h0528)
+        if (wr_addr == 17'h0528) begin
           pe_bank_flip <= wr_data[0];
+          pe_flip32    <= wr_data[1];
+        end
         if (wr_addr == 17'h0404) g_src_q <= wr_data[31:0];
         else if (wr_addr == 17'h0400 || wr_addr == 17'h0520) begin
           /* 64 位 start（gather_run_lb）：高 32 位携带本次 SRC 与低半不同才
@@ -1058,8 +1066,13 @@ module cgra_top_tiled (
    *（bank 选择），host/AGU/DMA 端口仍用物理地址（dstbase bit6）。用于小层
    * c 迭代 SPAD 双缓冲：kernel 逻辑地址 0..63 交替映射到 bank0/bank1。 */
   logic        pe_bank_flip;
+  /* 0x0528 bit1：flip32 模式——pe_bank_flip 只作用于地址 0..31（大层双 bank
+   * 数据区），>=32 的常量池地址不随 bank 翻转。0 保持旧的全范围（小层）。 */
+  logic        pe_flip32;
   logic        g_bcast_q;  /* CTRL[12]：const gather 16-tile 广播写 */
   logic        g_burst_q;  /* CTRL[13]：post gather 按 lane 做 16-beat AXI burst */
+  logic        g_dpair_q;  /* CTRL[2]：burst gather 64-bit beat 写同 tile 双 bank */
+  logic [5:0]  g_dp_beat_q;/* dpair beat 计数（0..31；tile=beat[4:1], word+beat[0]） */
   logic [4:0]  g_bend_q;   /* burst 当前段最后一个 tile 索引（跨 mod 分段时 <15） */
   logic        g_seg2_q;   /* burst 当前 lane 还有第二段（跨 mod 回绕段） */
   logic [5:0]  g_tl_q;     /* 当前 64-bit beat 低字所属 tile（16=无效） */
@@ -1128,6 +1141,41 @@ module cgra_top_tiled (
   wire [31:0] g_nsaddr = {g_nsword[29:0], 2'b00};
   wire        g_nconst = g_lane_n[31];
 
+  // ---- burst scatter B 响应与下一 AW 重叠 ----
+  // B_B 等 B 的同一拍提前给下一笔 AW（同 lane 第二段，或下一非 const lane）；
+  // SoC slave 在 B 握手同拍接受并锁存该 AW（直接 A_B->A_WR），AGU 同步进 B_W，
+  // 省掉 lane/段之间的一拍 AW 空转。地址/拍数全部用组合 next 信号算：
+  //   seg2：同一 lane，ti'=bend+1（第二段无 wrap、bend=15）；
+  //   lane：下一 lane 取自 g_lane_n，ti'=0。
+  wire        g_ovl_seg2 = g_seg2_q;
+  wire        g_ovl_lane = !g_seg2_q && !g_li_end && !g_nconst;
+  wire        g_ovl_ok   = g_ovl_seg2 || g_ovl_lane;
+  wire [4:0]  g_ovl_ti   = g_ovl_seg2 ? (g_bend_q + 5'd1) : 5'd0;
+  wire [15:0] g_ovl_shift = g_ovl_lane ? g_lane_n[47:32] : g_lane_q[47:32];
+  wire [15:0] g_ovl_soff  = g_ovl_lane ? g_lane_n[15:0]  : g_lane_q[15:0];
+  wire [31:0] g_ovl_row0 = {{28{1'b0}}, g_ovl_ti} * {{16'd0, g_tstep_r}}
+                         + {16'd0, g_ovl_shift};
+  wire [31:0] g_ovl_row1 = (g_mod_r == 16'd0 || g_ovl_row0 < g_mval) ? g_ovl_row0 :
+                           ((g_ovl_row0 - g_mval) < g_mval) ? (g_ovl_row0 - g_mval)
+                                                             : (g_ovl_row0 - 2 * g_mval);
+  wire [31:0] g_ovl_sword = (g_src_q >> 2) + {16'd0, g_ovl_soff} + g_ovl_row1;
+  wire        g_ovl_p0   = g_ovl_sword[0];
+  wire [16:0] g_ovl_bshift = {1'b0, g_ovl_shift};
+  wire [16:0] g_ovl_bbound_w = {1'b0, g_mod_r} - g_ovl_bshift;
+  wire        g_ovl_bwrap = (g_mod_r >= 16'd16) &&
+                            (g_ovl_bshift + 17'd16 > {1'b0, g_mod_r});
+  wire [4:0]  g_ovl_bend_init = g_ovl_bwrap ? (g_ovl_bbound_w[4:0] - 5'd1)
+                                            : 5'd15;
+  wire [4:0]  g_ovl_t1c  = (g_ovl_ti == 5'd0) ? g_ovl_bend_init : 5'd15;
+  wire [5:0]  g_ovl_lenc = ({1'b0, g_ovl_t1c} - {1'b0, g_ovl_ti}
+                           + {5'd0, g_ovl_p0}) >> 1;
+  wire [7:0]  g_ovl_barlen = {4'd0, g_ovl_lenc[3:0]};
+  wire [15:0] g_ovl_dword0 = {16'd0, g_dstbase_q} +
+                             {16'd0, g_lane_n[63:48]};
+  wire [5:0]  g_ovl_tl_next = g_ovl_p0 ? 6'd16 : {1'b0, g_ovl_ti};
+  wire [5:0]  g_ovl_th_next = g_ovl_p0 ? {1'b0, g_ovl_ti}
+                                       : ({1'b0, g_ovl_ti} + 6'd1);
+
   // 流水化搬运引擎：
   //   gather：非 const 元素 1 拍/元素（当前 R 与下一元素 AR 重叠，AR 预取在
   //           SoC AXI slave 的 1 项读地址队列里）；const 1 拍；
@@ -1169,6 +1217,11 @@ module cgra_top_tiled (
   logic        g_busy;
 
   assign g_busy = (g_state != G_IDLE);
+  wire        g_sb_early = (g_state == G_BURST) && g_dir_q &&
+                           (g_bstate == B_B) && g_ovl_ok;
+  assign g_dpair_we = (g_state == G_BURST) && !g_dir_q &&
+                      (g_bstate == B_R) && m_axi_rvalid && g_dpair_q;
+  assign g_dpair_word = g_dword[5:0] + {5'd0, g_dp_beat_q[0]};
 
   /* 当前 run 在本拍结束（与状态机里所有 g_done_q<=1 的分支一一对应）。
    * 与 g_step_q 相与后作为 lane 表 shift 自动步进的写使能。 */
@@ -1179,6 +1232,8 @@ module cgra_top_tiled (
        g_is_const && g_li_end) ||
       ((g_state == G_BURST) && !g_dir_q && (g_bstate == B_R) &&
        m_axi_rvalid && g_lastbeat && !g_seg2_q && g_li_end) ||
+      ((g_state == G_BURST) && !g_dir_q && (g_bstate == B_R) &&
+       m_axi_rvalid && g_dpair_q && (g_dp_beat_q == 6'd31) && g_li_end) ||
       ((g_state == G_BURST) && g_dir_q && (g_bstate == B_AR) &&
        g_is_const && g_li_end) ||
       ((g_state == G_BURST) && g_dir_q && (g_bstate == B_B) &&
@@ -1225,7 +1280,9 @@ module cgra_top_tiled (
                             : (g_sburst_rd && (g_bstate == B_AR) &&
                                (g_ti_q == 5'd0))
                               ? g_dword0[11:0]
-                              : g_rd_word_q;
+                              : (g_sb_early && !g_ovl_seg2)
+                                ? g_ovl_dword0[11:0]
+                                : g_rd_word_q;
   assign dma_rd_word = g_busy ? g_rd_word_c : dma_rd_addr_q;
   // burst scatter 的 SPAD 读数据是 bank 寄存输出：本拍的数据属于上一拍给出的
   // 地址（g_rd_word_q），而 dma_rd_word 已推进到下一个 tile。用锁存字做 tile/
@@ -1250,9 +1307,10 @@ module cgra_top_tiled (
                       (g_is_const || (g_gphase && m_axi_rvalid))) ||
                      g_burst_const ||
                      ((g_state == G_BURST) && (g_bstate == B_R) && m_axi_rvalid);
-  /* burst gather 的 64-bit R beat：一次写两个相邻 tile（tl 低字、th 高字）。 */
+  /* burst gather 的 64-bit R beat：一次写两个相邻 tile（tl 低字、th 高字）。
+   * dpair 模式（signpack 上传）：低/高字写到同一 tile 的 bank0/bank1 同 word。 */
   wire g_burst_pair = (g_state == G_BURST) && !g_dir_q &&
-                      (g_bstate == B_R) && m_axi_rvalid;
+                      (g_bstate == B_R) && m_axi_rvalid && !g_dpair_q;
   assign g_const_bcast = (g_state == G_BURST) ? g_burst_const
                                               : (g_wr_en && g_bcast_run);
   assign g_arvalid = (g_state == G_GATH) && !g_gphase && !g_is_const;
@@ -1263,7 +1321,8 @@ module cgra_top_tiled (
   // burst scatter：每 lane 一次 16-beat AW（awsize=2），W beat 数据来自 SPAD
   // 读侧流水（B_W 每拍发一拍、同时读下一 tile），最后等 B。
   wire g_sburst_awvalid = (g_state == G_BURST) && g_dir_q &&
-                          (g_bstate == B_AR) && !g_is_const;
+                          (((g_bstate == B_AR) && !g_is_const) ||
+                           ((g_bstate == B_B) && g_ovl_ok));
   wire g_sburst_wvalid  = (g_state == G_BURST) && g_dir_q && (g_bstate == B_W);
   wire g_sburst_bready  = (g_state == G_BURST) && g_dir_q && (g_bstate == B_B);
   // 当前元素在等 R 时，提前给下一个非 const 元素发 AR（1 项读地址队列在
@@ -1290,7 +1349,7 @@ module cgra_top_tiled (
       g_lend_q <= 6'd0; g_tend_q <= 5'd0;
       g_lane_q <= 64'd0; g_lane_n <= 64'd0;
       g_dir_q <= 1'b0; g_bcast_q <= 1'b0; g_burst_q <= 1'b0;
-      g_step_q <= 1'b0;
+      g_step_q <= 1'b0; g_dpair_q <= 1'b0; g_dp_beat_q <= 6'd0;
       g_bend_q <= 5'd15; g_seg2_q <= 1'b0;
       g_tl_q <= 6'd16; g_th_q <= 6'd16; g_t1_q <= 5'd15;
       g_done_q <= 1'b0; g_rd_word_q <= 12'd0;
@@ -1320,6 +1379,8 @@ module cgra_top_tiled (
         g_bcast_q <= wr_data[12];
         g_burst_q <= wr_data[13];
         g_step_q  <= wr_data[14];
+        g_dpair_q <= wr_data[2];
+        g_dp_beat_q <= 6'd0;
         g_gphase <= 1'b0;
         g_pf_valid <= 1'b0;
         if (wr_data[1] && !wr_data[13]) begin
@@ -1385,37 +1446,72 @@ module cgra_top_tiled (
         // 依次写对应 tile 的同一 dst word（tdst=128）；const lane 在 B_AR 拍广播写。
         case (g_bstate)
           B_AR: begin
-            if (g_ti_q == 5'd0) begin
-              g_bend_q <= g_bend_init;
-              g_seg2_q <= g_bwrap;
-            end else begin
-              g_bend_q <= 5'd15;
-              g_seg2_q <= 1'b0;
-            end
-            g_t1_q <= g_t1c;
-            if (g_p0) begin
-              g_tl_q <= 6'd16;
-              g_th_q <= {1'b0, g_ti_q};
-            end else begin
-              g_tl_q <= {1'b0, g_ti_q};
-              g_th_q <= {1'b0, g_ti_q} + 6'd1;
-            end
-            if (g_is_const) begin
-              if (g_li_end) begin
-                g_state  <= G_IDLE;
-                g_done_q <= 1'b1;
-              end else begin
-                g_lane_q <= g_lane_n;
-                g_lane_n <= g_lane[g_li_next2];
-                g_li_q   <= g_li_q + 6'd1;
-                g_ti_q   <= 5'd0;
+            if (g_dpair_q) begin
+              g_dp_beat_q <= 6'd0;
+              if (g_is_const) begin
+                if (g_li_end) begin
+                  g_state  <= G_IDLE;
+                  g_done_q <= 1'b1;
+                end else begin
+                  g_lane_q <= g_lane_n;
+                  g_lane_n <= g_lane[g_li_next2];
+                  g_li_q   <= g_li_q + 6'd1;
+                  g_ti_q   <= 5'd0;
+                end
+              end else if (m_axi_arready) begin
+                g_bstate <= B_R;
               end
-            end else if (m_axi_arready) begin
-              g_bstate <= B_R;
+            end else begin
+              if (g_ti_q == 5'd0) begin
+                g_bend_q <= g_bend_init;
+                g_seg2_q <= g_bwrap;
+              end else begin
+                g_bend_q <= 5'd15;
+                g_seg2_q <= 1'b0;
+              end
+              g_t1_q <= g_t1c;
+              if (g_p0) begin
+                g_tl_q <= 6'd16;
+                g_th_q <= {1'b0, g_ti_q};
+              end else begin
+                g_tl_q <= {1'b0, g_ti_q};
+                g_th_q <= {1'b0, g_ti_q} + 6'd1;
+              end
+              if (g_is_const) begin
+                if (g_li_end) begin
+                  g_state  <= G_IDLE;
+                  g_done_q <= 1'b1;
+                end else begin
+                  g_lane_q <= g_lane_n;
+                  g_lane_n <= g_lane[g_li_next2];
+                  g_li_q   <= g_li_q + 6'd1;
+                  g_ti_q   <= 5'd0;
+                end
+              end else if (m_axi_arready) begin
+                g_bstate <= B_R;
+              end
             end
           end
           B_R: begin
-            if (m_axi_rvalid) begin
+            if (g_dpair_q) begin
+              if (m_axi_rvalid) begin
+                if (g_dp_beat_q == 6'd31) begin
+                  if (g_li_end) begin
+                    g_state  <= G_IDLE;
+                    g_done_q <= 1'b1;
+                  end else begin
+                    g_lane_q <= g_lane_n;
+                    g_lane_n <= g_lane[g_li_next2];
+                    g_li_q   <= g_li_q + 6'd1;
+                    g_ti_q   <= 5'd0;
+                    g_dp_beat_q <= 6'd0;
+                    g_bstate <= B_AR;
+                  end
+                end else begin
+                  g_dp_beat_q <= g_dp_beat_q + 6'd1;
+                end
+              end
+            end else if (m_axi_rvalid) begin
               if (g_lastbeat) begin
                 if (g_seg2_q) begin
                   g_ti_q   <= g_bend_q + 5'd1;
@@ -1492,7 +1588,30 @@ module cgra_top_tiled (
           end
           B_B: begin
             if (m_axi_bvalid) begin
-              if (g_seg2_q) begin
+              if (g_sb_early && m_axi_awready) begin
+                /* B 握手同拍提前 AW 也握手：直接进下一笔的 B_W */
+                if (g_ovl_seg2) begin
+                  g_ti_q   <= g_ovl_ti;
+                  g_bend_q <= 5'd15;
+                  g_seg2_q <= 1'b0;
+                  g_t1_q   <= 5'd15;
+                  g_tl_q   <= g_ovl_tl_next;
+                  g_th_q   <= g_ovl_th_next;
+                  g_bstate <= B_W;
+                end else begin
+                  g_lane_q <= g_lane_n;
+                  g_lane_n <= g_lane[g_li_next2];
+                  g_li_q   <= g_li_q + 6'd1;
+                  g_ti_q   <= 5'd0;
+                  g_bend_q <= g_ovl_bend_init;
+                  g_seg2_q <= g_ovl_bwrap;
+                  g_t1_q   <= g_ovl_t1c;
+                  g_tl_q   <= g_ovl_tl_next;
+                  g_th_q   <= g_ovl_th_next;
+                  g_rd_word_q <= g_ovl_dword0[11:0];
+                  g_bstate <= B_W;
+                end
+              end else if (g_seg2_q) begin
                 g_ti_q   <= g_bend_q + 5'd1;
                 g_bstate <= B_AR;
               end else if (g_li_end) begin
@@ -1621,15 +1740,21 @@ module cgra_top_tiled (
                                      ? {g_sword[29:1], 3'b000} : g_saddr)
                                 : dma_araddr;
   assign m_axi_arsize  = (g_busy && (g_state == G_BURST)) ? 3'b011 : AX_SIZE;
-  assign m_axi_arlen   = g_busy ? ((g_state == G_BURST) ? g_barlen : 8'd0)
+  assign m_axi_arlen   = g_busy ? ((g_state == G_BURST)
+                                    ? (g_dpair_q ? 8'd31 : g_barlen) : 8'd0)
                                 : dma_arlen;
   wire g_sb = g_busy && (g_state == G_BURST) && g_dir_q;   /* burst scatter */
   assign m_axi_awvalid = g_busy ? (g_sb ? g_sburst_awvalid : g_awvalid) : dma_awvalid;
-  assign m_axi_awaddr  = g_busy ? (g_sb ? {g_sword[29:1], 3'b000}
-                                        : {g_awaddr_q[31:3], 3'b000})
+  assign m_axi_awaddr  = g_busy ? (g_sb
+                                    ? (g_sb_early ? {g_ovl_sword[29:1], 3'b000}
+                                                  : {g_sword[29:1], 3'b000})
+                                    : {g_awaddr_q[31:3], 3'b000})
                                 : dma_awaddr;
   assign m_axi_awsize  = g_sb ? 3'b011 : AX_SIZE;
-  assign m_axi_awlen   = g_busy ? (g_sb ? g_barlen : 8'd0) : dma_awlen;
+  assign m_axi_awlen   = g_busy ? (g_sb
+                                    ? (g_sb_early ? g_ovl_barlen : g_barlen)
+                                    : 8'd0)
+                                : dma_awlen;
   assign m_axi_wvalid  = g_busy ? (g_sb ? g_sburst_wvalid : g_wvalid) : dma_wvalid;
   assign m_axi_wdata   = g_busy ? (g_sb ? {g_pair_hi, g_pair_lo}
                                         : {2{g_wdata_q}})
@@ -1811,25 +1936,30 @@ module cgra_top_tiled (
         // 冲突只会出现在“PE 写 + host 写”同拍。
         /* PE 侧 bank 位经 0x0528 翻转；host/AGU/DMA 用物理 bank（host_bank）。 */
         logic pe_wbank;
-        assign pe_wbank = spad_waddr[6] ^ pe_bank_flip;
+        assign pe_wbank = spad_waddr[6] ^
+                          (pe_bank_flip && (!pe_flip32 ||
+                                            (spad_waddr[10:5] == 6'd0)));
         assign tile_bank_conf[ti*N+tj] = spad_we && host_sel_tile &&
-                                         (pe_wbank == host_bank);
+                                         (g_dpair_we || (pe_wbank == host_bank));
         assign tile_word_conf[ti*N+tj] = spad_we && host_sel_tile &&
-                                         (pe_wbank == host_bank) &&
+                                         (g_dpair_we || (pe_wbank == host_bank)) &&
                                          (spad_waddr[5:0] == host_word);
 
         assign bank0_we = (spad_we && (pe_wbank == 1'b0)) ||
-                          (host_sel_tile && (host_bank == 1'b0));
+                          (host_sel_tile && (g_dpair_we || (host_bank == 1'b0)));
         assign bank1_we = (spad_we && (pe_wbank == 1'b1)) ||
-                          (host_sel_tile && (host_bank == 1'b1));
+                          (host_sel_tile && (g_dpair_we || (host_bank == 1'b1)));
 
         // Write address/data mux: PE ST has priority, host fills otherwise.
+        // dpair：低字写 bank0、高字写 bank1，同 tile 同 word。
         logic [5:0]  b0_waddr, b1_waddr;
         logic [31:0] b0_wdata, b1_wdata;
         assign b0_waddr = (spad_we && (pe_wbank == 1'b0)) ? spad_waddr[5:0] : host_word;
         assign b1_waddr = (spad_we && (pe_wbank == 1'b1)) ? spad_waddr[5:0] : host_word;
-        assign b0_wdata = (spad_we && (pe_wbank == 1'b0)) ? spad_wdata : host_wdata;
-        assign b1_wdata = (spad_we && (pe_wbank == 1'b1)) ? spad_wdata : host_wdata;
+        assign b0_wdata = (spad_we && (pe_wbank == 1'b0)) ? spad_wdata
+                         : (g_dpair_we ? m_axi_rdata[31:0] : host_wdata);
+        assign b1_wdata = (spad_we && (pe_wbank == 1'b1)) ? spad_wdata
+                         : (g_dpair_we ? m_axi_rdata[63:32] : host_wdata);
 
         logic [31:0] host_rd_b0, host_rd_b1;
         logic [31:0] dma_rd_b0, dma_rd_b1;
@@ -1865,7 +1995,9 @@ module cgra_top_tiled (
         logic spad_bank_q;
         always_ff @(posedge tile_clk or negedge rst_n) begin
             if (!rst_n) spad_bank_q <= 1'b0;
-            else        spad_bank_q <= spad_raddr[6] ^ pe_bank_flip;
+            else        spad_bank_q <= spad_raddr[6] ^
+                              (pe_bank_flip && (!pe_flip32 ||
+                                                (spad_raddr[10:5] == 6'd0)));
         end
         assign spad_rdata = spad_bank_q ? bank1_rdata : bank0_rdata;
         assign tile_host_rd[ti][tj] = host_spad_bank ? host_rd_b1 : host_rd_b0;

@@ -113,8 +113,19 @@ print("};")
 print()
 
 # 大层（DEG8/10）：A/B/C 三块合并成一张表（k=0..deg-1 直落各自 SPAD 块）：
-#   post dst: A 0..3 / B 40..43 / C 64..65；msg dst: A 4..7 / B 44..47 / C 66..67。
-# msg 表与 c 无关（c 偏移折进 src_byte），post 表按 c 的 shift 区分。
+#   紧凑数据区 0..28（双 bank 流水，PE 端 pe_flip32 切换物理 bank）：
+#   post dst: A 0..3 / B 11..14 / C 22..23；
+#   msg  dst: A 4..7 / B 15..18 / C 24..25。
+# msg 表与 c 无关（c 偏移折进 src_byte），post 表按 c 的 shift 区分
+# （软件只装 c=0，其余 c 由 RTL CTRL[14] 自动 +16 mod 80 步进）。
+def big_post_dst(k):
+    return k if k < 4 else (k + 7 if k < 8 else k + 14)
+
+
+def big_msg_dst(k):
+    return 4 + k if k < 4 else (k + 11 if k < 8 else k + 16)
+
+
 big_post = []
 big_msg = []
 big_msgz = []
@@ -123,27 +134,25 @@ for (deg, lbase, cols, sh) in layers[:4]:
     for c in range(5):
         pe = []
         for k in range(10):
+            dst = big_post_dst(k)
             if k < deg:
                 sv = (c * 16 + sh[k]) % 80
-                dst = k if k < 4 else (40 + (k - 4) if k < 8 else 64 + (k - 8))
                 pe.append(pack(cols[k] * 80, sv | (dst << 16)))
             elif deg == 8 and k < 10:
                 # DEG8 的 C 块不用：填（post=32000, msg=0）让 st2_c 算出
                 # （min1=32000, min2=32000, sign=0）——这是 merge_abc 的恒等元，
                 # 于是 DEG8/DEG10 可以跑同一条 8 核微码链。
-                dst = 64 + (k - 8)
                 pe.append(pack(0x80000000 | (32000 << 16), dst << 16))
             else:
                 pe.append(0)
         bp.append(pe)
     me, ze = [], []
     for k in range(10):
+        dst = big_msg_dst(k)
         if k < deg:
-            dst = 4 + k if k < 4 else (40 + k if k < 8 else 58 + k)
             me.append(pack(k, dst << 16))
             ze.append(pack(0x80000000, dst << 16))
         elif deg == 8 and k < 10:
-            dst = 66 + (k - 8)
             me.append(pack(0x80000000, dst << 16))
             ze.append(pack(0x80000000, dst << 16))
         else:

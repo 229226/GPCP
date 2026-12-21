@@ -663,6 +663,13 @@ def render(kernels: list[dict], header: str = "kernels.h",
                     "tiled_big: %s 重定位常量区 [%d,%d) 超出 %d"
                     % (k["name"], cb, cb + lay["const_span"], lim))
             lay["const_base"] = cb
+        if big_on and k["name"] == "wl_tslice_signpack":
+            # signpack 输入已重排到双 bank 0..47/64..111，常量池从 96 迁到 112。
+            if lay["split"] != 96 or lay["const_span"] != 14:
+                raise RuntimeError(
+                    "tiled_big: signpack 常量区 (%d,%d) 与规划 (96,14) 不一致"
+                    % (lay["split"], lay["const_span"]))
+            lay["const_base"] = tiled_big.SIGNPACK_CONST_BASE
         if lay["const_base"] + lay["const_span"] > spad_words:
             raise RuntimeError(
                 "内核 %s 的常量区 [%d, %d) 超出 spad 的 %d 字"

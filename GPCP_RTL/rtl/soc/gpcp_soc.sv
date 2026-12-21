@@ -472,7 +472,11 @@ module gpcp_soc #(
   // ready signals below (and the first cycle of the read state) are gated by
   // a_grant; the held read beat (a_rpend) keeps RVALID valid across the gap.
   assign a_grant    = (state == S_IDLE) && !ar_accept && !aw_accept;
-  assign cg_awready = (astate == A_IDLE) && a_grant;
+  /* A_B 拍 BREADY 有效时（B 握手同拍）也允许接收下一笔 AW：AGU burst scatter
+   * 在 B_B 拍提前给出下一 lane/段的 AW，与 B 响应重叠，省掉一笔 lane 间的
+   * 1 拍空转；Slave 在 B 握手同拍锁存新 AW 并直接从 A_B 进 A_WR。 */
+  wire cg_aw_early_ok = (astate == A_B) && cg_bvalid && cg_bready;
+  assign cg_awready = a_grant && ((astate == A_IDLE) || cg_aw_early_ok);
   assign cg_arready = a_grant && ((astate == A_IDLE) ||
                                   ((astate == A_RD) && !a_q_valid));
   assign cg_wready  = (astate == A_WR) && a_grant;
@@ -539,8 +543,19 @@ module gpcp_soc #(
         end
         A_B: begin
           // BVALID (astate == A_B) is held until BREADY is seen; both sides
-          // advance only on the handshake, so the response cannot be lost
-          if (cg_bvalid && cg_bready) astate <= A_IDLE;
+          // advance only on the handshake, so the response cannot be lost.
+          // 同拍若 CGRA 提前给出下一笔 AW（与 B 重叠），直接进 A_WR。
+          if (cg_bvalid && cg_bready) begin
+            if (cg_awvalid && cg_awready) begin
+              a_addr_q  <= cg_awaddr;
+              a_len_q   <= cg_awlen;
+              a_wsize_q <= cg_awsize;
+              a_beats   <= 8'd0;
+              astate    <= A_WR;
+            end else begin
+              astate <= A_IDLE;
+            end
+          end
         end
         A_RD: begin
           // Queue a prefetched AR when it arrives in the middle of a burst.

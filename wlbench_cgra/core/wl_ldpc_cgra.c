@@ -548,10 +548,11 @@ static const wl_tiled_layer_t g_tiled_layers[WL_LDPC_CGRA_MB] = {
  *         run 时 lane_base bit8 置 CTRL[14]，RTL 在 run 完成后把所用 6 条
  *         lane 的 shift 自动 +16 mod 80，5 次 gather/scatter 各自步进用
  *         c=0..4，不再重载 c=4 表）。
- *   大层：0..deg-1 每 c 写入 post 表（shift 依 c），16..16+deg-1 常驻 msg 表。
+ *   大层：0..9 post gather 表、10..19 msg 表、20..29 post scatter 表（post
+ *         两表都装 c=0，run 带 CTRL[14] 自动步进；msg 表与 c 无关常驻）。
+ *         数据区压缩在 0..28，双 bank 由 0x0528 flip32 模式切换。
  * 这样小层每层从 36 条 lane 写降到 18 条（post 12 条 + msg 复用）+ 5 次
- * TSTEP 切换；大层每 c 从 6~9 次 setup 降到 1 次 8/10 条 lane 写 +
- * 2 次 TSTEP 切换。
+ * TSTEP 切换；大层每层只装 30 条 lane 表（原每 c 重装 10 条）。
  */
 /* 直接内联 MMIO 访问（绕过 HAL 跨 TU 调用）：地址生成引擎寄存器块在 tiled
  * top 的 0x400 段。原来每次 run/tstep/load 都是一次外部函数调用，几百次
@@ -563,13 +564,14 @@ static const wl_tiled_layer_t g_tiled_layers[WL_LDPC_CGRA_MB] = {
 #define WL_G_LANE   0x0420u
 /* 0x0438：TSTEP/MOD 与 start 合并成一次 64 位写。
  *   [63:32] SRC 字节地址  [31:16] TSTEP  [15]=1 表示 MOD=80（否则 0）
- *   [13] burst  [12] bcast  [11:6] lane 基址  [1] dir  [0] start
+ *   [14] step（shift 自动 +16 mod80） [13] burst  [12] bcast
+ *   [11:6] lane 基址  [2] dpair（64-bit beat 写同 tile 双 bank） [1] dir [0] start
  * 这样"改 TSTEP → 启动"只剩一笔 MMIO 写，主机不再需要每次 run 前
  * 排空 store buffer（fence），只需在 lane 表装载后 fence 一次。 */
 #define WL_G_RUN    0x0520u
-/* 0x0528：PE 侧 SPAD bank 翻转（bit0）。只影响 PE 的 ld/st 地址 bit6（bank
- * 选择），host/AGU/DMA 端口仍用物理地址（DSTB bit6）。小层 c 迭代用它在
- * 两个 bank 之间交替，让 gather/scatter 与内核并行。 */
+/* 0x0528：PE 侧 SPAD bank 控制。bit0=翻转，只影响 PE 的 ld/st 地址 bit6
+ * （host/AGU/DMA 仍用物理地址 DSTB bit6）；bit1=flip32 模式（只翻转地址
+ * 0..31，>=32 的常量池不翻转，大层双 bank 流水用）。小层写 bit0 全范围。 */
 #define WL_G_BANK   0x0528u
 
 /* 这些热点 helper 每次 run/tstep/load 都会被调用（若被 -fno-inline 当
@@ -599,6 +601,19 @@ static inline WL_AI void wl_pe_set_bank(uint32_t b)
     g_pe_bank = (int)b;
     *(volatile uint64_t *)(uintptr_t)(CGRA_TARGET_BASE + WL_G_BANK) =
         (uint64_t)b;
+}
+
+/* 大层双 bank 模式（0x0528 bit1=1）：bank 翻转只作用于 SPAD 逻辑地址
+ * 0..31（压缩后的数据区），>=32 的常量池地址保持物理地址不翻转。
+ * 写值 = 2 | bank，与小层的 0/1 共用 g_pe_bank 缓存（模式切换必写）。 */
+static inline WL_AI void wl_pe_set_bank32(uint32_t b)
+{
+    uint32_t v = 2u | (b & 1u);
+    if ((uint32_t)g_pe_bank == v)
+        return;
+    g_pe_bank = (int)v;
+    *(volatile uint64_t *)(uintptr_t)(CGRA_TARGET_BASE + WL_G_BANK) =
+        (uint64_t)v;
 }
 
 /* 异步启动内核 / 等待完成：0x0004 写打包 start（[31]=1、[30:17]=行号、
@@ -753,6 +768,30 @@ static inline WL_AI void wl_agu_run_tm_same(int dir, uint32_t lane_base,
     }
 }
 
+/* dpair 模式（CTRL[2]）：burst gather 的 64-bit R beat 低/高字写到**同一**
+ * tile 的 bank0/bank1 同 word；每 2 拍推进一个 tile、word 每拍 +0/+1。
+ * signpack 上传专用（lane=block，dst_off=2*block，32 拍搬 64 字）。 */
+static inline WL_AI void wl_agu_run_tm_dp(int dir, uint32_t lane_base,
+                                          uint32_t src_byte, uint32_t tstep,
+                                          uint32_t mod)
+{
+    uint32_t i;
+    *(volatile uint64_t *)(uintptr_t)(CGRA_TARGET_BASE + WL_G_RUN) =
+        ((uint64_t)src_byte << 32)
+        | ((uint64_t)(tstep & 0xFFFFu) << 16)
+        | (mod ? (1ull << 15) : 0ull)
+        | 4u
+        | 1u
+        | ((uint32_t)(dir != 0) << 1)
+        | ((uint64_t)lane_base << 6);
+    for (i = 0; i < 400000u; i++) {
+        uint32_t st = *(volatile uint32_t *)(uintptr_t)
+            (CGRA_TARGET_BASE + WL_G_RUN);
+        if ((st & 2u) && !(st & 1u))
+            return;
+    }
+}
+
 static inline WL_AI void wl_agu_run(int dir, uint32_t lane_base, uint32_t src_byte)
 {
     wl_agu_run_flags(dir, lane_base, src_byte);
@@ -787,7 +826,7 @@ static inline WL_AI void wl_agu_run_bcast(int dir, uint32_t lane_base,
 #endif
 
 /* 小层 lane 0..5 当前装的 msg 表标识：-1 未知/被破坏，0 = 全 const 0，
- * deg = 该 deg 的真 msg 表。大层会重写 lane 0..deg-1，入口处置 -1。 */
+ * deg = 该 deg 的真 msg 表。大层会重写 lane 0..29，入口处置 -1。 */
 static int g_small_msg_id = -1;
 
 /* 层内 c>0 的快路径：同一个核、同一层内不会换核，常量/IMEM 位图检查与
@@ -806,7 +845,7 @@ static int g_small_msg_id = -1;
  *   K(c) 异步启动，PE 侧 bank 翻转寄存器 0x0528 把逻辑 0..63 映射到 bank(c)；
  *   在 K(c) 运行期间，主机用 AGU 在另一 bank 上做 S(c-1) 与 G(c+1)（AGU
  *   串行，先 S 后 G；两者与内核不同 bank，不冲突）。
- * 顺序：G(0)→K(0)；窗口(K0):G(1)；等 K0→K(1)；窗口(K1):S(0)→换 c4 表→G(2)；
+ * 顺序：G(0)→K(0)；窗口(K0):G(1)；等 K0→K(1)；窗口(K1):S(0)→G(2)；
  *   等 K1→K(2)；窗口(K2):S(1)→G(3)；等 K2→K(3)；窗口(K3):S(2)→G(4)；
  *   等 K3→K(4)；窗口(K4):S(3)；等 K4；最后 S(4)。
  * 所有 AGU run 写 0x0520 后轮询 0x0520（同地址保序），内核写 0x0004 后
@@ -934,16 +973,21 @@ static void wl_tiled_layer(int li, const wl_tiled_layer_t *L, int32_t *post,
  * 常量池已重定位到互不重叠的 SPAD 区并常驻，见 cgracc/tiled_big.py）。 */
 extern void wl_tslice_ldpcbig_spad(void);
 
-/* ---- 大层（DEG 8/10）：中间结果常驻 SPAD ----
+/* ---- 大层（DEG 8/10）：中间结果常驻 SPAD，双 bank 流水 ----
  *
- * 每 c 在一块 tile 的 SPAD 前缀布局：
+ * 每 c 在一块 tile 的 SPAD 紧凑数据区 0..28（bank0/bank1 各一份，PE 端
+ * 0x0528 flip32 模式按 c&1 翻转；常量池在 >=32 不随翻转）：
  *   A 块 [0..10] ：x_raw 0..3、a 4..7、stats 8..10
- *   B 块 [40..50]：x_raw 40..43、a 44..47、stats 48..50
- *   C 块 [64..70]：x_raw 64..65、a 66..67、stats 68..70（DEG10 真实数据；
+ *   B 块 [11..21]：x_raw 11..14、a 15..18、stats 19..21
+ *   C 块 [22..28]：x_raw 22..23、a 24..25、stats 26..28（DEG10 真实数据；
  *                  DEG8 由 post=32000/msg=0 的 const lane 填成 merge_abc 恒等元）
+ * 微码地址由 tiled_big.py 从旧布局 0..10/40..50/64..70 重定位到 0..10/11..21/22..28。
  * A/B/C 三块的数据用一张合并 lane 表一次 gather 全摆好，8 个核按
  *   st4_b → st2_c → st4 → merge_ab → merge_abc → ap4 → ap4_b → ap2_c
- * 串成一条微码链一次 run 跑完（DEG8 也跑全 8 核，C 块的恒等元保证结果不变）；
+ * 串成一条微码链一次 462 拍 run 跑完（DEG8 也跑全 8 核，C 块恒等元保证结果不变）。
+ * 双 bank 流水与小块相同：K(c) 在 bank(c&1) 上异步跑，另一 bank 上先 S(c-1)
+ * 再 G(c+1)；post gather/scatter 各一张 c=0 表由 CTRL[14] 自动步进，msg 表常驻。
+ * 首个大层 c=0 仍走同步桩（首次装常量/IMEM 兼当次计算），其余 c/层全异步。
  * 最后 post 一次 scatter。
  */
 static void wl_tiled_layer_big(int li, const wl_tiled_layer_t *L, int32_t *post,
@@ -953,60 +997,137 @@ static void wl_tiled_layer_big(int li, const wl_tiled_layer_t *L, int32_t *post,
     const int deg = L->deg;
     const uint32_t post_src = (uint32_t)(uintptr_t)post;
     const uint32_t msg_src = (uint32_t)(uintptr_t)msg;
-    const uint32_t msg_lb = 16u;
+    const uint32_t msg_lb = 10u;      /* lanes 10..19 msg；0..9 post gather；20..29 post scatter */
     const uint32_t big_lanes = 10u;   /* 大层表固定 10 条 lane（DEG8 补 2 条 C 块 const） */
-    int c;
+    const uint32_t krow = WL_TSLICE_LDPCBIG_ROW;
+    const uint32_t kcyc = WL_TSLICE_LDPCBIG_CYCLES;
+    const int need_msg_out = (!skip_msg_out);
+    int c, c0;
 
     WL_PROF_START();
     WL_PROF_BEG();
-    g_small_msg_id = -1;      /* 大层重写 lane 0..9（post 表），小层缓存失效 */
-    wl_pe_set_bank(0);        /* 大层内核常量在 bank1，PE 不能翻转 */
+    g_small_msg_id = -1;      /* 大层重写 lane 0..29（post/msg 表），小层缓存失效 */
+    wl_pe_set_bank32(0);      /* 大层常量在 >=32，PE 用 flip32 模式 */
     wl_agu_set_bank(0);
     wl_agu_shape(big_lanes);
+    /* msg 表与 c 无关常驻 lanes10..19；post gather/scatter 各装一张 c=0 表
+     * 在 lanes0..9 / 20..29，由 CTRL[14] 自动 +16 mod 80 步进服务 c=0..4。 */
     wl_agu_load(msg_lb, zero_msg ? g_big_msgz[li] : g_big_msg[li],
                 big_lanes);
-    wl_agu_fence();           /* msg 表先于本层所有 start 到达 AGU */
+    wl_agu_load(0u, g_big_post[li][0], big_lanes);
+    wl_agu_load(20u, g_big_post[li][0], big_lanes);
+    wl_agu_fence();           /* 表写先于本层所有 start 到达 AGU */
     WL_PROF_ADD(_t_load);
-    for (c = 0; c < 5; c++) {
-        const uint32_t msrc =
-            msg_src + 4u * (uint32_t)(L->lbase + c * 16 * deg);
-        WL_PROF_BEG();
-        wl_agu_load(0u, g_big_post[li][c], big_lanes);
-        wl_agu_fence();       /* post 表每 c 重写，写完后再启动 */
-        WL_PROF_ADD(_t_load);
-        WL_PROF_BEG();
+
+    /* ---- G(0) → bank0 ---- */
+    WL_PROF_BEG();
+    wl_agu_set_bank(0);
+    {
+        const uint32_t msrc = msg_src + 4u * (uint32_t)(L->lbase);
         if (zero_msg)
             wl_agu_run_tm_same(0, msg_lb | 0x40u, msrc, (uint32_t)deg, 0u);
         else
             wl_agu_run_tm_same(0, msg_lb, msrc, (uint32_t)deg, 0u);
-        wl_agu_run_tm(0, 0x80u, post_src, 1u, 80u);   /* lane 0 + burst */
-        WL_PROF_ADD(_t_gath);
+        wl_agu_run_tm(0, 0u | 0x80u | 0x100u, post_src, 1u, 80u);
+    }
+    WL_PROF_ADD(_t_gath);
+
+    if (run_stub) {
+        /* 进入大层区第一层的 c=0：桩同步跑完（首次装常量/IMEM，且这次内核
+         * 就是本层 c=0 的计算本身），之后 G(1) 到 bank1 再启动异步 K(1)。 */
         WL_PROF_BEG();
-        /* 进入大层区第一层的 c=0 走一次桩（首次装载常量/IMEM，且该次
-         * 内核就是本层 c=0 的计算本身，不是空跑）；之后同区大层 c=0 与
-         * c>0 一样直接 run_row，不再每层 c=0 进桩查位图/统计。 */
-        if (c == 0 && run_stub)
-            wl_tslice_ldpcbig_spad();
-        else if (cgracc_target_run_row(CGRA_TARGET_BASE,
-                                       WL_TSLICE_LDPCBIG_ROW,
-                                       WL_TSLICE_LDPCBIG_CYCLES))
-            cgracc_stub_err++;
+        wl_tslice_ldpcbig_spad();
         WL_PROF_ADD(_t_kern);
         WL_PROF_BEG();
-        wl_agu_run_tm(1, 0x80u, post_src, 1u, 80u);
-        if (!skip_msg_out) {
-            if (zero_msg) {
-                wl_agu_load(msg_lb, g_big_msg[li], big_lanes);
-                wl_agu_fence();
-            }
-            wl_agu_run_tm_same(1, msg_lb, msrc, (uint32_t)deg, 0u);
-            if (zero_msg) {
-                wl_agu_load(msg_lb, g_big_msgz[li], big_lanes);
-                wl_agu_fence();
-            }
+        wl_agu_set_bank(1);
+        {
+            const uint32_t msrc = msg_src +
+                4u * (uint32_t)(L->lbase + 16 * deg);
+            if (zero_msg)
+                wl_agu_run_tm_same(0, msg_lb | 0x40u, msrc, (uint32_t)deg, 0u);
+            else
+                wl_agu_run_tm_same(0, msg_lb, msrc, (uint32_t)deg, 0u);
+            wl_agu_run_tm(0, 0u | 0x80u | 0x100u, post_src, 1u, 80u);
         }
-        WL_PROF_ADD(_t_scat);
+        WL_PROF_ADD(_t_gath);
+        wl_pe_set_bank32(1);
+        wl_row_start(krow, kcyc);
+        c0 = 1;
+    } else {
+        /* 同区后续大层：常量/IMEM 已常驻，c=0 也异步启动。 */
+        wl_pe_set_bank32(0);
+        wl_row_start(krow, kcyc);
+        c0 = 0;
     }
+
+    /* 双 bank 流水：K(c) 在 bank p=c&1 上跑，另一 bank 上先 S(c-1) 再
+     * G(c+1)（同一 bank，AGU 串行：先卸旧 c 再装新 c）。 */
+    for (c = c0; c < 5; c++) {
+        const uint32_t oth = ((uint32_t)c & 1u) ^ 1u;
+        if (c > 0) {
+            const int pc = c - 1;
+            WL_PROF_BEG();
+            wl_agu_set_bank(oth);
+            wl_agu_run_tm(1, 20u | 0x80u | 0x100u, post_src, 1u, 80u);
+            if (need_msg_out) {
+                const uint32_t mscat = msg_src +
+                    4u * (uint32_t)(L->lbase + pc * 16 * deg);
+                /* zero_msg 迭代里 msg 表是 const-0 广播表，scatter 必须换回
+                 * 真 msg 表才能从 SPAD 读回 0 写进 RAM；写完再换回。 */
+                if (zero_msg) {
+                    wl_agu_load(msg_lb, g_big_msg[li], big_lanes);
+                    wl_agu_fence();
+                }
+                wl_agu_run_tm_same(1, msg_lb, mscat, (uint32_t)deg, 0u);
+                if (zero_msg) {
+                    wl_agu_load(msg_lb, g_big_msgz[li], big_lanes);
+                    wl_agu_fence();
+                }
+            }
+            WL_PROF_ADD(_t_scat);
+        }
+        if (c + 1 < 5) {
+            const int nc = c + 1;
+            WL_PROF_BEG();
+            wl_agu_set_bank(oth);
+            {
+                const uint32_t msrc = msg_src +
+                    4u * (uint32_t)(L->lbase + nc * 16 * deg);
+                if (zero_msg)
+                    wl_agu_run_tm_same(0, msg_lb | 0x40u, msrc,
+                                       (uint32_t)deg, 0u);
+                else
+                    wl_agu_run_tm_same(0, msg_lb, msrc, (uint32_t)deg, 0u);
+                wl_agu_run_tm(0, 0u | 0x80u | 0x100u, post_src, 1u, 80u);
+            }
+            WL_PROF_ADD(_t_gath);
+        }
+        WL_PROF_BEG();
+        wl_row_wait();
+        WL_PROF_ADD(_t_kern);
+        if (c + 1 < 5) {
+            wl_pe_set_bank32(oth);   /* 下一 c'=c+1 的 bank = oth */
+            wl_row_start(krow, kcyc);
+        }
+    }
+
+    /* ---- S(4)（bank0）---- */
+    WL_PROF_BEG();
+    wl_agu_set_bank(0);
+    wl_agu_run_tm(1, 20u | 0x80u | 0x100u, post_src, 1u, 80u);
+    if (need_msg_out) {
+        const uint32_t mscat = msg_src + 4u * (uint32_t)(L->lbase + 4 * 16 * deg);
+        if (zero_msg) {
+            wl_agu_load(msg_lb, g_big_msg[li], big_lanes);
+            wl_agu_fence();
+        }
+        wl_agu_run_tm_same(1, msg_lb, mscat, (uint32_t)deg, 0u);
+        if (zero_msg) {
+            wl_agu_load(msg_lb, g_big_msgz[li], big_lanes);
+            wl_agu_fence();
+        }
+    }
+    WL_PROF_ADD(_t_scat);
     WL_PROF_END();
 }
 
@@ -1057,79 +1178,70 @@ void wl_tiled_preheat_small(void)
  * cw 字 W0 + 16*l + t，装元素 E + 64*l + 4*t + 0..3）。
  *   pass0: cw 字 [0,384)   24 块；pass1: [384,768) 24 块；
  *   pass2: cw 字 [768,1040) 17 块（每 tile 17 个打包字）。
- * 上传：AGU gather（非 burst，tstep=4）— lane k=4*i+b 取元素
- *   E + 512*r + 64*i + b + 4*t 写到 tile t 的 local 32*r + k；
- *   32 条 lane 表统一（src_off=64*(k/4)+k%4、shift=0、dst_off=k），每 8 块
- *   一次 run：改 base=E+512*r、dstbase=32*r、tstep=4；pass2 尾块 4 lane。
+ * 上传（dpair burst gather）：每块 l 的元素 4i+b 按双 bank 布局存放
+ *   b0→bank0 word 2i（兼输出字）、b1→bank1 word 2i、b2→bank0 word2i+1、
+ *   b3→bank1 word2i+1；lane l=block：dst_off=2l、src_off=64l，tstep=0、
+ *   mod=0，dpair 模式一次 AR 32×64bit =64 字（每拍低/高字写同 tile 双 bank，
+ *   2 拍一个 tile），每 pass 只需 1 次 run（nb 条 lane，24/24/17）。
  * 输出：AGU burst scatter（两 tile 合 64-bit beat），lane l 的 shift=16*l、
- *   dst_off=4*l，一次 run 按 tile 对写回 16 个字。
+ *   dst_off=2*l，一次 run 按 tile 对写回 16 个字。
  * 返回 0 成功；-1 中途失败（调用方 flush 后回退 CPU 硬判决）。 */
 extern void wl_tslice_signpack_spad(void);
-static const uint64_t g_spk_up_lanes[32] = {
+static const uint64_t g_spk_up_lanes[24] = {
     0x0000000000000000ULL,
-    0x0001000000000001ULL,
-    0x0002000000000002ULL,
-    0x0003000000000003ULL,
-    0x0004000000000040ULL,
-    0x0005000000000041ULL,
-    0x0006000000000042ULL,
-    0x0007000000000043ULL,
-    0x0008000000000080ULL,
-    0x0009000000000081ULL,
-    0x000a000000000082ULL,
-    0x000b000000000083ULL,
-    0x000c0000000000c0ULL,
-    0x000d0000000000c1ULL,
-    0x000e0000000000c2ULL,
-    0x000f0000000000c3ULL,
-    0x0010000000000100ULL,
-    0x0011000000000101ULL,
-    0x0012000000000102ULL,
-    0x0013000000000103ULL,
-    0x0014000000000140ULL,
-    0x0015000000000141ULL,
-    0x0016000000000142ULL,
-    0x0017000000000143ULL,
-    0x0018000000000180ULL,
-    0x0019000000000181ULL,
-    0x001a000000000182ULL,
-    0x001b000000000183ULL,
-    0x001c0000000001c0ULL,
-    0x001d0000000001c1ULL,
-    0x001e0000000001c2ULL,
-    0x001f0000000001c3ULL,
+    0x0002000000000040ULL,
+    0x0004000000000080ULL,
+    0x00060000000000c0ULL,
+    0x0008000000000100ULL,
+    0x000a000000000140ULL,
+    0x000c000000000180ULL,
+    0x000e0000000001c0ULL,
+    0x0010000000000200ULL,
+    0x0012000000000240ULL,
+    0x0014000000000280ULL,
+    0x00160000000002c0ULL,
+    0x0018000000000300ULL,
+    0x001a000000000340ULL,
+    0x001c000000000380ULL,
+    0x001e0000000003c0ULL,
+    0x0020000000000400ULL,
+    0x0022000000000440ULL,
+    0x0024000000000480ULL,
+    0x00260000000004c0ULL,
+    0x0028000000000500ULL,
+    0x002a000000000540ULL,
+    0x002c000000000580ULL,
+    0x002e0000000005c0ULL,
 };
 static const uint64_t g_spk_sc_lanes[24] = {
     0x0000000000000000ULL,
-    0x0004001000000000ULL,
-    0x0008002000000000ULL,
-    0x000c003000000000ULL,
-    0x0010004000000000ULL,
-    0x0014005000000000ULL,
-    0x0018006000000000ULL,
-    0x001c007000000000ULL,
-    0x0020008000000000ULL,
-    0x0024009000000000ULL,
-    0x002800a000000000ULL,
-    0x002c00b000000000ULL,
-    0x003000c000000000ULL,
-    0x003400d000000000ULL,
-    0x003800e000000000ULL,
-    0x003c00f000000000ULL,
-    0x0040010000000000ULL,
-    0x0044011000000000ULL,
-    0x0048012000000000ULL,
-    0x004c013000000000ULL,
-    0x0050014000000000ULL,
-    0x0054015000000000ULL,
-    0x0058016000000000ULL,
-    0x005c017000000000ULL,
+    0x0002001000000000ULL,
+    0x0004002000000000ULL,
+    0x0006003000000000ULL,
+    0x0008004000000000ULL,
+    0x000a005000000000ULL,
+    0x000c006000000000ULL,
+    0x000e007000000000ULL,
+    0x0010008000000000ULL,
+    0x0012009000000000ULL,
+    0x001400a000000000ULL,
+    0x001600b000000000ULL,
+    0x001800c000000000ULL,
+    0x001a00d000000000ULL,
+    0x001c00e000000000ULL,
+    0x001e00f000000000ULL,
+    0x0020010000000000ULL,
+    0x0022011000000000ULL,
+    0x0024012000000000ULL,
+    0x0026013000000000ULL,
+    0x0028014000000000ULL,
+    0x002a015000000000ULL,
+    0x002c016000000000ULL,
+    0x002e017000000000ULL,
 };
 /* signpack 常量池（与 hostgen 生成的 cgracc_const_wl_tslice_signpack 相同）：
- * spad[96..109]，四个掩码在 100/103/106/109。桩的 spad_owner 缓存认为
- * 常量只会在换内核时被覆盖，但硬判决每迭代都跑：大层常量（80..121）和
- * 小层 bank1 的溢写（物理 101..121）都会盖掉 96..109；若不重传，第二次
- * 硬判决（多迭代或多码块）会用到被改写的掩码，cw 变乱码。故每次硬判决
+ * 数据双 bank 重排后常量池迁到 spad[112..125]，四个掩码在 116/119/122/125。
+ * 硬判决每迭代都跑，且大层/小层/signpack 会互相改写 SPAD；每次硬判决
  * 自己先把这张表广播回去（14 字，代价很小）。 */
 static const uint32_t g_spk_const[14] = {
     0u, 0u, 0u, 0u, 0x00000001u, 0u, 0u, 0x00000100u,
@@ -1143,28 +1255,21 @@ static int wl_signpack_cgra(const int32_t *post, uint8_t *cw)
     const uint32_t post_b = (uint32_t)(uintptr_t)post;
     const uint32_t cw_b = (uint32_t)(uintptr_t)cw;
     const uint32_t err0 = cgracc_stub_err;
-    uint32_t pass, r;
+    uint32_t pass;
     g_agu_lanes = -1;       /* 下面直接改 TILES/TDST，绕过 shape 缓存 */
     g_agu_bank = 0;         /* 末尾 scatter 把 TDST 写回 dstbase=0 */
     g_small_msg_id = -1;    /* lane 0..31 被本函数覆盖，小层 msg 表缓存失效 */
-    (void)cgracc_target_upload_bcast(CGRA_TARGET_BASE, 96u,
+    wl_pe_set_bank(0);      /* 若上一次大层留下了 flip32 模式，先切回全范围 */
+    (void)cgracc_target_upload_bcast(CGRA_TARGET_BASE, 112u,
                                      g_spk_const, 14u);
     for (pass = 0; pass < 3u; pass++) {
         const uint32_t nb = p_k[pass];
-        const uint32_t nrun = (nb + 7u) >> 3;   /* 每 run 8 块（32 lane） */
-        wl_agu_load(0u, g_spk_up_lanes, 32u);
-        for (r = 0; r < nrun; r++) {
-            const uint32_t lanes = (nb > 8u * r + 8u) ? 32u
-                                 : ((nb - 8u * r) << 2);
-            *(volatile uint64_t *)(uintptr_t)(CGRA_TARGET_BASE + WL_G_TILES) =
-                ((uint64_t)lanes << 32) | 16u;
-            /* 0x418: TDST=128（低 32）+ DSTB=32*r（高 32） */
-            *(volatile uint64_t *)(uintptr_t)(CGRA_TARGET_BASE + WL_G_TDST) =
-                ((uint64_t)(32u * r) << 32) | 128u;
-            wl_agu_fence();
-            wl_agu_run_tm_same(0, 0u,
-                               post_b + 4u * (p_e[pass] + 512u * r), 4u, 0u);
-        }
+        wl_agu_load(0u, g_spk_up_lanes, nb);
+        *(volatile uint64_t *)(uintptr_t)(CGRA_TARGET_BASE + WL_G_TILES) =
+            ((uint64_t)nb << 32) | 16u;
+        *(volatile uint64_t *)(uintptr_t)(CGRA_TARGET_BASE + WL_G_TDST) = 128u;
+        wl_agu_fence();
+        wl_agu_run_tm_dp(0, 0x80u, post_b + 4u * p_e[pass], 0u, 0u);
         wl_tslice_signpack_spad();
         if (cgracc_stub_err != err0)
             return -1;
