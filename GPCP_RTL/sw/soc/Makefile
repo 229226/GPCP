@@ -520,6 +520,7 @@ WLKB_EMIT_ARGS := compile-c --auto \
     $(if $(filter 1,$(WCC_TILED)),--spad-addressing replicate --route $(WCC_TILED_EXCLUDE) \
        --outline-bound "wl_tslice_scrllr16:%0=-32768:32767" \
        --outline-bound "wl_tslice_ldpc6:%0=-40000:40000" \
+       --outline-bound "wl_tslice_ldpc6_i0:%0=-40000:40000" \
        --outline-bound "wl_tslice_ldpcst4:%0=-40000:40000" \
        --outline-bound "wl_tslice_ldpcst2:%0=-40000:40000" \
        --outline-bound "wl_tslice_ldpcap4:%0=-40000:40000" \

@@ -386,3 +386,46 @@ void wl_tslice_signpack(int32_t *data)
                     | ((w3 >> 31) & 16777216);
     }
 }
+
+/* wl_tslice_ldpc6_i0 —— 首迭代（旧 msg 恒 0）专用：与 wl_tslice_ldpc6 逐位一致，
+ * 但 pass1 直接 x = post（不读 data[6..11]，也不需要先写回 data[0..5]；
+ * pass2 仍从 data[0..5] 取 post 并写回 data[K]=post+e、data[6+K]=e，供
+ * 多迭代时继续 scatter msg）。用于 iter0 免去每 chunk 的 const-0 msg gather。 */
+void wl_tslice_ldpc6_i0(int32_t *data)
+{
+    int32_t a0, a1, a2, a3, a4, a5;
+    int32_t o0, o1, o2, o3, o4, o5;
+    int32_t sm = 0, x, n, a, mask, mag, e;
+
+#define WL_P1(K) do {                                   \
+        x = data[K];                                    \
+        n = x >> 31;                                    \
+        a = (x + n) ^ n;                                \
+        a = wl_mn(a, 32000);                            \
+        sm ^= n;                                        \
+        a##K = a;                                       \
+    } while (0)
+    WL_P1(0); WL_P1(1); WL_P1(2); WL_P1(3); WL_P1(4); WL_P1(5);
+#undef WL_P1
+
+    /* 旧的 min 树组合在无 msg 负载时调度器寄存器压力偏大（198 拍）；
+     * 换成左深链共享子树后 148 拍（实测，语义为其余 5 条边最小）。 */
+    o0 = wl_mn(a1, wl_mn(a2, wl_mn(a3, wl_mn(a4, a5))));
+    o1 = wl_mn(a0, wl_mn(a2, wl_mn(a3, wl_mn(a4, a5))));
+    o2 = wl_mn(wl_mn(a0, a1), wl_mn(a3, wl_mn(a4, a5)));
+    o3 = wl_mn(wl_mn(wl_mn(a0, a1), a2), wl_mn(a4, a5));
+    o4 = wl_mn(wl_mn(wl_mn(a0, a1), a2), wl_mn(a3, a5));
+    o5 = wl_mn(wl_mn(wl_mn(a0, a1), a2), wl_mn(a3, a4));
+
+#define WL_P2(K) do {                                   \
+        x = data[K];                                    \
+        n = x >> 31;                                    \
+        mask = sm ^ n;                                  \
+        mag = o##K - ((o##K + 3) >> 2);                 \
+        e = (mag ^ mask) - mask;                        \
+        data[K] = x + e;                                \
+        data[6 + (K)] = e;                              \
+    } while (0)
+    WL_P2(0); WL_P2(1); WL_P2(2); WL_P2(3); WL_P2(4); WL_P2(5);
+#undef WL_P2
+}

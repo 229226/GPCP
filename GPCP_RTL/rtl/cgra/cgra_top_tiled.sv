@@ -1012,6 +1012,12 @@ module cgra_top_tiled (
         if (wr_addr == 17'h0528) begin
           pe_bank_flip <= wr_data[0];
           pe_flip32    <= wr_data[1];
+        end else if ((wr_addr == 17'h0004) && wr_data[27]) begin
+          /* packed row start 的可选 bank 控制：bit27=apply、bit16=bank、
+           * bit26=flip32。启动内核同拍切 PE bank/mode，省掉每 c 一次 0x0528
+           * 写；bit27=0 的旧启动（stub/run_row）保持 0x0528 原语义不变。 */
+          pe_bank_flip <= wr_data[16];
+          pe_flip32    <= wr_data[26];
         end
         if (wr_addr == 17'h0404) g_src_q <= wr_data[31:0];
         else if (wr_addr == 17'h0400 || wr_addr == 17'h0520) begin
@@ -1020,6 +1026,11 @@ module cgra_top_tiled (
            * 0x0438 是“配置+启动”合并字：高半同样是 SRC。 */
           if (wr_data[63:32] != wr_data[31:0])
             g_src_q <= wr_data[63:32];
+          /* CTRL[4]=bank apply：启动同拍按 CTRL[3] 更新 DSTB bit6（存在
+           * g_dstbase_q 里，地址路径无额外组合门）。旧主机不置 bit4，仍用
+           * 0x0418 写 DSTB 的旧语义。 */
+          if (wr_data[0] && wr_data[4])
+            g_dstbase_q <= {g_dstbase_q[15:7], wr_data[3], g_dstbase_q[5:0]};
           if (wr_addr == 17'h0520) begin
             g_tstep_r <= wr_data[31:16];
             g_mod_r   <= wr_data[15] ? 16'd80 : 16'd0;

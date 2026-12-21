@@ -927,3 +927,57 @@ OpenSTA fmax 502.49→**504.71 MHz**（+0.44%）。
 - 坑：大层双 bank 流水后 zero_msg 迭代 msg scatter 必须把 msg 表从
   const-0 广播表换回真表再写回（原同步实现自带 swap，重写时漏掉导致
   2 迭代解码 post 全错；差分门立即定位）。
+\n
+
+## 2026-12-22：iter0 no-msg 核 + 小层 lane 表双缓冲预装 + bank 控制折进启动字（78.5k → 70.0k，141.6 µs，-9.0%）
+
+**1) iter0 小层 no-msg 变体 `wl_tslice_ldpc6_i0`（gather 25,618→17,345，-8,273）**
+- 背景：perf 口径 iter0 `zero_msg=1`，原实现每 chunk 仍需做一次 const-0 msg
+  广播 gather（190 次/解码，约 8.3k 拍，占 16% 墙钟）才能让 ldpc6 的
+  `x = post - msg` 读到 0。
+- 新增 `wl_tslice_ldpc6_i0`（`wl_tslice.c` + Makefile outline-bound）：pass1
+  直接 `x = post`（不读 data[6..11]），pass2 仍写 `data[K]=post+e` 与
+  `data[6+K]=e`（多迭代时继续 scatter msg）；常量池与 ldpc6 完全相同
+  （spad[12..19]，复用 `wl_ldpc6_const_both` 的双 bank 上传），IMEM base 0。
+- 小层按 `zero_msg` 选核：iter0 用 i0（row 0, **148 拍**），iter>=1 用 ldpc6
+  （row 264, 160 拍）；iter0 预热调 `wl_tslice_ldpc6_i0_spad()`。小层 G(0)/
+  G(c+1) 在 zero_msg 时完全跳过 msg gather/msg 表装载。
+- 坑：初版 i0 仅删 msg 读后调度器寄存器压力变大，生成 198 拍（3 段，spill
+  LD/ST 比 160 拍版多约 40 对）；把 min 树改成左深链共享子树后降到 **148 拍**
+  （比原 ldpc6 还快 12 拍，2 段 [66,82]），语义不变（其余 5 条边最小）。
+
+**2) 小层 post lane 表双缓冲 + 在 K4 等待期预装下一层（load 4,811→2,063）**
+- lane 布局：0..5 msg；buf0 gather 6..11 / scatter 12..17；buf1 gather 18..23 /
+  scatter 24..29（`g_small_tab_li/buf`）。
+- 当前层 c=4 时 S3 已完成、AGU 空闲、K4 还在跑：把下一小层 c=0 的 post 表写进
+  另一缓冲槽并 fence；下一层入口命中 `g_small_tab_li==li` 直接跳过装载。大层
+  与 signpack 重写 lane 时置 `g_small_tab_li=-1` 失效。profile 中该装载时间
+  从 AGU load 桶移到层内 host 桶（与 K4 重叠），总墙钟仍下降。
+
+**3) PE/AGU bank 控制折进启动字（host 11,658 / 控制写开销）**
+- RTL `cgra_top_tiled`：packed row start（0x0004）新增 bit27=apply、bit16=bank、
+  bit26=flip32；启动内核同拍更新 `pe_bank_flip/pe_flip32`（bit27=0 的旧启动/
+  stub 仍走 0x0528 旧语义）。AGU CTRL 新增 [3]=bank、[4]=bank apply：启动同拍
+  把 bank 写进 `g_dstbase_q[6]`（flop 更新，地址路径无额外组合门；旧主机不置
+  bit4 时仍用 0x0418 DSTB 语义）。
+- 软件：`wl_row_start(row,cycles,bank,flip32)` 带 PE bank/mode；小/大层快路径
+  不再每 c 写 0x0528；AGU run helpers 带 CTRL[3]/[4]，`wl_agu_set_bank` 只改
+  缓存、`wl_agu_shape` DSTB 固定 0，不再每 c 写 0x0418。
+- 综合/STA（nangate45, 2ns, PERF_DISABLE）：cells 211,078→**211,247**；面积
+  323,081.7→**322,624.0 µm²**（-0.14%）；WNS +0.0187→**-0.0213 ns**；
+  OpenSTA fmax 504.71→**494.72 MHz**（-1.98%），净时间仍降 9.0%。
+
+**结果**
+- perf（rdcycle 墙钟）：78,521 → **70,030 拍**（**-8,491，-10.81%**），
+  stub_err=0、exit 0x600D、迭代数 1；仿真总周期 1,344,583→1,284,470。
+- profile（total 82,261→74,512）：层内 host 11,658；AGU load 2,063；
+  gather 17,345；kernel 13,470；scatter 17,152；层外 host 814；init 57；
+  硬判决+flush 6,511。硬件计数器：array_busy 41,178→38,886（55.3% of
+  perf_cycles），array_runs 214，AXI beat 19,749。
+- 按主指标时间：155.6 → **141.6 µs**（**-9.0%**）；相对 97.8k/193.6 µs
+  基线 **-26.9%**；同平台加速比 CPU 4,065,440 拍 vs 70,030 拍 =
+  **58.05× 同频** / **75.7× 时间**（10.72 vs 0.1416 ms）。
+- 验证：分层差分门 PASS（42/42 层 + 1/2/1 迭代 post/cw 0 diff，
+  8,925,524 拍）；tiled smoke **296/296 逐字一致** + 20 内核契约 PASS、
+  stub_err=0/sat=0（6,805,020 拍）；conformance 8 passed/0 failed/4 skipped；
+  cgracc pytest 11 failed（既有基线）+ 215 passed + 98 subtests。
