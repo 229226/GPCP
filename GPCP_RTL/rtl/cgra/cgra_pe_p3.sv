@@ -39,7 +39,6 @@ module cgra_pe_p3 (
     input  logic [31:0] host_wdata,
     input  logic [4:0]  host_raddr,
     output logic [31:0] host_rdata,
-    output logic        spad_rot,
     output logic [10:0] spad_raddr,
     input  logic [31:0] spad_rdata,
     output logic        spad_we,
@@ -89,7 +88,7 @@ module cgra_pe_p3 (
   assign spad_ea    = (((op == OP_LD) || (op == OP_ST)) && imm[14])
                     ? ((imm[10:0] + loop_idx[10:0]) & 11'h7FF) : imm[10:0];
   assign spad_raddr = ((op == OP_LD) && imm[13]) ? id_a[10:0] : spad_ea;
-  assign spad_rot   = ((op == OP_LD) || (op == OP_ST)) && imm[15];
+  /* tiled 路径不实现可选的循环访问扩展：imm[15] 在这里不参与地址。 */
 
   // ---------------- ID: operand selection + forwarding ----------------
   // EX 级写寄存器且目标号匹配 -> 直接把 EX 的结果接过来，不等写回。

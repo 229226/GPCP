@@ -143,11 +143,10 @@ package cgra_pkg;
   //   [8:0] start | [17:9] end | [31:18] count（count=0 时行为同原实现）
   localparam logic [15:0] REG_LOOP_CTRL = 16'h007C;
 
-  // ---------------- 每 bank 的循环旋转表（LDPC 的 CN/BN 视图转置） ----------------
-  // 32 个条目，每个 7 bit：rot[4:0] / invalid[5] / keep[6]。
-  // 只有指令 imm[15]=1 的 LD/ST 参与：addr = (word + rot[bank]) mod ZC。
-  //   invalid=1：该 bank 的 LD 返回 0（BN 的缺失边）；
-  //   keep=1   ：该 bank 的 ST 被丢弃（CN 的哨兵边，保持 +32767 不被 m' 覆盖）。
+  // ---------------- 可选扩展：每 bank 循环访问表（结构化稀疏码） ----------------
+  // 32 个条目，每个 13 bit：[4:0]=读偏移、[12:8]=写偏移、[5]=读零、[6]=写抑制。
+  // 只有指令 imm[15]=1 的 LD/ST 参与：addr = (word + offset[bank]) mod ZC。
+  // 具体偏移/掩码由软件按负载编程（例如 QC-LDPC 的 CN/BN 视图）。
   // 表可以逐字写（REG_ROT_BASE），也可以由 ring 的「表装载描述符」
   // （word0[51]=1，32 个 32-bit 条目从 RAM 搬入）批量装载。
   localparam logic [15:0] REG_ROT_ZC   = 16'h006C; // W/R: ZC（0 视为 32）

@@ -1303,3 +1303,36 @@ OpenSTA fmax 502.49→**504.71 MHz**（+0.44%）。
   **58.0k 拍 > 51.4k**；且 p16 的地址/打包 mux 会增加关键路径延迟。
 - 结论：**不采用**。下一步要做 post16，必须先做 int16-aware signpack 内核
   （或等价的可加载 int16 布局），否则净时间退步。
+
+
+## 2026-12-22：LDPC 专化清理（0x0540 可编程微任务引擎 + 旋转表可选域扩展）
+
+**0x0540：固定 21 步微码 → 可编程微任务 RAM**
+- `cgra_top_tiled.sv` 不再包含 `G0,K0,G1,...S4` 的 LDPC 小层调度常量：
+  改为 32 槽 × 16-bit uop RAM（0x0600..0x06FF，每槽 8 字节）。每条 uop：
+  `[1:0] op`（END/AGU/KROW/WAIT_ROW）、`[2] bank`、`[3] dir`、
+  `[9:4] lane_base`、`[10] step`、`[11] flip32`。
+- 描述符格式不变（kcyc/krow/lanes/prog/post_src/start）；`[31]` 改为程序
+  槽选择，槽的 `lane_off` 与 `tstep/mod` 由 0x0548/0x0550 配置。LDPC 的
+  bank 顺序、lane 基址、flip32 全部在 `wl_ldpc_cgra.c` 的 21 条微程序里。
+- 软件新增 `wl_seq_init()`：一次性下载 21 条 uop + 两个表槽配置；
+  `wl_seq_start()` 仍每层一笔描述符。RTL 已无 LDPC 调度常量。
+
+**旋转表：从通用路径隔离为可选域扩展**
+- `cgra_array` 新增 `CYC_EXT` 参数（默认 1），关闭时 PE 地址直通，不消耗
+  每 bank 循环偏移/读零/写抑制逻辑；`cgra_top` 同步增加参数并传给阵列。
+- `cgra_pe_p3.sv` 删除 tiled 路径从未使用的 `spad_rot` 端口；
+  `cgra_top_tiled` 删除对应悬空线网。tiled 基线不再带 LDPC 旋转语义。
+- `cgra_pkg` 的 REG_ROT_* 注释改为“结构化稀疏码的可选扩展”，不再把
+  CN/BN 语义写进通用寄存器说明。
+
+**结果**
+- perf：51,442 → **51,738 拍（+0.58%）**；综合 **217,940 cells /
+  331,033.0 µm²**（-928 cells / -0.58%）；OpenSTA 3.2 WNS **+0.1908 ns**，
+  fmax **552.74 MHz**（-0.03%）；主指标 93.04 → **93.60 µs（+0.61%）**。
+  这是为“RTL 不认识 LDPC 调度”付出的小幅固定开销，换来后续换制式只换
+  微程序。
+- 验证：分层差分门 PASS（42/42 层 + 1/2/1 迭代全 0 diff）；tiled smoke
+  **296/296 逐字一致**、stub_err=0/sat=0（6,787,710 拍）；PDSCH BN1
+  旋转扩展回归 PASS（520 values，0 errors）；conformance 8 passed/0 failed/
+  4 skipped；cgracc pytest 11 failed（既有基线）+ 220 passed + 98 subtests。

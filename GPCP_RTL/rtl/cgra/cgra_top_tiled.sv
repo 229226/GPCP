@@ -137,7 +137,7 @@ module cgra_top_tiled (
   logic [15:0] seq_kcyc_q;
   logic [8:0]  seq_krow_q;
   logic [5:0]  seq_lanes_q;
-  logic        seq_buf_q;
+  logic        seq_buf_q;      /* 表槽选择：0/1 → seq_lane_off[0/1]（0/12） */
   logic [31:0] seq_src_q;
   logic        seq_busy_q, seq_done_q;
   logic [4:0]  seq_pc_q;
@@ -149,6 +149,17 @@ module cgra_top_tiled (
   logic [1:0]  seq_op;
   logic        seq_op_bank, seq_op_dir;
   logic [5:0]  seq_op_base;
+  /* 可编程微任务 RAM：32 槽 x 16 bit（一份程序，两个表槽共用）。每条 uop：
+   *   [1:0] op（0=END 1=AGU 2=KROW 3=WAIT_ROW）
+   *   [2] bank  [3] dir  [9:4] lane_base  [10] step  [11] flip32
+   * 顺序/bank/lane 基址由软件下载；表槽的公共基址偏移由配置寄存器给，
+   * RTL 不认识具体负载的调度。 */
+  logic [15:0] seq_uprog [0:31];
+  logic [15:0] seq_uop;
+  /* 每个表槽的 AGU 参数：tstep、mod（0=不取模）、lane 基址偏移。 */
+  logic [15:0] seq_tstep_cfg [0:1];
+  logic [15:0] seq_mod_cfg   [0:1];
+  logic [5:0]  seq_lane_off  [0:1];
 
   // Host control: start on a write to 0x0000, length on 0x0004.
   // Compatibility with the shared-SPAD top: a write of NUM_CYCLES with bit31
@@ -546,6 +557,14 @@ module cgra_top_tiled (
     else if (rd_addr == 17'h0540)
       /* 小层序列器：同地址 store→load 保序，主机写描述符后直接读这里轮询。 */
       rd_data = {62'b0, seq_done_q, seq_busy_q};
+    else if ((rd_addr >= 17'h0600) && (rd_addr < 17'h0700))
+      rd_data = {48'b0, seq_uprog[(rd_addr - 17'h0600) >> 3]};
+    else if (rd_addr == 17'h0548)
+      rd_data = {16'b0, {10'b0, seq_lane_off[0]}, seq_mod_cfg[0],
+                 seq_tstep_cfg[0]};
+    else if (rd_addr == 17'h0550)
+      rd_data = {16'b0, {10'b0, seq_lane_off[1]}, seq_mod_cfg[1],
+                 seq_tstep_cfg[1]};
     else if (rd_addr == 17'h0520 || rd_addr == 17'h0530)
       /* 0x0520/0x0530 的读回：与对应写同地址，保证 store→load 同地址保序，
        * 主机不需要 fence 也能确知 start/预挂命令已被本引擎接收。busy 含
@@ -1113,6 +1132,19 @@ module cgra_top_tiled (
           li = (wr_addr[7:0] - 8'h20) >> 3;   /* 0..31 */
           g_lane[li] <= wr_data;
         end
+        /* 0x0600..0x06FF：32 条微任务 uop（每条一个 64-bit 槽，低 16 位有效）。
+         * 0x0548 / 0x0550：表槽 0/1 的 {lane_off[55:48], mod[47:32], tstep[15:0]}。 */
+        if ((wr_addr >= 17'h0600) && (wr_addr < 17'h0700))
+          seq_uprog[(wr_addr - 17'h0600) >> 3] <= wr_data[15:0];
+        if (wr_addr == 17'h0548) begin
+          seq_tstep_cfg[0] <= wr_data[15:0];
+          seq_mod_cfg[0]   <= wr_data[47:32];
+          seq_lane_off[0]  <= wr_data[53:48];
+        end else if (wr_addr == 17'h0550) begin
+          seq_tstep_cfg[1] <= wr_data[15:0];
+          seq_mod_cfg[1]   <= wr_data[47:32];
+          seq_lane_off[1]  <= wr_data[53:48];
+        end
       end
       /* 序列器发出的内核 start 也要同步 PE 侧 bank/mode（正常路径由
        * 0x0004 写译码处理；内部 start 不经过 wr_en，必须单独接）。 */
@@ -1124,14 +1156,14 @@ module cgra_top_tiled (
        * 路径只读 g_dstbase_q，不需要额外的运行期 2:1 mux（fmax 关键）。 */
       if (seq_agu_start)
         g_dstbase_q <= {g_dstbase_q[15:7], seq_op_bank, g_dstbase_q[5:0]};
-      /* 序列器启动前的一次性配置：固定 tstep=1/mod=80，shape 用描述符
-       * 里的 lanes（不依赖主机 0x0408 是否因缓存命中而省略）。 */
+      /* 序列器启动前的一次性配置：tstep/mod 来自程序槽配置寄存器，
+       * shape 用描述符里的 lanes（不依赖主机 0x0408 是否命中缓存）。 */
       if (seq_cfg_en) begin
         g_src_q    <= seq_src_q;
-        g_tstep_q  <= 16'd1;
-        g_mod_q    <= 16'd80;
-        g_tstep_r  <= 16'd1;
-        g_mod_r    <= 16'd80;
+        g_tstep_q  <= seq_tstep_cfg[seq_buf_q];
+        g_mod_q    <= seq_mod_cfg[seq_buf_q];
+        g_tstep_r  <= seq_tstep_cfg[seq_buf_q];
+        g_mod_r    <= seq_mod_cfg[seq_buf_q];
         g_tiles_q  <= 16'd16;
         g_lanes_q  <= seq_lanes_q;
       end
@@ -1544,7 +1576,7 @@ module cgra_top_tiled (
           g_state <= G_GATH;
         end
       end else if (seq_agu_start && (dma_state == DMA_IDLE) && !g_busy) begin
-        /* 序列器发出的 post 搬运：固定 burst + step（shift 自动 +16 mod 80），
+        /* 序列器发出的 post 搬运：burst 固定，step 由 uop 的 bit10 决定；
          * 表基址/方向/bank 由当前微码字给出。 */
         g_done_q  <= 1'b0;
         g_ti_q    <= 5'd0;
@@ -1557,7 +1589,7 @@ module cgra_top_tiled (
         g_dir_q   <= seq_op_dir;
         g_bcast_q <= 1'b0;
         g_burst_q <= 1'b1;
-        g_step_q  <= 1'b1;
+        g_step_q  <= seq_uop[10];
         g_dpair_q <= 1'b0;
         g_dp_beat_q <= 6'd0;
         seq_run_dir_q  <= seq_op_dir;
@@ -1961,34 +1993,11 @@ module cgra_top_tiled (
   localparam logic [1:0] SEQ_OP_END = 2'd0, SEQ_OP_AGU = 2'd1,
                          SEQ_OP_ROW = 2'd2, SEQ_OP_WAIT_ROW = 2'd3;
   always_comb begin
-    seq_op      = SEQ_OP_END;
-    seq_op_bank = 1'b0;
-    seq_op_dir  = 1'b0;
-    case (seq_pc_q)
-      5'd0:  begin seq_op = SEQ_OP_AGU;  seq_op_bank = 1'b0; seq_op_dir = 1'b0; end // G0
-      5'd1:  begin seq_op = SEQ_OP_ROW;  seq_op_bank = 1'b0; end                    // K0
-      5'd2:  begin seq_op = SEQ_OP_AGU;  seq_op_bank = 1'b1; seq_op_dir = 1'b0; end // G1
-      5'd3:  seq_op = SEQ_OP_WAIT_ROW;                                              // wait K0
-      5'd4:  begin seq_op = SEQ_OP_ROW;  seq_op_bank = 1'b1; end                    // K1
-      5'd5:  begin seq_op = SEQ_OP_AGU;  seq_op_bank = 1'b0; seq_op_dir = 1'b1; end // S0
-      5'd6:  begin seq_op = SEQ_OP_AGU;  seq_op_bank = 1'b0; seq_op_dir = 1'b0; end // G2
-      5'd7:  seq_op = SEQ_OP_WAIT_ROW;                                              // wait K1
-      5'd8:  begin seq_op = SEQ_OP_ROW;  seq_op_bank = 1'b0; end                    // K2
-      5'd9:  begin seq_op = SEQ_OP_AGU;  seq_op_bank = 1'b1; seq_op_dir = 1'b1; end // S1
-      5'd10: begin seq_op = SEQ_OP_AGU;  seq_op_bank = 1'b1; seq_op_dir = 1'b0; end // G3
-      5'd11: seq_op = SEQ_OP_WAIT_ROW;                                              // wait K2
-      5'd12: begin seq_op = SEQ_OP_ROW;  seq_op_bank = 1'b1; end                    // K3
-      5'd13: begin seq_op = SEQ_OP_AGU;  seq_op_bank = 1'b0; seq_op_dir = 1'b1; end // S2
-      5'd14: begin seq_op = SEQ_OP_AGU;  seq_op_bank = 1'b0; seq_op_dir = 1'b0; end // G4
-      5'd15: seq_op = SEQ_OP_WAIT_ROW;                                              // wait K3
-      5'd16: begin seq_op = SEQ_OP_ROW;  seq_op_bank = 1'b0; end                    // K4
-      5'd17: begin seq_op = SEQ_OP_AGU;  seq_op_bank = 1'b1; seq_op_dir = 1'b1; end // S3
-      5'd18: seq_op = SEQ_OP_WAIT_ROW;                                              // wait K4
-      5'd19: begin seq_op = SEQ_OP_AGU;  seq_op_bank = 1'b0; seq_op_dir = 1'b1; end // S4
-      default: seq_op = SEQ_OP_END;
-    endcase
-    seq_op_base = seq_op_dir ? (seq_buf_q ? 6'd24 : 6'd12)
-                             : (seq_buf_q ? 6'd18 : 6'd6);
+    seq_uop      = seq_uprog[seq_pc_q];
+    seq_op       = seq_uop[1:0];
+    seq_op_bank  = seq_uop[2];
+    seq_op_dir   = seq_uop[3];
+    seq_op_base  = seq_uop[9:4] + seq_lane_off[seq_buf_q];
     seq_cfg_en    = (seq_phase_q == 3'd1);
     seq_agu_start = (seq_phase_q == 3'd2) && (seq_op == SEQ_OP_AGU);
     seq_row_start = (seq_phase_q == 3'd2) && (seq_op == SEQ_OP_ROW);
@@ -1996,9 +2005,9 @@ module cgra_top_tiled (
     seq_row_data[15:0]  = seq_kcyc_q;
     seq_row_data[25:17] = seq_krow_q;
     seq_row_data[16]    = seq_op_bank;
-    seq_row_data[26]    = 1'b1;   /* flip32 */
-    seq_row_data[27]    = 1'b1;   /* apply bank */
-    seq_row_data[31]    = 1'b1;   /* packed start */
+    seq_row_data[26]    = seq_uop[11];  /* flip32：由微码给出 */
+    seq_row_data[27]    = 1'b1;         /* apply bank */
+    seq_row_data[31]    = 1'b1;         /* packed start */
   end
 
   always_ff @(posedge clk or negedge rst_n) begin
@@ -2007,6 +2016,10 @@ module cgra_top_tiled (
       seq_buf_q <= 1'b0; seq_src_q <= 32'd0;
       seq_busy_q <= 1'b0; seq_done_q <= 1'b0;
       seq_pc_q <= 5'd0; seq_phase_q <= 3'd0;
+      for (int si = 0; si < 32; si++) seq_uprog[si] <= 16'd0;
+      seq_tstep_cfg[0] <= 16'd1; seq_tstep_cfg[1] <= 16'd1;
+      seq_mod_cfg[0]   <= 16'd0; seq_mod_cfg[1]   <= 16'd0;
+      seq_lane_off[0]  <= 6'd0;  seq_lane_off[1]  <= 6'd0;
     end else begin
       if (wr_en && (wr_addr == 17'h0540) && wr_data[62] && !seq_busy_q) begin
         seq_kcyc_q  <= wr_data[15:0];
@@ -2118,7 +2131,7 @@ module cgra_top_tiled (
         logic [4:0]  src_a, src_b;
         logic [3:0]  dst;
         logic [15:0] imm;
-        logic        spad_rot, spad_we;
+        logic        spad_we;
         logic [10:0] spad_raddr, spad_waddr;
         logic [31:0] spad_wdata, spad_rdata;
         logic [31:0] bank0_rdata, bank1_rdata;
@@ -2355,7 +2368,6 @@ module cgra_top_tiled (
             .host_wdata (host_dbg_wdata),
             .host_raddr (host_dbg_raddr),
             .host_rdata (tile_dbg_rd[ti][tj]),
-            .spad_rot   (spad_rot),
             .spad_raddr (spad_raddr),
             .spad_rdata (spad_rdata),
             .spad_we    (spad_we),

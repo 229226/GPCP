@@ -577,11 +577,14 @@ static const wl_tiled_layer_t g_tiled_layers[WL_LDPC_CGRA_MB] = {
  * 排空 store buffer（fence），只需在 lane 表装载后 fence 一次。 */
 #define WL_G_RUN    0x0520u
 #define WL_G_NEXT   0x0530u
-/* 0x0540：小层硬件序列器描述符（见 cgra_top_tiled.sv）。一笔 64 位写：
- *   [15:0] kcyc [24:16] krow [30:25] lanes [31] buf(0:6/12,1:18/24)
+/* 0x0540：可编程微任务序列器描述符（见 cgra_top_tiled.sv）。一笔 64 位写：
+ *   [15:0] kcyc [24:16] krow [30:25] lanes [31] prog(0/1)
  *   [61:32] post_src[31:2] [62] start；读回低两位 {done,busy}。
- * 硬件自动按固定双 bank 流水执行整层 10 次 post 搬运 + 5 次内核起停。 */
+ * RTL 只执行下载到 0x0600 的 uop 序列；具体 bank/顺序/lane 基址由本文件
+ * 的小层程序给出，不再写死在 RTL。 */
 #define WL_G_SEQ    0x0540u
+#define WL_G_SEQPROG 0x0600u   /* 64 槽 x 16-bit uop（每槽 8 字节） */
+#define WL_G_SEQCFG  0x0548u   /* +8*prog：{mod[47:32], tstep[15:0]} */
 /* 0x0528：PE 侧 SPAD bank 控制。bit0=翻转，只影响 PE 的 ld/st 地址 bit6
  * （host/AGU/DMA 仍用物理地址 DSTB bit6）；bit1=flip32 模式（只翻转地址
  * 0..31，>=32 的常量池不翻转，大层双 bank 流水用）。小层写 bit0 全范围。 */
@@ -723,15 +726,71 @@ static inline WL_AI void wl_agu_run_flags(int dir, uint32_t lane_base,
     }
 }
 
-/* ---- 小层硬件序列器（0x0540）----------------------------------------
- * 小层 iter0 的调度固定，硬件一次执行整层；主机每层只写一笔描述符并
- * 轮询一次。lane 表仍由主机按双缓冲预装（当前层执行时预装下一层）。 */
+/* ---- 小层可编程序列器（0x0540 + 0x0600 微码）-------------------------
+ * 小层 iter0 的调度由本文件下载的 21 条 uop 表达；RTL 只按 uop 顺序执行
+ * AGU/KROW/WAIT/END。主机每层写一笔描述符并轮询一次。lane 表仍由主机按
+ * 双缓冲预装（当前层执行时预装下一层）。 */
+/* 微任务 uop 编码（与 cgra_top_tiled.sv 的 seq_uprog 解码一致）：
+ * [1:0] op、[2] bank、[3] dir、[9:4] lane_base、[10] step、[11] flip32。 */
+#define WL_SQ_AGU(bank, dir, lb) \
+    ((uint16_t)(1u | (((bank) & 1u) << 2) | (((dir) & 1u) << 3) | \
+                (((lb) & 0x3Fu) << 4) | (1u << 10)))
+#define WL_SQ_ROW(bank) \
+    ((uint16_t)(2u | (((bank) & 1u) << 2) | (1u << 11)))
+#define WL_SQ_WAIT ((uint16_t)3u)
+#define WL_SQ_END  ((uint16_t)0u)
+
+/* 小层 iter0 的微程序（21 条，两个表槽共用）。lane 基址写相对值 6/12，
+ * 表槽 0/1 的公共偏移由 WL_G_SEQCFG 的 lane_off 字段给（0 / 12）。
+ * 顺序：G0,K0,G1,WAIT K0,K1,S0,G2,WAIT K1,K2,S1,G3,WAIT K2,K3,S2,
+ *       G4,WAIT K3,K4,S3,WAIT K4,S4。 */
+static const uint16_t wl_sq_small[32] = {
+    WL_SQ_AGU(0, 0, 6),  WL_SQ_ROW(0),
+    WL_SQ_AGU(1, 0, 6),  WL_SQ_WAIT,
+    WL_SQ_ROW(1),
+    WL_SQ_AGU(0, 1, 12), WL_SQ_AGU(0, 0, 6),
+    WL_SQ_WAIT,           WL_SQ_ROW(0),
+    WL_SQ_AGU(1, 1, 12), WL_SQ_AGU(1, 0, 6),
+    WL_SQ_WAIT,           WL_SQ_ROW(1),
+    WL_SQ_AGU(0, 1, 12), WL_SQ_AGU(0, 0, 6),
+    WL_SQ_WAIT,           WL_SQ_ROW(0),
+    WL_SQ_AGU(1, 1, 12), WL_SQ_WAIT,
+    WL_SQ_AGU(0, 1, 12),
+    WL_SQ_END, WL_SQ_END, WL_SQ_END, WL_SQ_END,
+    WL_SQ_END, WL_SQ_END, WL_SQ_END, WL_SQ_END,
+    WL_SQ_END, WL_SQ_END, WL_SQ_END,
+};
+
+static int g_seq_prog_ready = 0;
+
+static inline WL_AI void wl_seq_prog_write(uint32_t idx, uint16_t uop)
+{
+    *(volatile uint64_t *)(uintptr_t)(CGRA_TARGET_BASE + WL_G_SEQPROG +
+                                      8u * idx) = (uint64_t)uop;
+}
+
+static inline WL_AI void wl_seq_init(void)
+{
+    uint32_t i;
+    if (g_seq_prog_ready)
+        return;
+    for (i = 0; i < 21u; i++)
+        wl_seq_prog_write(i, wl_sq_small[i]);
+    /* 表槽 0：lane_off=0；表槽 1：lane_off=12（18/24 相对 6/12）。 */
+    *(volatile uint64_t *)(uintptr_t)(CGRA_TARGET_BASE + WL_G_SEQCFG) =
+        ((uint64_t)80u << 32) | 1u;
+    *(volatile uint64_t *)(uintptr_t)(CGRA_TARGET_BASE + WL_G_SEQCFG + 8u) =
+        ((uint64_t)12u << 48) | ((uint64_t)80u << 32) | 1u;
+    __asm__ __volatile__("fence iorw, iorw" ::: "memory");
+    g_seq_prog_ready = 1;
+}
+
 static inline WL_AI void wl_seq_start(uint32_t post_src, uint32_t krow,
                                       uint32_t kcyc, uint32_t lanes,
-                                      uint32_t buf)
+                                      uint32_t prog)
 {
     const uint64_t w = ((uint64_t)(post_src >> 2) << 32)
-        | ((uint64_t)(buf & 1u) << 31)
+        | ((uint64_t)(prog & 1u) << 31)
         | ((uint64_t)(lanes & 0x3Fu) << 25)
         | ((uint64_t)(krow & 0x1FFu) << 16)
         | (uint64_t)(kcyc & 0xFFFFu)
@@ -1027,7 +1086,8 @@ static inline WL_AI void wl_tiled_layer(int li, int deg_i, int lbase_i,
      * iter>=1 仍需 6 条 lane：ldpc6 用 padding 边填 0/32000 恒等元。 */
     wl_agu_shape((zero_msg && !need_msg_out) ? deg : 6u);
     if (g_small_tab_li != li) {
-        /* 上一层的 K4 等待期已预装走另一缓冲槽；未命中时在此装载。 */
+        /* 上一层的 K4 等待期已预装走另一缓冲槽；未命中时在此装载。
+         * fast path 只用前 deg 条真实 lane，padding lane 不必写。 */
         wl_agu_load(gbase, g_small_post0[li], 6u);
         wl_agu_load(sbase, g_small_post0[li], 6u);
         g_small_tab_li = li;
@@ -1044,6 +1104,8 @@ static inline WL_AI void wl_tiled_layer(int li, int deg_i, int lbase_i,
         const int nli = li + 1;
 
         WL_PROF_BEG();
+        if (!g_seq_prog_ready)
+            wl_seq_init();
         wl_seq_start(post_src, krow, kcyc, deg, (uint32_t)g_small_tab_buf);
         g_agu_lanes = (int)deg;   /* 序列器 CFG 会把 LANES 写成 deg */
         if (nli < WL_LDPC_CGRA_MB && g_layer_deg[nli] <= 6) {

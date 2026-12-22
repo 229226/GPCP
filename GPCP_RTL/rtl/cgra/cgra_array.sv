@@ -15,7 +15,11 @@
 `ifndef CGRA_ARRAY_SV
 `define CGRA_ARRAY_SV
 
-module cgra_array (
+module cgra_array #(
+    /* 可选域扩展：每 bank 循环偏移 + read-zero/write-drop 掩码。
+     * 关闭时 PE 地址直通，不消耗任何 LDPC/结构化码专用逻辑。 */
+    parameter bit CYC_EXT = 1'b1
+) (
     input  logic                                 clk,
     input  logic                                 rst_n,
     input  logic                                 en,
@@ -31,8 +35,8 @@ module cgra_array (
     output logic [31:0]                          rd_data,
     // streaming input into the array
     input  logic [31:0]                          din,
-    // 每 bank 的循环旋转表：{[12:8]=写旋转, [6]=keep, [5]=invalid, [4:0]=读旋转}
-    // （仅 imm[15]=1 的 LD/ST 使用；读写可不同，见 PDSCH CN/BN 的用法）
+    // 可选扩展：每 bank 循环偏移表 {[12:8]=写偏移, [6]=写抑制, [5]=读零,
+    // [4:0]=读偏移}，仅 imm[15]=1 的 LD/ST 使用；CYC_EXT=0 时忽略。
     input  logic [31:0][12:0]                    rot_tbl,
     input  logic [5:0]                           rot_zc,
     // double buffering: array page / copy-engine page
@@ -116,14 +120,15 @@ module cgra_array (
   logic [10:0] pe_waddr [0:NPES-1];
   logic [31:0] pe_wdata [0:NPES-1];
   logic        pe_rot [0:NPES-1];
+  logic        pe_cyc_en [0:NPES-1];
   logic [10:0] pe_raddr_eff [0:NPES-1];
   logic [10:0] pe_waddr_eff [0:NPES-1];
   logic        pe_we_eff [0:NPES-1];
   logic        pe_rd_pg [0:NPES-1];
   logic        pe_wr_pg [0:NPES-1];
 
-  // 旋转后的有效地址：word = (word + rot[bank]) mod ZC。
-  // word<=31、rot<=31、ZC<=32，所以一次减法足够。
+  // 可选循环访问扩展：word = (word + rot[bank]) mod ZC。
+  // word<=31、rot<=31、ZC<=32，所以一次减法足够；CYC_EXT=0 时直通。
   logic [5:0]  rot_zc_eff;
   assign rot_zc_eff = (rot_zc == 6'd0) ? 6'd32 : rot_zc;
 
@@ -138,9 +143,10 @@ module cgra_array (
       automatic logic [5:0] ws = {1'b0, pe_waddr[p][4:0]} + {1'b0, rot_tbl[wb][12:8]};
       automatic logic [4:0] rw = (rs >= rot_zc_eff) ? (rs - rot_zc_eff) : rs[4:0];
       automatic logic [4:0] ww = (ws >= rot_zc_eff) ? (ws - rot_zc_eff) : ws[4:0];
-      pe_raddr_eff[p] = (pe_rot[p] && (rot_tbl[rb][4:0] != 5'd0)) ? {pe_raddr[p][10], rb, rw} : pe_raddr[p];
-      pe_waddr_eff[p] = (pe_rot[p] && (rot_tbl[wb][12:8] != 5'd0)) ? {pe_waddr[p][10], wb, ww} : pe_waddr[p];
-      pe_we_eff[p]    = pe_we[p] && !(pe_rot[p] && rot_tbl[wb][6]);
+      pe_cyc_en[p] = CYC_EXT && pe_rot[p];
+      pe_raddr_eff[p] = (pe_cyc_en[p] && (rot_tbl[rb][4:0] != 5'd0)) ? {pe_raddr[p][10], rb, rw} : pe_raddr[p];
+      pe_waddr_eff[p] = (pe_cyc_en[p] && (rot_tbl[wb][12:8] != 5'd0)) ? {pe_waddr[p][10], wb, ww} : pe_waddr[p];
+      pe_we_eff[p]    = pe_we[p] && !(pe_cyc_en[p] && rot_tbl[wb][6]);
     end
   end
 
@@ -159,7 +165,7 @@ module cgra_array (
       automatic logic [4:0] lb_w = pe_waddr_eff[p][9:5];
       automatic logic [4:0] lw_w = pe_waddr_eff[p][4:0];
       pe_rd_v[p]  = en && (inst[p][INST_OP_LSB +: 4] == OP_LD) &&
-                    !(pe_rot[p] && rot_tbl[lb_r][5]);
+                    !(pe_cyc_en[p] && rot_tbl[lb_r][5]);
       pe_rd_pg[p] = pe_raddr[p][10];
       pe_rd_pb[p] = spad_swz(lb_r, lw_r);
       pe_rd_pw[p] = lb_r;
@@ -830,7 +836,7 @@ module cgra_array (
         // 不依赖软件清零，也不受 spad 里残留数据影响。
 `ifndef SPAD_ARCH_ROW
         assign pe_rdata_sp[PE_ID] =
-            (pe_rot[PE_ID] && rot_tbl[pe_raddr_eff[PE_ID][9:5]][5]) ? 32'b0
+            (pe_cyc_en[PE_ID] && rot_tbl[pe_raddr_eff[PE_ID][9:5]][5]) ? 32'b0
             : bank_rd_data[{pe_rd_pg[PE_ID], pe_rd_pb[PE_ID]}];
 `endif
       end

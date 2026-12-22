@@ -48,7 +48,9 @@ module cgra_top #(
     parameter bit DBG = 1'b0,
     // max AXI beats per burst (1..=128): data beats are streamed, so a burst of
     // N beats costs N cycles and one address handshake
-    parameter int DMA_BEATS = 32
+    parameter int DMA_BEATS = 32,
+    /* 可选域扩展：每 bank 循环访问（结构化稀疏码）。通用基线可设 0 裁掉。 */
+    parameter bit CYC_EXT = 1'b1
 ) (
     input  logic        clk,
     input  logic        rst_n,
@@ -1584,7 +1586,7 @@ module cgra_top #(
   // ---------------- PE array ----------------
   logic [31:0] pe_rd;
 
-  cgra_array u_array (
+  cgra_array #(.CYC_EXT(CYC_EXT)) u_array (
       .clk    (clk),
       .rst_n  (rst_n),
       .en     (busy && !l1_filling),
