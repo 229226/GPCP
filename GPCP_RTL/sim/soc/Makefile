@@ -62,7 +62,7 @@ VFLAGS := --cc --exe --build -O3 --build-jobs 4 --threads 1 \
 	$(if $(GPCP_DBG),-GGPCP_DBG=$(GPCP_DBG),) \
 	-Wno-fatal -Wno-BLKANDNBLK -Wno-UNOPTFLAT -Wno-WIDTH -Wno-WIDTHTRUNC \
 	-Wno-WIDTHEXPAND -Wno-CASEINCOMPLETE -Wno-LATCH -Wno-UNUSEDSIGNAL \
-	-Wno-UNUSEDPARAM -Wno-DECLFILENAME -Wno-INITIALDLY
+	-Wno-UNUSEDPARAM -Wno-DECLFILENAME -Wno-INITIALDLY -Wno-USEBEFOREDECL
 # Link the VP reference object into the tb so --co-sim can drive it in-process.
 VFLAGS += -LDFLAGS $(VP_OBJ)
 

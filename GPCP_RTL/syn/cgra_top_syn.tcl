@@ -34,17 +34,22 @@ yosys -import
 if {$MACRO_LIB ne ""} {
   read_liberty -lib $MACRO_LIB
 }
+# The standard-cell liberty is also read before read_slang so explicit
+# BUF_X16 / DFFR_X1 instances (cgra_buf/cgra_dff) resolve as blackboxes.
+read_liberty -lib $LIB
 if {$MACRO_LIB ne ""} {
   # -DIMEM_MACRO selects the explicit fakeRAM45 512x64 lane instances in
   # cgra_top.sv. 2048 rows/bank = 4x 512-deep macros per lane
   # (16 lanes x 4 blocks x 2 banks = 128 macros).
-  read_slang --top $DESIGN -DSYNTHESIS -DIMEM_MACRO \
-             $RTL/cgra_pkg.sv $RTL/cgra_desc_pkg.sv $RTL/cgra_pe.sv \
-             $RTL/cgra_array.sv $RTL/cgra_axi_lite.sv $RTL/cgra_top.sv
+  read_slang --top $DESIGN -DSYNTHESIS -DIMEM_MACRO --ignore-initial \
+             $RTL/cgra_pkg.sv $RTL/cgra_desc_pkg.sv $RTL/cgra_buf.sv \
+             $RTL/cgra_dff.sv $RTL/cgra_pe.sv $RTL/cgra_array.sv \
+             $RTL/cgra_axi_lite.sv $RTL/cgra_top.sv
 } else {
-  read_slang --top $DESIGN -DSYNTHESIS $RTL/cgra_pkg.sv $RTL/cgra_desc_pkg.sv \
-             $RTL/cgra_pe.sv $RTL/cgra_array.sv $RTL/cgra_axi_lite.sv \
-             $RTL/cgra_top.sv
+  read_slang --top $DESIGN -DSYNTHESIS --ignore-initial \
+             $RTL/cgra_pkg.sv $RTL/cgra_desc_pkg.sv \
+             $RTL/cgra_buf.sv $RTL/cgra_dff.sv $RTL/cgra_pe.sv \
+             $RTL/cgra_array.sv $RTL/cgra_axi_lite.sv $RTL/cgra_top.sv
 }
 
 yosys proc
@@ -61,9 +66,9 @@ yosys select -clear
 opt_clean -purge
 
 # generic synthesis + technology mapping of the remaining logic
-synth -top $DESIGN -flatten
+synth -top $DESIGN -flatten -noabc
 autoname
-renames -wire
+yosys rename -wire
 splitnets -ports
 opt -purge
 dfflibmap -liberty $LIB

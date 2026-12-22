@@ -17,8 +17,8 @@ link_design $top
 
 create_clock -name core_clock -period $period [get_ports clk]
 
-report_checks -path_delay max -group_count 1 -digits 4
-report_wns
+report_checks -path_delay max -group_path_count 1 -digits 4
+report_worst_slack -max -digits 4
 
 if {[catch {set ws [sta::worst_slack -max]} err]} {
   puts "WORST_SLACK NA"

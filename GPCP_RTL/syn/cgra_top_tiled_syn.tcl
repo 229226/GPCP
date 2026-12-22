@@ -46,16 +46,26 @@ yosys delete {t:$print}
 yosys select -clear
 opt_clean -purge
 
-# generic synthesis + technology mapping of the remaining logic
-synth -top $DESIGN -flatten
+# generic synthesis + technology mapping of the remaining logic.
+# Yosys >= 0.72 runs its own "new flow" ABC (&nf) inside synth; on this design
+# that pre-mapping costs ~15% fmax even after the explicit ABC below re-maps it.
+# Skip synth's ABC and let the explicit ABC pass map straight from generic gates.
+synth -top $DESIGN -flatten -noabc
 autoname
-renames -wire
+yosys rename -wire
 splitnets -ports
 opt -purge
 dfflibmap -liberty $LIB
 opt -undriven
-abc -D $ABC_D -liberty $LIB \
-    -script "+strash;ifraig;retime,{D},-M,6;strash;dch,-f;map,-p,-M,1,{D},-f;topo;dnsize;buffer,-p,-N,16;upsize;"
+# ABC_EXE overrides the ABC binary (A/B against an older ABC when a Yosys
+# upgrade changes yosys-abc); empty keeps the suite's own yosys-abc.
+if {[info exists ::env(ABC_EXE)] && $::env(ABC_EXE) ne ""} {
+  abc -exe $::env(ABC_EXE) -D $ABC_D -liberty $LIB \
+      -script "+strash;ifraig;retime,{D},-M,6;strash;dch,-f;map,-p,-M,1,{D},-f;topo;dnsize;buffer,-p,-N,16;upsize;"
+} else {
+  abc -D $ABC_D -liberty $LIB \
+      -script "+strash;ifraig;retime,{D},-M,6;strash;dch,-f;map,-p,-M,1,{D},-f;topo;dnsize;buffer,-p,-N,16;upsize;"
+}
 set HI_CELL [expr {[info exists ::env(HI_CELL)] ? $::env(HI_CELL) : "LOGIC1_X1"}]
 set LO_CELL [expr {[info exists ::env(LO_CELL)] ? $::env(LO_CELL) : "LOGIC0_X1"}]
 set HI_PIN  [expr {[info exists ::env(HI_PIN)]  ? $::env(HI_PIN)  : "Z"}]

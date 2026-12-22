@@ -20,5 +20,5 @@ read_sdc /home/zzq/GPCP/syn/cpu_top.sdc
 
 report_wns
 report_tns
-report_checks -path_delay max -group_count 8 -format summary -digits 3
-report_checks -path_delay max -group_count 1 -digits 3
+report_checks -path_delay max -group_path_count 8 -format summary -digits 3
+report_checks -path_delay max -group_path_count 1 -digits 3

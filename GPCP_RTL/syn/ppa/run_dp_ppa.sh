@@ -36,7 +36,10 @@ STA_JOBS=${STA_JOBS:-4}
 # opensta (default) or ieda.  OpenSTA handles the hier netlist that iEDA's
 # link_design panics on; SPAD blackboxes are stripped before OpenSTA.
 STA_TOOL=${STA_TOOL:-opensta}
-OPENSTA=${OPENSTA:-sta}
+# Project-local OpenSTA 3.2.0 (fetched/built by tools/fetch_eda.sh); fall back
+# to PATH for older checkouts that still use the distro package.
+OPENSTA=${OPENSTA:-$ROOT/third_party/eda/opensta/bin/sta}
+[ -x "$OPENSTA" ] || OPENSTA=sta
 OUT_ROOT=${OUT_ROOT:-$ROOT/build/ppa}
 # PPA view: spad is a blackbox; area is added separately by ppa_report.py.
 SPAD_MACRO=${SPAD_MACRO:-1}
@@ -160,12 +163,12 @@ run_one() {
     if [ "$spad" = "1" ]; then
       python3 "$PPA_DIR/strip_spad_bb.py" "$netlist"
     fi
-    # OpenSTA 2.0.17 needs LHS concat assigns expanded and escaped-name
-    # bit-selects without a space.
+    # Legacy OpenSTA builds need LHS concat assigns expanded and escaped-name
+    # bit-selects without a space; the transform is harmless for 3.x.
     python3 "$PPA_DIR/fix_netlist_concat.py" "$netlist"
     PERIOD=$(awk "BEGIN{printf \"%.6f\", 1000.0/$CLK_FREQ_MHZ}")
-    # OpenSTA 2.0.17 can segfault with -threads >1 on the tiled netlist;
-    # keep the experiment single-threaded unless explicitly overridden.
+    # The tiled netlist historically segfaulted with -threads >1; keep the
+    # experiment single-threaded unless explicitly overridden.
     sta_jobs=$STA_JOBS
     if [ "$top" = "cgra_top_tiled" ]; then sta_jobs=1; fi
     if ! env -u LD_LIBRARY_PATH NETLIST="$netlist" TOP="$top" LIB="$LIB" \

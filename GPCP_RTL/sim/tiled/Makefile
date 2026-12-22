@@ -28,6 +28,7 @@ VFLAGS := --cc --exe --build -O2 --build-jobs 4 --threads 1 \
 	--top-module tb_tiled \
 	-Wno-fatal -Wno-WIDTH -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC \
 	-Wno-UNUSEDSIGNAL -Wno-CASEINCOMPLETE -Wno-LATCH -Wno-UNOPTFLAT \
+	-Wno-USEBEFOREDECL \
 	-CFLAGS "-O2"
 
 .PHONY: all run clean

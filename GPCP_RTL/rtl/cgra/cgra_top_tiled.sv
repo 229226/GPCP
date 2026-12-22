@@ -999,6 +999,17 @@ module cgra_top_tiled (
   logic [5:0]  g_lbase_q;/* lane 基址：start 时由 CTRL[11:6] 装入，run 从它起取 lanes_q 条 */
   logic [5:0]  g_lend_q; /* 最后一个 lane 的索引（lbase + lanes - 1） */
   logic        g_step_q; /* CTRL[14]：run 完成后所用 lane 的 shift +16 mod 80 */
+  /* 0x0530 预挂命令队列（深度 1）：主机可以把同 bank 的 S(c-1) 与
+   * G(c+1) 连续下发，第二笔写入 0x0530，当前 run 完成当拍硬件自动接续，
+   * 主机只在两笔都完成后轮询一次 0x0520。队列项捕获启动所需的全部配置
+   * （SRC/TSTEP/MOD/bank/tiles/lanes/tdst），避免写 0x0530 时改动正在
+   * 运行的第一笔的全局配置寄存器。声明放在 config always_ff 之前：
+   * Verilator 5.05 按 IEEE 1800-2023 6.5 拒绝先引用后声明。 */
+  logic        g_cmd_q_valid;
+  logic [63:0] g_cmd_q_word;
+  logic [31:0] g_cmd_q_src;
+  logic [15:0] g_cmd_q_tstep, g_cmd_q_mod, g_cmd_q_tdst;
+  logic [15:0] g_cmd_q_dstbase, g_cmd_q_tiles, g_cmd_q_lanes;
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
       g_src_q <= 32'd0; g_tiles_q <= 16'd1; g_lanes_q <= 16'd1;
@@ -1097,16 +1108,6 @@ module cgra_top_tiled (
   logic        g_bcast_q;  /* CTRL[12]：const gather 16-tile 广播写 */
   logic        g_burst_q;  /* CTRL[13]：post gather 按 lane 做 16-beat AXI burst */
   logic        g_dpair_q;  /* CTRL[2]：burst gather 64-bit beat 写同 tile 双 bank */
-  /* 0x0530 预挂命令队列（深度 1）：主机可以把同 bank 的 S(c-1) 与
-   * G(c+1) 连续下发，第二笔写入 0x0530，当前 run 完成当拍硬件自动接续，
-   * 主机只在两笔都完成后轮询一次 0x0520。队列项捕获启动所需的全部配置
-   * （SRC/TSTEP/MOD/bank/tiles/lanes/tdst），避免写 0x0530 时改动正在
-   * 运行的第一笔的全局配置寄存器。 */
-  logic        g_cmd_q_valid;
-  logic [63:0] g_cmd_q_word;
-  logic [31:0] g_cmd_q_src;
-  logic [15:0] g_cmd_q_tstep, g_cmd_q_mod, g_cmd_q_tdst;
-  logic [15:0] g_cmd_q_dstbase, g_cmd_q_tiles, g_cmd_q_lanes;
   logic [5:0]  g_dp_beat_q;/* dpair beat 计数（0..31；tile=beat[4:1], word+beat[0]） */
   logic [4:0]  g_bend_q;   /* burst 当前段最后一个 tile 索引（跨 mod 分段时 <15） */
   logic        g_seg2_q;   /* burst 当前 lane 还有第二段（跨 mod 回绕段） */

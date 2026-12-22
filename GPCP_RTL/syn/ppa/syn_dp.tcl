@@ -154,7 +154,9 @@ if {$FLOW eq "lean"} {
   yosys flatten
   yosys opt_clean -purge
 } else {
-  yosys synth -top $DESIGN -flatten
+  # Yosys >= 0.72's internal ABC (&nf) pre-mapping hurts timing on these
+  # datapaths; map straight from generic gates with the explicit ABC below.
+  yosys synth -top $DESIGN -flatten -noabc
   yosys autoname
   # yosys 0.52 renamed the old `renames` pass to `rename`.
   yosys rename -wire

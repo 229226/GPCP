@@ -1,5 +1,6 @@
 # PPA flow for GPCP: Yosys (+slang) tech-maps the RTL onto an open standard-cell
-# library, then iEDA's iSTA reports timing/power.
+# library; OpenSTA 3.2.0 reports the main-metric fmax (syn/ppa/run_dp_ppa.sh),
+# while iEDA's iSTA is kept as the secondary timing/power check.
 #
 # Two PDKs are wired in, selected with PDK_NAME:
 #   nangate45 (default)  45 nm, NangateOpenCellLibrary      -> build/syn/<design>-<freq>MHz
@@ -10,7 +11,7 @@
 # machine.  iEDA is the open-source OSCC-Project/iEDA binary, the PDKs are
 # OpenROAD-flow-scripts' flow/platforms/{nangate45,sky130hd} (Apache-2.0).
 #
-#   make tools                     # one-off: fetch yosys + iEDA + nangate45
+#   make tools                     # one-off: fetch yosys + iEDA + nangate45 + build OpenSTA
 #   make tools-sky130              # one-off: fetch the sky130 HD liberty
 #   make -C syn sta CLK_FREQ_MHZ=500                    # CGRA on nangate45
 #   make -C syn sta CLK_FREQ_MHZ=500 DESIGN=cpu_top      # CPU  on nangate45

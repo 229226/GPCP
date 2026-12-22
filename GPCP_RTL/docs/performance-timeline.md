@@ -4,6 +4,9 @@
 > **执行时间 = cycles / fmax**。fmax 取 nangate45 实际综合（Yosys flat +
 > 扇出缓冲修复 + OpenSTA 2ns 约束），不用固定目标频率。
 > 判定规则：净时间改善即接受（允许拿频率换周期数）。
+> **工具链分界（2026-12-22）**：此前历史数据为 Yosys 0.52+63 / OpenSTA
+> 2.0.17；当前及以后为 oss-cad-suite 2026-12-21（Yosys 0.72+34）/
+> OpenSTA 3.2.0，见文末「开源 EDA 工具链升级」。
 
 ## LDPC 单次译码（Zc=80 / BG2 / 1 iteration）
 
@@ -87,7 +90,7 @@ NETLIST=GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v \
 TOP=cgra_top_tiled PERIOD=2.0 \
 LIB=GPCP_RTL/third_party/pdk/nangate45/lib/NangateOpenCellLibrary_typical.lib \
 MACRO_LIB=GPCP_RTL/third_party/pdk/nangate45/lib/fakeram45_512x64.lib \
-sta -no_splash -threads 1 -exit GPCP_RTL/syn/ppa/sta_opensta.tcl
+GPCP_RTL/third_party/eda/opensta/bin/sta -no_splash -threads 1 -exit GPCP_RTL/syn/ppa/sta_opensta.tcl
 
 # 周期数
 make -C GPCP_RTL/sim/soc run-wlbench-ldpc-perf
@@ -1129,4 +1132,58 @@ OpenSTA fmax 502.49→**504.71 MHz**（+0.44%）。
 - 验证：分层差分门 PASS（42/42 层 + 1/2/1 迭代 post/cw 全 0 diff，
   8,975,151 拍）；tiled smoke **296/296 逐字一致** + 24 核契约 PASS、
   stub_err=0/sat=0（6,794,756 拍）；conformance 8 passed/0 failed/4 skipped；
+  cgracc pytest 11 failed（既有基线）+ 220 passed + 98 subtests。
+
+
+## 2026-12-22：开源 EDA 工具链升级（Yosys 0.72 / OpenSTA 3.2.0）
+
+**新的默认工具链**
+- `third_party/eda/oss-cad-suite`：2025-04-20 → **2026-12-21**
+  （Yosys **0.52+63 → 0.72+34**，Verilator **5.035 → 5.055**，
+  Icarus Verilog **13.0 → 14.0**）；`tools/fetch_eda.sh` 的 `YOSYS_TAG` 已同步 pin。
+- OpenSTA：Ubuntu 2.0.17（2019 包）→ **3.2.0**（parallaxsw 官方 master
+  commit `796cda403f12824da342c81c8297b3b1f08adf50`，2026-12-22），源码
+  构建于 `third_party/eda/opensta`，依赖 CUDD 3.0.0（`third_party/eda/cudd`）。
+- iEDA 保持现有 2025-07 二进制：上游无新 release，且仅作第二 STA/功耗口径。
+
+**为适配新版做的必要修改（均不改变 RTL 逻辑）**
+- Yosys 0.72 删除了 `renames` pass：`cgra_top_syn.tcl` /
+  `cgra_top_tiled_syn.tcl` 改 `yosys rename -wire`（Tcl 里裸 `rename`
+  会撞 Tcl 内建命令）；`cgra_top_syn.tcl` 同时补读 `cgra_buf.sv` /
+  `cgra_dff.sv`，并在 `read_slang` 前先读标准单元 liberty（显式
+  BUF_X16/DFFR_X1 黑盒），加 `--ignore-initial` 跳过 `$value$plusargs`
+  仿真初始化块。
+- Yosys 0.72 自带的 `synth` 内部 ABC 改用 `&nf` new flow，先把网表映射一遍
+  会吃掉约 15% fmax（实测默认流程 new STA 只有 451.7 MHz）。改为
+  `synth -top $DESIGN -flatten -noabc`，让脚本后面的显式 ABC 从 generic
+  gates 直接映射；面积/时序同时恢复并优于旧版。
+- OpenSTA 3.2 把 `report_checks -group_count` 改为 `-group_path_count`，
+  `sta_opensta.tcl` / `cpu_top_sta.tcl` 已更新。
+- Verilator 5.055 按 IEEE 1800-2023 6.5 严格检查 use-before-declare：
+  `cgra_top_tiled.sv` 的 `g_cmd_q_*` 声明移到 config always_ff 之前；
+  各仿真 Makefile 增加 `-Wno-USEBEFOREDECL`（历史 RTL 的声明顺序，不改逻辑）。
+
+**A/B 结果（cgra_top_tiled，nangate45，2 ns 约束，PERF_DISABLE）**
+
+| 流程 | cells | 面积 µm² | WNS @2ns | OpenSTA fmax |
+|---|---:|---:|---:|---:|
+| 旧工具链（Yosys 0.52 + OpenSTA 2.0.17） | 218,492 | 333,184.7 | -0.0134 | **496.68 MHz** |
+| 旧网表 + 新 OpenSTA 3.2.0（只看 STA 影响） | 218,492 | 333,184.7 | +0.1273 | 533.99 MHz |
+| 新 Yosys 默认 synth（内部 ABC 预映射）+ 新 STA | 216,042 | 325,086.8 | -0.2140 | 451.68 MHz（回归，不采用） |
+| **新 Yosys `-noabc` + 新 OpenSTA（新默认）** | **218,006** | **331,928.4** | **+0.3228** | **596.23 MHz** |
+
+- 新默认相对旧工具链：fmax **+20.0%**（496.68 → 596.23），面积 **-0.38%**
+  （333,184.7 → 331,928.4），cells -0.22%；按 61,091 拍计算，单次译码时间
+  **123.0 → 102.5 µs（-16.7%）**。
+- 注意：fmax 是「综合网表 + STA 工具」联合结果，不能把 20% 全归给 RTL；
+  其中约 7.5% 来自 OpenSTA 3.2 的新延时计算（同一旧网表 496.68 → 533.99），
+  其余来自 Yosys 0.72 + `-noabc` 的映射差异。历史 123.0 µs 及更早数字保留
+  旧工具链口径，不与新基线直接混算。
+- 复现：`make -C GPCP_RTL/syn syn DESIGN=cgra_top_tiled CLK_FREQ_MHZ=500`
+  → `make -C GPCP_RTL/syn buf ...` → 新 `third_party/eda/opensta/bin/sta`
+  跑 `syn/ppa/sta_opensta.tcl`（`syn/ppa/run_dp_ppa.sh` 已默认项目内 OpenSTA）。
+- 新工具链验证：tiled smoke **296/296 逐字一致** + 24 核契约 PASS、
+  stub_err=0/sat=0（6,794,756 拍）；分层差分门 PASS（42/42 层 + 1/2/1 迭代
+  post/cw 全 0 diff，8,975,151 拍）；perf **61,091 拍**（与旧工具一致，
+  Verilator 5.055 不改周期语义）；conformance 8 passed/0 failed/4 skipped；
   cgracc pytest 11 failed（既有基线）+ 220 passed + 98 subtests。

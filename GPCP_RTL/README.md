@@ -87,8 +87,10 @@ build/           各 kernel 的微码/预装载/样本/dump
 
 ## 快速开始
 
-依赖（已在本机安装）：`verilator>=5.0`（oss-cad-suite）、`python3`、
-`gcc-riscv64-unknown-elf`、`qemu-system-misc`、`clang/llvm`。
+依赖（已在本机安装）：`verilator>=5.0`（oss-cad-suite 2026-12-21，含
+Yosys 0.72 + slang）、`OpenSTA 3.2.0`（`third_party/eda/opensta`，
+`make -C syn tools` 自动源码构建）、`python3`、`gcc-riscv64-unknown-elf`、
+`qemu-system-misc`、`clang/llvm`。
 
 ```bash
 cd /mnt/d/Data/GPCP/GPCP_RTL
