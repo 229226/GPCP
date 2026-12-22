@@ -974,6 +974,7 @@ def _compile_c_auto(args) -> int:
         # 仅在 CGRACC_TILED_BIG_CHAIN=1 的 tiled emit 下生效。
         text = tiled_big.patch_kernels_h(text, built, chain=True)
         text = _add_bcast_prog_arrays(text)
+        text = tiled_big.add_chain_prog_array(text, built)
         with open(os.path.join(hdir, "kernels.h"), "w", encoding="utf-8") as f:
             f.write(text)
         spad = model.store.get("spad") or next(iter(model.store.values()), None)

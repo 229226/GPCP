@@ -16,24 +16,40 @@
    且已常驻，所以链内不需要再回主机换常量。
 
 顺序满足数据依赖且首核 base row=0：
-    st4_b → st2_c → st4 → merge_ab → merge_abc → ap4 → ap4_b → ap2_c
-（st4_b/st2_c/st4 互相独立；merge_ab 需 st4+st4_b；merge_abc 需 merge_ab+st2_c；
-ap4/ap4_b/ap2_c 在 merge_abc 之后。）
+    st4_b → st4 → merge_ab → st2_c → merge_abc → ap2_c → ap4 → ap4_b
+（st4_b/st4 独立；merge_ab 需 st4+st4_b；merge_abc 需 merge_ab+st2_c；
+ap2_c/ap4/ap4_b 在 merge_abc 之后。DEG8 运行期把 merge_ab 的 jmp 目标改到
+ap4 跳过 C 块三核：st4_b→st4→merge_ab→ap4→ap4_b = 353 拍，见 DEG8_MEMBERS。）
 """
 from __future__ import annotations
 
 import os
 import re
 
+# 链顺序（默认 8 核，DEG10 用全链；DEG8 在运行期把 merge_ab 末行的 jmp
+# 改到 ap4，跳过 C 块三核 st2_c/merge_abc/ap2_c）：
+#   st4_b → st4 → merge_ab → [DEG8 直接 → ap4] / DEG10 → st2_c → merge_abc
+#          → ap2_c → ap4 → ap4_b
+# 依赖：merge_ab 需 st4+st4_b；merge_abc 需 merge_ab+st2_c；ap2_c/ap4/ap4_b
+# 都在 merge_abc 之后（DEG8 时 A/B 合并结果即最终结果）。ap4_b 为链尾。
 BIG_CHAIN = [
     "wl_tslice_ldpcst4_b",
-    "wl_tslice_ldpcst2_c",
     "wl_tslice_ldpcst4",
     "wl_tslice_ldpcmerge_ab",
+    "wl_tslice_ldpcst2_c",
     "wl_tslice_ldpcmerge_abc",
+    "wl_tslice_ldpcap2_c",
     "wl_tslice_ldpcap4",
     "wl_tslice_ldpcap4_b",
-    "wl_tslice_ldpcap2_c",
+]
+# DEG8 5 核链拍数 = 成员行数之和 + 核数（每条核间 jmp 多 1 拍 + 排空）。
+# 由 348 + 5 = 353 得出；test_tiled_big_chain.py 会用取指模拟校验。
+DEG8_MEMBERS = [
+    "wl_tslice_ldpcst4_b",
+    "wl_tslice_ldpcst4",
+    "wl_tslice_ldpcmerge_ab",
+    "wl_tslice_ldpcap4",
+    "wl_tslice_ldpcap4_b",
 ]
 CHAIN_NAME = "wl_tslice_ldpcbig"
 
@@ -284,3 +300,44 @@ def patch_kernels_h(text: str, built, chain: bool = True):
                                      addr_fn=_spk_addr)
         text = text[:m_prog.start(2)] + new_body + text[m_prog.end(2):]
     return text
+
+def add_chain_prog_array(text: str, built) -> str:
+    """在 kernels.h 末尾追加合并的大层链微码数组（IMEM 行序，0 填隙）。
+
+    大层链 8 个核在 IMEM 里按 hostgen 固定基址分区散布（0..489 含 388..423
+    空洞）。桩一次 ``load_segment_bcast`` 把整段 490 行装进去，省掉 8 次
+    装载调用（其中 3 个小核走 MMIO）；空洞行填 0（运行时不会跳进去，
+    冲突位图与原逐核装载一致）。
+    """
+    if not enabled():
+        return text
+    plan = chain_plan(built)
+    if plan is None:
+        raise RuntimeError("tiled_big: 大层链内核不齐")
+    bases = plan["bases"]
+    start = plan["start"]
+    end = max(bases[m][0] + bases[m][1] for m in BIG_CHAIN)
+    span = end - start
+    arr = [0] * span
+    for name in BIG_CHAIN:
+        sym = _sym(name)
+        m = re.search(
+            r"static const uint64_t %s_prog_b\[(\d+)\][^=]*=\s*\{(.*?)\};"
+            % re.escape(sym), text, re.S)
+        if not m:
+            raise RuntimeError("tiled_big: 找不到 %s_prog_b" % sym)
+        vals = [int(x.rstrip("uUlL"), 16)
+                for x in re.findall(r"0x[0-9a-fA-F]+[uUlL]*", m.group(2))]
+        base, rows = bases[name]
+        if len(vals) != rows or int(m.group(1)) != rows:
+            raise RuntimeError("tiled_big: %s prog_b 行数 %d != %d"
+                               % (name, len(vals), rows))
+        for i, v in enumerate(vals):
+            arr[base - start + i] = v
+    lines = []
+    for i in range(0, span, 8):
+        lines.append(",".join("0x%016xu" % v for v in arr[i:i + 8]))
+    block = ("static const uint64_t %s_prog_b[%d]\n"
+             "    __attribute__((aligned(8))) = {\n%s\n};\n"
+             % (CHAIN_NAME, span, ",\n".join(lines)))
+    return text + "\n" + block

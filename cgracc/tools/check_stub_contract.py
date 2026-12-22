@@ -157,13 +157,17 @@ def parse_stub(path: str, kernels: dict[str, Kernel]) -> list[dict]:
             continue
         # 合并链桩（tiled LDPC 大层）：函数体带 CHAIN-ROOT 标记，单独校验。
         _mroot = re.search(
-            r"/\*\s*CHAIN-ROOT\s+row=(\d+)\s+cycles=(\d+)\s+members=([\w,]+)"
+            r"/\*\s*CHAIN-ROOT\s+row=(\d+)\s+cycles=(\d+)\s+span=(\d+)"
+            r"\s+members=([\w,]+)\s+bases=([\d,]+)"
             r"\s*\*/\s*(?:void|int)\s+%s\s*\(" % re.escape(fname), text)
         if _mroot:
             chains.append({
                 "func": fname, "row": int(_mroot.group(1)),
                 "cycles": int(_mroot.group(2)),
-                "members": _mroot.group(3).split(","), "body": body,
+                "span": int(_mroot.group(3)),
+                "members": _mroot.group(4).split(","),
+                "bases": [int(x) for x in _mroot.group(5).split(",")],
+                "body": body,
             })
             continue
         # 归属内核：函数名匹配，或者 body 里引用了某个内核的 <sym>_prog
@@ -355,21 +359,63 @@ def check(kernels: dict[str, Kernel], args,
                 errs.append("链桩 %s run_row 越界 row=%d cycles=%d"
                             % (_f, _r, _c))
         _bases = {}
-        for m in _members:
-            _b = re.search(
-                r"(\d+)\s*\*\s*%s_PES\s*\+\s*%s_seg_offset\[s\]"
-                % (m.upper(), m), ch["body"])
-            if not _b:
-                errs.append("链桩 %s 缺少成员 %s 的微码装载" % (_f, m))
-                continue
-            _base = int(_b.group(1))
-            _bases[m] = _base
-            if _base < 0 or _base + kernels[m].rows > rows_per_bank:
-                errs.append("链桩 %s 成员 %s 装载行越界 base=%d rows=%d"
-                            % (_f, m, _base, kernels[m].rows))
-            if not re.search(r"load_segment(?:_bcast)?\(\s*CGRA_TARGET_BASE,\s*%s_prog"
-                             % m, ch["body"], re.S):
-                errs.append("链桩 %s 缺少成员 %s 的 load_segment" % (_f, m))
+        _cspan = ch.get("span")
+        _cbase_list = ch.get("bases")
+        if _cspan is not None and _cbase_list is not None:
+            if len(_cbase_list) != len(_members):
+                errs.append("链桩 %s bases 数量 %d != members %d"
+                            % (_f, len(_cbase_list), len(_members)))
+            for m, _base in zip(_members, _cbase_list):
+                _bases[m] = _base
+                if _base < 0 or _base + kernels[m].rows > rows_per_bank:
+                    errs.append("链桩 %s 成员 %s 装载行越界 base=%d rows=%d"
+                                % (_f, m, _base, kernels[m].rows))
+            _mload = re.search(
+                r"load_segment_bcast\(\s*CGRA_TARGET_BASE,\s*(\w+)_prog_b,"
+                r"\s*(\d+)[uUlL]*\s*,\s*(\d+)[uUlL]*\s*\)", ch["body"], re.S)
+            if not _mload:
+                errs.append("链桩 %s 缺少合并 load_segment_bcast(..._prog_b,"
+                            " span, row*16)" % _f)
+            else:
+                _cn, _rows, _woff = (_mload.group(1),
+                                     int(_mload.group(2)),
+                                     int(_mload.group(3)))
+                _ck = kernels.get(_cn)
+                if _ck is None or not _ck.prog_b:
+                    errs.append("链桩 %s 引用的合并微码数组 %s_prog_b 未找到"
+                                % (_f, _cn))
+                else:
+                    if len(_ck.prog_b) != _cspan or _rows != _cspan:
+                        errs.append("链桩 %s 合并微码长度 len=%d/load=%d "
+                                    "与 span=%d 不一致"
+                                    % (_f, len(_ck.prog_b), _rows, _cspan))
+                    if _woff != ch["row"] * 16:
+                        errs.append("链桩 %s 合并装载 offset=%d 应为 row*16=%d"
+                                    % (_f, _woff, ch["row"] * 16))
+                    for m in _members:
+                        _b = _bases.get(m, 0) - ch["row"]
+                        _exp = kernels[m].prog_b
+                        _got = _ck.prog_b[_b:_b + len(_exp)]
+                        if _got != _exp:
+                            errs.append("链桩 %s 合并微码在成员 %s base=%d 处"
+                                        "与 %s_prog_b 不一致"
+                                        % (_f, m, _bases.get(m, 0), m))
+        else:
+            for m in _members:
+                _b = re.search(
+                    r"(\d+)\s*\*\s*%s_PES\s*\+\s*%s_seg_offset\[s\]"
+                    % (m.upper(), m), ch["body"])
+                if not _b:
+                    errs.append("链桩 %s 缺少成员 %s 的微码装载" % (_f, m))
+                    continue
+                _base = int(_b.group(1))
+                _bases[m] = _base
+                if _base < 0 or _base + kernels[m].rows > rows_per_bank:
+                    errs.append("链桩 %s 成员 %s 装载行越界 base=%d rows=%d"
+                                % (_f, m, _base, kernels[m].rows))
+                if not re.search(r"load_segment(?:_bcast)?\(\s*CGRA_TARGET_BASE,"
+                                 r"\s*%s_prog" % m, ch["body"], re.S):
+                    errs.append("链桩 %s 缺少成员 %s 的 load_segment" % (_f, m))
         if _members and _members[0] in _bases and _bases[_members[0]] != ch["row"]:
             errs.append("链桩 %s 起始行 %d 不是首成员 %s 的装载行 %d"
                         % (_f, ch["row"], _members[0],

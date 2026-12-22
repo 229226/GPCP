@@ -42,16 +42,6 @@ def burstable(lanes):
     return 1
 
 
-def emit_u8(name, arr, dims):
-    """burst 标志表直接存 0 / 0x80：0x80 是 lane_base 参数的空闲 bit7，
-    左移 6 位正好到 CTRL[13]（burst）；调用点只需 pb | flag。"""
-    dims_s = "".join(f"[{d}]" for d in dims)
-    print(f"static const uint8_t {name}{dims_s} = {{")
-    for row in arr:
-        print("    {" + ", ".join("128" if int(x) else "0" for x in row) + "},")
-    print("};")
-
-
 def emit_arr(name, arr, dims):
     dims_s = "".join(f"[{d}]" for d in dims)
     print(f"static const uint64_t {name}{dims_s} = {{")
@@ -75,36 +65,50 @@ print("#define WL_LDPC_LANES_H")
 print("#include <stdint.h>")
 print()
 
-# 小层（DEG<=6）：lane 表每项 6 条。post 表每条 (c,k)：src=col*80+shift，
-# dst=k（0..5，const 32000 填 padding）。msg 表与 c 无关：src 偏移=k，c 的
-# 偏移折进 run_lb 的 src_byte；dst=6+k（padding k>=deg 为 const 0）。
-small_post = []
+# ---- 层顺序/元数据（紧凑数组，避免热循环按 88 字节结构体冷读 D$）----
+n_big = sum(1 for (deg, *_r) in layers if deg > 6)
+n_small = len(layers) - n_big
+big_first = (all(layers[i][0] > 6 for i in range(n_big)) and
+             all(layers[i][0] <= 6 for i in range(n_big, len(layers))))
+assert big_first, "大层必须排在前、小层排在后（解码循环按两段固定顺序跑）"
+print(f"#define WL_LDPC_BIG_COUNT {n_big}")
+print(f"#define WL_LDPC_SMALL_COUNT {n_small}")
+print("#define WL_LDPC_BIG_FIRST 1")
+print()
+print("static const uint8_t g_layer_deg[%d] = {" % len(layers))
+print("    " + ", ".join(str(l[0]) for l in layers))
+print("};")
+print("static const uint16_t g_layer_lbase[%d] = {" % len(layers))
+print("    " + ", ".join(str(l[1]) for l in layers))
+print("};")
+print()
+
+# 小层（DEG<=6）：post 表只保留 c=0（其余 c 由 RTL CTRL[14] 自动 +16 mod 80
+# 步进）；gather 与 scatter 共用同一张 6 条 lane 的表。
+small_post0 = []
 small_msg = []
 for (deg, lbase, cols, sh) in layers:
-    pc, mc = [], []
-    for c in range(5):
-        pe = []
-        for k in range(6):
-            if k < deg:
-                sv = (c * 16 + sh[k]) % 80
-                pe.append(pack(cols[k] * 80, sv | (k << 16)))
-            else:
-                pe.append(pack(0x80000000 | (32000 << 16), k << 16))
-        pc.append(pe)
+    pe = []
     for k in range(6):
-        if k < deg:
-            mc.append(pack(k, (6 + k) << 16))
+        if deg <= 6 and k < deg:
+            pe.append(pack(cols[k] * 80, (sh[k] % 80) | (k << 16)))
+        elif deg <= 6:
+            pe.append(pack(0x80000000 | (32000 << 16), k << 16))
         else:
+            pe.append(0)
+    small_post0.append(pe)
+    mc = []
+    for k in range(6):
+        if deg <= 6 and k < deg:
+            mc.append(pack(k, (6 + k) << 16))
+        elif deg <= 6:
             mc.append(pack(0x80000000, (6 + k) << 16))
-    small_post.append(pc)
+        else:
+            mc.append(0)
     small_msg.append(mc)
-emit_arr("g_small_post", small_post, [42, 5, 6])
+emit_arr("g_small_post0", small_post0, [len(layers), 6])
 print()
-emit_u8("g_small_post_burst",
-        [[burstable(small_post[li][c]) for c in range(5)] for li in range(42)],
-        [42, 5])
-print()
-emit_arr("g_small_msg", small_msg, [42, 6])
+emit_arr("g_small_msg", small_msg, [len(layers), 6])
 print()
 print("/* 首迭代 msg 全 0：6 条 const 0 lane，dst=6..11。 */")
 print("static const uint64_t g_small_msgz[6] = {")
@@ -112,12 +116,10 @@ print("    " + ", ".join(f"0x{pack(0x80000000, (6 + k) << 16):016x}ULL" for k in
 print("};")
 print()
 
-# 大层（DEG8/10）：A/B/C 三块合并成一张表（k=0..deg-1 直落各自 SPAD 块）：
-#   紧凑数据区 0..28（双 bank 流水，PE 端 pe_flip32 切换物理 bank）：
+# 大层（DEG8/10）：post 只保留 c=0 表（本层 run 带 CTRL[14] 自动步进）；
+# 紧凑数据区 0..28（双 bank 流水，PE 端 pe_flip32 切换物理 bank）：
 #   post dst: A 0..3 / B 11..14 / C 22..23；
 #   msg  dst: A 4..7 / B 15..18 / C 24..25。
-# msg 表与 c 无关（c 偏移折进 src_byte），post 表按 c 的 shift 区分
-# （软件只装 c=0，其余 c 由 RTL CTRL[14] 自动 +16 mod 80 步进）。
 def big_post_dst(k):
     return k if k < 4 else (k + 7 if k < 8 else k + 14)
 
@@ -126,26 +128,21 @@ def big_msg_dst(k):
     return 4 + k if k < 4 else (k + 11 if k < 8 else k + 16)
 
 
-big_post = []
+big_post0 = []
 big_msg = []
 big_msgz = []
-for (deg, lbase, cols, sh) in layers[:4]:
-    bp = []
-    for c in range(5):
-        pe = []
-        for k in range(10):
-            dst = big_post_dst(k)
-            if k < deg:
-                sv = (c * 16 + sh[k]) % 80
-                pe.append(pack(cols[k] * 80, sv | (dst << 16)))
-            elif deg == 8 and k < 10:
-                # DEG8 的 C 块不用：填（post=32000, msg=0）让 st2_c 算出
-                # （min1=32000, min2=32000, sign=0）——这是 merge_abc 的恒等元，
-                # 于是 DEG8/DEG10 可以跑同一条 8 核微码链。
-                pe.append(pack(0x80000000 | (32000 << 16), dst << 16))
-            else:
-                pe.append(0)
-        bp.append(pe)
+for (deg, lbase, cols, sh) in layers[:n_big]:
+    pe = []
+    for k in range(10):
+        dst = big_post_dst(k)
+        if k < deg:
+            pe.append(pack(cols[k] * 80, (sh[k] % 80) | (dst << 16)))
+        elif deg == 8 and k < 10:
+            # DEG8 的 C 块不用：填（post=32000, msg=0）让 st2_c 算出
+            # （min1=32000, min2=32000, sign=0）——merge_abc 的恒等元。
+            pe.append(pack(0x80000000 | (32000 << 16), dst << 16))
+        else:
+            pe.append(0)
     me, ze = [], []
     for k in range(10):
         dst = big_msg_dst(k)
@@ -157,17 +154,13 @@ for (deg, lbase, cols, sh) in layers[:4]:
             ze.append(pack(0x80000000, dst << 16))
         else:
             me.append(0); ze.append(0)
-    big_post.append(bp)
+    big_post0.append(pe)
     big_msg.append(me)
     big_msgz.append(ze)
-emit_arr("g_big_post", big_post, [4, 5, 10])
+emit_arr("g_big_post0", big_post0, [n_big, 10])
 print()
-emit_u8("g_big_post_burst",
-        [[burstable(big_post[li][c]) for c in range(5)] for li in range(4)],
-        [4, 5])
+emit_arr("g_big_msg", big_msg, [n_big, 10])
 print()
-emit_arr("g_big_msg", big_msg, [4, 10])
-print()
-emit_arr("g_big_msgz", big_msgz, [4, 10])
+emit_arr("g_big_msgz", big_msgz, [n_big, 10])
 print()
 print("#endif")

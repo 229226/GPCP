@@ -378,6 +378,19 @@ static int t_load_segment_impl(uintptr_t base, const uint64_t *seg,
 
 /* tiled top 与共享 top 同契约：[31] start | [30:17] 起始行 | [15:0] 周期数。
  * 多段内核各段用不同起始行（微码常驻 IMEM，不重装）。 */
+/* 改写 IMEM 的一行（广播 16 tile）：用于大层链运行期切换 DEG8/DEG10 的
+ * jmp 目标（只改 1 行 64-bit 槽）。SEL[15]=1 广播模式 + 一次 DATA64。 */
+int cgracc_target_patch_imem_row_bcast(uintptr_t base, uint32_t row,
+                                       uint64_t word)
+{
+    if (row > 0x1FFu)
+        return -1;
+    gpcp_cgra_write(base, TREG_IMEM_SEL, 0x8000u | (row & 0x1FFu));
+    gpcp_cgra_write64(base, TREG_IMEM_DATA, word);
+    t_fence();
+    return 0;
+}
+
 static int t_run_row_impl(uintptr_t base, uint32_t row, uint32_t cycles)
 {
     if (row > 0x1FFu)

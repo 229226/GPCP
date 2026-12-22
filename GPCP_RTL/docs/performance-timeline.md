@@ -981,3 +981,66 @@ OpenSTA fmax 502.49→**504.71 MHz**（+0.44%）。
   8,925,524 拍）；tiled smoke **296/296 逐字一致** + 20 内核契约 PASS、
   stub_err=0/sat=0（6,805,020 拍）；conformance 8 passed/0 failed/4 skipped；
   cgracc pytest 11 failed（既有基线）+ 215 passed + 98 subtests。
+
+
+## 2026-12-22：LDPC 层调度零 RTL 精简 + 大层冷加载合并 + DEG8 短链（70.0k → 64.5k，130.4 µs，-7.9%）
+
+**1) 层调度零 RTL 精简（软件 + 生成头）**
+- `wl_tiled_layer` / `wl_tiled_layer_big` 改 `static inline WL_AI`，参数直接传
+  `deg/lbase`（不再按 88B 层结构体指针解引用）；原型实测内联单项 70,030→68,288
+  （-1,742 拍，decode 体 0.9KB→3.9KB），最终随本批一起落地。
+- 层序固定（前 4 层 DEG8/10 大层、后 38 层 DEG<=6 小层）拆两段循环，去掉逐层
+  `deg<=6` 查表与 `small_ready/big_ready` 状态；生成头 `wl_ldpc_lanes.h` 输出
+  `WL_LDPC_BIG_COUNT/SMALL_COUNT/BIG_FIRST` 并用 `#error` 静态守卫（首大层
+  c=0 仍走桩；小层段前统一预热一次）。
+- lane 表压缩：post 只输出 c=0 一张（其余 c 由 RTL CTRL[14] 自动 +16 步进）：
+  `g_small_post0[42][6]`（2KB，原 `g_small_post[42][5][6]` 10KB）与
+  `g_big_post0[4][10]`，删除未用的 burst 标志表；新增紧凑
+  `g_layer_deg/lbase[42]` 元数据（84B×2，原结构体表 3.7KB）。
+- 小层预热：先 `cgracc_spad_invalidate_keep_imem()` 强制 i0/ldpc6 桩传 bank0
+  常量，再 `wl_ldpc6_const_b1()` 单次 8 字广播补 bank1 76..83（原 `const_both`
+  8 字 bank0 + 两次单字 80/83）；`_both` 也改为 12/76 两次广播。
+- signpack：删除手动 112 常量广播（由首次桩上传），第 2/3 pass 直调
+  `cgracc_target_run_row(0, 388)`（省重复桩检查/常量上传；硬判决+flush
+  6,511→6,397）。
+
+**2) 编译器 / 运行时 / 桩：大层冷加载合并 + DEG8 短链**
+- **IMEM 合并装载**：`tiled_big.add_chain_prog_array` 在 kernels.h 生成
+  `wl_tslice_ldpcbig_prog_b[490]`（按 hostgen 固定基址 0..489 拼接各成员
+  `prog_b`，空洞行填 0）；链桩从 8 次逐核 `load_segment_bcast`（5 DMA + 3 MMIO）
+  改为 1 次 `load_segment_bcast(...,490,0)`，并在成功后按冲突并集清位 + 置 8 核
+  位图。HAL：imem_calls 11→4、cyc_imem 2,860→1,658、dma_starts 8→4。
+- **常量池合并上传**：hostgen 把连续重定位区 [32..59) 28 字、[96..109) 14 字
+  合成 `cgracc_const_wl_tslice_ldpcbig_0/1`，8 次 prime upload→2 次
+  `upload_bcast`；HAL：up_calls 14→5、cyc_up 1,200→698。
+- **DEG8 5 核短链**：`BIG_CHAIN` 重排为
+  `st4_b→st4→merge_ab→st2_c→merge_abc→ap2_c→ap4→ap4_b`（默认全链
+  DEG10 仍 462 拍；ap4_b 为链尾）。新增 HAL
+  `cgracc_target_patch_imem_row_bcast(base,row,word)`（`0x100 SEL[15]|row` +
+  `0x108 DATA64` 广播写一行）与桩函数 `wl_tslice_ldpcbig_patch(deg)`：DEG8
+  把 merge_ab 末行的 jmp 目标改到 ap4，跳过 C 块三核（st2_c/merge_abc/ap2_c），
+  5 核链 = 348 行 + 5 气泡 = **353 拍**（取指模拟与单测校验）。driver 按
+  deg 选 353/462；首大层 c=0 仍走默认 8 核链桩（DEG8 由 C 块恒等元保证正确），
+  随后 patch 到本层 deg 再跑 c>=1；后续大层直接 patch 后异步启动。
+- `check_stub_contract.py`：CHAIN-ROOT 注释加 `span/bases`；校验合并数组长度
+  与每个成员片段逐字等于 `prog_b`、load `offset == row*16`、合并数组
+  load 覆盖全部成员；新增 2 个单测（合并数组拼接、DEG8 353 拍取指覆盖）。
+
+**结果**
+- perf（rdcycle 墙钟）：70,030 → **64,498 拍**（**-5,532，-7.90%**），
+  stub_err=0、exit 0x600D、迭代数 1；仿真总周期 1,284,470→1,262,849。
+  硬件计数器：array_busy 38,886→37,905（DEG8 9 个异步 chunk×109=981 阵拍），
+  array_runs 214，AXI beats 19,749→19,866，HAL cyc_imem 2,860→1,658、
+  cyc_up 1,200→698、dma_starts 8→4，per-kernel const/imem 统计保持 10 核。
+- profile（total 74,512→68,402）：层内 host 10,958；AGU load 1,825；
+  gather 16,789；kernel 13,470→10,763；scatter 17,145；层外 host 814→2,129
+  （小层预热从层内未记账移到层外桶）；硬判决+flush 6,397；
+  （profile 比 perf 多约 3.9k 打点开销）。
+- **无 RTL 改动**：fmax 沿用 **494.72 MHz**（面积/WNS 不变）。按主指标时间：
+  141.6 → **130.4 µs**（**-7.9%**）；相对 97.8k/193.6 µs 基线 **-32.7%**；
+  同平台加速比 CPU 4,065,440 拍 vs 64,498 拍 = **63.03× 同频** /
+  **82.2× 时间**（10.72 vs 0.1304 ms）。
+- 验证：分层差分门 PASS（42/42 层 + 1/2/1 迭代 post/cw 0 diff，
+  8,926,650 拍）；tiled smoke **296/296 逐字一致** + 21 核契约（含合并链桩）
+  PASS、stub_err=0/sat=0（6,802,400 拍）；conformance 8 passed/0 failed/4 skipped；
+  cgracc pytest 11 failed（既有基线）+ 217 passed + 98 subtests。

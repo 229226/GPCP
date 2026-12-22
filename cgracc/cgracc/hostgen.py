@@ -258,6 +258,9 @@ int cgracc_target_load_segment(uintptr_t base, const uint64_t *seg,
 /* 16 tile 微码完全相同时的广播装载：rows = 总槽数/16。 */
 int cgracc_target_load_segment_bcast(uintptr_t base, const uint64_t *seg,
                                      uint32_t rows, uint32_t word_offset);
+/* 改写 IMEM 指定行（广播 16 tile；大层链 DEG8/DEG10 jmp 目标切换用）。 */
+int cgracc_target_patch_imem_row_bcast(uintptr_t base, uint32_t row,
+                                       uint64_t word);
 int cgracc_target_run_row(uintptr_t base, uint32_t row, uint32_t cycles);
 /* 双 bank 常驻：微码装到指定 IMEM bank，并从这个 bank 取指运行。 */
 int cgracc_target_load_segment_bank(uintptr_t base, const uint64_t *seg,
@@ -2046,11 +2049,56 @@ def render(kernels: list[dict], header: str = "kernels.h",
             _m_list.append((_ii, _m, _msym, _msym.upper(),
                             _base_e, _kernel_segments(kernels[_ii])))
             _cmask |= 1 << _ii
+        _cend = max(_cplan["bases"][_m][0] + _cplan["bases"][_m][1]
+                    for _m in tiled_big.BIG_CHAIN)
+        _cspan = _cend - _cplan["start"]
+        _cfl = 0
+        for _ii, _m, _msym, _mac, _base, _segs in _m_list:
+            _cfl |= imem_conflicts[_ii]
+        # 常量池合并：按重定位地址把连续区拼成一次 upload_bcast（32..59 / 96..109）
+        _cregs = []
+        for _ii, _m, _msym, _mac, _base, _segs in _m_list:
+            _lay = layouts[_ii]
+            _lang = kernels[_ii]["lang"]
+            _cb = _lay["const_base"]
+            _sp = _lay["const_span"]
+            _split = _lay["split"]
+            _vals = []
+            for _j in range(_sp):
+                _a = _split + _j
+                if _a in _lang.consts:
+                    if float32:
+                        _raw = struct.unpack("<I", struct.pack(
+                            "<f", float(_lang.consts[_a])))[0]
+                    else:
+                        _qq = _lang.scales.get(_a)
+                        _raw = int(round(_lang.consts[_a] * (1 << _qq))) & 0xFFFFFFFF
+                else:
+                    _raw = 0
+                _vals.append(_raw)
+            _cregs.append((_cb, _cb + _sp, _vals))
+        _cregs.sort()
+        _cgroups = []
+        for _cb, _ce, _vals in _cregs:
+            if _cgroups and _cgroups[-1][1] == _cb:
+                _cgroups[-1][1] = _ce
+                _cgroups[-1][2].extend(_vals)
+            else:
+                _cgroups.append([_cb, _ce, list(_vals)])
+        for _gi, (_cb, _ce, _vals) in enumerate(_cgroups):
+            out.append("static const uint32_t cgracc_const_%s_%d[%d]"
+                       " __attribute__((aligned(8))) = {"
+                       % (tiled_big.CHAIN_NAME, _gi, _ce - _cb))
+            out.append("    " + ", ".join("0x%08xu" % v for v in _vals) + ",")
+            out.append("};")
+            out.append("")
         out.append("/* ---- tiled LDPC 大层 8 核微码链（%s）---- */"
                    % tiled_big.CHAIN_NAME)
-        out.append("/* CHAIN-ROOT row=%d cycles=%d members=%s */"
-                   % (_cplan["start"], _cplan["total"],
-                      ",".join(tiled_big.BIG_CHAIN)))
+        out.append("/* CHAIN-ROOT row=%d cycles=%d span=%d members=%s bases=%s */"
+                   % (_cplan["start"], _cplan["total"], _cspan,
+                      ",".join(tiled_big.BIG_CHAIN),
+                      ",".join(str(_cplan["bases"][_m][0])
+                               for _m in tiled_big.BIG_CHAIN)))
         out.append("void %s_spad(void)" % tiled_big.CHAIN_NAME)
         out.append("{")
         for _ii, _m, _msym, _mac, _base, _segs in _m_list:
@@ -2058,39 +2106,49 @@ def render(kernels: list[dict], header: str = "kernels.h",
         out.append("    if ((cgracc_const_loaded & 0x%xULL) != 0x%xULL) {"
                    % (_cmask, _cmask))
         for _ii, _m, _msym, _mac, _base, _segs in _m_list:
-            out.append("        if (cgracc_prime_%s()) return;" % _msym)
+            out.append("        if (!(cgracc_const_loaded & (1ull << %d)))"
+                       " CGRACC_STAT_CONST(%d);" % (_ii, _ii))
+        for _gi, (_cb, _ce, _vals) in enumerate(_cgroups):
+            out.append("        if (cgracc_target_upload_bcast(CGRA_TARGET_BASE,"
+                       " %d, cgracc_const_%s_%d, %d))"
+                       % (_cb, tiled_big.CHAIN_NAME, _gi, _ce - _cb))
+            out.append("            { cgracc_stub_err++; return; }")
+        out.append("        cgracc_const_loaded |= 0x%xULL;" % _cmask)
         out.append("    }")
         out.append("    if ((cgracc_imem_loaded & 0x%xULL) != 0x%xULL) {"
                    % (_cmask, _cmask))
-        out.append("        int s;")
         for _ii, _m, _msym, _mac, _base, _segs in _m_list:
-            out.append("        if (!(cgracc_imem_loaded & (1ull << %d))) {" % _ii)
-            out.append("            CGRACC_STAT_IMEM(%d);" % _ii)
-            out.append("            cgracc_imem_loaded &= ~cgracc_imem_conflict[%d];"
-                       % _ii)
-            out.append("            for (s = 0; s < %s_SEGMENTS; s++)" % _mac)
-            _bcast = _is_tslice(_m)
-            _load_fn = ("cgracc_target_load_segment_bcast" if _bcast
-                        else "cgracc_target_load_segment")
-            out.append("                if (%s(" % _load_fn
-                       + "CGRA_TARGET_BASE,")
-            if _bcast:
-                out.append("                        %s_prog_b + %s_seg_offset[s] / %s_PES,"
-                           % (_msym, _msym, _mac))
-                out.append("                        %s_seg_rows[s]," % _msym)
-            else:
-                out.append("                        %s_prog + %s_seg_offset[s],"
-                           % (_msym, _msym))
-                out.append("                        %s_seg_rows[s] * %s_PES,"
-                           % (_msym, _mac))
-            out.append("                        %d * %s_PES + %s_seg_offset[s]))"
-                       % (_base, _mac, _msym))
-            out.append("                    { cgracc_stub_err++; return; }")
-            out.append("            cgracc_imem_loaded |= 1ull << %d;" % _ii)
-            out.append("        }")
+            out.append("        if (!(cgracc_imem_loaded & (1ull << %d)))"
+                       " CGRACC_STAT_IMEM(%d);" % (_ii, _ii))
+        out.append("        if (cgracc_target_load_segment_bcast(CGRA_TARGET_BASE,")
+        out.append("                %s_prog_b, %du, %du))"
+                   % (tiled_big.CHAIN_NAME, _cspan, _cplan["start"] * 16))
+        out.append("            { cgracc_stub_err++; return; }")
+        out.append("        cgracc_imem_loaded &= ~0x%xULL;" % _cfl)
+        out.append("        cgracc_imem_loaded |= 0x%xULL;" % _cmask)
         out.append("    }")
         out.append("    if (cgracc_target_run_row(CGRA_TARGET_BASE, %d, %du))"
                    % (_cplan["start"], _cplan["total"]))
+        out.append("        cgracc_stub_err++;")
+        out.append("}")
+        out.append("")
+        _ab_name = "wl_tslice_ldpcmerge_ab"
+        _ap4_name = "wl_tslice_ldpcap4"
+        if _ab_name not in _cplan["bases"] or _ap4_name not in _cplan["bases"]:
+            raise RuntimeError("tiled_big: 链缺少 merge_ab/ap4")
+        _ab_base, _ab_rows = _cplan["bases"][_ab_name]
+        _ap4_base, _ap4_rows = _cplan["bases"][_ap4_name]
+        _ab_sym = _sym(_ab_name)
+        out.append("/* DEG8 链切换：merge_ab 末行 jmp 改到 ap4（跳过 C 块三核），")
+        out.append(" * DEG10 写回默认链目标 st2_c。只改 IMEM 一行（广播 16 tile）。 */")
+        out.append("void %s_patch(int deg)" % tiled_big.CHAIN_NAME)
+        out.append("{")
+        out.append("    uint64_t w = %s_prog_b[%d];" % (_ab_sym, _ab_rows - 1))
+        out.append("    uint64_t w8 = (w & ~(((1ull << 11) - 1) << 35)) |")
+        out.append("                  ((uint64_t)%du << 35);" % _ap4_base)
+        out.append("    if (cgracc_target_patch_imem_row_bcast(CGRA_TARGET_BASE,")
+        out.append("            %du, deg == 8 ? w8 : w))"
+                   % (_ab_base + _ab_rows - 1))
         out.append("        cgracc_stub_err++;")
         out.append("}")
         out.append("")
