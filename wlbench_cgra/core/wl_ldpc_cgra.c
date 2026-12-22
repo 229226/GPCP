@@ -988,7 +988,10 @@ static inline WL_AI void wl_tiled_layer(int li, int deg_i, int lbase_i,
 
     WL_PROF_START();
     WL_PROF_BEG();
-    wl_agu_shape(6u);
+    /* iter0 单迭代快路径没有 msg lane：post 表只有 deg 条真实 lane，
+     * shape 到 deg 可省掉 6-deg 条 padding/const lane 的逐 run 处理。
+     * iter>=1 仍需 6 条 lane：ldpc6 用 padding 边填 0/32000 恒等元。 */
+    wl_agu_shape((zero_msg && !need_msg_out) ? deg : 6u);
     if (g_small_tab_li != li) {
         /* 上一层的 K4 等待期已预装走另一缓冲槽；未命中时在此装载。 */
         wl_agu_load(gbase, g_small_post0[li], 6u);

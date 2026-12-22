@@ -1187,3 +1187,28 @@ OpenSTA fmax 502.49→**504.71 MHz**（+0.44%）。
   post/cw 全 0 diff，8,975,151 拍）；perf **61,091 拍**（与旧工具一致，
   Verilator 5.055 不改周期语义）；conformance 8 passed/0 failed/4 skipped；
   cgracc pytest 11 failed（既有基线）+ 220 passed + 98 subtests。
+
+
+## 2026-12-22：小层 iter0 快路径 lane shape 按 deg 收缩（61.1k → 58.7k，98.5 µs）
+
+**改动（纯软件，无 RTL）**
+- `wl_tiled_layer` 的 iter0 单迭代快路径（`zero_msg && !need_msg_out`）把
+  `wl_agu_shape(6u)` 改为 `wl_agu_shape(deg)`：i0 专用核（ldpc6/4/3/5_i0）
+  只读前 deg 条真实 lane，原来的 6-deg 条 padding/const lane 每个 c 的
+  gather/scatter 都被 AGU 走了一遍，属于纯浪费。
+- 多迭代（iter>=1）仍保持 shape=6：`ldpc6` 需要 padding 边填
+  0/32000 恒等元，不能省；分层差分门的 2 迭代 case 已覆盖这一点。
+
+**结果**
+- perf（rdcycle 墙钟）：61,091 → **58,705 拍**（**-2,386，-3.91%**）；
+  stub_err=0、exit 0x600D、迭代数 1。
+- fmax / 面积/RTL 不变：沿用 EDA 升级后的 **596.23 MHz**、331,928.4 µm²、
+  218,006 cells；按主指标时间 102.5 → **98.5 µs**（-3.9%）。
+- profile（total 66,682→64,784）：scatter 21,458→19,519、gather 6,402→6,015、
+  AGU load 1,837→2,472（shape 切换的额外 0x0408/0x0418 写）、
+  kernel 8,144→8,598、层内 host 14,635→14,025、层外 host 4,613、
+  硬判决+flush 6,430。
+- 验证：分层差分门 PASS（42/42 层 + 1/2/1 迭代 post/cw 全 0 diff，
+  8,948,991 拍）；tiled smoke **296/296 逐字一致** + 24 核契约 PASS、
+  stub_err=0/sat=0（6,793,427 拍）；conformance 8 passed/0 failed/4 skipped；
+  cgracc pytest 11 failed（既有基线）+ 220 passed + 98 subtests。
