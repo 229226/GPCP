@@ -1291,3 +1291,15 @@ OpenSTA fmax 502.49→**504.71 MHz**（+0.44%）。
 - 验证：分层差分门 PASS（42/42 层 + 1/2/1 迭代 post/cw 全 0 diff）；
   tiled smoke **296/296 逐字一致** + 24 核契约 PASS，stub_err=0/sat=0
   （6,786,115 拍）。
+
+### 2026-12-22 附：post 16-bit 数据通路评估（未采用）
+
+- 完整实现了 RTL `CTRL[15]` p16 模式（burst gather 4×int16→4 tile、
+  burst scatter 4 tile→4×int16、dpair、overflow sticky）和软件
+  `wl_ldpc_decode_cgra_inplace_i16` 入口（补丁保存在 `tmp/p16_v2.patch`）。
+- 单看 42 层译码循环：p16 **41.1k 拍 vs 44.9k 拍**（快 3.8k）。
+- 但 int16 硬判决没有对应的 CGRA signpack 核：3 个 pass 的 dpair 输入布局
+  是 int32 字，p16 下只能回退 CPU 逐元素符号打包（约 +10k 拍），整帧
+  **58.0k 拍 > 51.4k**；且 p16 的地址/打包 mux 会增加关键路径延迟。
+- 结论：**不采用**。下一步要做 post16，必须先做 int16-aware signpack 内核
+  （或等价的可加载 int16 布局），否则净时间退步。
