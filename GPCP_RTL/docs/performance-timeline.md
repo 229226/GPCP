@@ -1090,3 +1090,43 @@ OpenSTA fmax 502.49→**504.71 MHz**（+0.44%）。
   8,949,604 拍）；tiled smoke **296/296 逐字一致** + 24 核契约 PASS、
   stub_err=0/sat=0（6,792,216 拍）；conformance 8 passed/0 failed/4 skipped；
   cgracc pytest 11 failed（既有基线）+ 217 passed + 98 subtests。
+
+
+## 2026-12-22：AGU 0x0530 预挂命令队列 + burst gather AR 预取（63.8k → 61.1k，123.0 µs，-4.56%）
+
+**1) AGU 命令队列（0x0530，深度 1）**
+- RTL `cgra_top_tiled`：新增 `0x0530` 预挂命令寄存器/队列项，捕获启动所需的
+  `SRC/TSTEP/MOD/bank/tiles/lanes/tdst`；当前 run 完成当拍（或状态机 IDLE）
+  自动接续，主机可在 0x0520 写完第一笔后立即写 0x0530 第二笔。
+  `0x0520/0x0530` 读回 busy 都包含队列项（`g_busy || g_cmd_q_valid`），
+  done=`g_done_q && !g_cmd_q_valid`，避免最后一笔完成前 done 误脉冲；
+  0x0530 读与写同地址，保证 CVA6 store→load 保序。
+- 软件：新增 `WL_G_NEXT=0x0530`、`wl_agu_post_tm`/`wl_agu_post_next_tm`/
+  `wl_agu_wait_next`；小层 `zero_msg && !need_msg_out` 快路径把 c=1..3 的
+  `S(c-1)+G(c+1)` 两笔连续下发，只在 0x0530 轮询一次（perf 口径 114 对/解码）。
+
+**2) burst gather 跨 lane/段 AR 预取**
+- RTL：`g_gp_arvalid` 在 burst gather 最后一个 R beat 同拍，用已有
+  `g_ovl_*`（段/lane 选择、`g_ovl_sword`、`g_ovl_barlen`、`g_ovl_t1c`、
+  `g_ovl_tl_next/th_next`）给下一段/下一非 const lane 发 AR；SoC AXI slave
+  的 1 项读地址队列在 A_RD 最后一拍直接接住，下一拍继续 R，省掉每段一次
+  B_AR 往返。dpair 模式（signpack 上传）不参与（`!g_dpair_q`），避免其
+  每拍双 bank 写地址公式与 burst 段逻辑冲突。
+
+**结果**
+- perf（rdcycle 墙钟）：63,760 → **61,091 拍**（**-2,669，-4.56%**），
+  stub_err=0、exit 0x600D、迭代数 1；硬件 array_busy 28,657（阵列计算量
+  不变），array_runs 217；dma_ar_wait 79。
+- profile（total 66,682）：层内 host 14,635、AGU load 1,837、gather 6,402、
+  kernel 8,144、scatter 21,458、层外 host 4,709、硬判决+flush 6,392
+  （快路径把 S+G 两笔合并后 timer 分摊在 scatter 桶，gather 偏小，仅作总量参考）。
+- 综合/STA（nangate45, 2ns, PERF_DISABLE）：cells **218,492**（映射后）；
+  面积 **333,184.7 µm²**（+3.27%）；WNS **-0.0134 ns**；OpenSTA fmax
+  **496.68 MHz**（**+0.39%**）。
+- 按主指标时间：128.9 → **123.0 µs**（**-4.56%**）；相对 97.8k/193.6 µs
+  基线 **-36.5%**；同频加速比 CPU 4,065,440 拍 vs 61,091 拍 =
+  **66.55× 同频** / **87.2× 时间**（10.72 vs 0.1230 ms）。
+- 验证：分层差分门 PASS（42/42 层 + 1/2/1 迭代 post/cw 全 0 diff，
+  8,975,151 拍）；tiled smoke **296/296 逐字一致** + 24 核契约 PASS、
+  stub_err=0/sat=0（6,794,756 拍）；conformance 8 passed/0 failed/4 skipped；
+  cgracc pytest 11 failed（既有基线）+ 220 passed + 98 subtests。

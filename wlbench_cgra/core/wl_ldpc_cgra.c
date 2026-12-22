@@ -576,6 +576,7 @@ static const wl_tiled_layer_t g_tiled_layers[WL_LDPC_CGRA_MB] = {
  * 这样"改 TSTEP → 启动"只剩一笔 MMIO 写，主机不再需要每次 run 前
  * 排空 store buffer（fence），只需在 lane 表装载后 fence 一次。 */
 #define WL_G_RUN    0x0520u
+#define WL_G_NEXT   0x0530u
 /* 0x0528：PE 侧 SPAD bank 控制。bit0=翻转，只影响 PE 的 ld/st 地址 bit6
  * （host/AGU/DMA 仍用物理地址 DSTB bit6）；bit1=flip32 模式（只翻转地址
  * 0..31，>=32 的常量池不翻转，大层双 bank 流水用）。小层写 bit0 全范围。 */
@@ -722,6 +723,58 @@ static inline WL_AI void wl_agu_run_flags(int dir, uint32_t lane_base,
 static inline WL_AI void wl_agu_fence(void)
 {
     __asm__ __volatile__("fence iorw, iorw" ::: "memory");
+}
+
+/* 0x0520：写第一笔命令并返回（不轮询）；0x0530：预挂第二笔命令。
+ * 主机把同 bank 的 S(c-1) 与 G(c+1) 连续下发后，只在 0x0530（与预挂
+ * store 同地址，保证 store→load 保序）轮询一次。 */
+static inline WL_AI void wl_agu_post_tm(int dir, uint32_t lane_base,
+                                        uint32_t src_byte, uint32_t tstep,
+                                        uint32_t mod)
+{
+    *(volatile uint64_t *)(uintptr_t)(CGRA_TARGET_BASE + WL_G_RUN) =
+        ((uint64_t)src_byte << 32)
+        | ((uint64_t)(tstep & 0xFFFFu) << 16)
+        | (mod ? (1ull << 15) : 0ull)
+        | 1u
+        | ((uint32_t)(dir != 0) << 1)
+        | (((uint32_t)g_agu_bank & 1u) << 3)
+        | (1u << 4)
+        | ((uint64_t)lane_base << 6);
+}
+static inline WL_AI void wl_agu_post_next_tm(int dir, uint32_t lane_base,
+                                             uint32_t src_byte, uint32_t tstep,
+                                             uint32_t mod)
+{
+    *(volatile uint64_t *)(uintptr_t)(CGRA_TARGET_BASE + WL_G_NEXT) =
+        ((uint64_t)src_byte << 32)
+        | ((uint64_t)(tstep & 0xFFFFu) << 16)
+        | (mod ? (1ull << 15) : 0ull)
+        | 1u
+        | ((uint32_t)(dir != 0) << 1)
+        | (((uint32_t)g_agu_bank & 1u) << 3)
+        | (1u << 4)
+        | ((uint64_t)lane_base << 6);
+}
+static inline WL_AI void wl_agu_wait_cur(void)
+{
+    uint32_t i;
+    for (i = 0; i < 400000u; i++) {
+        uint32_t st = *(volatile uint32_t *)(uintptr_t)
+            (CGRA_TARGET_BASE + WL_G_RUN);
+        if ((st & 2u) && !(st & 1u))
+            return;
+    }
+}
+static inline WL_AI void wl_agu_wait_next(void)
+{
+    uint32_t i;
+    for (i = 0; i < 400000u; i++) {
+        uint32_t st = *(volatile uint32_t *)(uintptr_t)
+            (CGRA_TARGET_BASE + WL_G_NEXT);
+        if ((st & 2u) && !(st & 1u))
+            return;
+    }
 }
 
 /* 一笔 64 位写同时给定 TSTEP/MOD 并启动，然后轮询完成。 */
@@ -962,6 +1015,37 @@ static inline WL_AI void wl_tiled_layer(int li, int deg_i, int lbase_i,
 
     for (c = 0; c < 5; c++) {
         const uint32_t oth = ((uint32_t)c & 1u) ^ 1u;
+        if (zero_msg && !need_msg_out) {
+            /* 快路径（perf 口径）：c=1..3 的 S(c-1)+G(c+1) 连续下发到
+             * 0x0520/0x0530，两笔由 AGU 自动接续，主机只轮询一次。 */
+            int ncmd = 0;
+            WL_PROF_BEG();
+            if (c > 0) {
+                wl_agu_set_bank(oth);
+                wl_agu_post_tm(1, sbase | 0x80u | 0x100u, post_src, 1u, 80u);
+                ncmd = 1;
+            }
+            if (c + 1 < 5) {
+                wl_agu_set_bank(oth);
+                if (ncmd)
+                    wl_agu_post_next_tm(0, gbase | 0x80u | 0x100u,
+                                        post_src, 1u, 80u);
+                else
+                    wl_agu_post_tm(0, gbase | 0x80u | 0x100u,
+                                   post_src, 1u, 80u);
+                ncmd = ncmd ? 2 : 1;
+            }
+            if (ncmd == 2)
+                wl_agu_wait_next();
+            else if (ncmd == 1)
+                wl_agu_wait_cur();
+            if (c > 0)
+                WL_PROF_ADD(_t_scat);
+            if (c + 1 < 5) {
+                WL_PROF_BEG();
+                WL_PROF_ADD(_t_gath);
+            }
+        } else {
         if (c > 0) {
             const int pc = c - 1;
             WL_PROF_BEG();
@@ -985,6 +1069,7 @@ static inline WL_AI void wl_tiled_layer(int li, int deg_i, int lbase_i,
             }
             wl_agu_run_tm(0, gbase | 0x80u | 0x100u, post_src, 1u, 80u);
             WL_PROF_ADD(_t_gath);
+        }
         }
         if (c == 4) {
             /* S3 已完成、AGU 空闲，K4 还在跑：把下一小层的 post 表预装到

@@ -498,10 +498,12 @@ module cgra_top_tiled (
       rd_data = {48'b0, cycle_cnt};
     else if (rd_addr == 17'h0400)
       rd_data = {62'b0, g_done_q, g_busy};
-    else if (rd_addr == 17'h0520)
-      /* 0x0520 的读回：与 start 写同地址，保证 store→load 同地址保序，
-       * 主机不需要 fence 也能确知 start 已被本引擎接收。 */
-      rd_data = {62'b0, g_done_q, g_busy};
+    else if (rd_addr == 17'h0520 || rd_addr == 17'h0530)
+      /* 0x0520/0x0530 的读回：与对应写同地址，保证 store→load 同地址保序，
+       * 主机不需要 fence 也能确知 start/预挂命令已被本引擎接收。busy 含
+       * 0x0530 预挂队列，保证“最后一笔完成”之前 done 不会误脉冲。 */
+      rd_data = {62'b0, g_done_q && !g_cmd_q_valid,
+                 g_busy || g_cmd_q_valid};
     else if (rd_addr >= 17'h0100 && rd_addr < 17'h0200) begin
       unique case (rd_addr[7:2])
         6'd0:    rd_data = {32'b0, perf_cycles};
@@ -1064,6 +1066,18 @@ module cgra_top_tiled (
                                                                : (g_lane[gwi][38:36] + 3'd1);
         end
       end
+      /* 0x0530 预挂命令接续：这里只恢复“活动配置寄存器”（和本 always_ff
+       * 的写译码同一驱动者，避免多 always_ff 驱动同一变量）。状态机在
+       * state always_ff 里负责清队列并装载 lane/状态字段。 */
+      if (g_cmd_q_valid && (g_run_finish || (g_state == G_IDLE))) begin
+        g_src_q     <= g_cmd_q_src;
+        g_tstep_r   <= g_cmd_q_tstep;
+        g_mod_r     <= g_cmd_q_mod;
+        g_tdst_q    <= g_cmd_q_tdst;
+        g_tiles_q   <= g_cmd_q_tiles;
+        g_lanes_q   <= g_cmd_q_lanes;
+        g_dstbase_q <= g_cmd_q_dstbase;
+      end
     end
   end
 
@@ -1083,6 +1097,16 @@ module cgra_top_tiled (
   logic        g_bcast_q;  /* CTRL[12]：const gather 16-tile 广播写 */
   logic        g_burst_q;  /* CTRL[13]：post gather 按 lane 做 16-beat AXI burst */
   logic        g_dpair_q;  /* CTRL[2]：burst gather 64-bit beat 写同 tile 双 bank */
+  /* 0x0530 预挂命令队列（深度 1）：主机可以把同 bank 的 S(c-1) 与
+   * G(c+1) 连续下发，第二笔写入 0x0530，当前 run 完成当拍硬件自动接续，
+   * 主机只在两笔都完成后轮询一次 0x0520。队列项捕获启动所需的全部配置
+   * （SRC/TSTEP/MOD/bank/tiles/lanes/tdst），避免写 0x0530 时改动正在
+   * 运行的第一笔的全局配置寄存器。 */
+  logic        g_cmd_q_valid;
+  logic [63:0] g_cmd_q_word;
+  logic [31:0] g_cmd_q_src;
+  logic [15:0] g_cmd_q_tstep, g_cmd_q_mod, g_cmd_q_tdst;
+  logic [15:0] g_cmd_q_dstbase, g_cmd_q_tiles, g_cmd_q_lanes;
   logic [5:0]  g_dp_beat_q;/* dpair beat 计数（0..31；tile=beat[4:1], word+beat[0]） */
   logic [4:0]  g_bend_q;   /* burst 当前段最后一个 tile 索引（跨 mod 分段时 <15） */
   logic        g_seg2_q;   /* burst 当前 lane 还有第二段（跨 mod 回绕段） */
@@ -1230,6 +1254,13 @@ module cgra_top_tiled (
   assign g_busy = (g_state != G_IDLE);
   wire        g_sb_early = (g_state == G_BURST) && g_dir_q &&
                            (g_bstate == B_B) && g_ovl_ok;
+  /* burst gather：最后一个 R beat 同拍把下一段/lane 的 AR 发给 SoC 的
+   * 1 项读地址队列，下一拍直接继续收 R，省掉每段一次 B_AR 往返。
+   * 地址/长度复用 scatter 已算好的 g_ovl_*（同一套 lane/段选择）。 */
+  wire        g_gp_arvalid = (g_state == G_BURST) && !g_dir_q &&
+                             (g_bstate == B_R) && m_axi_rvalid &&
+                             g_lastbeat && g_ovl_ok && !g_dpair_q;
+  wire [31:0] g_gp_sword = g_gp_arvalid ? g_ovl_sword : g_sword;
   assign g_dpair_we = (g_state == G_BURST) && !g_dir_q &&
                       (g_bstate == B_R) && m_axi_rvalid && g_dpair_q;
   assign g_dpair_word = g_dword[5:0] + {5'd0, g_dp_beat_q[0]};
@@ -1361,6 +1392,10 @@ module cgra_top_tiled (
       g_lane_q <= 64'd0; g_lane_n <= 64'd0;
       g_dir_q <= 1'b0; g_bcast_q <= 1'b0; g_burst_q <= 1'b0;
       g_step_q <= 1'b0; g_dpair_q <= 1'b0; g_dp_beat_q <= 6'd0;
+      g_cmd_q_valid <= 1'b0; g_cmd_q_word <= 64'd0;
+      g_cmd_q_src <= 32'd0; g_cmd_q_tstep <= 16'd1; g_cmd_q_mod <= 16'd0;
+      g_cmd_q_tdst <= 16'd128; g_cmd_q_dstbase <= 16'd0;
+      g_cmd_q_tiles <= 16'd1; g_cmd_q_lanes <= 16'd1;
       g_bend_q <= 5'd15; g_seg2_q <= 1'b0;
       g_tl_q <= 6'd16; g_th_q <= 6'd16; g_t1_q <= 5'd15;
       g_done_q <= 1'b0; g_rd_word_q <= 12'd0;
@@ -1373,6 +1408,22 @@ module cgra_top_tiled (
         g_fifo_addr[fi] <= 32'd0;
       end
     end else begin
+      /* 0x0530：预挂下一笔 AGU 命令（不启动当前状态机）。捕获时冻结
+       * SRC/TSTEP/MOD/bank 与 shape，后续主机写其它配置不会影响它。 */
+      if (wr_en && (wr_addr == 17'h0530) && wr_data[0] &&
+          !g_cmd_q_valid) begin
+        g_cmd_q_valid  <= 1'b1;
+        g_cmd_q_word   <= wr_data;
+        g_cmd_q_src    <= (wr_data[63:32] != wr_data[31:0])
+                          ? wr_data[63:32] : g_src_q;
+        g_cmd_q_tstep  <= wr_data[31:16];
+        g_cmd_q_mod    <= wr_data[15] ? 16'd80 : 16'd0;
+        g_cmd_q_tdst   <= g_tdst_q;
+        g_cmd_q_tiles  <= g_tiles_q;
+        g_cmd_q_lanes  <= g_lanes_q;
+        g_cmd_q_dstbase<= (wr_data[4] ? {g_dstbase_q[15:7], wr_data[3],
+                                         g_dstbase_q[5:0]} : g_dstbase_q);
+      end
       if (wr_en && (wr_addr == 17'h0400) && !wr_data[0]) begin
         g_done_q <= 1'b0;       /* 显式清 done（兼容旧主机） */
       end else if (wr_en && (wr_addr == 17'h0400 || wr_addr == 17'h0520)
@@ -1524,7 +1575,26 @@ module cgra_top_tiled (
               end
             end else if (m_axi_rvalid) begin
               if (g_lastbeat) begin
-                if (g_seg2_q) begin
+                if (g_gp_arvalid && m_axi_arready) begin
+                  /* 下一段/下一 lane 的 AR 已在最后 R beat 同拍握手，直接
+                   * 留在 B_R 收新 burst 的 R；参数按预取目标装载。 */
+                  if (g_ovl_seg2) begin
+                    g_ti_q   <= g_ovl_ti;
+                    g_bend_q <= 5'd15;
+                    g_seg2_q <= 1'b0;
+                  end else begin
+                    g_lane_q <= g_lane_n;
+                    g_lane_n <= g_lane[g_li_next2];
+                    g_li_q   <= g_li_q + 6'd1;
+                    g_ti_q   <= 5'd0;
+                    g_bend_q <= g_ovl_bend_init;
+                    g_seg2_q <= g_ovl_bwrap;
+                  end
+                  g_t1_q   <= g_ovl_t1c;
+                  g_tl_q   <= g_ovl_tl_next;
+                  g_th_q   <= g_ovl_th_next;
+                  g_bstate <= B_R;
+                end else if (g_seg2_q) begin
                   g_ti_q   <= g_bend_q + 5'd1;
                   g_bstate <= B_AR;
                 end else if (g_li_end) begin
@@ -1733,13 +1803,55 @@ module cgra_top_tiled (
           g_done_q <= 1'b1;
         end
       end
+
+      /* 预挂命令接续：当前 run 完成当拍（或状态机已在 IDLE 时）自动
+       * 启动 0x0530 队列项；done 保持 0，直到队列真正清空。 */
+      if (g_cmd_q_valid && (g_run_finish || (g_state == G_IDLE))) begin
+        g_cmd_q_valid <= 1'b0;
+        g_done_q      <= 1'b0;
+        g_ti_q        <= 5'd0;
+        g_li_q        <= g_cmd_q_word[11:6];
+        g_lbase_q     <= g_cmd_q_word[11:6];
+        g_lend_q      <= g_cmd_q_word[11:6] + g_cmd_q_lanes[5:0] - 6'd1;
+        g_tend_q      <= g_cmd_q_tiles[4:0] - 5'd1;
+        g_lane_q      <= g_lane[g_cmd_q_word[11:6]];
+        g_lane_n      <= g_lane[g_cmd_q_word[11:6] + 6'd1];
+        g_dir_q       <= g_cmd_q_word[1];
+        g_bcast_q     <= g_cmd_q_word[12];
+        g_burst_q     <= g_cmd_q_word[13];
+        g_step_q      <= g_cmd_q_word[14];
+        g_dpair_q     <= g_cmd_q_word[2];
+        g_dp_beat_q   <= 6'd0;
+        g_gphase      <= 1'b0;
+        g_pf_valid    <= 1'b0;
+        g_bend_q      <= 5'd15;
+        g_seg2_q      <= 1'b0;
+        g_tl_q        <= 6'd16;
+        g_th_q        <= 6'd16;
+        g_t1_q        <= 5'd15;
+        g_rd_word_q   <= 12'd0;
+        if (g_cmd_q_word[1] && !g_cmd_q_word[13]) begin
+          g_state    <= G_SCAT;
+          g_rstate   <= SC_R_SET;
+          g_wstate   <= SC_W_IDLE;
+          g_fifo_wp  <= 2'd0;
+          g_fifo_rp  <= 2'd0;
+          g_fifo_cnt <= 3'd0;
+        end else if (g_cmd_q_word[13]) begin
+          g_state  <= G_BURST;
+          g_bstate <= B_AR;
+        end else begin
+          g_state <= G_GATH;
+        end
+      end
     end
   end
 
   // 引擎状态观测（tb 可直接读）：[7:4] state, [3] dir, [2:0] li
   // 写入 dbg_o 的低位在下面 mux 后不可得，这里单开一个端口由 top 输出。
   // ---- AXI 主口 mux：地址生成引擎优先，线性 DMA 其余时间 ----
-  assign m_axi_arvalid = g_busy ? (g_arvalid || g_pf_arvalid || g_burst_arvalid)
+  assign m_axi_arvalid = g_busy ? (g_arvalid || g_pf_arvalid ||
+                                    g_burst_arvalid || g_gp_arvalid)
                                 : dma_arvalid;
   /* burst scatter 的 64-bit W beat：低/高字直接取相邻两个 tile 的 SPAD
    * 读出字（所有 tile 共享同一 bank/word 读地址，16 个 tile 并行输出）。 */
@@ -1748,11 +1860,14 @@ module cgra_top_tiled (
   assign m_axi_araddr  = g_busy ? ((g_state == G_GATH)
                                    ? (g_arvalid ? g_saddr : g_nsaddr)
                                    : (g_state == G_BURST)
-                                     ? {g_sword[29:1], 3'b000} : g_saddr)
+                                     ? {g_gp_sword[29:1], 3'b000}
+                                     : g_saddr)
                                 : dma_araddr;
   assign m_axi_arsize  = (g_busy && (g_state == G_BURST)) ? 3'b011 : AX_SIZE;
   assign m_axi_arlen   = g_busy ? ((g_state == G_BURST)
-                                    ? (g_dpair_q ? 8'd31 : g_barlen) : 8'd0)
+                                    ? (g_dpair_q ? 8'd31
+                                       : (g_gp_arvalid ? g_ovl_barlen : g_barlen))
+                                    : 8'd0)
                                 : dma_arlen;
   wire g_sb = g_busy && (g_state == G_BURST) && g_dir_q;   /* burst scatter */
   assign m_axi_awvalid = g_busy ? (g_sb ? g_sburst_awvalid : g_awvalid) : dma_awvalid;
