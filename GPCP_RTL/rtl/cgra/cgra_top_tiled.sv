@@ -189,6 +189,9 @@ module cgra_top_tiled (
   logic        tile_run_f [0:15];
   logic [15:0] tile_bank_conf;
   logic [15:0] tile_word_conf;
+  /* tile0 的 PE 写脉冲/物理 bank：16 tile 同构，用 tile0 代表全阵列，
+   * 给 burst gather 的 R 拍做同 bank 冲突节流（见 g_burst_beat_ok）。 */
+  logic        tile0_spad_we, tile0_pe_wbank;
   wire perf_clear = wr_en && (wr_addr == 17'h0068) && wr_data[0];
   // 16 个 tile 的 op 是否不一致（切片核恒 0 = 真广播同构；非 0 说明有分支/分叉）
   logic pe_div_c;
@@ -1349,18 +1352,26 @@ module cgra_top_tiled (
   assign g_wr_en   = ((g_state == G_GATH) &&
                       (g_is_const || (g_gphase && m_axi_rvalid))) ||
                      g_burst_const ||
-                     ((g_state == G_BURST) && (g_bstate == B_R) && m_axi_rvalid);
+                     ((g_state == G_BURST) && (g_bstate == B_R) &&
+                      m_axi_rvalid && g_burst_beat_ok);
   /* burst gather 的 64-bit R beat：一次写两个相邻 tile（tl 低字、th 高字）。
    * dpair 模式（signpack 上传）：低/高字写到同一 tile 的 bank0/bank1 同 word。 */
+  /* burst gather 的 R beat 要写 SPAD bank g_dword[6]；若该拍 PE 正在写同一
+   * 物理 bank（小层核的 spill 区固定在 bank0，会与另一 bank 的 gather 在
+   * 时间上重叠），拉低 RREADY 让 AXI 保持这一拍，下一拍再写，避免 host
+   * 写口被 PE 优先级吞掉。dpair 只在阵列空闲时用，tile0_spad_we=0。 */
+  wire g_burst_beat_ok = !(tile0_spad_we && (tile0_pe_wbank == g_dword[6]));
   wire g_burst_pair = (g_state == G_BURST) && !g_dir_q &&
-                      (g_bstate == B_R) && m_axi_rvalid && !g_dpair_q;
+                      (g_bstate == B_R) && m_axi_rvalid && g_burst_beat_ok &&
+                      !g_dpair_q;
   assign g_const_bcast = (g_state == G_BURST) ? g_burst_const
                                               : (g_wr_en && g_bcast_run);
   assign g_arvalid = (g_state == G_GATH) && !g_gphase && !g_is_const;
   assign g_rready  = (g_state == G_GATH) && g_gphase;
   wire g_burst_arvalid = (g_state == G_BURST) && !g_dir_q &&
                          (g_bstate == B_AR) && !g_is_const;
-  wire g_burst_rready  = (g_state == G_BURST) && !g_dir_q && (g_bstate == B_R);
+  wire g_burst_rready  = (g_state == G_BURST) && !g_dir_q &&
+                         (g_bstate == B_R) && g_burst_beat_ok;
   // burst scatter：每 lane 一次 16-beat AW（awsize=2），W beat 数据来自 SPAD
   // 读侧流水（B_W 每拍发一拍、同时读下一 tile），最后等 B。
   wire g_sburst_awvalid = (g_state == G_BURST) && g_dir_q &&
@@ -1574,7 +1585,7 @@ module cgra_top_tiled (
                   g_dp_beat_q <= g_dp_beat_q + 6'd1;
                 end
               end
-            end else if (m_axi_rvalid) begin
+            end else if (m_axi_rvalid && g_burst_beat_ok) begin
               if (g_lastbeat) begin
                 if (g_gp_arvalid && m_axi_arready) begin
                   /* 下一段/下一 lane 的 AR 已在最后 R beat 同拍握手，直接
@@ -2068,6 +2079,10 @@ module cgra_top_tiled (
                                             (spad_waddr[10:5] == 6'd0)));
         assign tile_bank_conf[ti*N+tj] = spad_we && host_sel_tile &&
                                          (g_dpair_we || (pe_wbank == host_bank));
+        if (ti == 0 && tj == 0) begin : g_tile0_dbg
+          assign tile0_spad_we  = spad_we;
+          assign tile0_pe_wbank = pe_wbank;
+        end
         assign tile_word_conf[ti*N+tj] = spad_we && host_sel_tile &&
                                          (g_dpair_we || (pe_wbank == host_bank)) &&
                                          (spad_waddr[5:0] == host_word);

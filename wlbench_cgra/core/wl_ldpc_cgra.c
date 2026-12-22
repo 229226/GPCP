@@ -651,7 +651,7 @@ static inline WL_AI void wl_agu_shape(uint32_t lanes)
     g_agu_lanes = (int)lanes;
     *(volatile uint64_t *)(uintptr_t)(CGRA_TARGET_BASE + WL_G_TILES) =
         ((uint64_t)lanes << 32) | 16u;
-    *(volatile uint64_t *)(uintptr_t)(CGRA_TARGET_BASE + WL_G_TDST) = 128u;
+    /* TDST 恒为 128（reset 值；signpack 也显式写 128），不随 shape 重写。 */
 }
 
 static inline WL_AI void wl_agu_tstep(uint32_t tstep, uint32_t mod)
@@ -983,6 +983,8 @@ static inline WL_AI void wl_tiled_layer(int li, int deg_i, int lbase_i,
         kcyc = WL_TSLICE_LDPC6_I0_CYCLES;
     }
     const uint32_t gbase = g_small_tab_buf ? 18u : 6u;
+    /* gather/scatter 必须各用一张表：CTRL[14] 会对 run 用到的 lane 做
+     * shift+16 mod80 自动步进，共用表会让两条方向互相叠加步进。 */
     const uint32_t sbase = g_small_tab_buf ? 24u : 12u;
     int c;
 
@@ -1001,6 +1003,94 @@ static inline WL_AI void wl_tiled_layer(int li, int deg_i, int lbase_i,
     }
     wl_pe_set_bank(0);            /* 层起始：数组空闲，bank0 */
     WL_PROF_ADD(_t_load);
+
+    /* iter0 单迭代快路径：5 个 c 全部展开，bank 编号/分支都是编译期常量，
+     * 省掉循环里的 c 判断、bank 计算与 zero_msg/need_msg_out 分支。 */
+    if (zero_msg && !need_msg_out) {
+        const int nli = li + 1;
+
+        WL_PROF_BEG();
+        wl_agu_set_bank(0);
+        wl_agu_run_tm(0, gbase | 0x80u | 0x100u, post_src, 1u, 80u);
+        WL_PROF_ADD(_t_gath);
+        wl_row_start(krow, kcyc, 0u, 1u);
+
+        WL_PROF_BEG();
+        wl_agu_set_bank(1);
+        wl_agu_run_tm(0, gbase | 0x80u | 0x100u, post_src, 1u, 80u);
+        WL_PROF_ADD(_t_gath);
+        WL_PROF_BEG();
+        wl_row_wait();
+        WL_PROF_ADD(_t_kern);
+        wl_row_start(krow, kcyc, 1u, 1u);
+
+        WL_PROF_BEG();
+        wl_agu_set_bank(0);
+        wl_agu_post_tm(1, sbase | 0x80u | 0x100u, post_src, 1u, 80u);
+        wl_agu_post_next_tm(0, gbase | 0x80u | 0x100u, post_src, 1u, 80u);
+        wl_agu_wait_next();
+        WL_PROF_ADD(_t_scat);
+        WL_PROF_BEG();
+        wl_row_wait();
+        WL_PROF_ADD(_t_kern);
+        wl_row_start(krow, kcyc, 0u, 1u);
+
+        WL_PROF_BEG();
+        wl_agu_set_bank(1);
+        wl_agu_post_tm(1, sbase | 0x80u | 0x100u, post_src, 1u, 80u);
+        wl_agu_post_next_tm(0, gbase | 0x80u | 0x100u, post_src, 1u, 80u);
+        wl_agu_wait_next();
+        WL_PROF_ADD(_t_scat);
+        WL_PROF_BEG();
+        wl_row_wait();
+        WL_PROF_ADD(_t_kern);
+        wl_row_start(krow, kcyc, 1u, 1u);
+
+        WL_PROF_BEG();
+        wl_agu_set_bank(0);
+        wl_agu_post_tm(1, sbase | 0x80u | 0x100u, post_src, 1u, 80u);
+        wl_agu_post_next_tm(0, gbase | 0x80u | 0x100u, post_src, 1u, 80u);
+        wl_agu_wait_next();
+        WL_PROF_ADD(_t_scat);
+        WL_PROF_BEG();
+        wl_row_wait();
+        WL_PROF_ADD(_t_kern);
+        wl_row_start(krow, kcyc, 0u, 1u);
+
+        WL_PROF_BEG();
+        wl_agu_set_bank(1);
+        wl_agu_post_tm(1, sbase | 0x80u | 0x100u, post_src, 1u, 80u);
+        wl_agu_wait_cur();
+        WL_PROF_ADD(_t_scat);
+
+        /* S3 已完成、AGU 空闲，K4 还在跑：预装下一小层的 post 表。 */
+        if (nli < WL_LDPC_CGRA_MB && g_layer_deg[nli] <= 6) {
+            const int nbuf = g_small_tab_buf ^ 1;
+            const uint32_t ng = nbuf ? 18u : 6u;
+            const uint32_t ns = nbuf ? 24u : 12u;
+            wl_agu_load(ng, g_small_post0[nli], 6u);
+            wl_agu_load(ns, g_small_post0[nli], 6u);
+            wl_agu_fence();
+            g_small_tab_buf = nbuf;
+            g_small_tab_li = nli;
+        }
+        WL_PROF_BEG();
+        wl_row_wait();
+        WL_PROF_ADD(_t_kern);
+
+        WL_PROF_BEG();
+        wl_agu_set_bank(0);
+        /* S(4) 用 post_tm 先发；fence 保证 start 已锁存当前 LANES 后，把
+         * 下一层的 shape 写在这笔 scatter 执行期间，下一层入口即命中缓存。 */
+        wl_agu_post_tm(1, sbase | 0x80u | 0x100u, post_src, 1u, 80u);
+        wl_agu_fence();
+        if (nli < WL_LDPC_CGRA_MB && g_layer_deg[nli] <= 6)
+            wl_agu_shape((uint32_t)g_layer_deg[nli]);
+        wl_agu_wait_cur();
+        WL_PROF_ADD(_t_scat);
+        WL_PROF_END();
+        return;
+    }
 
     /* iter0（zero_msg）：i0 核直接取 post（不读 msg 输入），免去每 chunk 的
      * const-0 msg gather；iter>=1 仍需先 gather 真 msg。 */

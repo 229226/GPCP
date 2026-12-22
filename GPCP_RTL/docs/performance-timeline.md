@@ -1212,3 +1212,44 @@ OpenSTA fmax 502.49→**504.71 MHz**（+0.44%）。
   8,948,991 拍）；tiled smoke **296/296 逐字一致** + 24 核契约 PASS、
   stub_err=0/sat=0（6,793,427 拍）；conformance 8 passed/0 failed/4 skipped；
   cgracc pytest 11 failed（既有基线）+ 220 passed + 98 subtests。
+
+
+## 2026-12-22：小层 iter0 调度全展开 + burst gather 同 bank 背压（58.7k → 56.5k，96.6 µs）
+
+**关于「小层 post 两两批量搬移」的结论**
+- 先按提议评估 G/S 两两合并：5 个 c 固定占双 bank 流水（K(c) 在 bank c&1，
+  S(c-1)+G(c+1) 在另一 bank）。把 G(c)、G(c+1) 或 S(c-1)、S(c) 合成一笔
+  需要同时占两个 bank，之后 kernel 必须等两笔都完成才能启动，窗口重叠全部
+  丢失；按实测单 run ~65 拍的模型推演，多数 deg 反而变慢（deg4 约 +0，
+  deg6 +60/层），因此**不采用**「把 10 个 run 并成 6 个」的结构。
+- 改为做等价的「批量省开销」：把 iter0 单迭代快路径 5 个 c 完全展开，去掉
+  循环里的 c 判断、bank 计算与 zero_msg/need_msg_out 分支；S(4) 的 scatter
+  用 0x0520 发出后，在它执行期间把下一层的 LANES shape 预先写入（下一层
+  入口直接命中缓存）。
+
+**RTL：burst gather 同 bank 写口背压（关键使能）**
+- 小层 i0 核的 spill 区固定在物理 bank0（地址 33..58，flip32 不翻 >=32），
+  奇数 c 的 kernel（pe flip=1）仍会写 bank0；原调度靠时间错开，展开后 host
+  变快，G(2)/G(4) 的 burst R 拍会与 spill ST 撞同一 bank，host 写被 PE
+  优先级吞掉（`tile_bank_conf` 断言可复现）。
+- `cgra_top_tiled.sv`：新增 `g_burst_beat_ok = !(tile0_spad_we &&
+  (tile0_pe_wbank == g_dword[6]))`。冲突时拉低 `m_axi_rready`、冻结 burst
+  状态机与 `g_wr_en/g_burst_pair`，让 AXI 保持该 R 拍下一拍再写。dpair
+  只在阵列空闲时用，不受影响。
+- 该修复同时消除了原设计里「PE spill 与 burst gather 同 bank 写口竞争」
+  的潜在数据丢失窗口。
+
+**结果**
+- perf（rdcycle）：58,705 → **56,499 拍（-2,206，-3.76%）**。
+- 综合（Yosys 0.72 `-noabc`）：**217,977 cells / 331,219.5 µm²**
+  （原 218,006 / 331,928.4，-0.21%）；OpenSTA 3.2：WNS **+0.2910 ns**，
+  fmax **585.13 MHz**（原 596.23，-1.86%）。
+- 主指标：98.46 → **96.56 µs（-1.93%）**；相对 EDA 升级时 61,091 拍 /
+  596.23 MHz 的 102.5 µs 累计 -5.8%。
+- profile（total 60,125，带打点开销）：层内 host 14,025→7,968、
+  AGU load 2,472→2,083、gather 6,015→7,416、kernel 8,598→10,010、
+  scatter 19,519→18,301、层外 host 4,588、硬判决+flush 6,413。
+- 验证：分层差分门 PASS（42/42 层 + 1/2/1 迭代 post/cw 全 0 diff，
+  8,948,991 拍）；tiled smoke **296/296 逐字一致** + 24 核契约 PASS、
+  stub_err=0/sat=0（6,788,136 拍）；conformance 8 passed/0 failed/4 skipped；
+  cgracc pytest 11 failed（既有基线）+ 220 passed + 98 subtests。
