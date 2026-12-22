@@ -118,6 +118,38 @@ module cgra_top_tiled (
   logic        run_any;
   logic        start_pulse;
 
+  /* ---- 小层 AGU 硬件序列器（0x0540）------------------------------------
+   * 小层（DEG<=6、iter0 无 msg 输出）的调度是完全固定的：
+   *   G0,K0 / G1,wait K0,K1 / S0,G2,wait K1,K2 / S1,G3,wait K2,K3 /
+   *   S2,G4,wait K3,K4 / S3,wait K4 / S4
+   * 软件每层要写 10 次 AGU run、5 次内核 start 并轮询 10 次；这里用一段
+   * 硬件微序列把同样的动作全部自动发出，主机只写一笔描述符并轮询一次。
+   *
+   * 描述符（64 位写 0x0540，读回 {62'b0, done, busy}，同地址 store→load
+   * 保证轮询不会越过启动写）：
+   *   [15:0]  kcyc       内核拍数
+   *   [24:16] krow       内核 IMEM 起始行
+   *   [30:25] lanes      本层 deg（2..6）
+   *   [31]    buf        0: lane 表 6/12，1: 18/24
+   *   [61:32] post_src[31:2]（字节地址低 2 位恒 0）
+   *   [62]    start
+   */
+  logic [15:0] seq_kcyc_q;
+  logic [8:0]  seq_krow_q;
+  logic [5:0]  seq_lanes_q;
+  logic        seq_buf_q;
+  logic [31:0] seq_src_q;
+  logic        seq_busy_q, seq_done_q;
+  logic [4:0]  seq_pc_q;
+  logic [2:0]  seq_phase_q;
+  logic        seq_agu_start, seq_row_start, seq_cfg_en;
+  logic [31:0] seq_row_data;
+  logic        seq_run_bank_q, seq_run_dir_q;
+  logic [5:0]  seq_run_base_q;
+  logic [1:0]  seq_op;
+  logic        seq_op_bank, seq_op_dir;
+  logic [5:0]  seq_op_base;
+
   // Host control: start on a write to 0x0000, length on 0x0004.
   // Compatibility with the shared-SPAD top: a write of NUM_CYCLES with bit31
   // set is a single-store packed start ([31] start, [30:17] start row,
@@ -126,8 +158,11 @@ module cgra_top_tiled (
   // host HAL, and lets a multi-segment kernel run each segment from its own
   // start row (same contract as cgra_top's imem_base_q).
   wire packed_start = wr_en && (wr_addr == 17'h0004) && wr_data[31];
+  // 序列器发出的内核 start 与主机 packed start 共用同一执行体。
+  wire row_start_any = packed_start || seq_row_start;
+  wire [31:0] row_start_data = seq_row_start ? seq_row_data : wr_data;
   // Start row presented on this edge (0 for the legacy 0x0000 start write).
-  wire [10:0] start_row_w = packed_start ? wr_data[30:17] : 11'd0;
+  wire [10:0] start_row_w = row_start_any ? row_start_data[30:17] : 11'd0;
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
       run_q     <= 1'b0;
@@ -151,6 +186,13 @@ module cgra_top_tiled (
             busy      <= 1'b1;
           end
         end
+      end
+      if (seq_row_start) begin
+        num_cycles <= seq_row_data[15:0];
+        run_q      <= 1'b1;
+        cycle_cnt  <= 16'd0;
+        done       <= 1'b0;
+        busy       <= 1'b1;
       end
       if (busy) begin
         if (cycle_cnt >= num_cycles) begin
@@ -501,6 +543,9 @@ module cgra_top_tiled (
       rd_data = {48'b0, cycle_cnt};
     else if (rd_addr == 17'h0400)
       rd_data = {62'b0, g_done_q, g_busy};
+    else if (rd_addr == 17'h0540)
+      /* 小层序列器：同地址 store→load 保序，主机写描述符后直接读这里轮询。 */
+      rd_data = {62'b0, seq_done_q, seq_busy_q};
     else if (rd_addr == 17'h0520 || rd_addr == 17'h0530)
       /* 0x0520/0x0530 的读回：与对应写同地址，保证 store→load 同地址保序，
        * 主机不需要 fence 也能确知 start/预挂命令已被本引擎接收。busy 含
@@ -1069,6 +1114,27 @@ module cgra_top_tiled (
           g_lane[li] <= wr_data;
         end
       end
+      /* 序列器发出的内核 start 也要同步 PE 侧 bank/mode（正常路径由
+       * 0x0004 写译码处理；内部 start 不经过 wr_en，必须单独接）。 */
+      if (seq_row_start) begin
+        pe_bank_flip <= seq_row_data[16];
+        pe_flip32    <= seq_row_data[26];
+      end
+      /* 序列器每个 AGU run 的 bank 在 start 同拍写进 DSTB bit6；这样地址
+       * 路径只读 g_dstbase_q，不需要额外的运行期 2:1 mux（fmax 关键）。 */
+      if (seq_agu_start)
+        g_dstbase_q <= {g_dstbase_q[15:7], seq_op_bank, g_dstbase_q[5:0]};
+      /* 序列器启动前的一次性配置：固定 tstep=1/mod=80，shape 用描述符
+       * 里的 lanes（不依赖主机 0x0408 是否因缓存命中而省略）。 */
+      if (seq_cfg_en) begin
+        g_src_q    <= seq_src_q;
+        g_tstep_q  <= 16'd1;
+        g_mod_q    <= 16'd80;
+        g_tstep_r  <= 16'd1;
+        g_mod_r    <= 16'd80;
+        g_tiles_q  <= 16'd16;
+        g_lanes_q  <= seq_lanes_q;
+      end
       /* CTRL[14]（start 的 lane_base bit8）：本次 run 完成后把所用
        * lane 的 shift 自动步进 +16 mod 80。shift 恒为 0..79，模 80 下
        * +16 只改高 3 位（shift[6:4] = 16 的商）：低 4 位不变、商 +1 mod 5，
@@ -1261,8 +1327,14 @@ module cgra_top_tiled (
   /* burst gather：最后一个 R beat 同拍把下一段/lane 的 AR 发给 SoC 的
    * 1 项读地址队列，下一拍直接继续收 R，省掉每段一次 B_AR 往返。
    * 地址/长度复用 scatter 已算好的 g_ovl_*（同一套 lane/段选择）。 */
+  /* 预取 AR 必须与“当前最后 R beat 真的被本拍接收”同拍：若 g_burst_beat_ok
+   * 因 PE 同 bank 写冲突为 0，RREADY 被拉低，此时若仍发出下一 lane 的 AR，
+   * SoC 队列会接受它并在当前 burst 结束后自动开跑，而 AGU 下一拍才消费当前
+   * beat，随后发现 arready 已被占用又回 B_AR 重发同一 AR → 两个同地址读
+   * burst，第二个无人接收，SoC 卡在 A_RD，scatter 的 AW 永远等不到 ready。 */
   wire        g_gp_arvalid = (g_state == G_BURST) && !g_dir_q &&
                              (g_bstate == B_R) && m_axi_rvalid &&
+                             g_burst_beat_ok &&
                              g_lastbeat && g_ovl_ok && !g_dpair_q;
   wire [31:0] g_gp_sword = g_gp_arvalid ? g_ovl_sword : g_sword;
   assign g_dpair_we = (g_state == G_BURST) && !g_dir_q &&
@@ -1277,9 +1349,10 @@ module cgra_top_tiled (
       ((g_state == G_BURST) && !g_dir_q && (g_bstate == B_AR) &&
        g_is_const && g_li_end) ||
       ((g_state == G_BURST) && !g_dir_q && (g_bstate == B_R) &&
-       m_axi_rvalid && g_lastbeat && !g_seg2_q && g_li_end) ||
+       m_axi_rvalid && g_burst_beat_ok && g_lastbeat && !g_seg2_q && g_li_end) ||
       ((g_state == G_BURST) && !g_dir_q && (g_bstate == B_R) &&
-       m_axi_rvalid && g_dpair_q && (g_dp_beat_q == 6'd31) && g_li_end) ||
+       m_axi_rvalid && g_burst_beat_ok && g_dpair_q &&
+       (g_dp_beat_q == 6'd31) && g_li_end) ||
       ((g_state == G_BURST) && g_dir_q && (g_bstate == B_AR) &&
        g_is_const && g_li_end) ||
       ((g_state == G_BURST) && g_dir_q && (g_bstate == B_B) &&
@@ -1470,6 +1543,29 @@ module cgra_top_tiled (
         end else begin
           g_state <= G_GATH;
         end
+      end else if (seq_agu_start && (dma_state == DMA_IDLE) && !g_busy) begin
+        /* 序列器发出的 post 搬运：固定 burst + step（shift 自动 +16 mod 80），
+         * 表基址/方向/bank 由当前微码字给出。 */
+        g_done_q  <= 1'b0;
+        g_ti_q    <= 5'd0;
+        g_li_q    <= seq_op_base;
+        g_lbase_q <= seq_op_base;
+        g_lend_q  <= seq_op_base + seq_lanes_q - 6'd1;
+        g_tend_q  <= 5'd15;
+        g_lane_q  <= g_lane[seq_op_base];
+        g_lane_n  <= g_lane[seq_op_base + 6'd1];
+        g_dir_q   <= seq_op_dir;
+        g_bcast_q <= 1'b0;
+        g_burst_q <= 1'b1;
+        g_step_q  <= 1'b1;
+        g_dpair_q <= 1'b0;
+        g_dp_beat_q <= 6'd0;
+        seq_run_dir_q  <= seq_op_dir;
+        seq_run_base_q <= seq_op_base;
+        g_gphase  <= 1'b0;
+        g_pf_valid <= 1'b0;
+        g_state   <= G_BURST;
+        g_bstate  <= B_AR;
       end else if (g_state == G_GATH) begin
         if (g_gphase) begin
           if (m_axi_rvalid) begin
@@ -1859,6 +1955,101 @@ module cgra_top_tiled (
     end
   end
 
+  // ------------------------------------------------------------------
+  // 小层 AGU 序列器：微码表 + FSM
+  // ------------------------------------------------------------------
+  localparam logic [1:0] SEQ_OP_END = 2'd0, SEQ_OP_AGU = 2'd1,
+                         SEQ_OP_ROW = 2'd2, SEQ_OP_WAIT_ROW = 2'd3;
+  always_comb begin
+    seq_op      = SEQ_OP_END;
+    seq_op_bank = 1'b0;
+    seq_op_dir  = 1'b0;
+    case (seq_pc_q)
+      5'd0:  begin seq_op = SEQ_OP_AGU;  seq_op_bank = 1'b0; seq_op_dir = 1'b0; end // G0
+      5'd1:  begin seq_op = SEQ_OP_ROW;  seq_op_bank = 1'b0; end                    // K0
+      5'd2:  begin seq_op = SEQ_OP_AGU;  seq_op_bank = 1'b1; seq_op_dir = 1'b0; end // G1
+      5'd3:  seq_op = SEQ_OP_WAIT_ROW;                                              // wait K0
+      5'd4:  begin seq_op = SEQ_OP_ROW;  seq_op_bank = 1'b1; end                    // K1
+      5'd5:  begin seq_op = SEQ_OP_AGU;  seq_op_bank = 1'b0; seq_op_dir = 1'b1; end // S0
+      5'd6:  begin seq_op = SEQ_OP_AGU;  seq_op_bank = 1'b0; seq_op_dir = 1'b0; end // G2
+      5'd7:  seq_op = SEQ_OP_WAIT_ROW;                                              // wait K1
+      5'd8:  begin seq_op = SEQ_OP_ROW;  seq_op_bank = 1'b0; end                    // K2
+      5'd9:  begin seq_op = SEQ_OP_AGU;  seq_op_bank = 1'b1; seq_op_dir = 1'b1; end // S1
+      5'd10: begin seq_op = SEQ_OP_AGU;  seq_op_bank = 1'b1; seq_op_dir = 1'b0; end // G3
+      5'd11: seq_op = SEQ_OP_WAIT_ROW;                                              // wait K2
+      5'd12: begin seq_op = SEQ_OP_ROW;  seq_op_bank = 1'b1; end                    // K3
+      5'd13: begin seq_op = SEQ_OP_AGU;  seq_op_bank = 1'b0; seq_op_dir = 1'b1; end // S2
+      5'd14: begin seq_op = SEQ_OP_AGU;  seq_op_bank = 1'b0; seq_op_dir = 1'b0; end // G4
+      5'd15: seq_op = SEQ_OP_WAIT_ROW;                                              // wait K3
+      5'd16: begin seq_op = SEQ_OP_ROW;  seq_op_bank = 1'b0; end                    // K4
+      5'd17: begin seq_op = SEQ_OP_AGU;  seq_op_bank = 1'b1; seq_op_dir = 1'b1; end // S3
+      5'd18: seq_op = SEQ_OP_WAIT_ROW;                                              // wait K4
+      5'd19: begin seq_op = SEQ_OP_AGU;  seq_op_bank = 1'b0; seq_op_dir = 1'b1; end // S4
+      default: seq_op = SEQ_OP_END;
+    endcase
+    seq_op_base = seq_op_dir ? (seq_buf_q ? 6'd24 : 6'd12)
+                             : (seq_buf_q ? 6'd18 : 6'd6);
+    seq_cfg_en    = (seq_phase_q == 3'd1);
+    seq_agu_start = (seq_phase_q == 3'd2) && (seq_op == SEQ_OP_AGU);
+    seq_row_start = (seq_phase_q == 3'd2) && (seq_op == SEQ_OP_ROW);
+    seq_row_data  = 32'd0;
+    seq_row_data[15:0]  = seq_kcyc_q;
+    seq_row_data[25:17] = seq_krow_q;
+    seq_row_data[16]    = seq_op_bank;
+    seq_row_data[26]    = 1'b1;   /* flip32 */
+    seq_row_data[27]    = 1'b1;   /* apply bank */
+    seq_row_data[31]    = 1'b1;   /* packed start */
+  end
+
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      seq_kcyc_q <= 16'd0; seq_krow_q <= 9'd0; seq_lanes_q <= 6'd0;
+      seq_buf_q <= 1'b0; seq_src_q <= 32'd0;
+      seq_busy_q <= 1'b0; seq_done_q <= 1'b0;
+      seq_pc_q <= 5'd0; seq_phase_q <= 3'd0;
+    end else begin
+      if (wr_en && (wr_addr == 17'h0540) && wr_data[62] && !seq_busy_q) begin
+        seq_kcyc_q  <= wr_data[15:0];
+        seq_krow_q  <= wr_data[24:16];
+        seq_lanes_q <= wr_data[30:25];
+        seq_buf_q   <= wr_data[31];
+        seq_src_q   <= {wr_data[61:32], 2'b00};
+        seq_busy_q  <= 1'b1;
+        seq_done_q  <= 1'b0;
+        seq_pc_q    <= 5'd0;
+        seq_phase_q <= 3'd1;   /* 下一拍执行 CFG */
+      end else begin
+        case (seq_phase_q)
+          3'd0: ;
+          3'd1: seq_phase_q <= 3'd2;   /* CFG 已在本拍写入配置寄存器 */
+          3'd2: begin
+            case (seq_op)
+              SEQ_OP_AGU: begin
+                seq_pc_q    <= seq_pc_q + 5'd1;
+                seq_phase_q <= 3'd3;   /* 等 AGU done */
+              end
+              SEQ_OP_ROW: begin
+                seq_pc_q    <= seq_pc_q + 5'd1;
+              end
+              SEQ_OP_WAIT_ROW: begin
+                seq_pc_q    <= seq_pc_q + 5'd1;
+                seq_phase_q <= 3'd4;   /* 等内核 done */
+              end
+              default: begin           /* SEQ_OP_END */
+                seq_busy_q  <= 1'b0;
+                seq_done_q  <= 1'b1;
+                seq_phase_q <= 3'd0;
+              end
+            endcase
+          end
+          3'd3: if (g_done_q && !g_busy) seq_phase_q <= 3'd2;
+          3'd4: if (done && !busy)       seq_phase_q <= 3'd2;
+          default: seq_phase_q <= 3'd0;
+        endcase
+      end
+    end
+  end
+
   // 引擎状态观测（tb 可直接读）：[7:4] state, [3] dir, [2:0] li
   // 写入 dbg_o 的低位在下面 mux 后不可得，这里单开一个端口由 top 输出。
   // ---- AXI 主口 mux：地址生成引擎优先，线性 DMA 其余时间 ----
@@ -1914,7 +2105,7 @@ module cgra_top_tiled (
   assign jump_any = |tile_jmp;
   // A run start resets every tile's PC so back-to-back runs are independent.
   assign start_pulse = (wr_en && (wr_addr == 17'h0000) && wr_data[0])
-                       || packed_start;
+                       || packed_start || seq_row_start;
   assign run_any  = |tile_run;
   assign step_en  = 1'b1;
 

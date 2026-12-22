@@ -1253,3 +1253,41 @@ OpenSTA fmax 502.49→**504.71 MHz**（+0.44%）。
   8,948,991 拍）；tiled smoke **296/296 逐字一致** + 24 核契约 PASS、
   stub_err=0/sat=0（6,788,136 拍）；conformance 8 passed/0 failed/4 skipped；
   cgracc pytest 11 failed（既有基线）+ 220 passed + 98 subtests。
+
+
+## 2026-12-22：小层 AGU 硬件序列器（56.5k → 51.4k，93.0 µs）
+
+**动机**：小层 iter0 的 5 个 c 双 bank 流水是固定模式（10 次 post run +
+5 次内核起停）；主机侧每次 run/轮询的 MMIO 往返占约 8k 拍。把这套固定
+顺序做成硬件微序列，主机每层只写一笔描述符、轮询一次。
+
+**RTL**
+- `cgra_top_tiled.sv` 新增 0x0540 小层序列器：21 条微码（G0,K0,G1,waitK0,
+  K1,S0,G2,waitK1,K2,...,S4）。描述符 64 位：
+  [15:0] kcyc、[24:16] krow、[30:25] lanes、[31] lane 表 buffer、
+  [61:32] post_src[31:2]、[62] start；读回低两位 {done,busy}。
+- 序列器内部发 AGU burst run（固定 tstep=1/mod=80/step=1）与 packed 内核
+  start（同拍写 PE bank/flip32），每笔 AGU run 的 bank 在 start 同拍写
+  DSTB bit6，地址路径不加运行期 mux。
+- 顺带修复 burst gather 预取的真实竞争：`g_gp_arvalid` 现在要求
+  `g_burst_beat_ok`（最后 R beat 本拍真被接收）才发下一 lane/段 AR。
+  否则 PE 同 bank 写冲突拉低 RREADY 时，SoC 会先收下预取 AR，AGU 下拍
+  又在 B_AR 重发同一 AR，形成无人接收的第二个读 burst，SoC 卡在 A_RD，
+  scatter 的 AW 永远等不到 ready。`g_run_finish` 的 gather 项也补上
+  `g_burst_beat_ok`，避免最后 beat 未被接收就提前 done。
+
+**软件**
+- `wl_seq_start/wl_seq_wait`（0x0540）：每层一笔描述符 + 一次轮询；
+  启动后立刻把下一层 lane 表预装到另一缓冲槽（与整层执行重叠）。
+- 小层 iter0 快路径整体改走序列器；`g_pe_bank=2`（K4 以 bank0/flip32 结
+  束）保持缓存一致。
+
+**结果**
+- perf：56,499 → **51,442 拍（-8.95%）**。
+- 综合：**218,868 cells / 332,949.0 µm²**（原 217,977 / 331,219.5，
+  +0.41% / +0.52%）；OpenSTA 3.2：WNS **+0.1914 ns**，
+  fmax **552.92 MHz**（原 585.13，-5.5%，序列器控制逻辑代价）。
+- 主指标：96.56 → **93.04 µs（-3.65%）**。
+- 验证：分层差分门 PASS（42/42 层 + 1/2/1 迭代 post/cw 全 0 diff）；
+  tiled smoke **296/296 逐字一致** + 24 核契约 PASS，stub_err=0/sat=0
+  （6,786,115 拍）。

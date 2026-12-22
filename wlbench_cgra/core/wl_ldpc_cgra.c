@@ -577,6 +577,11 @@ static const wl_tiled_layer_t g_tiled_layers[WL_LDPC_CGRA_MB] = {
  * 排空 store buffer（fence），只需在 lane 表装载后 fence 一次。 */
 #define WL_G_RUN    0x0520u
 #define WL_G_NEXT   0x0530u
+/* 0x0540：小层硬件序列器描述符（见 cgra_top_tiled.sv）。一笔 64 位写：
+ *   [15:0] kcyc [24:16] krow [30:25] lanes [31] buf(0:6/12,1:18/24)
+ *   [61:32] post_src[31:2] [62] start；读回低两位 {done,busy}。
+ * 硬件自动按固定双 bank 流水执行整层 10 次 post 搬运 + 5 次内核起停。 */
+#define WL_G_SEQ    0x0540u
 /* 0x0528：PE 侧 SPAD bank 控制。bit0=翻转，只影响 PE 的 ld/st 地址 bit6
  * （host/AGU/DMA 仍用物理地址 DSTB bit6）；bit1=flip32 模式（只翻转地址
  * 0..31，>=32 的常量池不翻转，大层双 bank 流水用）。小层写 bit0 全范围。 */
@@ -713,6 +718,33 @@ static inline WL_AI void wl_agu_run_flags(int dir, uint32_t lane_base,
          * 地址的 load 会越过写缓冲里的 store 提前返回。 */
         uint32_t st = *(volatile uint32_t *)(uintptr_t)
             (CGRA_TARGET_BASE + WL_G_CTRL);
+        if ((st & 2u) && !(st & 1u))
+            return;
+    }
+}
+
+/* ---- 小层硬件序列器（0x0540）----------------------------------------
+ * 小层 iter0 的调度固定，硬件一次执行整层；主机每层只写一笔描述符并
+ * 轮询一次。lane 表仍由主机按双缓冲预装（当前层执行时预装下一层）。 */
+static inline WL_AI void wl_seq_start(uint32_t post_src, uint32_t krow,
+                                      uint32_t kcyc, uint32_t lanes,
+                                      uint32_t buf)
+{
+    const uint64_t w = ((uint64_t)(post_src >> 2) << 32)
+        | ((uint64_t)(buf & 1u) << 31)
+        | ((uint64_t)(lanes & 0x3Fu) << 25)
+        | ((uint64_t)(krow & 0x1FFu) << 16)
+        | (uint64_t)(kcyc & 0xFFFFu)
+        | (1ull << 62);
+    *(volatile uint64_t *)(uintptr_t)(CGRA_TARGET_BASE + WL_G_SEQ) = w;
+}
+
+static inline WL_AI void wl_seq_wait(void)
+{
+    uint32_t i;
+    for (i = 0; i < 400000u; i++) {
+        uint32_t st = *(volatile uint32_t *)(uintptr_t)
+            (CGRA_TARGET_BASE + WL_G_SEQ);
         if ((st & 2u) && !(st & 1u))
             return;
     }
@@ -1004,66 +1036,16 @@ static inline WL_AI void wl_tiled_layer(int li, int deg_i, int lbase_i,
     wl_pe_set_bank(0);            /* 层起始：数组空闲，bank0 */
     WL_PROF_ADD(_t_load);
 
-    /* iter0 单迭代快路径：5 个 c 全部展开，bank 编号/分支都是编译期常量，
-     * 省掉循环里的 c 判断、bank 计算与 zero_msg/need_msg_out 分支。 */
+    /* iter0 单迭代快路径：整层交给 0x0540 硬件序列器。主机写一笔描述符
+     * 后立即把下一层的 lane 表预装到另一缓冲槽（与整层执行重叠），最后
+     * 只轮询一次。硬件按 5 个 c 的双 bank 流水自动发 10 次 AGU run 和
+     * 5 次内核起停，省掉主机侧全部 MMIO 往返。 */
     if (zero_msg && !need_msg_out) {
         const int nli = li + 1;
 
         WL_PROF_BEG();
-        wl_agu_set_bank(0);
-        wl_agu_run_tm(0, gbase | 0x80u | 0x100u, post_src, 1u, 80u);
-        WL_PROF_ADD(_t_gath);
-        wl_row_start(krow, kcyc, 0u, 1u);
-
-        WL_PROF_BEG();
-        wl_agu_set_bank(1);
-        wl_agu_run_tm(0, gbase | 0x80u | 0x100u, post_src, 1u, 80u);
-        WL_PROF_ADD(_t_gath);
-        WL_PROF_BEG();
-        wl_row_wait();
-        WL_PROF_ADD(_t_kern);
-        wl_row_start(krow, kcyc, 1u, 1u);
-
-        WL_PROF_BEG();
-        wl_agu_set_bank(0);
-        wl_agu_post_tm(1, sbase | 0x80u | 0x100u, post_src, 1u, 80u);
-        wl_agu_post_next_tm(0, gbase | 0x80u | 0x100u, post_src, 1u, 80u);
-        wl_agu_wait_next();
-        WL_PROF_ADD(_t_scat);
-        WL_PROF_BEG();
-        wl_row_wait();
-        WL_PROF_ADD(_t_kern);
-        wl_row_start(krow, kcyc, 0u, 1u);
-
-        WL_PROF_BEG();
-        wl_agu_set_bank(1);
-        wl_agu_post_tm(1, sbase | 0x80u | 0x100u, post_src, 1u, 80u);
-        wl_agu_post_next_tm(0, gbase | 0x80u | 0x100u, post_src, 1u, 80u);
-        wl_agu_wait_next();
-        WL_PROF_ADD(_t_scat);
-        WL_PROF_BEG();
-        wl_row_wait();
-        WL_PROF_ADD(_t_kern);
-        wl_row_start(krow, kcyc, 1u, 1u);
-
-        WL_PROF_BEG();
-        wl_agu_set_bank(0);
-        wl_agu_post_tm(1, sbase | 0x80u | 0x100u, post_src, 1u, 80u);
-        wl_agu_post_next_tm(0, gbase | 0x80u | 0x100u, post_src, 1u, 80u);
-        wl_agu_wait_next();
-        WL_PROF_ADD(_t_scat);
-        WL_PROF_BEG();
-        wl_row_wait();
-        WL_PROF_ADD(_t_kern);
-        wl_row_start(krow, kcyc, 0u, 1u);
-
-        WL_PROF_BEG();
-        wl_agu_set_bank(1);
-        wl_agu_post_tm(1, sbase | 0x80u | 0x100u, post_src, 1u, 80u);
-        wl_agu_wait_cur();
-        WL_PROF_ADD(_t_scat);
-
-        /* S3 已完成、AGU 空闲，K4 还在跑：预装下一小层的 post 表。 */
+        wl_seq_start(post_src, krow, kcyc, deg, (uint32_t)g_small_tab_buf);
+        g_agu_lanes = (int)deg;   /* 序列器 CFG 会把 LANES 写成 deg */
         if (nli < WL_LDPC_CGRA_MB && g_layer_deg[nli] <= 6) {
             const int nbuf = g_small_tab_buf ^ 1;
             const uint32_t ng = nbuf ? 18u : 6u;
@@ -1074,19 +1056,9 @@ static inline WL_AI void wl_tiled_layer(int li, int deg_i, int lbase_i,
             g_small_tab_buf = nbuf;
             g_small_tab_li = nli;
         }
-        WL_PROF_BEG();
-        wl_row_wait();
-        WL_PROF_ADD(_t_kern);
-
-        WL_PROF_BEG();
-        wl_agu_set_bank(0);
-        /* S(4) 用 post_tm 先发；fence 保证 start 已锁存当前 LANES 后，把
-         * 下一层的 shape 写在这笔 scatter 执行期间，下一层入口即命中缓存。 */
-        wl_agu_post_tm(1, sbase | 0x80u | 0x100u, post_src, 1u, 80u);
-        wl_agu_fence();
-        if (nli < WL_LDPC_CGRA_MB && g_layer_deg[nli] <= 6)
-            wl_agu_shape((uint32_t)g_layer_deg[nli]);
-        wl_agu_wait_cur();
+        wl_seq_wait();
+        /* K4 以 bank0 + flip32=1 结束，PE 侧等效 0x0528 = 2。 */
+        g_pe_bank = 2;
         WL_PROF_ADD(_t_scat);
         WL_PROF_END();
         return;
