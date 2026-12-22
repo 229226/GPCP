@@ -17,7 +17,7 @@
  *   [81]       分核统计个数 N
  *   [82..82+3N) 每个核：calls, const_loads, imem_loads（顺序 = manifest）
  *   [82+3N]    0x600D 结尾字
- * 共 82+3*15+1 = 128 个 32-bit 字 → tb `--nwords 64`。
+ * 共 82+3*23+1 = 152 个 32-bit 字 → tb `--nwords 80`。
  */
 #include <stdint.h>
 #include <stddef.h>

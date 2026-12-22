@@ -1044,3 +1044,49 @@ OpenSTA fmax 502.49→**504.71 MHz**（+0.44%）。
   8,926,650 拍）；tiled smoke **296/296 逐字一致** + 21 核契约（含合并链桩）
   PASS、stub_err=0/sat=0（6,802,400 拍）；conformance 8 passed/0 failed/4 skipped；
   cgracc pytest 11 failed（既有基线）+ 217 passed + 98 subtests。
+
+
+## 2026-12-22：小层 i0 核按度数特化（DEG4/3/5）+ 小层常量池固定 bank1 布局（64.5k → 63.8k，128.9 µs，-1.14%）
+
+**1) 新增小层 iter0 特化核**
+- `wl_tslice.c` 新增 `wl_tslice_ldpc4_i0`（95 拍，2 段 [44,51]）、
+  `wl_tslice_ldpc3_i0`（48 拍，1 段）、`wl_tslice_ldpc5_i0`（121 拍，
+  2 段 [52,69]）：pass1 只读 deg 条有效边（padding 不读），pass2 仍写
+  `data[K]=post+e`、`data[6+K]=e`（供多迭代 msg scatter）；语义与
+  `ldpc6_i0` 的 padding=32000 恒等元完全一致。`GPCP_RTL/sw/soc/Makefile`
+  增加对应 outline-bound。
+- driver `wl_tiled_layer` 在 `zero_msg` 时按 deg 选核：deg3→row243/48、
+  deg4→row148/95、deg5→row291/121、deg6→row0/148；iter>=1 仍用 ldpc6
+  （row264/160）。`wl_tslice_ldpc6_i0_spad` 等 4 个变体在小层段入口一次
+  预热（IMEM 4 个变体共 412 行，互不重叠）。
+
+**2) 小层常量池固定 bank1 布局 + pe_flip32**
+- `tiled_big.CONST_RELOC` 增加小层 5 个核：`wl_tslice_ldpc6`→88..95、
+  `ldpc6_i0`→96..103、`ldpc4_i0`→104..109、`ldpc3_i0`→110..117、
+  `ldpc5_i0`→118..123（均 fixed bank1，避开各核 spill 33..58）。
+- `patch_kernels_h` 的常量重定位支持非大层链的多段小核：只改常量地址，
+  禁用 `_data_reloc`（否则会把 spill 40..46 误映射到 11..17）。
+- 小层行启动改用 `pe_flip32` 模式（bit26=1，只翻数据地址 0..31）：数据
+  0..11 随 bank 翻转，常量 88..123 和 spill 33..58 固定 bank0/bank1 地址；
+  一张常量表两个 bank 共用，不再需要 bank1 副本，也去掉了每轮小层的手工
+  常量广播。`wl_tiled_preheat_small` 只保留 `wl_tslice_ldpc6_spad()`。
+
+**结果**
+- perf（rdcycle 墙钟）：64,498 → **63,760 拍**（**-738，-1.14%**），
+  stub_err=0、exit 0x600D、迭代数 1；硬件 array_busy 37,905→**28,657**
+  （**-24.4%**），array_runs 217，AXI beats 20,130。
+- profile（total 69,456）：kernel 10,763→**8,595**、层外 host 2,129→4,446
+  （4 个变体预热/常量装载的一次性开销）、gather 16,741、scatter 17,156、
+  层内 host 10,976、AGU load 2,057、硬判决+flush 6,421。
+- 无 RTL 改动：fmax 沿用 **494.72 MHz**。按主指标时间：130.4 → **128.9 µs**
+  （**-1.14%**）；相对 97.8k/193.6 µs 基线 **-33.4%**；同频加速比
+  CPU 4,065,440 拍 vs 63,760 拍 = **63.76× 同频** / **83.2× 时间**
+  （10.72 vs 0.1289 ms）。
+- 说明：小层当前是 AGU-bound（每 chunk S+G≈154 拍 > 最短 kernel 48 拍），
+  kernel 缩短只兑现 K4 尾部等待，且 4 个变体一次性预热有固定开销，所以
+  墙钟收益小于 array_busy 的 24% 降幅；这为后续 AGU gather 预取/命令队列
+  留出了 kernel 余量。
+- 验证：分层差分门 PASS（42/42 层 + 1/2/1 迭代 post/cw 全 0 diff，
+  8,949,604 拍）；tiled smoke **296/296 逐字一致** + 24 核契约 PASS、
+  stub_err=0/sat=0（6,792,216 拍）；conformance 8 passed/0 failed/4 skipped；
+  cgracc pytest 11 failed（既有基线）+ 217 passed + 98 subtests。

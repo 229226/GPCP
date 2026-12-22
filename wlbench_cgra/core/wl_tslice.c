@@ -429,3 +429,101 @@ void wl_tslice_ldpc6_i0(int32_t *data)
     WL_P2(0); WL_P2(1); WL_P2(2); WL_P2(3); WL_P2(4); WL_P2(5);
 #undef WL_P2
 }
+
+/* wl_tslice_ldpc4_i0 / ldpc3_i0 / ldpc5_i0 —— 首迭代（旧 msg 恒 0）按小层
+ * 度数特化：只处理 deg 条有效边，padding lane 不读不写。语义与 ldpc6_i0 的
+ * 前 deg 路完全一致（padding a=32000 本是 min 恒等元），但微码从 148 拍
+ * 降到 95/48/121 拍（实测 2/1/2 段）。仅 iter0 使用；iter>=1 仍需 ldpc6
+ * 读取真实 msg。 */
+void wl_tslice_ldpc4_i0(int32_t *data)
+{
+    int32_t a0, a1, a2, a3, o0, o1, o2, o3;
+    int32_t sm = 0, x, n, a, mask, mag, e;
+#define WL_P1(K) do {                                   \
+        x = data[K];                                    \
+        n = x >> 31;                                    \
+        a = (x + n) ^ n;                                \
+        a = wl_mn(a, 32000);                            \
+        sm ^= n;                                        \
+        a##K = a;                                       \
+    } while (0)
+    WL_P1(0); WL_P1(1); WL_P1(2); WL_P1(3);
+#undef WL_P1
+    o0 = wl_mn(a1, wl_mn(a2, a3));
+    o1 = wl_mn(a0, wl_mn(a2, a3));
+    o2 = wl_mn(wl_mn(a0, a1), a3);
+    o3 = wl_mn(wl_mn(a0, a1), a2);
+#define WL_P2(K) do {                                   \
+        x = data[K];                                    \
+        n = x >> 31;                                    \
+        mask = sm ^ n;                                  \
+        mag = o##K - ((o##K + 3) >> 2);                 \
+        e = (mag ^ mask) - mask;                        \
+        data[K] = x + e;                                \
+        data[6 + (K)] = e;                              \
+    } while (0)
+    WL_P2(0); WL_P2(1); WL_P2(2); WL_P2(3);
+#undef WL_P2
+}
+
+void wl_tslice_ldpc3_i0(int32_t *data)
+{
+    int32_t a0, a1, a2, o0, o1, o2;
+    int32_t sm = 0, x, n, a, mask, mag, e;
+#define WL_P1(K) do {                                   \
+        x = data[K];                                    \
+        n = x >> 31;                                    \
+        a = (x + n) ^ n;                                \
+        a = wl_mn(a, 32000);                            \
+        sm ^= n;                                        \
+        a##K = a;                                       \
+    } while (0)
+    WL_P1(0); WL_P1(1); WL_P1(2);
+#undef WL_P1
+    o0 = wl_mn(a1, a2);
+    o1 = wl_mn(a0, a2);
+    o2 = wl_mn(a0, a1);
+#define WL_P2(K) do {                                   \
+        x = data[K];                                    \
+        n = x >> 31;                                    \
+        mask = sm ^ n;                                  \
+        mag = o##K - ((o##K + 3) >> 2);                 \
+        e = (mag ^ mask) - mask;                        \
+        data[K] = x + e;                                \
+        data[6 + (K)] = e;                              \
+    } while (0)
+    WL_P2(0); WL_P2(1); WL_P2(2);
+#undef WL_P2
+}
+
+void wl_tslice_ldpc5_i0(int32_t *data)
+{
+    int32_t a0, a1, a2, a3, a4, o0, o1, o2, o3, o4;
+    int32_t sm = 0, x, n, a, mask, mag, e;
+#define WL_P1(K) do {                                   \
+        x = data[K];                                    \
+        n = x >> 31;                                    \
+        a = (x + n) ^ n;                                \
+        a = wl_mn(a, 32000);                            \
+        sm ^= n;                                        \
+        a##K = a;                                       \
+    } while (0)
+    WL_P1(0); WL_P1(1); WL_P1(2); WL_P1(3); WL_P1(4);
+#undef WL_P1
+    o0 = wl_mn(a1, wl_mn(a2, wl_mn(a3, a4)));
+    o1 = wl_mn(a0, wl_mn(a2, wl_mn(a3, a4)));
+    o2 = wl_mn(wl_mn(a0, a1), wl_mn(a3, a4));
+    o3 = wl_mn(wl_mn(wl_mn(a0, a1), a2), a4);
+    o4 = wl_mn(wl_mn(wl_mn(a0, a1), a2), a3);
+#define WL_P2(K) do {                                   \
+        x = data[K];                                    \
+        n = x >> 31;                                    \
+        mask = sm ^ n;                                  \
+        mag = o##K - ((o##K + 3) >> 2);                 \
+        e = (mag ^ mask) - mask;                        \
+        data[K] = x + e;                                \
+        data[6 + (K)] = e;                              \
+    } while (0)
+    WL_P2(0); WL_P2(1); WL_P2(2); WL_P2(3); WL_P2(4);
+#undef WL_P2
+}

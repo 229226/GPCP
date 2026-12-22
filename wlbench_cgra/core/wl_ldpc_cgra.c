@@ -486,6 +486,9 @@ extern void wl_tslice_ldpc6(int32_t *data);
 
 extern void wl_tslice_ldpc6_spad(void);
 extern void wl_tslice_ldpc6_i0_spad(void);
+extern void wl_tslice_ldpc4_i0_spad(void);
+extern void wl_tslice_ldpc3_i0_spad(void);
+extern void wl_tslice_ldpc5_i0_spad(void);
 
 typedef struct {
     int deg, lbase;
@@ -849,6 +852,9 @@ static int g_small_tab_buf = 0;
  * 行号/拍数来自 hostgen 生成的常驻基址（cgracc 固定基址布局）：
  *   wl_tslice_ldpc6_spad   → row 264, 160 拍（2 段 75+85）
  *   wl_tslice_ldpc6_i0_spad→ row 0,   148 拍（iter0 无 msg 输入变体）
+ *   wl_tslice_ldpc4_i0_spad→ row 148,  95 拍（iter0 DEG4 特化）
+ *   wl_tslice_ldpc3_i0_spad→ row 243,  48 拍（iter0 DEG3 特化）
+ *   wl_tslice_ldpc5_i0_spad→ row 291, 121 拍（iter0 DEG5 特化）
  *   wl_tslice_ldpcbig_spad → row 0,   462 拍（DEG10 全链 8 核 + 跳转气泡）
  *   DEG8 运行时 patch merge_ab 末行 jmp 到 ap4，跑 5 核链 353 拍
  * 若 cgracc 的基址布局变化，smoke 会立刻逐字失败（有个硬检查兜底）。 */
@@ -856,6 +862,12 @@ static int g_small_tab_buf = 0;
 #define WL_TSLICE_LDPC6_CYCLES  160u
 #define WL_TSLICE_LDPC6_I0_ROW      0u
 #define WL_TSLICE_LDPC6_I0_CYCLES   148u
+#define WL_TSLICE_LDPC4_I0_ROW      148u
+#define WL_TSLICE_LDPC4_I0_CYCLES   95u
+#define WL_TSLICE_LDPC3_I0_ROW      243u
+#define WL_TSLICE_LDPC3_I0_CYCLES   48u
+#define WL_TSLICE_LDPC5_I0_ROW      291u
+#define WL_TSLICE_LDPC5_I0_CYCLES   121u
 #define WL_TSLICE_LDPCBIG_ROW   0u
 #define WL_TSLICE_LDPCBIG_CYCLES 462u
 #define WL_TSLICE_LDPCBIG8_CYCLES 353u   /* DEG8 5 核链（跳过 C 块三核） */
@@ -883,25 +895,12 @@ static inline WL_AI void wl_small_msg_tab(int li, int zero_msg, int deg)
     wl_agu_fence();
 }
 
-/* ldpc6 的常量池（与 hostgen 生成的 cgracc_const_wl_tslice_ldpc6 相同）：
- * spad[12..19]，内核只读 16(=0x7d00) 与 19(=3)。双 bank 流水下 bank1 的
- * 内核逻辑地址 16/19 映射到物理 64+16/19（即 76..83），所以每轮小层开始
- * 前把同一张表同时上传到 12（bank0）与 76（bank1）。
- * 注：硬判决 signpack 与其它内核会改写 SPAD，不能依赖 stub 的常量位图。
- * 解码快路径先让 i0/ldpc6 桩上传 bank0（owner 失效后必传），这里只补
- * bank1 一次广播；测试台无桩上传保证时用 _both 两张都传。 */
-static const uint32_t g_ldpc6_const[8] = {
-    0u, 0u, 0u, 0u, 0x00007d00u, 1u, 0x00007d00u, 3u,
-};
-static inline void wl_ldpc6_const_b1(void)
-{
-    (void)cgracc_target_upload_bcast(CGRA_TARGET_BASE, 76u, g_ldpc6_const, 8u);
-}
-static inline void wl_ldpc6_const_both(void)
-{
-    (void)cgracc_target_upload_bcast(CGRA_TARGET_BASE, 12u, g_ldpc6_const, 8u);
-    (void)cgracc_target_upload_bcast(CGRA_TARGET_BASE, 76u, g_ldpc6_const, 8u);
-}
+/* 小层核常量池：tiled_big.CONST_RELOC 统一重定位到 fixed bank1 地址
+ * 88..123（ldpc6 88..95、i0 96..103、deg4 104..109、deg3 110..117、
+ * deg5 118..123）。小层改用 pe_flip32 模式（行启动 bit26=1，只翻数据
+ * 0..31），常量 >=32 不随 bank 翻转，一张表两个 bank 都能读；各核
+ * spill 33..58 也固定在 bank0，不会与数据 0..11 或常量冲突。
+ * 常量由各核 _spad 桩按自己的 const_base 上传，只在该段开始前一次。 */
 
 static inline WL_AI void wl_tiled_layer(int li, int deg_i, int lbase_i,
                                         int32_t *post, int32_t *msg,
@@ -913,10 +912,23 @@ static inline WL_AI void wl_tiled_layer(int li, int deg_i, int lbase_i,
     const int need_msg_out = (!skip_msg_out);
     const uint32_t mb = 4u * (uint32_t)lbase_i;
     const uint32_t mc = 64u * deg;      /* 每 c 的 msg 源偏移增量（字节） */
-    const uint32_t krow = zero_msg ? WL_TSLICE_LDPC6_I0_ROW
-                                   : WL_TSLICE_LDPC6_ROW;
-    const uint32_t kcyc = zero_msg ? WL_TSLICE_LDPC6_I0_CYCLES
-                                   : WL_TSLICE_LDPC6_CYCLES;
+    uint32_t krow, kcyc;
+    if (!zero_msg) {
+        krow = WL_TSLICE_LDPC6_ROW;
+        kcyc = WL_TSLICE_LDPC6_CYCLES;
+    } else if (deg == 3u) {
+        krow = WL_TSLICE_LDPC3_I0_ROW;
+        kcyc = WL_TSLICE_LDPC3_I0_CYCLES;
+    } else if (deg == 4u) {
+        krow = WL_TSLICE_LDPC4_I0_ROW;
+        kcyc = WL_TSLICE_LDPC4_I0_CYCLES;
+    } else if (deg == 5u) {
+        krow = WL_TSLICE_LDPC5_I0_ROW;
+        kcyc = WL_TSLICE_LDPC5_I0_CYCLES;
+    } else {
+        krow = WL_TSLICE_LDPC6_I0_ROW;
+        kcyc = WL_TSLICE_LDPC6_I0_CYCLES;
+    }
     const uint32_t gbase = g_small_tab_buf ? 18u : 6u;
     const uint32_t sbase = g_small_tab_buf ? 24u : 12u;
     int c;
@@ -946,7 +958,7 @@ static inline WL_AI void wl_tiled_layer(int li, int deg_i, int lbase_i,
     wl_agu_run_tm(0, gbase | 0x80u | 0x100u, post_src, 1u, 80u);
     WL_PROF_ADD(_t_gath);
 
-    wl_row_start(krow, kcyc, 0u, 0u);
+    wl_row_start(krow, kcyc, 0u, 1u);
 
     for (c = 0; c < 5; c++) {
         const uint32_t oth = ((uint32_t)c & 1u) ^ 1u;
@@ -994,7 +1006,7 @@ static inline WL_AI void wl_tiled_layer(int li, int deg_i, int lbase_i,
         wl_row_wait();
         WL_PROF_ADD(_t_kern);
         if (c + 1 < 5) {
-            wl_row_start(krow, kcyc, oth, 0u);
+            wl_row_start(krow, kcyc, oth, 1u);
         }
     }
 
@@ -1219,8 +1231,7 @@ int wl_tiled_layer_desc(int L, int *deg, int *lbase, int *cols, int *shs)
  * 实测走函数调用会让 42 层每层多 ~1 拍，perf 墙钟 97,782 → 97,930。 */
 void wl_tiled_preheat_small(void)
 {
-    wl_tslice_ldpc6_spad();
-    wl_ldpc6_const_both();
+    wl_tslice_ldpc6_spad();   /* 常量按其重定位基址 88..95 一并上传 */
 }
 
 
@@ -1430,11 +1441,16 @@ static int wl_ldpc_decode_cgra_body(const int32_t *llr, int max_iter,
 #endif
             }
             cgracc_spad_invalidate_keep_imem();   /* 桩必传 bank0 常量 */
-            if (zero_msg)
+            if (zero_msg) {
+                /* 一次装齐 4 个 iter0 变体的 IMEM（各自 148/95/48/121 拍，
+                 * 互不重叠）；常量由各自 _spad 桩上传到 88..123。 */
                 wl_tslice_ldpc6_i0_spad();
-            else
+                wl_tslice_ldpc4_i0_spad();
+                wl_tslice_ldpc3_i0_spad();
+                wl_tslice_ldpc5_i0_spad();
+            } else {
                 wl_tslice_ldpc6_spad();
-            wl_ldpc6_const_b1();                  /* bank1 常量 76..83 */
+            }
             for (L = WL_LDPC_BIG_COUNT; L < WL_LDPC_CGRA_MB; L++) {
 #ifdef WL_LDPC_PROFILE
                 uint32_t _tL = wl_prof_rd();

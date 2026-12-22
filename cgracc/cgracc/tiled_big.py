@@ -6,9 +6,10 @@
 1. 常量池重定位（``CONST_RELOC``）：大层 8 个切片核的 SPAD 常量池原本都落在
    各数据块后面的空洞里（A 族 11..16、B 族 51..56、C 族 71..76），不同核在同一
    地址放不同常量，所以每换一次核主机都得重传常量（LDPC 一迭代 131 次 ≈ 9k 拍）。
-   这里把 8 个核的常量池搬到 bank1 的空闲区 80..121（互不重叠，也不与 A/B/C
-   数据块及 ldpc6 常量区冲突），并把微码里直接寻址的 LD/ST imm 同步改写。
-   配合 hostgen 的常量常驻位图（wl_tslice_ldpc6 + 这 8 个核），常量只需传一次。
+   这里把 8 个核的常量池搬到互不重叠的空闲区（32..59 / 96..109），并把微码里
+   直接寻址的 LD/ST imm 同步改写。小层 5 个切片核（ldpc6/i0/deg4/deg3/deg5）的
+   常量池另搬到 fixed bank1 区 88..123，配合 pe_flip32 模式一张表两 bank 共用。
+   配合 hostgen 的常量常驻位图，常量只需传一次。
 
 2. 微码链（``BIG_CHAIN``）：8 个核的微码在 IMEM 里固定区间不重叠，把每个核最后
    一条指令置 jmp 位（bit34）+ jtgt=链上下一个核的起始行，主机一次 ``run_row``
@@ -69,6 +70,16 @@ CONST_RELOC = {
     "wl_tslice_ldpcmerge_abc": 96,# 4 -> 96..99
     "wl_tslice_ldpcst2_c": 100,   # 4 -> 100..103
     "wl_tslice_ldpcap2_c": 104,   # 6 -> 104..109
+    # 小层核常量池：全部重定位到 88..123（fixed bank1 地址）。小层改用
+    # pe_flip32 模式（只翻数据 0..31），常量在 >=32 不随 bank 翻转，因此
+    # 一张表两个 bank 都能读，不再需要 bank1 副本；同时避开各核 spill
+    # 33..58。地址范围 88..95 / 96..103 / 104..109 / 110..117 / 118..123。
+    # 运行到小层段时大层常量已完成使命（下一迭代首大层桩会重传）。
+    "wl_tslice_ldpc6": 88,        # 8 -> 88..95 (原 12..19)
+    "wl_tslice_ldpc6_i0": 96,     # 8 -> 96..103 (原 12..19)
+    "wl_tslice_ldpc4_i0": 104,    # 6 -> 104..109 (原 10..15)
+    "wl_tslice_ldpc3_i0": 110,    # 8 -> 110..117 (原 9..16)
+    "wl_tslice_ldpc5_i0": 118,    # 6 -> 118..123 (原 11..16；避开 spill 33..50)
 }
 
 
@@ -179,7 +190,8 @@ def chain_plan(built, rows_per_bank: int = 512):
     return {"bases": bases, "total": total, "start": start}
 
 
-def _patch_prog_block(body: str, units: int, reloc, patches, addr_fn=None):
+def _patch_prog_block(body: str, units: int, reloc, patches, addr_fn=None,
+                      data_reloc=True):
     """改写一个 <sym>_prog 数组块里的 40-bit 字。
 
     reloc: {old_addr: new_addr} 直接寻址 LD/ST 的 imm 改写；
@@ -206,7 +218,7 @@ def _patch_prog_block(body: str, units: int, reloc, patches, addr_fn=None):
                 new_a = addr_fn(a)
             elif reloc and a in reloc:
                 new_a = reloc[a]
-            else:
+            elif data_reloc:
                 nd = _data_reloc(a)
                 if nd is not None:
                     new_a = nd
@@ -258,31 +270,40 @@ def patch_kernels_h(text: str, built, chain: bool = True):
         if not m_prog:
             raise RuntimeError("tiled_big: 找不到 %s_prog" % sym)
         body = m_prog.group(2)
-        # 该内核的段行数 / 拍数自检：必须单段直线（rows == cycles），
-        # 这样最后一行 prog 就是最后执行的一行。
+        # 该内核的段行数 / 拍数自检。大层链成员必须单段直线（rows ==
+        # cycles），这样最后一行 prog 就是最后执行的一行；小层 deg 特化核
+        # 只需 prox 行数等于各段行数之和（可以是多段，不打 jmp 补丁）。
         m_sr = re.search(r"%s_seg_rows\[\d+\]\s*=\s*\{([^}]*)\}" % re.escape(sym), text)
         m_sc = re.search(r"%s_seg_cycles\[\d+\]\s*=\s*\{([^}]*)\}" % re.escape(sym), text)
         if not m_sr or not m_sc:
             raise RuntimeError("tiled_big: 找不到 %s 的段表" % sym)
         seg_rows = [int(x) for x in re.findall(r"\d+", m_sr.group(1))]
         seg_cyc = [int(x) for x in re.findall(r"\d+", m_sc.group(1))]
-        if len(seg_rows) != 1 or seg_rows != seg_cyc:
-            raise RuntimeError("tiled_big: %s 不是单段直线核 rows=%s cycles=%s"
-                               % (name, seg_rows, seg_cyc))
         nrows = len(re.findall(r"0x[0-9a-fA-F]+u", body)) // units
-        if nrows != seg_rows[0]:
-            raise RuntimeError("tiled_big: %s prog 行数 %d != seg_rows %d"
-                               % (name, nrows, seg_rows[0]))
-        if nrows != bases[name][1]:
-            raise RuntimeError("tiled_big: %s 行数 %d 与链规划 %d 不一致"
-                               % (name, nrows, bases[name][1]))
         patches = {}
-        if chain:
-            idx = BIG_CHAIN.index(name)
-            if idx + 1 < len(BIG_CHAIN):
-                nxt = BIG_CHAIN[idx + 1]
-                patches[nrows - 1] = bases[nxt][0]
-        new_body = _patch_prog_block(body, units, reloc, patches)
+        if name in BIG_CHAIN:
+            if len(seg_rows) != 1 or seg_rows != seg_cyc:
+                raise RuntimeError("tiled_big: %s 不是单段直线核 rows=%s cycles=%s"
+                                   % (name, seg_rows, seg_cyc))
+            if nrows != seg_rows[0]:
+                raise RuntimeError("tiled_big: %s prog 行数 %d != seg_rows %d"
+                                   % (name, nrows, seg_rows[0]))
+            if nrows != bases[name][1]:
+                raise RuntimeError("tiled_big: %s 行数 %d 与链规划 %d 不一致"
+                                   % (name, nrows, bases[name][1]))
+            if chain:
+                idx = BIG_CHAIN.index(name)
+                if idx + 1 < len(BIG_CHAIN):
+                    nxt = BIG_CHAIN[idx + 1]
+                    patches[nrows - 1] = bases[nxt][0]
+        else:
+            if nrows != sum(seg_rows):
+                raise RuntimeError("tiled_big: %s prog 行数 %d != 段行和 %d"
+                                   % (name, nrows, sum(seg_rows)))
+        # 小层特化核的 spill 区（33..50）不是大层数据布局，绝不能走
+        # _data_reloc（否则会把 spill 地址 40..46 误映射成 11..17）。
+        new_body = _patch_prog_block(body, units, reloc, patches,
+                                     data_reloc=(name in BIG_CHAIN))
         text = text[:m_prog.start(2)] + new_body + text[m_prog.end(2):]
     # signpack：输入数据双 bank 重排 + 常量池迁到 112..125。
     if "wl_tslice_signpack" in by_name:
