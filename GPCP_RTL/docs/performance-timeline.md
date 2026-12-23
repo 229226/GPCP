@@ -1698,3 +1698,36 @@ RTL 未改，LDPC 主指标 51,738 拍 / 552.74 MHz / 93.60 µs 不变。
 - 回归：296/296 逐字一致（EVM/NMSE/SNR Δ=7/28/8 mdB，raw/post BER 相同），
   layers 42/42 + 1/2/1 迭代 0 diff；tiled-ops 740,882 PASS；tiled-phy-ops
   rx_ok=1、FFT 1184 ppm、FIR 68 ppm、10,273,006 拍 PASS。
+
+
+## 2026-12-23 续 11：FFT 两符号打包（16 tile 双符号批处理）
+
+按用户目标“30–40k”实现 64 点 FFT 两符号打包。RTL 未改；LDPC 主指标
+仍 51,738 拍 / 552.74 MHz / 93.60 µs。
+
+**实现**
+- `ph_fft64_fx_core2(x0,x1,...)`：一次 stage1/stage2 内核各处理两个 64 点 FFT。
+  16 tile 布局：符号 A 用 tile0..7、符号 B 用 tile8..15（每 tile 一个 FFT8 块）。
+- stage1 结果留在 `s_fx_fft_blk`；中间级按 k0 读 stage1 的 word k0，把
+  stage2 输入写到独立的 `s_fx_fft_blk2`（A: tile k0、B: tile8+k0），避免
+  stage1/stage2 覆盖；stage2 后分别输出。
+- `ph_fx_fft8_run(int32_t *buf)` 支持两个 buffer 基址（AGU setup 按 base 缓存），
+  无需 stage1→stage2 的 256 字拷贝。
+- TX/RX 主循环改为按符号对处理：map/DMRS/CP/信道卷积、噪声 RNG 顺序保持原样；
+  非 `n_fft==64` 路径保持原单符号循环。
+
+**结果（1 PRB smoke）**
+| 指标 | 改前 | 改后 | 变化 |
+|---|---:|---:|---:|
+| tiled smoke | 1,312,862 | **1,279,047** | **-33,815（-2.58%）** |
+| profile run_to_end | 1,195,978 | **1,162,139** | -33,839 |
+| [9] RX FFT | 176,527 | **150,154** | -26,373 |
+| [2] TX IFFT+CP+卷积 | 230,747 | **225,246** | -5,501 |
+| [8] QAM 映射 | 21,069 | **20,396** | -673 |
+
+三段：init 104,120 / run **1,162,139** / pack 8,692；达到 30–40k 目标。
+
+**回归**：tiled smoke 296/296 逐字一致（EVM/NMSE/SNR Δ=7/29/16 mdB，
+raw/post BER 相同），stub_err/sat=0；layers 42/42 + 1/2/1 迭代 0 diff；
+tiled-ops PASS（740,882 拍）；tiled-phy-ops PASS（rx_ok=1、FFT8→64pt
+1202 ppm、FIR8 66 ppm、10,592,173 拍）；契约 27 内核 PASS。
