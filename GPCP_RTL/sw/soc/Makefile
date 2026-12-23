@@ -1374,6 +1374,30 @@ $(LDPC_BM_BIN): $(LDPC_BM_ELF)
 .PHONY: wlbench_ldpc_perf
 wlbench_ldpc_perf: $(LDPC_BM_BIN)
 
+# ---- LDPC 迭代扩展性基准（max_iter = 1/2/4/8，稳态）----
+LDPC_IT_OBJ := $(BUILD)/wlbench_ldpc_iter_bm.o
+LDPC_IT_ELF := $(BUILD)/wlbench_ldpc_iter_bm.elf
+LDPC_IT_BIN := $(BUILD)/wlbench_ldpc_iter_bm.bin
+
+$(LDPC_IT_OBJ): $(BENCH)/wlbench_ldpc_iter_bm.c $(CGRACC_WB_KB)/cgracc_target.h \
+                $(WCC_FLAGS_STAMP)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) \
+	    -DCGRACC_TILED_STATS=1 -c $< -o $@
+
+$(LDPC_IT_ELF): start.S link_wlbench.ld $(LDPC_IT_OBJ) $(WCC_CHAIN_OBJ) \
+            $(BUILD)/wlbench_cgra_stubs_stats.o $(BUILD)/cgracc_target_tiled_stats.o \
+            $(BUILD)/wl_fast_zero.o
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(LDFLAGS_WB) start.S \
+	    $(LDPC_IT_OBJ) $(WCC_CHAIN_OBJ) $(BUILD)/wlbench_cgra_stubs_stats.o \
+	    $(BUILD)/cgracc_target_tiled_stats.o $(BUILD)/wl_fast_zero.o -o $@
+
+$(LDPC_IT_BIN): $(LDPC_IT_ELF)
+	env -u LD_LIBRARY_PATH $(OBJCOPY) -O binary $< $@
+	@ls -l $@
+
+.PHONY: wlbench_ldpc_iter_bm
+wlbench_ldpc_iter_bm: $(LDPC_IT_BIN)
+
 # ---- LDPC CPU-only 性能基准（与 tiled CGRA 版同负载，用于同平台加速比）----
 LDPC_CPU_OBJ := $(BUILD)/wlbench_ldpc_cpu.o
 LDPC_CPU_ELF := $(BUILD)/wlbench_ldpc_cpu.elf

@@ -1380,6 +1380,23 @@ run-wlbench-ldpc-prof:
 	@python3 $(ROOT)/tools/checks/parse_ldpc_prof.py \
 	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_ldpc_prof_dump.txt
 
+# ---- LDPC 迭代扩展性（max_iter = 1/2/4/8，稳态，分离固定开销）----
+.PHONY: run-wlbench-ldpc-iter
+run-wlbench-ldpc-iter:
+	env -u LD_LIBRARY_PATH $(MAKE) all CGRA_TILED=1 OBJ=$(WCC_TILED_OBJ)
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 cgra-stubs-tiled
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 WL_BSS_CLEAR=0 \
+	    wlbench_ldpc_iter_bm
+	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	    --load $(WCC_TILED_BUILD)/wlbench_ldpc_iter_bm.bin@0x80000000 \
+	    --results 0x81E00000 --nwords 8 \
+	    --max-cycles 30000000 \
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_ldpc_iter_dump.txt
+	python3 $(ROOT)/tools/checks/check_ldpc_iter.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_ldpc_iter_dump.txt
+
 # ---- smoke-ops：通信算法 smoke（PSS/SSS）----------------------------------
 # 只保留通信算法门（run-sync=PSS 相关、run-sss=SSS 相关）。非通信基础门
 # （run-overhead / run-ring / run-dma / run-irq / run-cgracc-dot）归
