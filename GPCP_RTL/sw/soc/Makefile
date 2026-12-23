@@ -28,7 +28,7 @@ BUILD ?= ../../build/sw
 BENCH := bench
 VPATH := bench:gen:stages:ops:lib
 
-PROGS := cgra_bm dma_bm irq_bm ring_bm parallel_bm rxchain_bm fft_bm slot_rtos sync_bm sss_bm polar_sc_bm ssb_bm ssb_fft_bm ssb_slot_bm fftprobe_bm ssb_fid_bm pdsch_bm pdsch_bg2_bm pdsch_bn1_bm pdsch_gather_bm pdsch_iter_bm pdsch_full_bm pdsch_harq_bm pdcch_bm pdcch_loop_bm link_e2e_bm pusch_bm sib1_bm pucch_bm prach_bm pdsch_16qam_bm pdsch_64qam_bm pusch_tp_bm csi_bm mimo_ce_bm mimo_bm prach_cgra_bm pdsch_zc64_bm pdsch_bg1_bm pbch_tx_bm pbch_pack_bm ifft_bm overhead_bm ssb_tx_bm ldpc_enc_bm ldpc_enc_cgra_bm dl_mod_bm pdcch_tx_bm pdsch_loop_bm new_kernels_bm cgracc_dot_bm wl_blkops_bm wl_vitovl_bm
+PROGS := cgra_bm dma_bm irq_bm ring_bm parallel_bm rxchain_bm fft_bm slot_rtos sync_bm sss_bm polar_sc_bm ssb_bm ssb_fft_bm ssb_slot_bm fftprobe_bm ssb_fid_bm pdsch_bm pdsch_bg2_bm pdsch_bn1_bm pdsch_gather_bm pdsch_iter_bm pdsch_full_bm pdsch_harq_bm pdcch_bm pdcch_loop_bm link_e2e_bm pusch_bm sib1_bm pucch_bm prach_bm pdsch_16qam_bm pdsch_64qam_bm pusch_tp_bm csi_bm mimo_ce_bm mimo_bm prach_cgra_bm pdsch_zc64_bm pdsch_bg1_bm pbch_tx_bm pbch_pack_bm ifft_bm overhead_bm ssb_tx_bm ldpc_enc_bm ldpc_enc_cgra_bm dl_mod_bm pdcch_tx_bm pdsch_loop_bm new_kernels_bm cgracc_dot_bm wl_blkops_bm wl_vitovl_bm wifi_kernels_bm
 # 注：phy_fixed_bm 已移出 —— 它调用的 wl_phy_link_fx 已从 wl_phy_fixed.c 移除（见该文件头）。
 
 # ---- wlbench 混合构建：cgracc 产物 + 弱符号替换 ----
@@ -168,6 +168,13 @@ WL_PHY_ZERO_WEAK := ph_zero
 
 all: $(PROGS:%=$(BUILD)/%.bin)
 
+# WiFi LDPC CGRA 解码基准（单独目标，run-wifi-ldpc-cgra 用）
+.PHONY:
+wifi_ldpc_cgra_bm: $(BUILD)/wifi_ldpc_cgra_bm.bin
+
+.PHONY: wifi_kernels_bm
+wifi_kernels_bm: $(BUILD)/wifi_kernels_bm.bin
+
 # 共享运行时头 + 阶段实现 .inc：任何改动都必须触发全部基准重编，否则会悄悄跑旧
 # 二进制（2026-11-15：改 *_stages.inc 后 make 不重建，把“描述符环基址改动”测成了
 # 一次假失败）。.inc 一律当公共依赖，保守但正确。
@@ -248,6 +255,14 @@ gen/sss_corr_prog.h: ../../cgra/tools/gen_kernel_prog.py ../../cgra/tools/rule_m
 
 gen/polar_node_prog.h: ../../cgra/tools/gen_kernel_prog.py ../../cgra/tools/rule_map.py ../../cgra/tools/kernel_spec.py ../../cgra/tools/bank_alloc.py ../../cgra/kernels/polar_node.yaml
 	python3 ../../cgra/tools/gen_kernel_prog.py --spec ../../cgra/kernels/polar_node.yaml
+
+gen/wifi_cn8_wb_prog.h: ../../cgra/tools/gen_kernel_prog.py ../../cgra/tools/rule_map.py ../../cgra/kernels/wifi_cn8_wb.yaml
+	python3 ../../cgra/tools/gen_kernel_prog.py --spec ../../cgra/kernels/wifi_cn8_wb.yaml
+
+$(BUILD)/wifi_kernels_bm.elf: $(BENCH)/wifi_kernels_bm.c start.S link.ld \
+		$(COMMON_HDRS) wifi_cn8_wb_prog.h wifi_vn_prog.h | $(BUILD)
+	env -u LD_LIBRARY_PATH $(CC) $(CFLAGS) $(LDFLAGS) start.S $< -o $@
+	env -u LD_LIBRARY_PATH $(OBJDUMP) -d $@ > $(BUILD)/wifi_kernels_bm.dis
 
 # A 类下沉：LDPC 编码整条镜像（BG1/BG2 × Zc=20/64），专用调度器 ldpc_enc_sched.py
 LDPC_ENC_YAMLS := $(addprefix ../../cgra/kernels/, \
@@ -1474,3 +1489,4 @@ $(WTPH_BIN): $(WTPH_ELF)
 
 .PHONY: wlbench_cgra_tiled_phy_ops
 wlbench_cgra_tiled_phy_ops: $(WTPH_BIN)
+

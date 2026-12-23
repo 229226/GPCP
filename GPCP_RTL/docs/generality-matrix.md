@@ -40,7 +40,7 @@
 | 制式/子系统 | 状态 | RTL 证据 | 缺口/下一步 |
 |---|---|---|---|
 | LTE Turbo | 🟡 | `run-new-kernels` `case_turbo`（单步 ACS，共享阵列）；`GPCP_RTL/sw/soc/gen/turbo_*_prog.h` | 全 Turbo 译码接链（fwd/bwd/交织） |
-| WiFi LDPC | 🟡 | `run-new-kernels` `case_wifi_vn` / `case_wifi_cn`（共享阵列） | 单码字 648/1296/1944 接链 |
+| WiFi LDPC | 🟡 | `run-new-kernels` `case_wifi_vn` / `case_wifi_cn`（共享阵列）；`run-wifi-kernels`：`wifi_vn`（16 PE ×24 消息）+ `wifi_cn8_wb`（8 边 CN + m' 回写）逐值自检 0 diff（2026-12-24） | 单码字 648/1296/1944 接链；整链仍 CPU，CGRA 全解码因主机逐组 DMA 开销暂无净收益，下一步需 AGU/批处理 |
 | Polar | ❌ | 无 | catalog 明确标 ❌（逐位串行） |
 | PRACH/同步 | ❌ | wlbench 有 CPU 参考，无 CGRA 用例 | 相关 MAC 核可后续评估 |
 | CRC16/11/6/32/8 | ❌ | 只有 24A/24B | 表驱动小核，工作量低但优先级低于位域链 |
@@ -162,3 +162,10 @@ make -C GPCP_RTL/sim/soc run-wlbench-tiled-phy-ops
 | `run-wlbench-ldpc-perf` | rdcycle 52,025 / perf_cycles 52,353，stub_err=0（与基线同量级） |
 | `run-wlbench-tiled-phy-ops` | PASS（rx_ok=1、FFT 1202 ppm、FIR 66 ppm、10,584,136 拍） |
 | `cgracc pytest` | **11 failed / 221 passed / 98 subtests**（基线 11 failed / 220 passed；新增 `test_pointer_null` 1 项 PASS，无新增失败） |
+
+## 8. 本轮验证记录（2026-12-24）
+
+| 门禁 | 结果 |
+|---|---|
+| `run-wifi-kernels`（新增） | PASS：`wifi_vn` 16 PE ×24 消息（400 汇值）+ `wifi_cn8_wb` 8 边 ×20 行（220 值）逐值 0 diff、stub_err=0；38,549 拍 |
+| `run-new-kernels` | 既有门仍有 574 个汇值不一致（与本次 WiFi 微码无关；旧生成头/模型口径遗留，未作为本轮回退基线） |

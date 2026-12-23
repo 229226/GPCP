@@ -1645,3 +1645,16 @@ run-ldpc-enc-cgra: all
 		python3 $(ROOT)/tools/checks/check_ldpc_enc_cgra.py \
 			$(ROOT)/$(OBJ)/ldpc_enc_cgra_bg$${bg}_zc$${zc}.txt $(LDPC_ENC_CGRA_TD); \
 	done
+
+
+# ---- WiFi LDPC CGRA 微码自检（wifi_vn / wifi_cn8_wb）----
+.PHONY: run-wifi-kernels
+run-wifi-kernels: all
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc wifi_kernels_bm
+	env -u LD_LIBRARY_PATH $(BIN) \
+		--load $(ROOT)/build/sw/wifi_kernels_bm.bin@0x80000000 \
+		--results 0x80010000 --nwords 8 \
+		--max-cycles 3000000 \
+		--dump $(ROOT)/$(OBJ)/wifi_kernels_dump.txt
+	python3 $(ROOT)/tools/checks/check_wifi_kernels.py \
+		$(ROOT)/$(OBJ)/wifi_kernels_dump.txt
