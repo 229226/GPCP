@@ -31,6 +31,10 @@ WL_EXTERN_C_BEGIN
 
 int wl_rm_select_blk(const uint8_t *d, int n_cb, int e_len, uint8_t *e, int rv);
 
+/* 紧凑码字（每字节 8 bit、bit0 在前）的位选择；punct 为起始打孔位数。 */
+int wl_rm_select_packed(const uint8_t *packed, int n_cb, int punct,
+                        int e_len, uint8_t *e, int rv);
+
 /* 解速率匹配 + 软合并（位选择的逆）：把 e[0..e_len) 的 LLR 累加回
  * acc[0..n_cb) 的对应位置；is_null[idx]!=0 的位置跳过（与发送端一致）。
  * 未命中的位置保持调用方清零后的值。 */

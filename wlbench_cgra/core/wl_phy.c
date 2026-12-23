@@ -43,6 +43,8 @@ static wl_ph_c s_grid_row[WL_PHY_MAX_SC];   /* 单符号资源网格行 */
 static wl_ph_c s_map_tmp[WL_PHY_MAX_SC];    /* QAM 映射输出 */
 static wl_ph_c s_hacc[WL_PHY_MAX_SC];       /* DMRS 累加 */
 static wl_ph_c s_smooth[WL_PHY_MAX_SC];     /* 信道估计平滑 */
+/* TX 编码紧凑码字（52 块 × 10 字节 = 520 B），速率匹配直接按位展开。 */
+static uint8_t s_cw_pack[WL_LDPC_N_HOST / 8];
 
 /* ================================================================ 基础 */
 void ph_zero(void *p, uint32_t n)
@@ -1330,32 +1332,81 @@ void wl_phy_init(wl_phy_ctx *p, const wl_phy_cfg *c)
     (void)c;
 }
 
+/* CB info 装载（0/1 字节 + 补零）：对齐时 8 字节整字写，避免逐字节
+ * 写穿缓存的 store 事务。 */
+static void ph_fill_cb_info(uint8_t *cb_info, const uint8_t *payload, int bits)
+{
+    int nw = bits >> 3, rem = bits & 7, w;
+    const int total = WL_LDPC_CB_INFO_MAX / 8;   /* 776/8 = 97 */
+
+    if ((((uintptr_t)cb_info | (uintptr_t)payload) & 7u) == 0u) {
+        typedef uint64_t __attribute__((may_alias)) ph_u64w;
+        ph_u64w *q = (ph_u64w *)(void *)cb_info;
+        const ph_u64w *s = (const ph_u64w *)(const void *)payload;
+        for (w = 0; w < nw; w++)
+            q[w] = s[w] & 0x0101010101010101ULL;
+        if (rem) {
+            const uint8_t *p = payload + (nw << 3);
+            uint64_t v = 0;
+            int k;
+            for (k = 0; k < rem; k++)
+                v |= (uint64_t)(p[k] & 1u) << (8 * k);
+            q[w++] = v;
+        }
+        for (; w < total; w++)
+            q[w] = 0;
+        return;
+    }
+    for (w = 0; w < WL_LDPC_CB_INFO_MAX; w++)
+        cb_info[w] = (w < bits) ? (uint8_t)(payload[w] & 1u) : 0u;
+}
+
+/* CRC24B 尾 24 bit → 24 个 0/1 字节（bit23 在前）；对齐时 3 个 64-bit 字写。 */
+static void ph_put_crc24_bits(uint8_t *dst, uint32_t r)
+{
+    if (((uintptr_t)dst & 7u) == 0u) {
+        typedef uint64_t __attribute__((may_alias)) ph_u64c;
+        ph_u64c *q = (ph_u64c *)(void *)dst;
+        int w, k;
+        for (w = 0; w < 3; w++) {
+            uint64_t v = 0;
+            for (k = 0; k < 8; k++) {
+                int idx = w * 8 + k;
+                v |= (uint64_t)((r >> (23 - idx)) & 1u) << (8 * k);
+            }
+            q[w] = v;
+        }
+        return;
+    }
+    {
+        int i;
+        for (i = 0; i < 24; i++)
+            dst[i] = (uint8_t)((r >> (23 - i)) & 1u);
+    }
+}
+
 /* 单 CB 发端：CB 装载(补零) -> CRC24B -> LDPC 编码 -> 打孔 + 环形速率匹配。
  * 返回该 CB 占用的传输比特数 E。 */
 static int ph_cb_tx(wl_phy_ctx *p, const uint8_t *payload_bits, int bits,
                     uint8_t *out, int ecb)
 {
     uint32_t r;
-    int i;
 #ifdef WL_PROFILE
     uint64_t _pt;
 #endif
 
-    for (i = 0; i < WL_LDPC_CB_INFO_MAX; i++)
-        p->cb_info[i] = (i < bits) ? (uint8_t)(payload_bits[i] & 1u) : 0u;
+    ph_fill_cb_info(p->cb_info, payload_bits, bits);
 
 #ifdef WL_PROFILE
     _pt = wl_rdcycle();
 #endif
     r = ph_crc24b(p->cb_info, WL_LDPC_CB_INFO_MAX);
-    for (i = 0; i < 24; i++)
-        p->cb_info[WL_LDPC_CB_INFO_MAX + i] =
-            (uint8_t)((r >> (23 - i)) & 1u);
+    ph_put_crc24_bits(p->cb_info + WL_LDPC_CB_INFO_MAX, r);
 #ifdef WL_PROFILE
     g_wl_prof_tx[3] += wl_rdcycle() - _pt;
     _pt = wl_rdcycle();
 #endif
-    wl_ldpc_encode(WL_LDPC_Z_HOST, p->cb_info, p->cw_cb);
+    wl_ldpc_encode_packed(WL_LDPC_Z_HOST, p->cb_info, s_cw_pack);
 #ifdef WL_PROFILE
     g_wl_prof_tx[4] += wl_rdcycle() - _pt;
 #endif
@@ -1363,13 +1414,14 @@ static int ph_cb_tx(wl_phy_ctx *p, const uint8_t *payload_bits, int bits,
     /* 38.212 §5.4.2.1：打孔前 2Zc 个系统比特，其余进环形缓冲，按 rv=0 位选择；
      * 38.211 §5.2.1：对选出的 E 个比特加扰（与收端同一 c_init，可逆）。 */
     {
-        int n_cb = WL_LDPC_TX_HOST;
 #ifdef WL_PROFILE
         _pt = wl_rdcycle();
 #endif
-        /* cw_cb 打孔后的 4000 位已是 0/1，直接交给速率匹配（不再先拷到
-         * 中间镜像 s_rm_d）；语义与拷贝后 &1 相同（0/1，均 != WL_RM_NULL）。 */
-        if (wl_rm_select_blk(p->cw_cb + WL_LDPC_PUNCT_HOST, n_cb, ecb, out, 0) != 0)
+        /* 编码器输出紧凑码字（520B），打孔后 4000 位；速率匹配展开为
+         * 0/1 字节流。rv=0 快路径按 8-bit 整字节展开，避免先写 4160 字节
+         * 0/1 码字再逐位拷贝。 */
+        if (wl_rm_select_packed(s_cw_pack, WL_LDPC_TX_HOST, WL_LDPC_PUNCT_HOST,
+                                ecb, out, 0) != 0)
             return 0;
 #ifdef WL_PROFILE
         g_wl_prof_tx[5] += wl_rdcycle() - _pt;

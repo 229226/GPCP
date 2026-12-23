@@ -1758,3 +1758,79 @@ profile run 1,153,541；[5] 69,447、[6] 91,653。
 **回归**：296/296 逐字（EVM/NMSE/SNR Δ=7/29/16 mdB，raw/post BER 相同），
 layers 42/42 + 1/2/1 迭代 0 diff；tiled-ops 740,882 PASS；tiled-phy-ops
 rx_ok=1、FFT 1202 ppm、FIR 66 ppm、10,581,871 拍 PASS。
+
+
+## 2026-12-23 续 13：通用性 P0 盘点 + QAM 映射块核（首个位域核）
+
+按“通用通信处理器”路线先做 P0（可编程性/覆盖矩阵）并启动 P1 的第一个位域核。
+
+**P0：**
+- 新增 `wlbench_cgra/tools/probe_catalog.py`：对 `wl_bitops.c`/`wl_map_blk.c`/
+  `wl_viterbi.c`/`wl_fft_blk.c`/`wl_scalar_blk.c` 跑 tiled `compile-c --auto`，
+  输出 `build/cgra-gen/catalog_probe.{json,md}`。
+- 结果：17 个候选函数中 13 个 host/blocker；`wl_harq_combine_blk`/`wl_llr_clip_blk`
+  可发射 kernel 但 `input_words=1`、运行期 `n` 未特化；`wl_fft8_blk`/`wl_mmse_sc_blk`
+  为 double 参考，不能直接作为 tiled 通用核。
+- 新增 `GPCP_RTL/docs/generality-matrix.md`：制式×参数×证据等级矩阵。
+- 修复 `cgracc/frontend/llvm.py` 的 `icmp eq/ne <ptr>, null`（数组参数非空折叠），
+  新增 `cgracc/tests/test_pointer_null.py`。
+
+**P1 第一个核：QAM 映射**
+- 新增 `wl_tslice_map_qpsk` / `wl_tslice_map_qam16` / `wl_tslice_map_qam64`
+  （每 tile 1 RE，Q15 表；28/64/174 拍）。
+- `run-wlbench-tiled-ops` 新增 3 模式 × 16 RE × I/Q = 96 电平比对：**0 diff PASS**
+  （gate 总拍 764,800，含新增用例）。
+- 尝试按符号直调 `wl_phy_map`：整链 smoke 1,266,191→**1,292,949（+26.8k）**，
+  原因是 map 与 FFT 交替导致 IMEM 反复重装/启动开销；已回退，块核保留。
+  下一步：整 slot 批量映射（每 tile 多 RE）后再接链。
+
+**回归**：tiled smoke 296/296 PASS（perf_cycles 1,266,274，与基线 1,266,191 差 +83，
+代码布局噪声）；LDPC perf rdcycle 52,025 / perf_cycles 52,353、stub_err=0；
+RTL 未改，LDPC 主指标仍按 51,738 拍 / 552.74 MHz / 93.60 µs 记录。
+
+
+## 2026-12-23 续 14：TX 位域链整段压缩（紧凑码字 / Gold-8 / 稀疏 BG2 编码器）
+
+本轮只改基带 TX 比特链，RTL 未改；LDPC 主指标仍 51,738 拍 / 552.74 MHz / 93.60 µs。
+目标是把 TX 载荷/CRC/LDPC 编码/速率匹配/加扰这一段从 ~77k 压到 40k 量级。
+
+**实现**
+- **紧凑码字**：`ldpc_encode_z80(..., packed)` 新增 packed 输出（52 块 × 10 字节 =
+  520 B，每字节 8 bit、bit0 在前），新增 `wl_ldpc_encode_packed` 专用入口；编码器
+  不再先展开 4160 字节的 0/1 码字，速率匹配直接按位从紧凑码字取。
+- **速率匹配**：新增 `wl_rm_select_packed`；rv=0、punct=160（20 字节对齐）、
+  E≤N 时按 8-bit 整字节展开（一次取 8 bit → 8 个 0/1 字节），其余情况逐位回绕。
+- **CB 装载 / CRC 尾位**：`ph_fill_cb_info` 在 8B 对齐时按 64-bit 整字写
+  （`payload & 0x0101010101010101`）并整字补零；`ph_put_crc24_bits` 把 24 bit
+  写成 3 个 64-bit 字，替代逐字节写穿缓存。
+- **Gold-8 跳转表**：38.211 Gold 序列连续 8 步是 GF(2) 线性映射，
+  `jump8(s) = (s >> 8) ^ T[s & 0x7FF]`；新增 `wl_bitops_gold8.h`（两张 2048 项
+  uint32 增量表，各 8 KB）。`wl_scr_bits_blk` / `wl_scr_bits_mask_blk` 的 8 字节
+  对齐段一次推进 8 拍并展开成 64-bit 异或/写，尾部仍逐位兜底。
+- **LDPC 编码器稀疏行表**：`gen_ldpc_bg2.py` 生成 `wl_bg2_enc_off[43]` /
+  `wl_bg2_enc_ent[150]`（每项 `(列号<<8) | (移位%80)`）。`ldpc_encode_z80` 行循环
+  只遍历实际 150 个异或项（原实现扫 42×52 全表），`ldpc_rot80` 去掉 `% 80`
+  （调用方保证 sh<80）。BG2 稀疏性质：r≥4 时非零块最大列号恰为 r+KB（对角未知量），
+  整个编码只含 150 个实际异或项。
+
+**效果（profile，1 PRB smoke）**
+| 项 | 本轮前 | 最终 |
+|---|---:|---:|
+| [0] TX 整段 | 77,055 | **40,876** |
+| t[1] CB 循环总计 | 61,392 | **23,944** |
+| t[2] TX 加扰(Gold) | 22,604 | **4,914** |
+| t[4] LDPC 编码 | 24,602 | **14,110** |
+| profile total | 1,247,113 | **1,216,161** |
+| run_to_end | 1,153,541 | **1,101,460** |
+
+`ldpc_encode` 内部：calls=1、pack=4,005、core+rows=6,757、unpack=3,149。
+分步 smoke：1,266,191 → 1,243,299（紧凑码字+速率匹配+CB/CRC 整字）
+→ 1,226,957（Gold-8）→ **1,216,311（稀疏行编码器）**。
+
+**总结果**：tiled smoke 1,266,191→**1,216,311 拍（-49,880 / -3.94%）**；
+296/296 逐字一致（EVM/NMSE/SNR Δ=7/29/16 mdB，raw/post BER 相同），
+stub_err/sat=0；layers 42/42 + 1/2/1 迭代 0 diff；tiled-ops 764,800 PASS
+（含 QAM 96 电平 0 diff）；tiled-phy-ops rx_ok=1、FFT 1202 ppm、FIR 66 ppm、
+10,599,159 拍 PASS；pytest 11 failed / 221 passed / 98 subtests（与基线一致，
+无新增失败）。LDPC perf rdcycle 52,090 / perf_cycles 52,406、stub_err=0。
+RTL 未改，LDPC 主指标仍 51,738 拍 / 552.74 MHz / 93.60 µs。

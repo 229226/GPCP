@@ -77,6 +77,8 @@ int wl_ldpc_build(int zc);
 
 /* 编码：info 长度 KB*Zc，输出 cw 长度 NB*Zc（系统位在前，含 2*Zc 待打孔位）。 */
 void wl_ldpc_encode(int zc, const uint8_t *info, uint8_t *cw);
+/* Zc=80 专用紧凑输出（52×10 字节，每字节 8 bit、bit0 在前）。 */
+void wl_ldpc_encode_packed(int zc, const uint8_t *info, uint8_t *cw);
 
 /* AWGN 信道：把码字转成整数 LLR（前 2*Zc 个打孔位置写 0 = 擦除）。
  * 供重负载算子与自检使用；主链路的 LLR 来自 OFDM 解调。 */

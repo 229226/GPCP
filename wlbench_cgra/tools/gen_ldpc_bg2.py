@@ -22,6 +22,8 @@ GOLDEN_ITERS = 12
 # make heavy 的 LDPC 对拍会重新验证它们。
 GOLDEN_CW_FNV = 0xD43ACC45
 GOLDEN_DEC_FNV = 0xD43ACC45
+GOLDEN_CW_FNV_Z208 = 0x80EA3045
+GOLDEN_DEC_FNV_Z208 = 0x80EA3045
 
 
 def validate_table():
@@ -32,6 +34,29 @@ def validate_table():
     if nz != 197:
         raise SystemExit("BG2 非零块数量错误：%d" % nz)
     return nz
+
+
+def enc_rows():
+    """编码用稀疏行表：每行只保留实际参与异或的块。
+
+    r<4 为双对角核心，只累加信息列 0..KB-1，校验块由公式求解；
+    r>=4 累加所有列号 c < r+KB（对角块 c==r+KB 是待求未知量）。
+    """
+    rows = []
+    for r, row in enumerate(BG2_A5):
+        out = r + KB
+        ent = []
+        for c, v in enumerate(row):
+            if v < 0:
+                continue
+            if r < 4:
+                if c >= KB:
+                    continue
+            elif c >= out:
+                continue
+            ent.append((c, v % ZC))
+        rows.append(ent)
+    return rows
 
 
 def emit_matrix():
@@ -56,6 +81,28 @@ def emit_matrix():
     for r, row in enumerate(BG2_A5):
         values = ", ".join("%4d" % value for value in row)
         out.append("    { %s }%s" % (values, "," if r + 1 < ROWS else ""))
+    enc = enc_rows()
+    ent_all = [e for row in enc for e in row]
+    offs = [0]
+    for row in enc:
+        offs.append(offs[-1] + len(row))
+    out.extend([
+        "};",
+        "",
+        "/* 编码用稀疏行压缩表（Zc=80 快路径）：每项 (列号<<8) | (移位%80)。",
+        " * r<4 只含信息列；r>=4 含所有 c < r+KB 的块，0 项全部剔除。 */",
+        "#define WL_BG2_ENC_NNZ %d" % len(ent_all),
+        "static const uint16_t wl_bg2_enc_off[WL_BG2_ROWS + 1] = {",
+    ])
+    for i in range(0, len(offs), 16):
+        out.append("    " + ", ".join("%4d" % x for x in offs[i:i + 16]) + ",")
+    out.extend([
+        "};",
+        "static const uint16_t wl_bg2_enc_ent[WL_BG2_ENC_NNZ] = {",
+    ])
+    for i in range(0, len(ent_all), 12):
+        out.append("    " + ", ".join("0x%04Xu" % ((c << 8) | sh)
+                                      for c, sh in ent_all[i:i + 12]) + ",")
     out.extend(["};", "", "#endif /* WLBENCH_LDPC_BG2_H */", ""])
     path = os.path.join(ROOT, "include", "wl_ldpc_bg2.h")
     with open(path, "w", encoding="utf-8", newline="\n") as f:
@@ -65,19 +112,22 @@ def emit_matrix():
 
 def emit_golden():
     out = [
-        "/* 自动生成：由 tools/gen_ldpc_bg2.py 产出的对拍向量校验和。勿手改。 */",
+        "/* 自动生成：由 tools/ldpc_golden.c（make ldpc-golden）产出的对拍向量校验和。勿手改。 */",
         "#ifndef WLBENCH_LDPC_GOLDEN_H",
         "#define WLBENCH_LDPC_GOLDEN_H",
         "",
-        "/* 输入信息比特由与 C 相同的 LCG（seed=%d）生成，长度 Kb*Zc=%d。 */"
-        % (GOLDEN_SEED, KB * ZC),
+        "/* 输入信息比特由与 C 相同的 LCG（seed=%d）生成，长度 KB*Zc。 */"
+        % GOLDEN_SEED,
         "#define WL_GOLDEN_INFO_SEED  %du" % GOLDEN_SEED,
         "#define WL_GOLDEN_DEC_ITERS  %d" % GOLDEN_ITERS,
         "",
-        "/* 3GPP 参考编码器输出（%d 比特）的 FNV-1a。 */" % N,
-        "#define WL_GOLDEN_CW_FNV     0x%08Xu" % GOLDEN_CW_FNV,
-        "/* 确定性软 LLR 下参考译码器输出（%d 比特）的 FNV-1a。 */" % N,
-        "#define WL_GOLDEN_DEC_FNV    0x%08Xu" % GOLDEN_DEC_FNV,
+        "/* ---- 主链路工作点 BG2/Zc=80（K=800, N=4160, E=15760） ---- */",
+        "#define WL_GOLDEN_CW_FNV_Z80    0x%08Xu" % GOLDEN_CW_FNV,
+        "#define WL_GOLDEN_DEC_FNV_Z80   0x%08Xu" % GOLDEN_DEC_FNV,
+        "",
+        "/* ---- 重负载工作点 BG2/Zc=208（K=2080, N=10816, E=40976） ---- */",
+        "#define WL_GOLDEN_CW_FNV_Z208   0x%08Xu" % GOLDEN_CW_FNV_Z208,
+        "#define WL_GOLDEN_DEC_FNV_Z208  0x%08Xu" % GOLDEN_DEC_FNV_Z208,
         "",
         "#endif /* WLBENCH_LDPC_GOLDEN_H */",
         "",

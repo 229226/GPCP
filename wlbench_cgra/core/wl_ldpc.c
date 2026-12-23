@@ -252,7 +252,7 @@ typedef struct {
     uint64_t hi;            /* bits 64..79（只用低 16 位） */
 } ldpc_b80;
 
-/* out[i] = x[(i + sh) mod 80]，sh ∈ [0,80) */
+/* out[i] = x[(i + sh) mod 80]，sh ∈ [0,80) 由调用方保证。 */
 static __attribute__((always_inline)) inline ldpc_b80
 ldpc_rot80(ldpc_b80 x, int sh)
 {
@@ -260,7 +260,6 @@ ldpc_rot80(ldpc_b80 x, int sh)
     uint64_t rl, rh, sl, shh;
     ldpc_b80 y;
 
-    sh %= 80;
     if (sh == 0) {
         y.lo = lo;
         y.hi = hi;
@@ -308,8 +307,10 @@ ldpc_xor2(ldpc_b80 a, ldpc_b80 b)
     return z;
 }
 
-/* Zc=80 位打包编码：52 块 × 80 bit，与标量版逐位一致。 */
-static void ldpc_encode_z80(const uint8_t *info, uint8_t *cw)
+/* Zc=80 位打包编码：52 块 × 80 bit，与标量版逐位一致。
+ * packed=1 时输出 52×10 字节的紧凑码字（每字节 8 bit，bit0 在前），
+ * 供速率匹配直接展开；packed=0 保持历史 0/1 字节码字。 */
+static void ldpc_encode_z80(const uint8_t *info, uint8_t *cw, int packed)
 {
     enum { ZC = 80, KB = WL_LDPC_KB, NB = WL_LDPC_NB, MB = WL_LDPC_MB };
     ldpc_b80 blk[NB];
@@ -370,13 +371,15 @@ static void ldpc_encode_z80(const uint8_t *info, uint8_t *cw)
     g_wl_prof_enc[1] += ldpc_rdcycle() - _pt;
     _pt = ldpc_rdcycle();
 #endif
+    /* 稀疏行压缩表（生成器保证 sh<80、只含实际参与异或的块）：
+     * r<4 只有信息列；r>=4 含 c<r+KB 且剔除待求对角块。 */
     for (r = 0; r < 4; r++) {
+        int k;
         t[r].lo = 0;
         t[r].hi = 0;
-        for (c = 0; c < KB; c++) {
-            int sh = wl_bg2_shift[r][c];
-            if (sh >= 0)
-                ldpc_xor_rot80(&t[r], blk[c], sh % ZC);
+        for (k = (int)wl_bg2_enc_off[r]; k < (int)wl_bg2_enc_off[r + 1]; k++) {
+            uint32_t e = wl_bg2_enc_ent[k];
+            ldpc_xor_rot80(&t[r], blk[e >> 8], (int)(e & 0xFFu));
         }
     }
     {
@@ -389,15 +392,10 @@ static void ldpc_encode_z80(const uint8_t *info, uint8_t *cw)
     for (r = 4; r < MB; r++) {
         int out = r + KB;
         ldpc_b80 acc = { 0, 0 };
-        for (c = 0; c < KB; c++) {
-            int sh = wl_bg2_shift[r][c];
-            if (sh >= 0)
-                ldpc_xor_rot80(&acc, blk[c], sh % ZC);
-        }
-        for (c = KB; c < out; c++) {
-            int sh = wl_bg2_shift[r][c];
-            if (sh >= 0)
-                ldpc_xor_rot80(&acc, blk[c], sh % ZC);
+        int k;
+        for (k = (int)wl_bg2_enc_off[r]; k < (int)wl_bg2_enc_off[r + 1]; k++) {
+            uint32_t e = wl_bg2_enc_ent[k];
+            ldpc_xor_rot80(&acc, blk[e >> 8], (int)(e & 0xFFu));
         }
         blk[out] = acc;
     }
@@ -405,6 +403,21 @@ static void ldpc_encode_z80(const uint8_t *info, uint8_t *cw)
     g_wl_prof_enc[2] += ldpc_rdcycle() - _pt;
     _pt = ldpc_rdcycle();
 #endif
+    if (packed) {
+        for (c = 0; c < NB; c++) {
+            uint64_t lo = blk[c].lo;
+            uint64_t hi = blk[c].hi & 0xFFFFu;
+            uint8_t *d = cw + c * 10;
+            for (i = 0; i < 8; i++)
+                d[i] = (uint8_t)((lo >> (i << 3)) & 0xFFu);
+            d[8] = (uint8_t)(hi & 0xFFu);
+            d[9] = (uint8_t)((hi >> 8) & 0xFFu);
+        }
+#ifdef WL_PROFILE
+        g_wl_prof_enc[3] += ldpc_rdcycle() - _pt;
+#endif
+        return;
+    }
     for (c = 0; c < NB; c++) {
         uint64_t lo = blk[c].lo;
         uint64_t hi = blk[c].hi & 0xFFFFu;
@@ -455,10 +468,19 @@ void wl_ldpc_encode(int zc, const uint8_t *info, uint8_t *cw)
     if (!zc_ok(zc))
         return;
     if (zc == 80) {
-        ldpc_encode_z80(info, cw);
+        ldpc_encode_z80(info, cw, 0);
         return;
     }
     ldpc_encode_scalar(zc, info, cw);
+}
+
+/* Zc=80 专用：输出 52×10 字节紧凑码字（不展开为 0/1 字节）。
+ * 调用方保证 cw 至少 WL_LDPC_N_HOST/8 = 520 字节。 */
+void wl_ldpc_encode_packed(int zc, const uint8_t *info, uint8_t *cw)
+{
+    if (zc != WL_LDPC_Z_HOST || !info || !cw)
+        return;
+    ldpc_encode_z80(info, cw, 1);
 }
 
 /* ---------------------------------------------------------------- 信道模型 */
