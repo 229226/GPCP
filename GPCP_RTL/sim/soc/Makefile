@@ -1297,6 +1297,23 @@ run-wlbench-tiled-ops:
 	python3 $(ROOT)/tools/checks/check_tiled_ops.py \
 	    $(ROOT)/$(WCC_TILED_OBJ)/wl_tiled_ops_dump.txt
 
+# ---- PHY 链真实数据算子门禁（FFT8/FIR8）----
+.PHONY: run-wlbench-tiled-phy-ops
+run-wlbench-tiled-phy-ops:
+	env -u LD_LIBRARY_PATH $(MAKE) all CGRA_TILED=1 OBJ=$(WCC_TILED_OBJ)
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 cgra-stubs-tiled
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 WL_BSS_CLEAR=0 \
+	    wlbench_cgra_tiled_phy_ops
+	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	    --load $(WCC_TILED_BUILD)/wlbench_cgra_tiled_phy_ops.bin@0x80000000 \
+	    --results 0x81E00000 --nwords 16 \
+	    --max-cycles 30000000 \
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wl_tiled_phy_ops_dump.txt
+	python3 $(ROOT)/tools/checks/check_tiled_phy_ops.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wl_tiled_phy_ops_dump.txt
+
 # ---- LDPC 译码（tiled CGRA）性能基准：单次 decode 1 iter，采集全量计数器 ----
 .PHONY: run-wlbench-ldpc-perf
 run-wlbench-ldpc-perf:

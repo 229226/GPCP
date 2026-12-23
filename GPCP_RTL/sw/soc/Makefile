@@ -531,7 +531,8 @@ WLKB_EMIT_ARGS := compile-c --auto \
        --outline-bound "wl_tslice_ldpcmerge:%0=-40000:40000" \
        --outline-bound "wl_tslice_signpack:%0=-40000:40000" \
        --outline-bound "wl_tslice_fft8:%0=-8192:8192" \
-       --outline-bound "wl_tslice_fir8:%0=-8192:8192") \
+       --outline-bound "wl_tslice_fir8:%0=-8192:8192" \
+       --outline-bound "wl_tslice_viterbi_acs:%0=-1000000000:1000000000") \
     --max-prog-words 16384 \
     -I $(abspath $(WC_INC_DIR)) -I $(abspath $(WC_CORE_DIR)) \
     --emit-host $(abspath $(CGRACC_WB_KB)) --emit-build $(abspath $(CGRACC_WB_KB))
@@ -618,7 +619,7 @@ cgra-stubs-tiled: $(CGRACC_WB_KB)/.emit_stamp
 	        "wl_tslice_ldpcst4","wl_tslice_ldpcst4_b","wl_tslice_ldpcst2_c", \
         "wl_tslice_ldpcap4","wl_tslice_ldpcap4_b","wl_tslice_ldpcap2_c", \
         "wl_tslice_ldpcmerge_ab","wl_tslice_ldpcmerge_abc", \
-        "wl_tslice_fft8","wl_tslice_fir8"]; \
+        "wl_tslice_fft8","wl_tslice_fir8","wl_tslice_viterbi_acs"]; \
 	  miss=[w for w in want if w not in n]; \
 	  sys.exit("[wlkb] FAIL manifest 缺少内核: %s"%miss) if miss else \
 	  print("[wlkb] tiled manifest OK: %d kernels = %s"%(len(n), ",".join(n)))'
@@ -1442,3 +1443,27 @@ $(WLTOPS_BIN): $(WLTOPS_ELF)
 
 .PHONY: wlbench_tiled_ops_bm
 wlbench_tiled_ops_bm: $(WLTOPS_BIN)
+
+# ---- PHY 链真实数据算子门禁（FFT8/FIR8 接入 PHY 链数据）：需要整链 core ----
+WTPH_OBJ := $(BUILD)/wlbench_cgra_tiled_phy_ops.o
+WTPH_ELF := $(BUILD)/wlbench_cgra_tiled_phy_ops.elf
+WTPH_BIN := $(BUILD)/wlbench_cgra_tiled_phy_ops.bin
+
+$(WTPH_OBJ): $(BENCH)/wlbench_cgra_tiled_phy_ops_bm.c $(WCC_INC_DIR)/wlbench.h \
+             $(WCC_INC_DIR)/wl_phy.h $(CGRACC_WB_KB)/cgracc_target.h $(WCC_FLAGS_STAMP)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) \
+	    -DWL_TOPS_STUBS=1 -c $< -o $@
+
+$(WTPH_ELF): start.S link_wlbench.ld $(WTPH_OBJ) $(WCC_CHAIN_OBJ) $(WCC_STUB_OBJ) \
+             $(WCC_RUNTIME_OBJ) $(BUILD)/wl_fast_zero.o
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(LDFLAGS_WB) start.S \
+	    $(WTPH_OBJ) $(WCC_CHAIN_OBJ) $(WCC_STUB_OBJ) $(WCC_RUNTIME_OBJ) \
+	    $(BUILD)/wl_fast_zero.o -o $@
+	env -u LD_LIBRARY_PATH $(OBJDUMP) -d $@ > $(BUILD)/wlbench_cgra_tiled_phy_ops.dis
+
+$(WTPH_BIN): $(WTPH_ELF)
+	env -u LD_LIBRARY_PATH $(OBJCOPY) -O binary $< $@
+	@ls -l $@
+
+.PHONY: wlbench_cgra_tiled_phy_ops
+wlbench_cgra_tiled_phy_ops: $(WTPH_BIN)

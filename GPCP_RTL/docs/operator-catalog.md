@@ -198,20 +198,30 @@
 
 ### 16.1 tiled 通道的非 LDPC 块核（2026-12-23）
 
-为打破「CGRA 路径只跑 LDPC」的单算子形态，新增两个走 16 tile 私有 SPAD 切片
-通道（`wl_tslice_*`）的块核，专打两类与 LDPC min-sum 不同的
-访存/计算模式；均用 int32/Q 定点、可在 PE sx16 乘法域内逐位复刻。
+为打破「CGRA 路径只跑 LDPC」的单算子形态，新增三个走 16 tile 私有 SPAD 切片
+通道（`wl_tslice_*`）的块核，覆盖三类与 LDPC min-sum 不同的
+访存/计算模式（置换乘加 / 滑窗乘加 / 状态比较判决）；均用 int32 定点、
+与 host 参考逐位一致。
 
 | 内核 | 数据布局（每 tile，32 位字） | 每 tile 容量 | 静态调度拍 | 覆盖形态 | 状态 |
 |---|---|---|---:|---|---|
 | `wl_tslice_fft8` | `data[0..7]=re`, `data[8..15]=im` | 16 字 → 16 tile = 128 点/调用 | 172（2 段 82+90） | 置换访问 + Q14 旋转因子 c=11585、`(x*c)>>15`、逐级 >>1（整体 /8）；自然序输出 | 已编译下沉 |
 | `wl_tslice_fir8` | `data[0..14]=x`, `data[16..23]=h`；输出覆盖 `data[0..7]` | 24 字 → 16 tile = 128 输出/调用 | 182（2 段 84+98） | 滑窗重叠读 + 8 抽头乘加（`sum x*h >> 12`），系数随数据动态传入 | 已编译下沉 |
+| `wl_tslice_viterbi_acs` | `data[0..7]=前驱 pm`，`[8]=l0`，`[9]=l1`，`[10]=16 位 trellis 标志`；输出 `[11..14]=npm`，`[15]=4 位判决` | 16 字 → 16 tile = 64 状态/调用（每 tile 4 状态） | 349（2 段 170+179） | 前驱 gather + ±l0/±l1 符号选择 + min/max 比较 + 判决打包（无乘法） | 已编译下沉 |
 
-- 约束：PE 乘法为 `sext16(a)*sext16(b)`，所以两个核的 `%0` 数据区间经
-  `--outline-bound` 限定为 `[-8192,8192]`（FFT8 第一级差 ≤16384 仍在 sx16 内）；
-  FFT8 恒等常数 `11585` 与 FIR8 常量落各自 SPAD 常量区（16..22 / 24..26）。
-- 门禁：`run-wlbench-tiled-ops`（`sw/soc/bench/wl_tiled_ops_bm.c` +
-  `tools/checks/check_tiled_ops.py`）在真实 tiled SoC 上跑 FFT8 随机输入
-  256 字 + 两个解析锚点（冲激 → 全 bin 512；全 1 → bin0=4096）、FIR8 128 输出，
-  与 host 参考 C 逐字一致（bit-exact）、stub_err=0/sat=0。数字见
-  `docs/performance-timeline.md` 2026-12-23 节。
+- 约束：PE 乘法为 `sext16(a)*sext16(b)`，FFT8/FIR8 的 `%0` 数据区间经
+  `--outline-bound` 限定为 `[-8192,8192]`（FFT8 第一级差 ≤16384 仍在 sx16 内），
+  常量落各自 SPAD 常量区（16..22 / 24..26）；Viterbi 无乘法，区间按
+  `WL_VIT_NULL=-1e9` 与 int16 LLR 定为 `[-1e9,1e9]`。trellis 符号标志由
+  host 按 `parity(reg&0x5B/0x79)` 预计算进 `data[10]`，内核不查表。
+- 块核门禁 `run-wlbench-tiled-ops`（`sw/soc/bench/wl_tiled_ops_bm.c` +
+  `tools/checks/check_tiled_ops.py`）：FFT8 256 字 + 两个解析锚点（冲激 →
+  全 bin 512；全 1 → bin0=4096）、FIR8 128 输出、Viterbi ACS 24 步 × 64 状态
+  （pm/判决）全部与 host 参考 C 逐字一致，stub_err=0/sat=0。
+- PHY 链门禁 `run-wlbench-tiled-phy-ops`（`sw/soc/bench/wlbench_cgra_tiled_phy_ops_bm.c`
+  + `tools/checks/check_tiled_phy_ops.py`）：在 `wl_bench_prepare/rx` 产出的
+  真实 PHY 数据上，用 FFT8 两级分解做 64 点 FFT（14 个 OFDM 符号，rel 756 ppm）、
+  用 FIR8 做 PHY 信道估计 3 抽头平滑（12 SC，rel 66 ppm），与 FP64 参考
+  门限 2e-3；同时确认真实链路 RX CRC ACK、stub_err/sat=0。**默认整链
+  296 字 golden 路径不改**（本 bench 只消费真实 PHY 数据做算子验证）。
+- 数字与回归见 `docs/performance-timeline.md` 2026-12-23 节。

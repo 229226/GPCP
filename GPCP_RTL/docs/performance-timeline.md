@@ -1367,3 +1367,35 @@ OpenSTA fmax 502.49→**504.71 MHz**（+0.44%）。
 - LDPC 分层差分门：42/42 层 + 解码 1/2/1 迭代全 0 diff，stub_err=0；
 - tiled 整链 smoke：**296/296 逐字一致**、stub_err=0/sat=0、6,778,050 拍
   （代码布局微变导致与旧 6,787,710 差 -0.14%，结果不变）。
+
+
+## 2026-12-23 续：Viterbi ACS 块核 + FFT8/FIR8 进真实 PHY 链数据门禁
+
+**1) `wl_tslice_viterbi_acs`（第三类算子：状态比较/判决）**
+- `wlbench_cgra/core/wl_tslice.c` 新增：每 tile 4 连续状态（16 tile = 64 状态/调用），
+  `data[0..7]`=前驱 pm[8*(t&7)..+7]，`[8]=l0` `[9]=l1`，`[10]`=16 位 trellis 符号
+  标志，输出 `[11..14]=npm`、`[15]=4 位判决`。无乘法（加法/选择/比较），
+  `--outline-bound=-1e9:1e9`；**349 拍 / 2 段 [170,179] / 输入 16 字**。
+- 块核门禁 `run-wlbench-tiled-ops` 扩展：Viterbi 参考跑 24 步、初始 pm 同
+  `WL_VIT_NULL=-1e9`，每步 64 状态 pm 与 64 位判决逐字比对：**pm_diff=0、
+  dec_diff=0**（1536 状态）；FFT8 256 字+锚点、FIR8 128 输出仍 0 diff。
+  仿真 740,882 拍，stub_err/sat=0。
+
+**2) PHY 链真实数据门禁 `run-wlbench-tiled-phy-ops`**
+- 新增 `sw/soc/bench/wlbench_cgra_tiled_phy_ops_bm.c` + `check_tiled_phy_ops.py`：
+  用 `wl_bench_prepare`/`wl_bench_run` 走与整链 smoke 同参的 1 PRB/simplified
+  CP-OFDM 链（n_fft=64, n_sc=12, n_sym=14），**不改默认 296 字 golden 链**，
+  只消费真实链路数据做算子验证：
+  - FFT 路径：每个符号的频域 grid → FP64 IFFT 得时域 → 两级 FFT8 块核做 64 点
+    固定点 FFT（自适应缩放 ±8192，2 次块核调用/64 点）→ 与频域参考逐 bin 比：
+    **rel_rms = 756 ppm（7.56e-4）≤ 2e-3**；
+  - FIR 路径：RX LS 信道估计 `h_ls` → PHY 的 [1/4,1/2,1/4] 平滑经 FIR8 块核
+    （h Q12=1024/2048/1024）→ 与 FP64 参考逐 SC 比：**rel_rms = 66 ppm ≤ 2e-3**；
+  - 真链路完整性：`prepare_rc=0`、`rx_ok=1`（CRC ACK）、stub_err=0/sat=0；
+    仿真 15,908,636 拍。
+
+**回归**（RTL 无改动，无需重新综合/STA；LDPC 主指标仍 51,738 拍 / 93.60 µs）：
+- LDPC 分层差分门：42/42 层 + 1/2/1 迭代 0 diff，PASS（8,920,102 拍）；
+- tiled 整链 smoke：**296/296 逐字一致**、stub_err/sat=0、6,774,082 拍；
+- 契约：27 个内核调用序列 PASS，manifest 26 核（新增 `wl_tslice_viterbi_acs`
+  追加尾部，既有核顺序/基址不变）。

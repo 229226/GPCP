@@ -1,26 +1,30 @@
-/* wl_tiled_ops_bm —— 非 LDPC 算子（FFT8 / FIR8）的 tiled CGRA 块核 smoke
+/* wl_tiled_ops_bm —— tiled CGRA 非 LDPC 块核 smoke（FFT8 / FIR8 / Viterbi ACS）
  *
- * 目的：给"更多算子下沉 CGRA"一条与 LDPC 无关的门禁，专门覆盖 LDPC min-sum
- * 之外的两类访存/计算形态（置换访问 + 旋转因子复数乘；滑窗重叠读 + 8 抽头乘加）。
+ * 目的：给"更多算子下沉 CGRA"一条与 LDPC 无关的门禁，覆盖 LDPC min-sum
+ * 之外的三类访存/计算形态：
+ *   - FFT8：置换访问 + 旋转因子复数乘（Q14 c=11585，逐级 >>1 整体 /8）
+ *   - FIR8：滑窗重叠读 + 8 抽头乘加（系数随数据传入，Q12，先累加再 >>12）
+ *   - Viterbi ACS：状态前驱 gather + 符号选择 + 比较/判决（64 状态/16 tile，
+ *                  每 tile 4 状态；trellis 标志由 host 打包进 data[10]）
  *
- * 被测的两个 tslice 核（wlbench_cgra/core/wl_tslice.c，经 cgracc --arch
+ * 被测 tslice 核（wlbench_cgra/core/wl_tslice.c，经 cgracc --arch
  * gpcp_4x4_tiled 发射成 16 tile 切片桩）：
- *   wl_tslice_fft8  每 tile 1 块 8 点复数（data[0..7]=re, data[8..15]=im），
- *                   16 tile = 128 点/调用；输出同布局自然序，整体 /8；
- *   wl_tslice_fir8  每 tile 8 输出（data[0..14]=x, data[16..23]=h），
- *                   16 tile = 128 输出/调用；y=(sum x*h)>>12 覆盖 data[0..7]。
+ *   wl_tslice_fft8         data[0..7]=re, data[8..15]=im（16 字）
+ *   wl_tslice_fir8         data[0..14]=x, data[16..23]=h → data[0..7]=y（24 字）
+ *   wl_tslice_viterbi_acs  data[0..7]=前驱 pm, data[8]=l0, [9]=l1,
+ *                          [10]=16 位 trellis 标志 → data[11..14]=npm, [15]=4 判决位（16 字）
  *
- * 判定口径：整数运算 bit-exact，主机侧用同一语义的参考 C（ref_fft8/ref_fir8）
- * 在 CPU 上算期望，与 CGRA 回读结果逐字比对；另加 FFT 的两个解析锚点
- * （单位冲激 → 全 bin 512；全 1 实部 → bin0=4096 其余 0），不依赖参考实现。
- * 结果区 20 字（32-bit）：
- *   [0] MAGIC 0x574C4F50 ("WLOP")   [1] schema=1   [2] nwords=20
- *   [3] fft_diff  [4] fft_first_idx [5] fft_exp    [6] fft_got
- *   [7] fft_impulse_diff
- *   [8] fir_diff  [9] fir_first_idx [10] fir_exp   [11] fir_got
- *   [12] fft_blocks_checked=16     [13] fir_outputs_checked=128
+ * 判定口径：整数运算 bit-exact，主机侧用同一语义的参考 C 在 CPU 上算期望，
+ * 与 CGRA 回读结果逐字比对；FFT 另加两个解析锚点（单位冲激/全 1 实部）。
+ * 结果区 28 字（32-bit）：
+ *   [0] MAGIC 0x574C4F50 ("WLOP")  [1] schema=2  [2] nwords=28
+ *   [3] fft_diff  [4] fft_first_idx [5] fft_exp  [6] fft_got  [7] fft_imp_diff
+ *   [8] fir_diff  [9] fir_first_idx [10] fir_exp [11] fir_got
+ *   [12] fft_blocks=16  [13] fir_outputs=128
  *   [14] stub_err [15] stub_sat
- *   [16..18] 保留 0                [19] 0x600D
+ *   [16] vit_pm_diff  [17] vit_dec_diff  [18] vit_steps=24
+ *   [19] vit_first_step [20] vit_first_state  [21] vit_exp  [22] vit_got
+ *   [23] vit_pm_checks=1536  [24..26] 保留 0  [27] 0x600D
  */
 #include <stdint.h>
 
@@ -30,6 +34,7 @@
 
 extern void wl_tslice_fft8(int32_t *data);
 extern void wl_tslice_fir8(int32_t *data);
+extern void wl_tslice_viterbi_acs(int32_t *data);
 
 #ifdef WL_TOPS_STUBS
 extern uint32_t cgracc_stub_err;
@@ -38,7 +43,9 @@ extern uint32_t cgracc_stub_sat;
 
 #define WLTOPS_MAGIC 0x574C4F50u
 #define WLTOPS_EPI   0x600Du
-#define WLTOPS_WORDS 20u
+#define WLTOPS_WORDS 28u
+#define WLTOPS_VIT_STEPS 24
+#define WLTOPS_VIT_NULL  (-1000000000)
 
 static uint32_t s_rng = 0x9E3779B9u;
 static uint32_t wtops_prbs(void)
@@ -115,16 +122,56 @@ static void ref_fir8(int32_t *d)
     }
 }
 
+/* ---------------- Viterbi 参考（与 wl_viterbi_ref / wl_tslice_viterbi_acs 同语义） */
+static int vit_parity(uint32_t v)
+{
+    v ^= v >> 16;
+    v ^= v >> 8;
+    v ^= v >> 4;
+    v ^= v >> 2;
+    v ^= v >> 1;
+    return (int)(v & 1u);
+}
+
+static uint64_t ref_vit_step(const int32_t *pm, int32_t l0, int32_t l1,
+                             int32_t *npm)
+{
+    uint64_t dec = 0;
+    int st;
+    for (st = 0; st < 64; st++) {
+        int b = (st >> 5) & 1;
+        int p0 = (st & 31) << 1;
+        int p1 = p0 | 1;
+        int32_t m0 = pm[p0]
+            + (vit_parity(((uint32_t)(b << 6) | (uint32_t)p0) & 0x5Bu) ? -l0 : l0)
+            + (vit_parity(((uint32_t)(b << 6) | (uint32_t)p0) & 0x79u) ? -l1 : l1);
+        int32_t m1 = pm[p1]
+            + (vit_parity(((uint32_t)(b << 6) | (uint32_t)p1) & 0x5Bu) ? -l0 : l0)
+            + (vit_parity(((uint32_t)(b << 6) | (uint32_t)p1) & 0x79u) ? -l1 : l1);
+        if (m1 > m0) {
+            npm[st] = m1;
+            dec |= (uint64_t)1 << st;
+        } else {
+            npm[st] = m0;
+        }
+    }
+    return dec;
+}
+
 static void wtops_run(uint32_t *out)
 {
     static int32_t buf[384] __attribute__((aligned(8)));
     static int32_t ref[384] __attribute__((aligned(8)));
+    static int32_t vit_buf[256] __attribute__((aligned(8)));
     int32_t x[135], h[8];
     uint32_t fft_diff = 0, fft_first = 0xFFFFFFFFu, fft_exp = 0, fft_got = 0;
     uint32_t imp_diff = 0;
     uint32_t fir_diff = 0, fir_first = 0xFFFFFFFFu, fir_exp = 0, fir_got = 0;
+    uint32_t vit_pm_diff = 0, vit_dec_diff = 0;
+    uint32_t vit_first_step = 0xFFFFFFFFu, vit_first_state = 0xFFFFFFFFu;
+    uint32_t vit_exp = 0, vit_got = 0;
     uint32_t stub_err = 0, stub_sat = 0;
-    int i, j, t, k;
+    int i, j, t, k, step;
 
     for (i = 0; i < (int)WLTOPS_WORDS; i++) out[i] = 0;
 
@@ -198,13 +245,82 @@ static void wtops_run(uint32_t *out)
             }
         }
 
+    /* ---- Viterbi ACS：24 步、每步 64 状态；16 tile 各 4 状态 ---- */
+    {
+        int32_t pm[64], npm_ref[64], npm_got[64];
+        for (i = 0; i < 64; i++) pm[i] = (i == 0) ? 0 : WLTOPS_VIT_NULL;
+        for (step = 0; step < WLTOPS_VIT_STEPS; step++) {
+            int32_t l0 = wtops_rand();
+            int32_t l1 = wtops_rand();
+            uint64_t dec_got = 0;
+            uint64_t dec_ref;
+
+            dec_ref = ref_vit_step(pm, l0, l1, npm_ref);
+
+            for (i = 0; i < 256; i++) vit_buf[i] = 0;
+            for (t = 0; t < 16; t++) {
+                int m = t & 7;
+                uint32_t fl = 0;
+                for (j = 0; j < 8; j++)
+                    vit_buf[t * 16 + j] = pm[8 * m + j];
+                vit_buf[t * 16 + 8] = l0;
+                vit_buf[t * 16 + 9] = l1;
+                for (k = 0; k < 4; k++) {
+                    int st = 4 * t + k;
+                    int b = (st >> 5) & 1;
+                    int p0 = (st & 31) << 1;
+                    int p1 = p0 | 1;
+                    uint32_t r0 = (uint32_t)(b << 6) | (uint32_t)p0;
+                    uint32_t r1 = (uint32_t)(b << 6) | (uint32_t)p1;
+                    fl |= (uint32_t)vit_parity(r0 & 0x5Bu) << (4 * k + 0);
+                    fl |= (uint32_t)vit_parity(r0 & 0x79u) << (4 * k + 1);
+                    fl |= (uint32_t)vit_parity(r1 & 0x5Bu) << (4 * k + 2);
+                    fl |= (uint32_t)vit_parity(r1 & 0x79u) << (4 * k + 3);
+                }
+                vit_buf[t * 16 + 10] = (int32_t)fl;
+            }
+            wl_tslice_viterbi_acs(vit_buf);
+
+            for (t = 0; t < 16; t++) {
+                uint32_t df = (uint32_t)vit_buf[t * 16 + 15] & 15u;
+                for (k = 0; k < 4; k++) {
+                    int st = 4 * t + k;
+                    npm_got[st] = vit_buf[t * 16 + 11 + k];
+                    if ((df >> k) & 1u)
+                        dec_got |= (uint64_t)1 << st;
+                }
+            }
+            for (i = 0; i < 64; i++) {
+                if (npm_got[i] != npm_ref[i]) {
+                    if (vit_pm_diff == 0) {
+                        vit_first_step = (uint32_t)step;
+                        vit_first_state = (uint32_t)i;
+                        vit_exp = (uint32_t)npm_ref[i];
+                        vit_got = (uint32_t)npm_got[i];
+                    }
+                    vit_pm_diff++;
+                }
+                if (((dec_got >> i) & 1u) != ((dec_ref >> i) & 1u)) {
+                    if (vit_dec_diff == 0 && vit_pm_diff == 0) {
+                        vit_first_step = (uint32_t)step;
+                        vit_first_state = (uint32_t)i;
+                        vit_exp = (uint32_t)((dec_ref >> i) & 1u);
+                        vit_got = (uint32_t)((dec_got >> i) & 1u);
+                    }
+                    vit_dec_diff++;
+                }
+            }
+            for (i = 0; i < 64; i++) pm[i] = npm_got[i];
+        }
+    }
+
 #ifdef WL_TOPS_STUBS
     stub_err = cgracc_stub_err;
     stub_sat = cgracc_stub_sat;
 #endif
 
     out[0] = WLTOPS_MAGIC;
-    out[1] = 1u;
+    out[1] = 2u;
     out[2] = WLTOPS_WORDS;
     out[3] = fft_diff;
     out[4] = fft_first;
@@ -219,7 +335,15 @@ static void wtops_run(uint32_t *out)
     out[13] = 128u;
     out[14] = stub_err;
     out[15] = stub_sat;
-    out[19] = WLTOPS_EPI;
+    out[16] = vit_pm_diff;
+    out[17] = vit_dec_diff;
+    out[18] = WLTOPS_VIT_STEPS;
+    out[19] = vit_first_step;
+    out[20] = vit_first_state;
+    out[21] = vit_exp;
+    out[22] = vit_got;
+    out[23] = (uint32_t)(64 * WLTOPS_VIT_STEPS);
+    out[27] = WLTOPS_EPI;
 }
 
 #define WLTOPS_RESULT_BASE 0x81E00000u

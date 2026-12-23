@@ -2,19 +2,23 @@
 """判定 wlbench tiled 非 LDPC 算子块核 smoke（wl_tiled_ops_bm）。
 
 结果区布局（32-bit words，见 GPCP_RTL/sw/soc/bench/wl_tiled_ops_bm.c）：
-  [0] MAGIC 0x574C4F50   [1] schema=1   [2] nwords=20
+  [0] MAGIC 0x574C4F50   [1] schema=2   [2] nwords=28
   [3] fft_diff  [4] fft_first_idx [5] fft_exp [6] fft_got
   [7] fft_impulse_diff（两个解析锚点：冲激 + 全 1 实部）
   [8] fir_diff  [9] fir_first_idx [10] fir_exp [11] fir_got
   [12] fft_blocks=16  [13] fir_outputs=128
-  [14] stub_err [15] stub_sat  [19] 0x600D
+  [14] stub_err [15] stub_sat
+  [16] vit_pm_diff  [17] vit_dec_diff  [18] vit_steps=24
+  [19] vit_first_step [20] vit_first_state [21] vit_exp [22] vit_got
+  [23] vit_pm_checks=1536  [27] 0x600D
 
 判据（缺一不可）：
   1. exit_code == 0x600D、timeout == 0、结果区尾字 0x600D；
-  2. FFT8：16 块 × 16 字与 host 参考逐字一致（fft_diff==0），
-     且两个解析锚点全部一致（fft_impulse_diff==0）；
+  2. FFT8：16 块 × 16 字与 host 参考逐字一致（fft_diff==0），两个解析锚点 0 diff；
   3. FIR8：16 tile × 8 输出与 host 参考逐字一致（fir_diff==0）；
-  4. stub_err == 0、stub_sat == 0（搬运/装载失败或量化饱和不能放过）。
+  4. Viterbi ACS：24 步 × 64 状态新路径度量与 64 位判决逐字一致
+     （vit_pm_diff==0 且 vit_dec_diff==0）；
+  5. stub_err == 0、stub_sat == 0。
 """
 from __future__ import annotations
 
@@ -42,8 +46,8 @@ def main() -> int:
 
     st = parse_dump(args.dump)
     w = words32(st)
-    if len(w) < 20:
-        print("[FAIL] dump 太短：%d 字（需要 20）" % len(w))
+    if len(w) < 28:
+        print("[FAIL] dump 太短：%d 字（需要 28）" % len(w))
         return 2
 
     ok = True
@@ -53,18 +57,20 @@ def main() -> int:
     if st.get("exit_code") != EXIT_MAGIC:
         print("[FAIL] exit_code=0x%X（期望 0x600D）" % st.get("exit_code", 0))
         ok = False
-    if w[0] != MAGIC or w[1] != 1 or w[2] != 20:
+    if w[0] != MAGIC or w[1] != 2 or w[2] != 28:
         print("[FAIL] header 不对：magic=0x%X schema=%d nwords=%d"
               % (w[0], w[1], w[2]))
         ok = False
-    if w[19] != EXIT_MAGIC:
-        print("[FAIL] 结果区尾字=0x%X（期望 0x600D）" % w[19])
+    if w[27] != EXIT_MAGIC:
+        print("[FAIL] 结果区尾字=0x%X（期望 0x600D）" % w[27])
         ok = False
 
     fft_diff, fft_first, fft_exp, fft_got = w[3], w[4], w[5], w[6]
     imp_diff = w[7]
     fir_diff, fir_first, fir_exp, fir_got = w[8], w[9], w[10], w[11]
     stub_err, stub_sat = w[14], w[15]
+    vpm_diff, vdec_diff, vsteps = w[16], w[17], w[18]
+    vfirst_step, vfirst_state, vexp, vgot = w[19], w[20], w[21], w[22]
 
     print(f"FFT8: 16 tile × 16 字 = 256 字，diff={fft_diff}，解析锚点 diff={imp_diff}")
     if fft_diff != 0:
@@ -81,6 +87,17 @@ def main() -> int:
         if fir_first != NONE_U32:
             print(f"  FIR 首个差异 idx={fir_first} hw={s32(fir_got)} ref={s32(fir_exp)}")
 
+    print(f"Viterbi ACS: {vsteps} 步 × 64 状态 = {w[23]} 状态，"
+          f"pm_diff={vpm_diff} dec_diff={vdec_diff}")
+    if vsteps != 24 or w[23] != 1536:
+        ok = False
+        print("[FAIL] Viterbi 检查计数不对")
+    if vpm_diff != 0 or vdec_diff != 0:
+        ok = False
+        if vfirst_step != NONE_U32:
+            print(f"  Viterbi 首个差异 step={vfirst_step} state={vfirst_state} "
+                  f"hw={s32(vgot)} ref={s32(vexp)}")
+
     print(f"stub_err={stub_err} stub_sat={stub_sat} cycles={st.get('cycles', '?')}")
     if stub_err != 0:
         print("[FAIL] stub_err != 0")
@@ -93,7 +110,8 @@ def main() -> int:
         ok = False
 
     if ok:
-        print("[PASS] tiled 算子块核：FFT8 256/256 + 锚点、FIR8 128/128 逐字一致")
+        print("[PASS] tiled 算子块核：FFT8 256/256 + 锚点、FIR8 128/128、"
+              "Viterbi ACS 24 步 × 64 状态逐字一致")
         return 0
     print("[FAIL] tiled 算子块核门禁未过")
     return 1

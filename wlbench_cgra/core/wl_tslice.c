@@ -653,3 +653,52 @@ void wl_tslice_fir8(int32_t *data)
         data[i] = acc >> 12;
     }
 }
+
+/* ============================================================================
+ * wl_tslice_viterbi_acs —— K=7（64 状态）Viterbi 单步 ACS（第三类算子：控制/比较）
+ *
+ * 每 tile 4 个连续状态（tile t 负责 st=4t..4t+3），16 tile 覆盖 64 状态/调用。
+ * 切片数据（16 字/tile）：
+ *   data[0..7]  = 前驱状态路径度量 pm[8*(t&7) + j]（j=0..7）
+ *   data[8]     = l0          data[9] = l1
+ *   data[10]    = 16 位 trellis 符号标志（状态 k 占 4 位，bit 4k+0..3 =
+ *                 O0[p0][b], O1[p0][b], O0[p1][b], O1[p1][b]；b=(t>=8)）
+ *   data[11..14]= 新路径度量 npm[4t + k]
+ *   data[15]    = 4 位判决（bit k = m1 > m0，对应状态 4t+k）
+ *
+ * 前驱：st 的 b=(st>>5)&1，p0=(st&31)<<1，p1=p0|1；每 tile 4 状态的 8 个前驱
+ * 恰为 pm[8*(t&7) .. +7]。trellis 表由 host 按 wl_viterbi_tables 的
+ * parity(reg&0x5B/0x79) 预计算进 data[10]，内核不做表加载。
+ * 语义与 wl_viterbi_ref 的 ACS 内层逐位一致：m0=pm[p0]±l0±l1，m1=pm[p1]±l0±l1，
+ * npm=max(m0,m1)，m1>m0 记 1（平局取 m0，与参考 `if (m1>m0)` 一致）。
+ *
+ * 无乘法，动态范围覆盖 WL_VIT_NULL(-1e9) 与 int16 LLR：%0 由 Makefile 声明为
+ * [-1000000000,1000000000]。编译结果：2 段共 349 拍，输入 16 字 @0。 */
+void wl_tslice_viterbi_acs(int32_t *data)
+{
+    int32_t l0 = data[8];
+    int32_t l1 = data[9];
+    uint32_t fl = (uint32_t)data[10];
+    uint32_t dec = 0;
+    int k;
+
+    for (k = 0; k < 4; k++) {
+        int32_t pm0 = data[2 * k + 0];
+        int32_t pm1 = data[2 * k + 1];
+        uint32_t f = (fl >> (4 * k)) & 15u;
+        int32_t a0 = (f & 1u) ? -l0 : l0;
+        int32_t a1 = (f & 2u) ? -l1 : l1;
+        int32_t b0 = (f & 4u) ? -l0 : l0;
+        int32_t b1 = (f & 8u) ? -l1 : l1;
+        int32_t m0 = pm0 + a0 + a1;
+        int32_t m1 = pm1 + b0 + b1;
+        int32_t dd = m1 - m0;
+        uint32_t u = (uint32_t)dd;
+        int32_t neg = (int32_t)(u >> 31);
+        int32_t nz = (int32_t)((u | (0u - u)) >> 31);
+        int32_t bit = nz & (neg ^ 1);
+        data[11 + k] = m0 + (dd & (-bit));
+        dec |= (uint32_t)bit << k;
+    }
+    data[15] = (int32_t)dec;
+}
