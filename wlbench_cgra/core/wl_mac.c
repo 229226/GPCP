@@ -72,6 +72,10 @@ void wl_state_init(wl_state *s, const wl_config *c)
     /* 不依赖调用方把状态放在清零段：显式清零，保证栈上/复用状态也可复现。
      * 只清语义可达区：ues[0..n_ue) 之外的槽在 pack/调度中都不读（结果槽按 n_ue
      * 写 0），phy_ctx 落在尾部区间一次清完（不再调只做 ph_zero 的 wl_phy_init）。 */
+#ifndef WL_NO_BSS_CLEAR
+    /* 仿真镜像用 -DWL_NO_BSS_CLEAR 跳过 start.S 的 .bss 清零（Verilator RAM
+     * 初值为 0）；此时 wl_state_init 也不必再把同一段 12MB 清一遍。真机/上板
+     * 不定义该宏，显式清零语义保持。 */
     {
         int nu = c->n_ue;
         unsigned char *b = (unsigned char *)s;
@@ -84,6 +88,7 @@ void wl_state_init(wl_state *s, const wl_config *c)
         wl_memzero(p_after, (uint64_t)(sizeof(*s) -
                                        (size_t)(p_after - b))); /* 尾部含 phy_ctx */
     }
+#endif
     s->cfg = *c;
 
     if (s->cfg.slots < 0) s->cfg.slots = 0;

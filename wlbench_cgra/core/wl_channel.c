@@ -3,6 +3,14 @@
  */
 #include "wl_internal.h"
 
+/* 同一角度需要 cos+sin 时只调一次 wl_sin_cos（原来 wl_cos+wl_sin 各跑一遍
+ * 完整 Taylor，双倍开销）；输出与两次单独调用逐位一致。 */
+#define WL_MKC_SINCOS(dst, ang) do { \
+    double _sn, _cs; \
+    wl_sin_cos((ang), &_sn, &_cs); \
+    (dst) = wl_mkc(_cs, _sn); \
+} while (0)
+
 /* ---------------------------------------------------------------- 信道 */
 void wl_ch_calc(wl_channel *ch, int normalize)
 {
@@ -34,7 +42,7 @@ void wl_ch_realize(wl_channel *ch, wl_rng *rng)
     int l;
     for (l = 0; l < ch->taps; l++) {
         double ph = wl_rng_uniform(rng, 0.0, 2.0 * WL_PI);
-        ch->coef[l] = wl_mkc(wl_cos(ph), wl_sin(ph));
+        WL_MKC_SINCOS(ch->coef[l], ph);
     }
     wl_ch_calc(ch, 1);
 }
@@ -86,7 +94,7 @@ void wl_ch_init(wl_channel *ch, wl_rng *rng, int n_rb, double snr_db,
         for (l = 0; l < ch->taps; l++) {
             double ph = -2.0 * WL_PI * (((double)rb - (double)n_rb / 2.0) * sc_hz) *
                         (ch->delays[l] * 1e-9);
-            ch->phasor[rb][l] = wl_mkc(wl_cos(ph), wl_sin(ph));
+            WL_MKC_SINCOS(ch->phasor[rb][l], ph);
         }
     }
 
@@ -94,12 +102,12 @@ void wl_ch_init(wl_channel *ch, wl_rng *rng, int n_rb, double snr_db,
         for (n = 0; n < ch->n_sin; n++) {
             double ph = 2.0 * WL_PI * doppler_hz *
                         wl_cos(2.0 * WL_PI * (double)n / (double)ch->n_sin) * slot_s;
-            ch->rot[n] = wl_mkc(wl_cos(ph), wl_sin(ph));
+            WL_MKC_SINCOS(ch->rot[n], ph);
         }
         for (l = 0; l < ch->taps; l++) {
             for (n = 0; n < ch->n_sin; n++) {
                 double a = wl_rng_uniform(rng, 0.0, 2.0 * WL_PI);
-                ch->state[l][n] = wl_mkc(wl_cos(a), wl_sin(a));
+                WL_MKC_SINCOS(ch->state[l][n], a);
             }
         }
         for (l = 0; l < ch->taps; l++) {

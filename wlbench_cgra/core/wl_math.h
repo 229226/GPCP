@@ -32,6 +32,19 @@ static inline double wl_sqrt(double x)
 
 static inline double wl_scale2(double x, int k)
 {
+    /* 2^k 缩放：正常数直接改 IEEE754 指数域（一次位操作，与逐次乘 2 或
+     * 乘 0.5 逐位等价）；亚正常/溢出边界退回原循环。wl_exp 的 k 可达
+     * ±1010，原循环是 EESM 软件浮点的最大单项（实测 ~61k 拍/整链）。 */
+    union { double d; uint64_t u; } v;
+    int e, ne;
+    if (k == 0 || x == 0.0) return x;
+    v.d = x;
+    e = (int)((v.u >> 52) & 0x7FFu);
+    ne = e + k;
+    if (e != 0 && e != 0x7FF && ne > 0 && ne < 0x7FF) {
+        v.u = (v.u & ~(0x7FFULL << 52)) | ((uint64_t)ne << 52);
+        return v.d;
+    }
     while (k > 0) { x *= 2.0; k--; }
     while (k < 0) { x *= 0.5; k++; }
     return x;

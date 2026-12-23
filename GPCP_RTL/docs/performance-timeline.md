@@ -1642,3 +1642,38 @@ layers 42/42 + 1/2/1 迭代全 0 diff、契约 27 内核 PASS、stub_err/sat=0
 （array_runs 275，解扰切片核不再调用）；tiled-ops PASS（740,882 拍）；
 tiled-phy-ops PASS（rx_ok=1，FFT8→64pt 1184 ppm，FIR8 68 ppm，11,895,217 拍）。
 RTL 未改，LDPC 主指标 51,738 拍 / 552.74 MHz / 93.60 µs 不变。
+
+
+## 2026-12-23 续 9：定点 FFT 核微优化 + 仿真镜像初始化/数学库加速
+
+本轮继续按“基带 DUT / 仿真台架”分账。RTL 未改，LDPC 主指标维持
+51,738 拍 / 552.74 MHz / 93.60 µs。
+
+**1) 基带：`ph_fft64_fx_core` 微优化（计入 DUT）**
+- `ph_fx_rd` 改 `v + copysign(0.5, v)` 的无分支 round-half-away-from-zero；
+- 全窗口（RX FFT / h_fft）时 128 字输入全部会被写入，删除前置清零；
+- 中间级 k0=0 twiddle 恒 1 直接特化，并去掉 `n0*k0` 的 `&63`（最大 49，无需回绕）；
+- RX 输出 `gq` 由 int64 收窄到 int32（实际范围远小于 2^31）。
+- 效果：[9] RX FFT 196,096→**176,801**（-19,295）、[2] TX IFFT 段
+  235,543→**231,599**（-3,944）、[1] h_fft 62,292→61,312（-980）；
+  合计基带约 **-24,219 拍**。tiled-ops / tiled-phy-ops 全 PASS（FFT 1184 ppm）。
+
+**2) 仿真台架：初始化与软件浮点加速（不计入基带）**
+| 改动 | 位置 | 说明 | 效果 |
+|---|---|---|---:|
+| 仿真镜像跳过 state 清零 | `wl_mac.c::wl_state_init` | `WL_NO_BSS_CLEAR` 已让 start.S 跳过 .bss 清零（Verilator RAM 初值 0）；此时不再对同一段 12MB 做第二次 memzero。真机不定义该宏，语义保持 | init 1,031,347→**104,100**（含信道初始化）；约 **-900k** |
+| `wl_scale2` 指数域缩放 | `wl_math.h` | 正常数直接改 IEEE754 指数域，与逐次 ×2/×0.5 逐位一致；亚正常/溢出边界回退原循环。`wl_exp` 的 k 可达 ±1010，原循环是 EESM 软件浮点最大单项 | 未入段（MAC/EESM）290,974→**238,345**（约 -52.6k） |
+| 信道 sin/cos 成对复用 | `wl_channel.c` | 4 处 `wl_mkc(wl_cos(ph), wl_sin(ph))` 改为一次 `wl_sin_cos(ph,&s,&c)`；与两次单独调用逐位一致（原每个角度跑两遍 16 项 Taylor） | init 内 `wl_sin_cos` 减半，约 **-35k**（已含在上项 init 降幅内） |
+
+**最终口径（2026-12-23 续 9，提交见下）**
+- tiled 整链 smoke：2,340,057→**1,332,950 拍（-1,007,107 / -43.0%）**；
+  296/296 逐字一致（EVM/NMSE/SNR Δ=7/28/8 mdB，raw/post BER 相同）；
+  stub_err/sat=0；layers 42/42 + 1/2/1 迭代全 0 diff。
+- 三段：init 1,031,347→**104,100**、run 1,297,985→**1,219,817**、
+  pack 8,808→8,720。
+- 其中**基带 DUT 约 -24k**；其余约 **-983k 为仿真/初始化/数学库加速**，
+  不应算作基带芯片改进。
+- 当前真实基带 PHY 数据面约 **0.64M 拍**（占 bench 总拍约 48%）；其余为
+  init 104k、信道仿真约 0.34M、MAC/EESM/激励等。
+- tiled-ops PASS（740,882 拍）；tiled-phy-ops PASS（rx_ok=1、FFT 1184 ppm、
+  FIR 68 ppm、10,284,698 拍）。

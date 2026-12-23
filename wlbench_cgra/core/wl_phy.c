@@ -236,7 +236,9 @@ static void ph_fx_w64_init(void)
 #define WL_AI static inline __attribute__((always_inline))
 WL_AI int32_t ph_fx_rd(double v)
 {
-    return (int32_t)(v >= 0.0 ? v + 0.5 : v - 0.5);
+    /* round-half-away-from-zero，无分支：copysign 给 ±0.5，fcvt 用 rtz。
+     * 与旧的 v>=0?+0.5:-0.5 逐位一致（-0.0 也取 +0.5，截断为 0）。 */
+    return (int32_t)(v + __builtin_copysign(0.5, v));
 }
 WL_AI int32_t ph_fx_lshift(int32_t v, int sh)
 {
@@ -278,8 +280,11 @@ static void ph_fft64_fx_core(wl_ph_c *x, int inverse, int win_off, int win_sc,
     sc = 8192.0 / maxabs;
 
     /* 输入按 [word][tile] 转置写入 stage1 tiles 0..7（16 字全覆盖，窗口外
-     * 必须为 0）；tile 8..15 留给 stage2 输出，两段不冲突。 */
-    for (i = 0; i < 128; i++) s_fx_fft_blk[i] = 0;
+     * 必须为 0）；tile 8..15 留给 stage2 输出，两段不冲突。
+     * 全窗口（RX FFT / h_fft）时 128 字全部会被写入，无需先清零。 */
+    if (win_sc > 0) {
+        for (i = 0; i < 128; i++) s_fx_fft_blk[i] = 0;
+    }
     for (i = lo; i < hi; i++) {
         wl_ph_c v = x[i];
         int t = i & 7, w = i >> 3;
@@ -290,22 +295,36 @@ static void ph_fft64_fx_core(wl_ph_c *x, int inverse, int win_off, int win_sc,
     ph_fx_fft8_run();
 
     /* 中间级：读 stage1(tile0..7) 的 8 个 FFT8 输出，Q15 旋转 + 2^k BFP，
-     * 结果写到 tile8..15（同一缓冲、不覆盖输入）。 */
+     * 结果写到 tile8..15（同一缓冲、不覆盖输入）。
+     * k0=0 的 twiddle 恒 1，直接特化；其余 k0 的 m=n0*k0 最大 49，无需 &63。 */
     for (k0 = 0; k0 < 8; k0++) {
         int32_t br[8], bi[8], mb = 0, t;
         int bl = 0, sh;
-        for (n0 = 0; n0 < 8; n0++) {
-            int m = (n0 * k0) & 63;
-            int32_t zr = s_fx_fft_blk[k0 * 16 + n0];
-            int32_t zi = s_fx_fft_blk[(8 + k0) * 16 + n0];
-            int32_t rr, ii, ar, ai;
-            rr = (zr * s_fx_w64r[m] - zi * s_fx_w64i[m] + 16384) >> 15;
-            ii = (zr * s_fx_w64i[m] + zi * s_fx_w64r[m] + 16384) >> 15;
-            br[n0] = rr; bi[n0] = ii;
-            ar = rr >= 0 ? rr : -rr;
-            ai = ii >= 0 ? ii : -ii;
-            if (ar > mb) mb = ar;
-            if (ai > mb) mb = ai;
+        const int32_t *pr = &s_fx_fft_blk[k0 * 16];
+        const int32_t *pi = &s_fx_fft_blk[(8 + k0) * 16];
+        if (k0 == 0) {
+            for (n0 = 0; n0 < 8; n0++) {
+                int32_t rr = pr[n0], ii = pi[n0];
+                int32_t ar = rr >= 0 ? rr : -rr;
+                int32_t ai = ii >= 0 ? ii : -ii;
+                br[n0] = rr; bi[n0] = ii;
+                if (ar > mb) mb = ar;
+                if (ai > mb) mb = ai;
+            }
+        } else {
+            int m = 0;
+            for (n0 = 0; n0 < 8; n0++) {
+                int32_t zr = pr[n0], zi = pi[n0];
+                int32_t rr, ii, ar, ai;
+                rr = (zr * s_fx_w64r[m] - zi * s_fx_w64i[m] + 16384) >> 15;
+                ii = (zr * s_fx_w64i[m] + zi * s_fx_w64r[m] + 16384) >> 15;
+                br[n0] = rr; bi[n0] = ii;
+                ar = rr >= 0 ? rr : -rr;
+                ai = ii >= 0 ? ii : -ii;
+                if (ar > mb) mb = ar;
+                if (ai > mb) mb = ai;
+                m += k0;
+            }
         }
         t = mb;
         while (t > 0) { t >>= 1; bl++; }
@@ -325,7 +344,7 @@ static void ph_fft64_fx_core(wl_ph_c *x, int inverse, int win_off, int win_sc,
         if (qre != 0) {
             /* 每 bin 一次 int64 乘（Q12 输出），替代 double 乘 + fcvt。
              * gq = g*2^28（Q16 of Q12），vr*gq >> 16 = round(vr*g*4096)。 */
-            int64_t gq = (int64_t)(g * 268435456.0 + 0.5);
+            int32_t gq = (int32_t)(g * 268435456.0 + 0.5);
             for (k1 = 0; k1 < 8; k1++) {
                 int32_t vr = s_fx_fft_blk[k1 * 16 + (8 + k0)];
                 int32_t vi = s_fx_fft_blk[(8 + k1) * 16 + (8 + k0)];
