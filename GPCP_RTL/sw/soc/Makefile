@@ -1219,6 +1219,9 @@ endif
 # 64 元素块核调 tiled stub（共享构建不定义该宏，原实现不变）。
 ifeq ($(WCC_TILED),1)
 WCC_CFLAGS += -DWL_CGRA_TILED=1
+# 1 PRB（n_fft=64）的 TX IFFT / RX FFT 走 tiled FFT8 两级定点路径（新契约：见
+# wlbench_cgra_tiled_fx 门禁；旧 double golden 不再逐字匹配，由容差门禁核验）。
+WCC_CFLAGS += -DWL_PHY_FX_FFT=1
 endif
 # 整链分段 profile（wl_phy.c PROF_MARK + bench 外层三段）：独立 BUILD 目录使用。
 ifeq ($(WL_PROFILE),1)

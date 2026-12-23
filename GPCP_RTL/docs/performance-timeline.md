@@ -1466,3 +1466,49 @@ OpenSTA fmax 502.49→**504.71 MHz**（+0.44%）。
   TX 比特链 179.0k、均衡+解调 155.1k、RX FFT 132.2k、信道构建+h_fft 77.4k。
 - 回归：layers 42/42 + 1/2/1 迭代全 0 diff PASS（8,915,705 拍）；tiled smoke
   296/296 PASS；契约 27 内核 PASS。
+
+
+## 2026-12-23 续 5：1 PRB 整链 TX IFFT / RX FFT 迁到定点 CGRA（新契约 `--fx-phy`）
+
+用户选“第 1 条”：把 PHY 数据面（起点 64 点 FFT/IFFT）从 double CPU 路径
+迁到 tiled CGRA 定点切片核，并另立 golden/容差契约。本轮先完成 FFT/IFFT
+（MMSE 均衡 / max-log 解调仍在 double 侧，作为后续阶段）。
+
+**实现（`WL_CGRA_TILED` 下默认启用 `-DWL_PHY_FX_FFT=1`）**
+- `wl_phy.c::ph_fft64_fx`：n_fft==64 的 FFT/IFFT 全走 `wl_tslice_fft8`
+  两级分解（stage1 8 个 FFT8 块 → stage2 8 组）：
+  - stage1 用 tile 0..7；中间级用 **Q15 int 旋转因子 + 每 k0 组 2^k BFP**
+    平移到 tile 8..15（同缓冲双半区，无需清零/拷贝）；
+  - 反变换复用同一前向内核：输入取共轭 → 正向 → 输出取共轭，因此核不变；
+  - 输入/输出与 double 链路间只保留 64 点桥接（缩放/四舍五入/乘回 double），
+    其余全部整数。
+- **AGU burst 搬运**：主机缓冲转置为 `[local word][tile]`，16 lane 的源地址
+  `base + l*16 + t` 连续（tstep=1，tdst=128），用一次 `gather_setup` +
+  `0x0400` 64-bit 命令（CTRL[13] burst gather / dir=1 burst scatter）搬完
+  16 tile × 16 字；替代 16 次逐 tile DMA（~17k 拍/调用）与逐元素 AGU，
+  平移后单次内核调用开销降到广播 run + 两次 burst。
+- 校验器新增 `--fx-phy`（`run-wlbench-cgra-tiled-smoke` 使用）：仅 5 个
+  派生浮点统计字段允许有界偏差（raw/post BER ±20000/50000 ppm、EVM ±100
+  mdB、NMSE ±200 mdB、SNR ±100 mdB），其余 291 字、header 24 字、协议/桩/
+  阵列反向证据仍逐字/严格判定。
+
+**数值（1 PRB smoke，对照旧 double golden）**
+- 293/296 字逐字一致；仅 3 个派生统计偏离：
+  `phy_evm_mdb` Δ=1 mdB、`phy_nmse_mdb` Δ=21 mdB、`phy_snr_est_mdb`
+  Δ=22 mdB；`phy_raw_ber_ppm` / `phy_post_ber_ppm` 完全相同；
+  tb_ok/tb_fail、ldpc_iters、bits、PRB/CC/CLASS/LAYER 全部精确一致；
+  `stub_err=0`、`stub_sat=0`；`array_busy=39751`、`array_runs=279`、
+  `inst_issued=636016`。
+
+**性能（profile / smoke）**
+- 整链 smoke：**2,833,794 拍**（上一版 2,703,381，**+130,413 / +4.8%**）；
+  init 1,031,325 / run 1,790,154 / pack 8,828。
+- 分段变化：TX IFFT+CP+卷积 [2] 222,661→284,879（+62,218）、RX FFT [9]
+  132,181→205,723（+73,542）、信道构建+h_fft [1] 77,434→63,820（-13,614）。
+- 归因：单次 FFT 固定点路径 ~13k 拍，其中 CGRA 执行+burst 搬运只占小头；
+  主要成本是主机侧 double↔int 桥接与逐点缩放（29 次 FFT × 128 点入/出）。
+  下一步：把 map/均衡/解调也定点化（去掉桥）、或一次打包 2 符号共用 16 tile
+  把 58 次内核调用减半；否则 1 PRB 小向量下 CGRA 调度收益被桥接抵消。
+
+**回归**：layers 42/42 + 1/2/1 迭代全 0 diff PASS；tiled-ops 算子门禁 PASS；
+契约 27 内核 PASS。RTL 未改，LDPC 主指标仍 51,738 拍 / 552.74 MHz / 93.60 µs。

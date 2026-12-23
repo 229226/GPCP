@@ -99,6 +99,11 @@ def main() -> int:
                     help="允许 phy_post_ber_ppm / phy_evm_mdb 两个派生浮点统计字"
                          "有界偏差（tiled RISC-V CPU 与 host x86 舍入差）；"
                          "整数/协议/桩证据仍逐字严格")
+    ap.add_argument("--fx-phy", action="store_true",
+                    help="定点 CGRA PHY 新契约（WL_PHY_FX_FFT）：1 PRB 的 TX IFFT /"
+                         " RX FFT 走 FFT8 两级定点核，仅 5 个派生浮点统计字段"
+                         "（raw/post BER、EVM/NMSE/SNR 估计）允许有界偏差，"
+                         "其余 291 字（含所有协议/KPI/decode 计数）仍逐字")
     ap.add_argument("--json", default="", help="把结构化结论写进该文件")
     args = ap.parse_args()
 
@@ -176,6 +181,16 @@ def main() -> int:
             f = fld.get(nm)
             if f is not None:
                 relax[int(f["index"])] = (tol, f.get("sign") == "s")
+    if getattr(args, "fx_phy", False):
+        fld = {f["name"]: f for f in C.FIELDS}
+        for nm, tol in (("phy_raw_ber_ppm", 20000),
+                        ("phy_post_ber_ppm", 50000),
+                        ("phy_evm_mdb", 100),
+                        ("phy_nmse_mdb", 200),
+                        ("phy_snr_est_mdb", 100)):
+            f = fld.get(nm)
+            if f is not None:
+                relax[int(f["index"])] = (tol, f.get("sign") == "s")
     diff, tdiff = [], []
     for i in non_perf:
         if w[i] == g[i]:
@@ -191,8 +206,10 @@ def main() -> int:
                 tdiff.append((i, w[i], g[i], delta))
                 continue
         diff.append((i, w[i], g[i]))
-    ok &= check("非 perf_work %d 字与 golden 逐字一致%s"
-                % (len(non_perf), "（允许派生统计容差）" if relax else ""),
+    ok &= check("非 perf_work %d 字与 golden %s%s"
+                % (len(non_perf),
+                   "一致" if not getattr(args, "fx_phy", False) else "新契约",
+                   "（允许派生统计容差）" if relax else ""),
                 not diff, "%d/%d 相同" % (len(non_perf) - len(diff), len(non_perf)))
     for i, got, exp in diff[:20]:
         print("       word[%3d] got=0x%08x exp=0x%08x" % (i, got, exp))

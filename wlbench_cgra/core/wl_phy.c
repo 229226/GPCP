@@ -13,6 +13,9 @@
 #include "wl_phy.h"
 #include "wl_math.h"
 #include "wl_bitops.h"
+#if defined(WL_CGRA_TILED) && defined(WL_PHY_FX_FFT)
+#include "cgracc_target.h"
+#endif
 #include <stddef.h>
 
 /* 加扰参数（38.211 §5.2.1）：固定取值，保证 host/SoC/VP 三处可复现。
@@ -154,6 +157,165 @@ static void ph_cgra_fft(wl_ph_c *x, int inverse)
         x[i] = ph_mk(s_cgra_re[i], s_cgra_im[i]);
 }
 
+#if defined(WL_CGRA_TILED) && defined(WL_PHY_FX_FFT)
+/* ---------------------------------------------------------------- 定点 FFT64（CGRA）
+ * 1 PRB 的 64 点 FFT/IFFT 走两级 8 点 FFT8 切片核（wl_tslice_fft8，16 tile）。
+ * 每级块内 /8，两级合起来是 DFT/64；数据在每级前按块最大幅度自适应缩放到
+ * ±8192（FFT8 的 sx16 乘法域），输出再按 64/(sc*sc2) 还原成未归一化 DFT。
+ * 反变换共用同一内核路径，旋转因子取共轭，还原系数为 1/(sc*sc2)（内核已含
+ * 1/64，正好是 IDFT 的 1/N）。所有整数结果在 host C 参考与 CGRA 间逐位一致
+ * （见 run-wlbench-tiled-ops）。 */
+extern void wl_tslice_fft8(int32_t *data);
+extern void wl_tslice_fft8_spad(void);
+static int32_t s_fx_fft_blk[256] __attribute__((aligned(8)));
+
+/* 16 tile × 16 字切片搬运：用 AGU burst gather/scatter 一次搬完。
+ * 主机缓冲按 [local word][tile] 转置存放：lane l（local word l）的 16 个
+ * tile 源地址 = base + l*16 + t 连续，tstep=1 → AGU 走 64-bit burst
+ * （2 tile/beat），目标 SPAD = t*128 + l。相比逐 tile DMA（~17k 拍/调用）
+ * 与逐元素 AGU，burst 把 AXI 事务数压到 1/4。 */
+static uint64_t s_fx_lane_e01[16];
+static void ph_fx_agu_burst(int dir)
+{
+    volatile uint64_t *ctrl = (volatile uint64_t *)(uintptr_t)(CGRA_TARGET_BASE + 0x0400u);
+    uint32_t base = (uint32_t)(uintptr_t)s_fx_fft_blk;
+    uint32_t i;
+    __asm__ __volatile__("fence iorw, iorw" ::: "memory");
+    *ctrl = ((uint64_t)base << 32) | 1u | ((uint32_t)(dir != 0) << 1) |
+            (1u << 4) | (1u << 13);
+    for (i = 0; i < 400000u; i++) {
+        uint32_t st = *(volatile uint32_t *)(uintptr_t)(CGRA_TARGET_BASE + 0x0400u);
+        if ((st & 2u) && !(st & 1u)) return;
+    }
+}
+static void ph_fx_fft8_run(void)
+{
+    int l;
+    uint32_t base = (uint32_t)(uintptr_t)s_fx_fft_blk;
+    if (s_fx_lane_e01[15] == 0u) {
+        for (l = 0; l < 16; l++) {
+            uint32_t e0 = (uint32_t)(l * 16);          /* src_off=l*16, 非常量 */
+            uint32_t e1 = (uint32_t)l << 16;           /* shift=0, dst_off=l */
+            s_fx_lane_e01[l] = ((uint64_t)e1 << 32) | (uint64_t)e0;
+        }
+    }
+    cgracc_target_gather_setup(CGRA_TARGET_BASE, base, 16u, 16u,
+                               1u, 0u, 128u, 0u, s_fx_lane_e01);
+    ph_fx_agu_burst(0);
+    wl_tslice_fft8_spad();
+    cgracc_target_gather_setup(CGRA_TARGET_BASE, base, 16u, 16u,
+                               1u, 0u, 128u, 0u, s_fx_lane_e01);
+    ph_fx_agu_burst(1);
+    (void)cgracc_target_dcache_sync(CGRA_TARGET_BASE);
+}
+
+/* 两级之间的旋转因子用 Q15 整数表（cos/sin*32768），中间级不再经过 double：
+ * 复数乘 32-bit 安全（|z|≤~12k，乘 32768 → ~4e8，差 ≤8e8 < 2^31），
+ * 每 k0 组按最高位做 2 的幂 BFP 平移（目标幅值 ~4096..8191）后送第二级。 */
+static int32_t s_fx_w64r[64], s_fx_w64i[64];
+static int32_t s_fx_shift[8];
+static int     s_fx_w64_ready;
+
+static void ph_fx_w64_init(void)
+{
+    int k;
+    if (s_fx_w64_ready) return;
+    for (k = 0; k < 32; k++) {
+        double si, co;
+        wl_sin_cos(-2.0 * WL_PI * (double)k / 64.0, &si, &co);
+        s_fx_w64r[k] = (int32_t)(co >= 0.0 ? co * 32768.0 + 0.5 : co * 32768.0 - 0.5);
+        s_fx_w64i[k] = (int32_t)(si >= 0.0 ? si * 32768.0 + 0.5 : si * 32768.0 - 0.5);
+        s_fx_w64r[k + 32] = -s_fx_w64r[k];
+        s_fx_w64i[k + 32] = -s_fx_w64i[k];
+    }
+    s_fx_w64_ready = 1;
+}
+
+#define WL_AI static inline __attribute__((always_inline))
+WL_AI int32_t ph_fx_rd(double v)
+{
+    return (int32_t)(v >= 0.0 ? v + 0.5 : v - 0.5);
+}
+WL_AI int32_t ph_fx_lshift(int32_t v, int sh)
+{
+    if (sh >= 0) return v << sh;
+    {
+        int k = -sh;
+        return (v + (1 << (k - 1))) >> k;
+    }
+}
+#undef WL_AI
+
+static void ph_fft64_fx(wl_ph_c *x, int inverse)
+{
+    int i, n0, n1, k0, k1;
+    double maxabs = 0.0, sc;
+
+    ph_fx_w64_init();
+    for (i = 0; i < 64; i++) {
+        double a = x[i].re >= 0.0 ? x[i].re : -x[i].re;
+        double b = x[i].im >= 0.0 ? x[i].im : -x[i].im;
+        if (a > maxabs) maxabs = a;
+        if (b > maxabs) maxabs = b;
+    }
+    if (maxabs <= 0.0) return;
+    sc = 8192.0 / maxabs;
+
+    /* 输入按 [word][tile] 转置写入 stage1（tile 0..7）；tile 8..15 留给
+     * stage2 输出，两段不冲突，不需要整块清零/拷贝。 */
+    for (n0 = 0; n0 < 8; n0++)
+        for (n1 = 0; n1 < 8; n1++) {
+            wl_ph_c v = x[n0 + 8 * n1];
+            s_fx_fft_blk[n1 * 16 + n0] = ph_fx_rd(v.re * sc);
+            s_fx_fft_blk[(8 + n1) * 16 + n0] =
+                ph_fx_rd((inverse ? -v.im : v.im) * sc);
+        }
+    ph_fx_fft8_run();
+
+    /* 中间级：读 stage1(tile0..7) 的 8 个 FFT8 输出，Q15 旋转 + 2^k BFP，
+     * 结果写到 tile8..15（同一缓冲、不覆盖输入）。 */
+    for (k0 = 0; k0 < 8; k0++) {
+        int32_t br[8], bi[8], mb = 0, t;
+        int bl = 0, sh;
+        for (n0 = 0; n0 < 8; n0++) {
+            int m = (n0 * k0) & 63;
+            int32_t zr = s_fx_fft_blk[k0 * 16 + n0];
+            int32_t zi = s_fx_fft_blk[(8 + k0) * 16 + n0];
+            int32_t rr, ii, ar, ai;
+            rr = (zr * s_fx_w64r[m] - zi * s_fx_w64i[m] + 16384) >> 15;
+            ii = (zr * s_fx_w64i[m] + zi * s_fx_w64r[m] + 16384) >> 15;
+            br[n0] = rr; bi[n0] = ii;
+            ar = rr >= 0 ? rr : -rr;
+            ai = ii >= 0 ? ii : -ii;
+            if (ar > mb) mb = ar;
+            if (ai > mb) mb = ai;
+        }
+        t = mb;
+        while (t > 0) { t >>= 1; bl++; }
+        sh = (bl > 0) ? (13 - bl) : 0;
+        s_fx_shift[k0] = sh;
+        for (n0 = 0; n0 < 8; n0++) {
+            s_fx_fft_blk[n0 * 16 + (8 + k0)] = ph_fx_lshift(br[n0], sh);
+            s_fx_fft_blk[(8 + n0) * 16 + (8 + k0)] = ph_fx_lshift(bi[n0], sh);
+        }
+    }
+    ph_fx_fft8_run();
+
+    for (k0 = 0; k0 < 8; k0++) {
+        int sh = s_fx_shift[k0];
+        double p2 = (sh >= 0) ? (double)(1 << sh) : 1.0 / (double)(1 << (-sh));
+        double g = (inverse ? 1.0 : 64.0) / (sc * p2);
+        for (k1 = 0; k1 < 8; k1++) {
+            wl_ph_c z;
+            z.re = (double)s_fx_fft_blk[k1 * 16 + (8 + k0)] * g;
+            z.im = (double)s_fx_fft_blk[(8 + k1) * 16 + (8 + k0)] * g;
+            if (inverse) z.im = -z.im;
+            x[k0 + 8 * k1] = z;
+        }
+    }
+}
+#endif /* WL_CGRA_TILED && WL_PHY_FX_FFT */
+
 /* 前 n_sc 个 SC 的单抽头均衡：host 循环逐 SC 调标量块核。 */
 static void ph_cgra_mmse_eq(wl_ph_c *out, const wl_ph_c *y, const wl_ph_c *h,
                             int n_sc, double sigma2)
@@ -190,8 +352,14 @@ void wl_phy_fft(wl_ph_c *x, int n, int inverse)
 {
     int i, j, len, half, k;
 
+#if defined(WL_CGRA_TILED) && defined(WL_PHY_FX_FFT)
+    if (n == 64) {
+        ph_fft64_fx(x, inverse);
+        return;
+    }
+#endif
 #if WL_CGRA_LEAF
-    /* 块核形状固定 4096 点；小带宽工作点（其它点数）保留浮点参考路径。 */
+    /* 块核形状固定 4096 点；小带宽工作点保留浮点参考路径。 */
     if (n == WL_PHY_MAX_FFT) {
         ph_cgra_fft(x, inverse);
         return;

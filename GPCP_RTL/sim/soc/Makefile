@@ -1259,6 +1259,7 @@ run-wlbench-cgra-tiled-smoke: run-wlbench-ldpc-layers
 	python3 $(ROOT)/tools/checks/check_wlbench_cgra_chain.py \
 	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_tiled_dump.txt \
 	    --golden $(WCC_CHAIN_GOLDEN) \
+	    --fx-phy \
 	    --max-cycles $(WCC_CHAIN_MAX_CYCLES) \
 	    --json $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_tiled_check.json
 	@echo "--- CGRA 利用率（tiled 阵列）---"
