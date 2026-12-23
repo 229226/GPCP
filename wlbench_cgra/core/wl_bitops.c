@@ -48,11 +48,14 @@ int wl_rm_select_blk(const uint8_t *d, int n_cb, int e_len, uint8_t *e, int rv)
     j = 0;
     k = 0;
     guard = 4 * n_cb + 4;
-    while (k < e_len && guard-- > 0) {
-        int idx = (j + j0) % n_cb;
-        if (d[idx] != WL_RM_NULL)
-            e[k++] = d[idx];
-        j++;
+    {
+        int idx = j0;                 /* idx=(j+j0)%n_cb，用增量回绕代替取模除法 */
+        while (k < e_len && guard-- > 0) {
+            if (d[idx] != WL_RM_NULL)
+                e[k++] = d[idx];
+            j++;
+            if (++idx >= n_cb) idx = 0;
+        }
     }
     return (k == e_len) ? 0 : -2;
 }
@@ -73,19 +76,22 @@ int wl_rm_combine_blk(const int32_t *e, int e_len, int32_t *acc, int n_cb,
     j = 0;
     k = 0;
     guard = 4 * n_cb + 4;
-    while (k < e_len && guard-- > 0) {
-        int idx = (j + j0) % n_cb;
-        int is_null_here = (is_null ? (is_null[idx] != 0) : 0);
-        if (!is_null_here) {
-            int32_t v = acc[idx] + e[k];
-            if (v > WL_BITOPS_LLR_MAX)
-                v = WL_BITOPS_LLR_MAX;
-            if (v < -WL_BITOPS_LLR_MAX)
-                v = -WL_BITOPS_LLR_MAX;
-            acc[idx] = v;
-            k++;
+    {
+        int idx = j0;
+        while (k < e_len && guard-- > 0) {
+            int is_null_here = (is_null ? (is_null[idx] != 0) : 0);
+            if (!is_null_here) {
+                int32_t v = acc[idx] + e[k];
+                if (v > WL_BITOPS_LLR_MAX)
+                    v = WL_BITOPS_LLR_MAX;
+                if (v < -WL_BITOPS_LLR_MAX)
+                    v = -WL_BITOPS_LLR_MAX;
+                acc[idx] = v;
+                k++;
+            }
+            j++;
+            if (++idx >= n_cb) idx = 0;
         }
-        j++;
     }
     return (k == e_len) ? 0 : -2;
 }
@@ -139,11 +145,17 @@ int wl_scr_bits_mask_blk(uint8_t *bits, uint8_t *mask, int n, uint32_t c_init)
     x1 = WL_GOLD_X1_1600;
     x2 = wl_gold_x2_1600(c_init);
 
-    for (i = 0; i < n; i++) {
-        gold_step(&x1, &x2, &c);
-        bits[i] ^= c;
-        if (mask)
+    if (mask) {
+        for (i = 0; i < n; i++) {
+            gold_step(&x1, &x2, &c);
+            bits[i] ^= c;
             mask[i] = c;
+        }
+    } else {
+        for (i = 0; i < n; i++) {
+            gold_step(&x1, &x2, &c);
+            bits[i] ^= c;
+        }
     }
     return 0;
 }
@@ -179,54 +191,16 @@ int wl_scr_llr_mask_blk(int16_t *llr, const uint8_t *mask, int n)
     int i;
     if (!llr || !mask || n < 0)
         return -1;
-#if defined(WL_CGRA_TILED)
-    {
-        /* tiled 切片核：每次调用 16 个 tile 各算 16 个元素（256 元素/调用），
-         * 每 tile 的切片 = 18 字（16 个 LLR + 1 个 16 位掩码 + 1 字补齐，偶
-         * 字对齐才能走 DMA）。元素语义与下面主机循环逐位一致。 */
-        static int32_t blk[16 * 18] __attribute__((aligned(8)));
-        int base = 0;
-        while (base < n) {
-            int t, j;
-            for (t = 0; t < 16; t++) {
-                int32_t *p = blk + t * 18;
-                uint32_t mb = 0;
-                int off = base + t * 16;
-                for (j = 0; j < 16; j++) {
-                    int idx = off + j;
-                    if (idx < n) {
-                        p[j] = (int32_t)llr[idx];
-                        if (mask[idx])
-                            mb |= (uint32_t)1u << j;
-                    } else {
-                        p[j] = 0;
-                    }
-                }
-                p[16] = (int32_t)mb;
-                p[17] = 0;
-            }
-            wl_tslice_scrllr16(blk);
-            for (t = 0; t < 16; t++) {
-                int off = base + t * 16;
-                for (j = 0; j < 16; j++)
-                    if (off + j < n)
-                        llr[off + j] = (int16_t)blk[t * 18 + j];
-            }
-            base += 16 * 16;
-        }
-    }
-    return 0;
-#else
+    /* tiled 路径原先走 16-tile 切片核 wl_tslice_scrllr16（256 元素/次），但
+     * 该核只做"按 mask 位翻转 int16 符号"，打包/搬运/run 开销远超计算本身；
+     * 解扰是逐元素 1-2 op 的运算，留在 CPU 无分支执行更快（数值逐位一致）。 */
     for (i = 0; i < n; i++) {
-        if (mask[i]) {
-            if (llr[i] == (int16_t)-32768)
-                llr[i] = 32767;
-            else
-                llr[i] = (int16_t)-llr[i];
-        }
+        int32_t x = (int32_t)llr[i];
+        int32_t nx = -x - (int32_t)((x + 32768) == 0);
+        int32_t m = -(int32_t)(mask[i] != 0);
+        llr[i] = (int16_t)(x ^ ((x ^ nx) & m));
     }
     return 0;
-#endif
 }
 
 int wl_rm_combine_i16_blk(const int16_t *e, int e_len, int32_t *acc, int n_cb,
@@ -243,19 +217,22 @@ int wl_rm_combine_i16_blk(const int16_t *e, int e_len, int32_t *acc, int n_cb,
     j = 0;
     k = 0;
     guard = 4 * n_cb + 4;
-    while (k < e_len && guard-- > 0) {
-        int idx = (j + j0) % n_cb;
-        int is_null_here = (is_null ? (is_null[idx] != 0) : 0);
-        if (!is_null_here) {
-            int32_t v = acc[idx] + (int32_t)e[k];
-            if (v > WL_BITOPS_LLR_MAX)
-                v = WL_BITOPS_LLR_MAX;
-            if (v < -WL_BITOPS_LLR_MAX)
-                v = -WL_BITOPS_LLR_MAX;
-            acc[idx] = v;
-            k++;
+    {
+        int idx = j0;
+        while (k < e_len && guard-- > 0) {
+            int is_null_here = (is_null ? (is_null[idx] != 0) : 0);
+            if (!is_null_here) {
+                int32_t v = acc[idx] + (int32_t)e[k];
+                if (v > WL_BITOPS_LLR_MAX)
+                    v = WL_BITOPS_LLR_MAX;
+                if (v < -WL_BITOPS_LLR_MAX)
+                    v = -WL_BITOPS_LLR_MAX;
+                acc[idx] = v;
+                k++;
+            }
+            j++;
+            if (++idx >= n_cb) idx = 0;
         }
-        j++;
     }
     return (k == e_len) ? 0 : -2;
 }

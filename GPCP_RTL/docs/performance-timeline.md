@@ -1610,3 +1610,35 @@ NMSE Δ28 mdB、SNR Δ8 mdB（容差 100/200/100）。
 契约 27 内核 PASS、stub_err/sat=0；tiled-ops PASS（740,882 拍）；
 tiled-phy-ops PASS（rx_ok=1，FFT8→64pt rel_rms 1184 ppm，FIR8 68 ppm，
 12,132,398 拍）。RTL 未改，LDPC 主指标仍 51,738 拍 / 552.74 MHz / 93.60 µs。
+
+
+## 2026-12-23 续 8：基带 DUT 侧实现优化（解扰/CRC/速率匹配/映射/LDPC unpack/AGU 复用）
+
+用户明确区分口径后，本轮只动真实基带/LDPC 运算（唯一的例外是删除 p->enc
+调试快照，单独标注为仿真加速，不计入基带改进）。
+
+| 改动 | 位置 | 说明 | 收益（拍） |
+|---|---|---|---|
+| RX 解扰改 CPU 无分支 | `wl_bitops.c::wl_scr_llr_mask_blk` | tiled 路径原走 16-tile 切片核（256 元素/调用，打包+gather/run/scatter+解包）；解扰只是 int16 按 mask 取反，改 CPU 无分支（`x ^ ((x^nx)&m)`，-32768→32767 保持） | ~-60k（wl_scr_llr_mask_blk 33.6k+wl_tslice_scrllr16 16.1k+搬运） |
+| LLR 缓冲清零/合并 | `wl_phy.c::ph_cb_rx` | 4160 字清零改 8B 对齐 64-bit 展开写（write-through store 减半）；`PUNCT+(j%TX)` 改增量回绕（去 864 次整数除） | -19k（38.1k→18.9k） |
+| TX 速率匹配去中间拷贝 | `wl_phy.c::ph_cb_tx` | 删除 `s_rm_d[4000]` 逐位拷贝，直接读 `p->cw_cb+PUNCT`（0/1 且 != WL_RM_NULL）；`wl_rm_select_blk` 去 `%` 增量索引 | t[5] 41.1k→11.5k（-29.6k） |
+| CRC24A/B 字节表 | `wl_phy.c::ph_crc_bits_cpu` | 位串行改 8-bit 表：`s'=((s<<8)&0xFFFFFF)^T0[(s>>16)&0xFF]^Tin[byte]`（T0/Tin 为编译期常量表；32-bit 对齐补零+3 零字节语义不变，随机 300 组×15 长度逐位验证） | 42.3k→30.6k（-11.7k） |
+| QAM 映射 LUT 内联 | `wl_phy.c::wl_phy_map` | tiled 链不再逐符号调 CGRA 叶核 + double 中转；直接内联同一 Q15 表、同式 `(double)q15*2^-15`（逐位一致） | [8] 27.4k→20.9k（-6.4k） |
+| LDPC 编码 unpack 展开 | `wl_ldpc.c::ldpc_encode_z80` | 52×80 bit 输出按 8-bit 组展开写（每 8 bit 一次 shift + 8 次取位），替代逐 bit 循环 | 54.4k→约 40k（-14k） |
+| FFT8 AGU 配置复用 | `wl_phy.c::ph_fx_fft8_run` | 29 次 FFT 的形状/lane 表完全相同且连续执行（无其它 AGU 使用者）；改为每条链路首次 `gather_setup`，之后仅发 0x0400 命令；进 ph_cb_rx（LDPC 会重配 AGU）时失效 | [2]+[9] 合计约 -20k |
+| （非基带）删除 p->enc 调试快照 | `wl_phy.c` | 4160 B/码块逐位拷贝无任何运行时消费者、不在结果契约；仅保留给调试的旧字段不再填充 | -25.4k（**仿真/调试加速，不计入基带改进**） |
+
+**结果（1 PRB smoke）**：2,535,572 → **2,340,057 拍（-195,515 / -7.7%）**；
+profile total 2,338,140（init 1,031,347 / run 1,297,985 / pack 8,808）。
+分段： [0] 183,360→109,423、[2] 245,481→235,543、[9] 206,244→196,096、
+[6] 192,564→99,705、[8] 27,367→20,923、[7] 6,462→5,099；[1]/[3]/[4]/未入
+基本不变（台架项未动）。**其中基带 DUT 约 -170k，仿真/调试加速 -25.4k。**
+按上一轮口径估算，净基带 PHY 数据面约 0.81M → **约 0.64M 拍**；bench 总量
+2.34M 仍包含 init 1.03M、信道仿真约 0.34M、MAC/链路自适应约 0.29M 等非
+基带项。
+
+**回归**：tiled smoke 296/296（EVM/NMSE/SNR Δ7/28/8 mdB，raw/post BER 一致）、
+layers 42/42 + 1/2/1 迭代全 0 diff、契约 27 内核 PASS、stub_err/sat=0
+（array_runs 275，解扰切片核不再调用）；tiled-ops PASS（740,882 拍）；
+tiled-phy-ops PASS（rx_ok=1，FFT8→64pt 1184 ppm，FIR8 68 ppm，11,895,217 拍）。
+RTL 未改，LDPC 主指标 51,738 拍 / 552.74 MHz / 93.60 µs 不变。

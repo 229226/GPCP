@@ -376,10 +376,38 @@ static void ldpc_encode_z80(const uint8_t *info, uint8_t *cw)
         uint64_t lo = blk[c].lo;
         uint64_t hi = blk[c].hi & 0xFFFFu;
         uint8_t *d = cw + c * ZC;
-        for (i = 0; i < 64; i++)
-            d[i] = (uint8_t)((lo >> i) & 1u);
-        for (i = 64; i < ZC; i++)
-            d[i] = (uint8_t)((hi >> (i - 64)) & 1u);
+        /* 8 bit 一组展开写（逐 bit 循环的 1/3 指令量）：bit k 写 d[i+k]，
+         * 每个 8-bit 值只做一次 shift，再逐字节取位。 */
+        for (i = 0; i < 64; i += 8) {
+            uint32_t b = (uint32_t)((lo >> i) & 0xFFu);
+            d[i + 0] = (uint8_t)((b >> 0) & 1u);
+            d[i + 1] = (uint8_t)((b >> 1) & 1u);
+            d[i + 2] = (uint8_t)((b >> 2) & 1u);
+            d[i + 3] = (uint8_t)((b >> 3) & 1u);
+            d[i + 4] = (uint8_t)((b >> 4) & 1u);
+            d[i + 5] = (uint8_t)((b >> 5) & 1u);
+            d[i + 6] = (uint8_t)((b >> 6) & 1u);
+            d[i + 7] = (uint8_t)((b >> 7) & 1u);
+        }
+        {
+            uint32_t b = (uint32_t)(hi & 0xFFFFu);
+            d[64] = (uint8_t)((b >> 0) & 1u);
+            d[65] = (uint8_t)((b >> 1) & 1u);
+            d[66] = (uint8_t)((b >> 2) & 1u);
+            d[67] = (uint8_t)((b >> 3) & 1u);
+            d[68] = (uint8_t)((b >> 4) & 1u);
+            d[69] = (uint8_t)((b >> 5) & 1u);
+            d[70] = (uint8_t)((b >> 6) & 1u);
+            d[71] = (uint8_t)((b >> 7) & 1u);
+            d[72] = (uint8_t)((b >> 8) & 1u);
+            d[73] = (uint8_t)((b >> 9) & 1u);
+            d[74] = (uint8_t)((b >> 10) & 1u);
+            d[75] = (uint8_t)((b >> 11) & 1u);
+            d[76] = (uint8_t)((b >> 12) & 1u);
+            d[77] = (uint8_t)((b >> 13) & 1u);
+            d[78] = (uint8_t)((b >> 14) & 1u);
+            d[79] = (uint8_t)((b >> 15) & 1u);
+        }
     }
 #ifdef WL_PROFILE
     g_wl_prof_enc[3] += ldpc_rdcycle() - _pt;

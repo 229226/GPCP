@@ -24,9 +24,6 @@
 #define WL_SCR_Q    0u
 #define WL_SCR_NID  1u
 
-/* 速率匹配的环形缓冲镜像（文件级 static：避免大栈，见文件头约束） */
-static uint8_t s_rm_d[WL_LDPC_TX_HOST];
-
 #if WL_CGRA_LEAF
 /* WL_CGRA_LEAF=1：热点改调 cgracc 可下沉的固定形状块核（C-BLK@1）。
  * 块核参数为 double/标量、数组索引全为编译期常量；host 侧以 double 交换区
@@ -175,6 +172,10 @@ static int32_t s_fx_fft_blk[256] __attribute__((aligned(8)));
  * （2 tile/beat），目标 SPAD = t*128 + l。相比逐 tile DMA（~17k 拍/调用）
  * 与逐元素 AGU，burst 把 AXI 事务数压到 1/4。 */
 static uint64_t s_fx_lane_e01[16];
+/* 所有 FFT8 run 的形状/基址/lane 表完全相同（s_fx_fft_blk 固定），一条链路
+ * 内 29 次 FFT 连续执行、中间没有其它 AGU 使用者：AGU 只需首次装载一次，
+ * 之后仅发 0x0400 命令。LDPC 译码会改 AGU 配置，进 ph_cb_rx 时失效。 */
+static int s_fx_fft_agu_valid;
 static void ph_fx_agu_burst(int dir)
 {
     volatile uint64_t *ctrl = (volatile uint64_t *)(uintptr_t)(CGRA_TARGET_BASE + 0x0400u);
@@ -199,12 +200,13 @@ static void ph_fx_fft8_run(void)
             s_fx_lane_e01[l] = ((uint64_t)e1 << 32) | (uint64_t)e0;
         }
     }
-    cgracc_target_gather_setup(CGRA_TARGET_BASE, base, 16u, 16u,
-                               1u, 0u, 128u, 0u, s_fx_lane_e01);
+    if (!s_fx_fft_agu_valid) {
+        cgracc_target_gather_setup(CGRA_TARGET_BASE, base, 16u, 16u,
+                                   1u, 0u, 128u, 0u, s_fx_lane_e01);
+        s_fx_fft_agu_valid = 1;
+    }
     ph_fx_agu_burst(0);
     wl_tslice_fft8_spad();
-    cgracc_target_gather_setup(CGRA_TARGET_BASE, base, 16u, 16u,
-                               1u, 0u, 128u, 0u, s_fx_lane_e01);
     ph_fx_agu_burst(1);
     (void)cgracc_target_dcache_sync(CGRA_TARGET_BASE);
 }
@@ -697,7 +699,36 @@ void wl_phy_map(const uint8_t *bits, int nbits, int qm, wl_ph_c *out)
     int ns = nbits / qm;
     int i, j;
 
-#if WL_CGRA_LEAF
+#if defined(WL_CGRA_TILED) && defined(WL_PHY_FX_FFT)
+    /* tiled 链：QAM 映射是每 RE 两次查表，逐符号调 CGRA 叶核的编排/中转
+     * （wl_map_run_blk + double 交换区）比查表本身更贵；这里直接内联与叶核
+     * 完全相同的 Q15 表与同式 `(double)q15 * 2^-15`（逐位一致）。 */
+    if (qm == 2 || qm == 4 || qm == 6) {
+        static const int ax2[2] = { -23170, 23170 };
+        static const int ax4[4] = { -31086, -10362, 31086, 10362 };
+        static const int ax8[8] = { -35393, -25286, -5057, -15171,
+                                     25286, 35393, 15171, 5057 };
+        const int *ax = (qm == 2) ? ax2 : ((qm == 4) ? ax4 : ax8);
+        for (i = 0; i < ns; i++) {
+            const uint8_t *b = bits + i * qm;
+            int v1, v2;
+            if (qm == 2) {
+                v1 = b[0] & 1;
+                v2 = b[1] & 1;
+            } else if (qm == 4) {
+                v1 = ((b[0] & 1) << 1) | (b[1] & 1);
+                v2 = ((b[2] & 1) << 1) | (b[3] & 1);
+            } else {
+                v1 = ((b[0] & 1) << 2) | ((b[1] & 1) << 1) | (b[2] & 1);
+                v2 = ((b[3] & 1) << 2) | ((b[4] & 1) << 1) | (b[5] & 1);
+            }
+            out[i] = ph_mk((double)ax[v1] * 3.0517578125e-05,
+                           (double)ax[v2] * 3.0517578125e-05);
+        }
+        return;
+    }
+#endif
+#if WL_CGRA_LEAF && !(defined(WL_CGRA_TILED) && defined(WL_PHY_FX_FFT))
     /* QPSK/16/64QAM：单符号块核（间接查表，imm[13]）按符号循环；星座电平表
      * 由 wl_map_table_init 预置、主机桩上传。256QAM 无对应叶核，走下面参考路径。 */
     if (qm == 2 || qm == 4 || qm == 6) {
@@ -797,42 +828,188 @@ extern uint32_t crc24b_step(uint32_t crc, uint32_t word);
 extern uint32_t crc24b_tail(uint32_t crc);
 
 #if defined(WL_CGRA_TILED)
-/* tiled 路径：CRC 是逐字串行的 24-bit LFSR，每个 32-bit step 下沉 CGRA 都要
- * 16 tile replicate 上传/下载/run（实测 ~4k 拍/step）；739 位一包要 25 个
- * step ≈ 10 万拍。规则：串行小状态控制留在 CPU，阵列只跑数据并行核。
- * 这里用与 crc24_step/tail 逐位等价的 LSB-first 位串行形式（poly 同
- * wl_crc.c；末字补零到 32 位再补 24 个零），无浮点/无表。 */
-static uint32_t ph_crc_bits_cpu(const uint8_t *bits, int n, uint32_t poly)
+/* tiled 路径：CRC 是串行 24-bit LFSR。规则：串行小状态控制留在 CPU，阵列只跑
+ * 数据并行核；这里用与 crc24_step/tail 逐位等价的 LSB-first 位串行形式
+ * （poly 同 wl_crc.c；末字补零到 32 位再补 24 个零）。
+ *
+ * 位串行版每 bit 一次移位/异或（实测 42k 拍全链）；改为 8-bit 字节表：
+ *   s' = ((s<<8) & 0xFFFFFF) ^ T0[(s>>16)&0xFF] ^ Tin[byte]
+ * 其中 T0[x] = 8 步零输入递推自 x<<16，Tin[b] = 8 步输入 b（bit0 先）。
+ * 尾块仍补零到 32-bit 边界，末尾 3 个零字节（24 位）。与旧实现逐位一致
+ * （随机 300 组×15 种长度验证）。 */
+static const uint32_t s_crc_t0[2][256] = {
+    {
+        0x000000u, 0x864CFBu, 0x8AD50Du, 0x0C99F6u, 0x93E6E1u, 0x15AA1Au, 0x1933ECu, 0x9F7F17u,
+        0xA18139u, 0x27CDC2u, 0x2B5434u, 0xAD18CFu, 0x3267D8u, 0xB42B23u, 0xB8B2D5u, 0x3EFE2Eu,
+        0xC54E89u, 0x430272u, 0x4F9B84u, 0xC9D77Fu, 0x56A868u, 0xD0E493u, 0xDC7D65u, 0x5A319Eu,
+        0x64CFB0u, 0xE2834Bu, 0xEE1ABDu, 0x685646u, 0xF72951u, 0x7165AAu, 0x7DFC5Cu, 0xFBB0A7u,
+        0x0CD1E9u, 0x8A9D12u, 0x8604E4u, 0x00481Fu, 0x9F3708u, 0x197BF3u, 0x15E205u, 0x93AEFEu,
+        0xAD50D0u, 0x2B1C2Bu, 0x2785DDu, 0xA1C926u, 0x3EB631u, 0xB8FACAu, 0xB4633Cu, 0x322FC7u,
+        0xC99F60u, 0x4FD39Bu, 0x434A6Du, 0xC50696u, 0x5A7981u, 0xDC357Au, 0xD0AC8Cu, 0x56E077u,
+        0x681E59u, 0xEE52A2u, 0xE2CB54u, 0x6487AFu, 0xFBF8B8u, 0x7DB443u, 0x712DB5u, 0xF7614Eu,
+        0x19A3D2u, 0x9FEF29u, 0x9376DFu, 0x153A24u, 0x8A4533u, 0x0C09C8u, 0x00903Eu, 0x86DCC5u,
+        0xB822EBu, 0x3E6E10u, 0x32F7E6u, 0xB4BB1Du, 0x2BC40Au, 0xAD88F1u, 0xA11107u, 0x275DFCu,
+        0xDCED5Bu, 0x5AA1A0u, 0x563856u, 0xD074ADu, 0x4F0BBAu, 0xC94741u, 0xC5DEB7u, 0x43924Cu,
+        0x7D6C62u, 0xFB2099u, 0xF7B96Fu, 0x71F594u, 0xEE8A83u, 0x68C678u, 0x645F8Eu, 0xE21375u,
+        0x15723Bu, 0x933EC0u, 0x9FA736u, 0x19EBCDu, 0x8694DAu, 0x00D821u, 0x0C41D7u, 0x8A0D2Cu,
+        0xB4F302u, 0x32BFF9u, 0x3E260Fu, 0xB86AF4u, 0x2715E3u, 0xA15918u, 0xADC0EEu, 0x2B8C15u,
+        0xD03CB2u, 0x567049u, 0x5AE9BFu, 0xDCA544u, 0x43DA53u, 0xC596A8u, 0xC90F5Eu, 0x4F43A5u,
+        0x71BD8Bu, 0xF7F170u, 0xFB6886u, 0x7D247Du, 0xE25B6Au, 0x641791u, 0x688E67u, 0xEEC29Cu,
+        0x3347A4u, 0xB50B5Fu, 0xB992A9u, 0x3FDE52u, 0xA0A145u, 0x26EDBEu, 0x2A7448u, 0xAC38B3u,
+        0x92C69Du, 0x148A66u, 0x181390u, 0x9E5F6Bu, 0x01207Cu, 0x876C87u, 0x8BF571u, 0x0DB98Au,
+        0xF6092Du, 0x7045D6u, 0x7CDC20u, 0xFA90DBu, 0x65EFCCu, 0xE3A337u, 0xEF3AC1u, 0x69763Au,
+        0x578814u, 0xD1C4EFu, 0xDD5D19u, 0x5B11E2u, 0xC46EF5u, 0x42220Eu, 0x4EBBF8u, 0xC8F703u,
+        0x3F964Du, 0xB9DAB6u, 0xB54340u, 0x330FBBu, 0xAC70ACu, 0x2A3C57u, 0x26A5A1u, 0xA0E95Au,
+        0x9E1774u, 0x185B8Fu, 0x14C279u, 0x928E82u, 0x0DF195u, 0x8BBD6Eu, 0x872498u, 0x016863u,
+        0xFAD8C4u, 0x7C943Fu, 0x700DC9u, 0xF64132u, 0x693E25u, 0xEF72DEu, 0xE3EB28u, 0x65A7D3u,
+        0x5B59FDu, 0xDD1506u, 0xD18CF0u, 0x57C00Bu, 0xC8BF1Cu, 0x4EF3E7u, 0x426A11u, 0xC426EAu,
+        0x2AE476u, 0xACA88Du, 0xA0317Bu, 0x267D80u, 0xB90297u, 0x3F4E6Cu, 0x33D79Au, 0xB59B61u,
+        0x8B654Fu, 0x0D29B4u, 0x01B042u, 0x87FCB9u, 0x1883AEu, 0x9ECF55u, 0x9256A3u, 0x141A58u,
+        0xEFAAFFu, 0x69E604u, 0x657FF2u, 0xE33309u, 0x7C4C1Eu, 0xFA00E5u, 0xF69913u, 0x70D5E8u,
+        0x4E2BC6u, 0xC8673Du, 0xC4FECBu, 0x42B230u, 0xDDCD27u, 0x5B81DCu, 0x57182Au, 0xD154D1u,
+        0x26359Fu, 0xA07964u, 0xACE092u, 0x2AAC69u, 0xB5D37Eu, 0x339F85u, 0x3F0673u, 0xB94A88u,
+        0x87B4A6u, 0x01F85Du, 0x0D61ABu, 0x8B2D50u, 0x145247u, 0x921EBCu, 0x9E874Au, 0x18CBB1u,
+        0xE37B16u, 0x6537EDu, 0x69AE1Bu, 0xEFE2E0u, 0x709DF7u, 0xF6D10Cu, 0xFA48FAu, 0x7C0401u,
+        0x42FA2Fu, 0xC4B6D4u, 0xC82F22u, 0x4E63D9u, 0xD11CCEu, 0x575035u, 0x5BC9C3u, 0xDD8538u,
+    },
+    {
+        0x000000u, 0x800063u, 0x8000A5u, 0x0000C6u, 0x800129u, 0x00014Au, 0x00018Cu, 0x8001EFu,
+        0x800231u, 0x000252u, 0x000294u, 0x8002F7u, 0x000318u, 0x80037Bu, 0x8003BDu, 0x0003DEu,
+        0x800401u, 0x000462u, 0x0004A4u, 0x8004C7u, 0x000528u, 0x80054Bu, 0x80058Du, 0x0005EEu,
+        0x000630u, 0x800653u, 0x800695u, 0x0006F6u, 0x800719u, 0x00077Au, 0x0007BCu, 0x8007DFu,
+        0x800861u, 0x000802u, 0x0008C4u, 0x8008A7u, 0x000948u, 0x80092Bu, 0x8009EDu, 0x00098Eu,
+        0x000A50u, 0x800A33u, 0x800AF5u, 0x000A96u, 0x800B79u, 0x000B1Au, 0x000BDCu, 0x800BBFu,
+        0x000C60u, 0x800C03u, 0x800CC5u, 0x000CA6u, 0x800D49u, 0x000D2Au, 0x000DECu, 0x800D8Fu,
+        0x800E51u, 0x000E32u, 0x000EF4u, 0x800E97u, 0x000F78u, 0x800F1Bu, 0x800FDDu, 0x000FBEu,
+        0x8010A1u, 0x0010C2u, 0x001004u, 0x801067u, 0x001188u, 0x8011EBu, 0x80112Du, 0x00114Eu,
+        0x001290u, 0x8012F3u, 0x801235u, 0x001256u, 0x8013B9u, 0x0013DAu, 0x00131Cu, 0x80137Fu,
+        0x0014A0u, 0x8014C3u, 0x801405u, 0x001466u, 0x801589u, 0x0015EAu, 0x00152Cu, 0x80154Fu,
+        0x801691u, 0x0016F2u, 0x001634u, 0x801657u, 0x0017B8u, 0x8017DBu, 0x80171Du, 0x00177Eu,
+        0x0018C0u, 0x8018A3u, 0x801865u, 0x001806u, 0x8019E9u, 0x00198Au, 0x00194Cu, 0x80192Fu,
+        0x801AF1u, 0x001A92u, 0x001A54u, 0x801A37u, 0x001BD8u, 0x801BBBu, 0x801B7Du, 0x001B1Eu,
+        0x801CC1u, 0x001CA2u, 0x001C64u, 0x801C07u, 0x001DE8u, 0x801D8Bu, 0x801D4Du, 0x001D2Eu,
+        0x001EF0u, 0x801E93u, 0x801E55u, 0x001E36u, 0x801FD9u, 0x001FBAu, 0x001F7Cu, 0x801F1Fu,
+        0x802121u, 0x002142u, 0x002184u, 0x8021E7u, 0x002008u, 0x80206Bu, 0x8020ADu, 0x0020CEu,
+        0x002310u, 0x802373u, 0x8023B5u, 0x0023D6u, 0x802239u, 0x00225Au, 0x00229Cu, 0x8022FFu,
+        0x002520u, 0x802543u, 0x802585u, 0x0025E6u, 0x802409u, 0x00246Au, 0x0024ACu, 0x8024CFu,
+        0x802711u, 0x002772u, 0x0027B4u, 0x8027D7u, 0x002638u, 0x80265Bu, 0x80269Du, 0x0026FEu,
+        0x002940u, 0x802923u, 0x8029E5u, 0x002986u, 0x802869u, 0x00280Au, 0x0028CCu, 0x8028AFu,
+        0x802B71u, 0x002B12u, 0x002BD4u, 0x802BB7u, 0x002A58u, 0x802A3Bu, 0x802AFDu, 0x002A9Eu,
+        0x802D41u, 0x002D22u, 0x002DE4u, 0x802D87u, 0x002C68u, 0x802C0Bu, 0x802CCDu, 0x002CAEu,
+        0x002F70u, 0x802F13u, 0x802FD5u, 0x002FB6u, 0x802E59u, 0x002E3Au, 0x002EFCu, 0x802E9Fu,
+        0x003180u, 0x8031E3u, 0x803125u, 0x003146u, 0x8030A9u, 0x0030CAu, 0x00300Cu, 0x80306Fu,
+        0x8033B1u, 0x0033D2u, 0x003314u, 0x803377u, 0x003298u, 0x8032FBu, 0x80323Du, 0x00325Eu,
+        0x803581u, 0x0035E2u, 0x003524u, 0x803547u, 0x0034A8u, 0x8034CBu, 0x80340Du, 0x00346Eu,
+        0x0037B0u, 0x8037D3u, 0x803715u, 0x003776u, 0x803699u, 0x0036FAu, 0x00363Cu, 0x80365Fu,
+        0x8039E1u, 0x003982u, 0x003944u, 0x803927u, 0x0038C8u, 0x8038ABu, 0x80386Du, 0x00380Eu,
+        0x003BD0u, 0x803BB3u, 0x803B75u, 0x003B16u, 0x803AF9u, 0x003A9Au, 0x003A5Cu, 0x803A3Fu,
+        0x003DE0u, 0x803D83u, 0x803D45u, 0x003D26u, 0x803CC9u, 0x003CAAu, 0x003C6Cu, 0x803C0Fu,
+        0x803FD1u, 0x003FB2u, 0x003F74u, 0x803F17u, 0x003EF8u, 0x803E9Bu, 0x803E5Du, 0x003E3Eu,
+    },
+};
+static const uint32_t s_crc_tin[2][256] = {
+    {
+        0x000000u, 0x3347A4u, 0x19A3D2u, 0x2AE476u, 0x0CD1E9u, 0x3F964Du, 0x15723Bu, 0x26359Fu,
+        0xC54E89u, 0xF6092Du, 0xDCED5Bu, 0xEFAAFFu, 0xC99F60u, 0xFAD8C4u, 0xD03CB2u, 0xE37B16u,
+        0xA18139u, 0x92C69Du, 0xB822EBu, 0x8B654Fu, 0xAD50D0u, 0x9E1774u, 0xB4F302u, 0x87B4A6u,
+        0x64CFB0u, 0x578814u, 0x7D6C62u, 0x4E2BC6u, 0x681E59u, 0x5B59FDu, 0x71BD8Bu, 0x42FA2Fu,
+        0x93E6E1u, 0xA0A145u, 0x8A4533u, 0xB90297u, 0x9F3708u, 0xAC70ACu, 0x8694DAu, 0xB5D37Eu,
+        0x56A868u, 0x65EFCCu, 0x4F0BBAu, 0x7C4C1Eu, 0x5A7981u, 0x693E25u, 0x43DA53u, 0x709DF7u,
+        0x3267D8u, 0x01207Cu, 0x2BC40Au, 0x1883AEu, 0x3EB631u, 0x0DF195u, 0x2715E3u, 0x145247u,
+        0xF72951u, 0xC46EF5u, 0xEE8A83u, 0xDDCD27u, 0xFBF8B8u, 0xC8BF1Cu, 0xE25B6Au, 0xD11CCEu,
+        0x8AD50Du, 0xB992A9u, 0x9376DFu, 0xA0317Bu, 0x8604E4u, 0xB54340u, 0x9FA736u, 0xACE092u,
+        0x4F9B84u, 0x7CDC20u, 0x563856u, 0x657FF2u, 0x434A6Du, 0x700DC9u, 0x5AE9BFu, 0x69AE1Bu,
+        0x2B5434u, 0x181390u, 0x32F7E6u, 0x01B042u, 0x2785DDu, 0x14C279u, 0x3E260Fu, 0x0D61ABu,
+        0xEE1ABDu, 0xDD5D19u, 0xF7B96Fu, 0xC4FECBu, 0xE2CB54u, 0xD18CF0u, 0xFB6886u, 0xC82F22u,
+        0x1933ECu, 0x2A7448u, 0x00903Eu, 0x33D79Au, 0x15E205u, 0x26A5A1u, 0x0C41D7u, 0x3F0673u,
+        0xDC7D65u, 0xEF3AC1u, 0xC5DEB7u, 0xF69913u, 0xD0AC8Cu, 0xE3EB28u, 0xC90F5Eu, 0xFA48FAu,
+        0xB8B2D5u, 0x8BF571u, 0xA11107u, 0x9256A3u, 0xB4633Cu, 0x872498u, 0xADC0EEu, 0x9E874Au,
+        0x7DFC5Cu, 0x4EBBF8u, 0x645F8Eu, 0x57182Au, 0x712DB5u, 0x426A11u, 0x688E67u, 0x5BC9C3u,
+        0x864CFBu, 0xB50B5Fu, 0x9FEF29u, 0xACA88Du, 0x8A9D12u, 0xB9DAB6u, 0x933EC0u, 0xA07964u,
+        0x430272u, 0x7045D6u, 0x5AA1A0u, 0x69E604u, 0x4FD39Bu, 0x7C943Fu, 0x567049u, 0x6537EDu,
+        0x27CDC2u, 0x148A66u, 0x3E6E10u, 0x0D29B4u, 0x2B1C2Bu, 0x185B8Fu, 0x32BFF9u, 0x01F85Du,
+        0xE2834Bu, 0xD1C4EFu, 0xFB2099u, 0xC8673Du, 0xEE52A2u, 0xDD1506u, 0xF7F170u, 0xC4B6D4u,
+        0x15AA1Au, 0x26EDBEu, 0x0C09C8u, 0x3F4E6Cu, 0x197BF3u, 0x2A3C57u, 0x00D821u, 0x339F85u,
+        0xD0E493u, 0xE3A337u, 0xC94741u, 0xFA00E5u, 0xDC357Au, 0xEF72DEu, 0xC596A8u, 0xF6D10Cu,
+        0xB42B23u, 0x876C87u, 0xAD88F1u, 0x9ECF55u, 0xB8FACAu, 0x8BBD6Eu, 0xA15918u, 0x921EBCu,
+        0x7165AAu, 0x42220Eu, 0x68C678u, 0x5B81DCu, 0x7DB443u, 0x4EF3E7u, 0x641791u, 0x575035u,
+        0x0C99F6u, 0x3FDE52u, 0x153A24u, 0x267D80u, 0x00481Fu, 0x330FBBu, 0x19EBCDu, 0x2AAC69u,
+        0xC9D77Fu, 0xFA90DBu, 0xD074ADu, 0xE33309u, 0xC50696u, 0xF64132u, 0xDCA544u, 0xEFE2E0u,
+        0xAD18CFu, 0x9E5F6Bu, 0xB4BB1Du, 0x87FCB9u, 0xA1C926u, 0x928E82u, 0xB86AF4u, 0x8B2D50u,
+        0x685646u, 0x5B11E2u, 0x71F594u, 0x42B230u, 0x6487AFu, 0x57C00Bu, 0x7D247Du, 0x4E63D9u,
+        0x9F7F17u, 0xAC38B3u, 0x86DCC5u, 0xB59B61u, 0x93AEFEu, 0xA0E95Au, 0x8A0D2Cu, 0xB94A88u,
+        0x5A319Eu, 0x69763Au, 0x43924Cu, 0x70D5E8u, 0x56E077u, 0x65A7D3u, 0x4F43A5u, 0x7C0401u,
+        0x3EFE2Eu, 0x0DB98Au, 0x275DFCu, 0x141A58u, 0x322FC7u, 0x016863u, 0x2B8C15u, 0x18CBB1u,
+        0xFBB0A7u, 0xC8F703u, 0xE21375u, 0xD154D1u, 0xF7614Eu, 0xC426EAu, 0xEEC29Cu, 0xDD8538u,
+    },
+    {
+        0x000000u, 0x802121u, 0x8010A1u, 0x003180u, 0x800861u, 0x002940u, 0x0018C0u, 0x8039E1u,
+        0x800401u, 0x002520u, 0x0014A0u, 0x803581u, 0x000C60u, 0x802D41u, 0x801CC1u, 0x003DE0u,
+        0x800231u, 0x002310u, 0x001290u, 0x8033B1u, 0x000A50u, 0x802B71u, 0x801AF1u, 0x003BD0u,
+        0x000630u, 0x802711u, 0x801691u, 0x0037B0u, 0x800E51u, 0x002F70u, 0x001EF0u, 0x803FD1u,
+        0x800129u, 0x002008u, 0x001188u, 0x8030A9u, 0x000948u, 0x802869u, 0x8019E9u, 0x0038C8u,
+        0x000528u, 0x802409u, 0x801589u, 0x0034A8u, 0x800D49u, 0x002C68u, 0x001DE8u, 0x803CC9u,
+        0x000318u, 0x802239u, 0x8013B9u, 0x003298u, 0x800B79u, 0x002A58u, 0x001BD8u, 0x803AF9u,
+        0x800719u, 0x002638u, 0x0017B8u, 0x803699u, 0x000F78u, 0x802E59u, 0x801FD9u, 0x003EF8u,
+        0x8000A5u, 0x002184u, 0x001004u, 0x803125u, 0x0008C4u, 0x8029E5u, 0x801865u, 0x003944u,
+        0x0004A4u, 0x802585u, 0x801405u, 0x003524u, 0x800CC5u, 0x002DE4u, 0x001C64u, 0x803D45u,
+        0x000294u, 0x8023B5u, 0x801235u, 0x003314u, 0x800AF5u, 0x002BD4u, 0x001A54u, 0x803B75u,
+        0x800695u, 0x0027B4u, 0x001634u, 0x803715u, 0x000EF4u, 0x802FD5u, 0x801E55u, 0x003F74u,
+        0x00018Cu, 0x8020ADu, 0x80112Du, 0x00300Cu, 0x8009EDu, 0x0028CCu, 0x00194Cu, 0x80386Du,
+        0x80058Du, 0x0024ACu, 0x00152Cu, 0x80340Du, 0x000DECu, 0x802CCDu, 0x801D4Du, 0x003C6Cu,
+        0x8003BDu, 0x00229Cu, 0x00131Cu, 0x80323Du, 0x000BDCu, 0x802AFDu, 0x801B7Du, 0x003A5Cu,
+        0x0007BCu, 0x80269Du, 0x80171Du, 0x00363Cu, 0x800FDDu, 0x002EFCu, 0x001F7Cu, 0x803E5Du,
+        0x800063u, 0x002142u, 0x0010C2u, 0x8031E3u, 0x000802u, 0x802923u, 0x8018A3u, 0x003982u,
+        0x000462u, 0x802543u, 0x8014C3u, 0x0035E2u, 0x800C03u, 0x002D22u, 0x001CA2u, 0x803D83u,
+        0x000252u, 0x802373u, 0x8012F3u, 0x0033D2u, 0x800A33u, 0x002B12u, 0x001A92u, 0x803BB3u,
+        0x800653u, 0x002772u, 0x0016F2u, 0x8037D3u, 0x000E32u, 0x802F13u, 0x801E93u, 0x003FB2u,
+        0x00014Au, 0x80206Bu, 0x8011EBu, 0x0030CAu, 0x80092Bu, 0x00280Au, 0x00198Au, 0x8038ABu,
+        0x80054Bu, 0x00246Au, 0x0015EAu, 0x8034CBu, 0x000D2Au, 0x802C0Bu, 0x801D8Bu, 0x003CAAu,
+        0x80037Bu, 0x00225Au, 0x0013DAu, 0x8032FBu, 0x000B1Au, 0x802A3Bu, 0x801BBBu, 0x003A9Au,
+        0x00077Au, 0x80265Bu, 0x8017DBu, 0x0036FAu, 0x800F1Bu, 0x002E3Au, 0x001FBAu, 0x803E9Bu,
+        0x0000C6u, 0x8021E7u, 0x801067u, 0x003146u, 0x8008A7u, 0x002986u, 0x001806u, 0x803927u,
+        0x8004C7u, 0x0025E6u, 0x001466u, 0x803547u, 0x000CA6u, 0x802D87u, 0x801C07u, 0x003D26u,
+        0x8002F7u, 0x0023D6u, 0x001256u, 0x803377u, 0x000A96u, 0x802BB7u, 0x801A37u, 0x003B16u,
+        0x0006F6u, 0x8027D7u, 0x801657u, 0x003776u, 0x800E97u, 0x002FB6u, 0x001E36u, 0x803F17u,
+        0x8001EFu, 0x0020CEu, 0x00114Eu, 0x80306Fu, 0x00098Eu, 0x8028AFu, 0x80192Fu, 0x00380Eu,
+        0x0005EEu, 0x8024CFu, 0x80154Fu, 0x00346Eu, 0x800D8Fu, 0x002CAEu, 0x001D2Eu, 0x803C0Fu,
+        0x0003DEu, 0x8022FFu, 0x80137Fu, 0x00325Eu, 0x800BBFu, 0x002A9Eu, 0x001B1Eu, 0x803A3Fu,
+        0x8007DFu, 0x0026FEu, 0x00177Eu, 0x80365Fu, 0x000FBEu, 0x802E9Fu, 0x801F1Fu, 0x003E3Eu,
+    },
+};
+
+static uint32_t ph_crc_bits_cpu(const uint8_t *bits, int n, int tab)
 {
+    const uint32_t *t0 = s_crc_t0[tab];
+    const uint32_t *tin = s_crc_tin[tab];
     uint32_t crc = 0;
-    int i = 0, k;
-    while (i < n) {
-        int m = n - i;
-        if (m > 32) m = 32;
-        for (k = 0; k < 32; k++) {
-            uint32_t b = (k < m) ? (bits[i + k] & 1u) : 0u;
-            uint32_t fb = ((crc >> 23) & 1u) ^ b;
-            crc = (crc << 1) & 0xFFFFFFu;
-            if (fb) crc ^= poly;
+    int total8 = ((n + 31) / 32) * 4;   /* 32-bit 对齐补零后的字节数 */
+    int i = 0, k, nb = 0;
+
+    while (nb < total8) {
+        uint32_t byte = 0;
+        for (k = 0; k < 8; k++) {
+            if (i < n)
+                byte |= (uint32_t)(bits[i] & 1u) << k;
+            i++;
         }
-        i += 32;
+        crc = (((crc << 8) & 0xFFFFFFu) ^ t0[(crc >> 16) & 0xFFu] ^
+               tin[byte & 0xFFu]);
+        nb++;
     }
-    for (k = 0; k < 24; k++) {
-        uint32_t fb = (crc >> 23) & 1u;
-        crc = (crc << 1) & 0xFFFFFFu;
-        if (fb) crc ^= poly;
-    }
+    for (k = 0; k < 3; k++)
+        crc = ((crc << 8) & 0xFFFFFFu) ^ t0[(crc >> 16) & 0xFFu];
     return crc & 0xFFFFFFu;
 }
 
 uint32_t ph_crc24(const uint8_t *bits, int n)
 {
-    return ph_crc_bits_cpu(bits, n, 0x864CFBu);
+    return ph_crc_bits_cpu(bits, n, 0);
 }
 
 uint32_t ph_crc24b(const uint8_t *bits, int n)
 {
-    return ph_crc_bits_cpu(bits, n, 0x800063u);
+    return ph_crc_bits_cpu(bits, n, 1);
 }
 #else
 uint32_t ph_crc24(const uint8_t *bits, int n)
@@ -993,7 +1170,7 @@ static int ph_cb_tx(wl_phy_ctx *p, const uint8_t *payload_bits, int bits,
                     uint8_t *out, int ecb)
 {
     uint32_t r;
-    int i, j;
+    int i;
 #ifdef WL_PROFILE
     uint64_t _pt;
 #endif
@@ -1024,9 +1201,9 @@ static int ph_cb_tx(wl_phy_ctx *p, const uint8_t *payload_bits, int bits,
 #ifdef WL_PROFILE
         _pt = wl_rdcycle();
 #endif
-        for (j = 0; j < n_cb; j++)
-            s_rm_d[j] = (uint8_t)(p->cw_cb[WL_LDPC_PUNCT_HOST + j] & 1u);
-        if (wl_rm_select_blk(s_rm_d, n_cb, ecb, out, 0) != 0)
+        /* cw_cb 打孔后的 4000 位已是 0/1，直接交给速率匹配（不再先拷到
+         * 中间镜像 s_rm_d）；语义与拷贝后 &1 相同（0/1，均 != WL_RM_NULL）。 */
+        if (wl_rm_select_blk(p->cw_cb + WL_LDPC_PUNCT_HOST, n_cb, ecb, out, 0) != 0)
             return 0;
 #ifdef WL_PROFILE
         g_wl_prof_tx[5] += wl_rdcycle() - _pt;
@@ -1044,20 +1221,48 @@ static int ph_ldpc_iter(const wl_phy_cfg *c)
 }
 
 /* 单 CB 收端：LLR 合并(含打孔位置置零) -> LDPC 译码 -> CRC24B。 */
+/* 8 字节对齐的 64-bit 清零（CVA6 D-cache write-through，每个 32-bit store 一次
+ * AXI 写；LLR 缓冲 4160 字，64-bit 写把事务数减半）。仅用于大 int32 缓冲区。 */
+typedef uint64_t __attribute__((may_alias)) ph_u64a;
+static void ph_zero_i32_fast(int32_t *q, int n)
+{
+    int i = 0;
+    while (i < n && (((uintptr_t)(q + i)) & 7u) != 0)
+        q[i++] = 0;
+    {
+        ph_u64a *w = (ph_u64a *)(void *)(q + i);
+        int m = (n - i) >> 1;
+        while (m >= 8) {
+            w[0] = 0; w[1] = 0; w[2] = 0; w[3] = 0;
+            w[4] = 0; w[5] = 0; w[6] = 0; w[7] = 0;
+            w += 8; m -= 8; i += 16;
+        }
+        while (m-- > 0) { *w++ = 0; i += 2; }
+    }
+    while (i < n)
+        q[i++] = 0;
+}
+
 static int ph_cb_rx(wl_phy_ctx *p, const wl_phy_cfg *c, wl_cb_meta *m,
                     uint8_t *info_out)
 {
     int32_t rx = 0;
     int i, j, iters, ok;
 
-    for (i = 0; i < WL_LDPC_N_HOST; i++)
-        p->llr_cb[i] = 0;
-    for (j = 0; j < m->ecb; j++) {
-        int idx = WL_LDPC_PUNCT_HOST + (j % WL_LDPC_TX_HOST);
-        int32_t v = p->llr_cb[idx] + (int32_t)p->llr[m->coded_off + j];
-        if (v > 32000) v = 32000;
-        if (v < -32000) v = -32000;
-        p->llr_cb[idx] = v;
+#if defined(WL_CGRA_TILED) && defined(WL_PHY_FX_FFT)
+    s_fx_fft_agu_valid = 0;   /* 随后的 LDPC 译码会重配 AGU */
+#endif
+
+    ph_zero_i32_fast(p->llr_cb, WL_LDPC_N_HOST);
+    {
+        int idx = WL_LDPC_PUNCT_HOST;
+        for (j = 0; j < m->ecb; j++) {
+            int32_t v = p->llr_cb[idx] + (int32_t)p->llr[m->coded_off + j];
+            if (v > 32000) v = 32000;
+            if (v < -32000) v = -32000;
+            p->llr_cb[idx] = v;
+            if (++idx >= WL_LDPC_N_HOST) idx = WL_LDPC_PUNCT_HOST;
+        }
     }
 
     iters = wl_ldpc_decode(WL_LDPC_Z_HOST, p->llr_cb, ph_ldpc_iter(c), 1,
@@ -1200,6 +1405,9 @@ int phy_run(wl_phy_ctx *p, const wl_phy_cfg *c, double snr_db,
 #ifdef WL_PROFILE
     g_wl_prof_t = wl_rdcycle();
 #endif
+#if defined(WL_CGRA_TILED) && defined(WL_PHY_FX_FFT)
+    s_fx_fft_agu_valid = 0;
+#endif
     ph_build_tables();
 
     if (rx_only) {
@@ -1314,14 +1522,8 @@ int phy_run(wl_phy_ctx *p, const wl_phy_cfg *c, double snr_db,
             if (bits > WL_LDPC_CB_INFO_MAX) bits = WL_LDPC_CB_INFO_MAX;
             if (bits < 0) bits = 0;
             ph_cb_tx(p, p->info + start, bits, p->coded + pos, ecb);
-#ifdef WL_PROFILE
-            { uint64_t _pc = wl_rdcycle();
-#endif
-            for (i = 0; i < WL_LDPC_N_HOST; i++)
-                p->enc[cb * WL_LDPC_N_HOST + i] = p->cw_cb[i];
-#ifdef WL_PROFILE
-            g_wl_prof_tx[6] += wl_rdcycle() - _pc; }
-#endif
+            /* p->enc 逐 CB 码字快照只是调试镜像（不在结果契约、无任何
+             * 运行时消费者）；保留会把 4160 字节/码块白拷一遍。 */
             m->info_bits = bits;
             m->start = start;
             m->ecb = ecb;
