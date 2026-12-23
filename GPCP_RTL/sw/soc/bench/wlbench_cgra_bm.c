@@ -120,9 +120,36 @@ int main(void)
     cfg.phy.slot = 0;
 
     /* 变体主链整链：TX -> 信道 -> RX（CRC 五个核经弱符号替换走 CGRA 桩）。 */
+#ifdef WL_PROFILE
+    {
+        uint64_t t0, t1, t2, t3;
+        extern uint64_t g_wl_prof[12];
+        extern uint64_t g_wl_prof_tx[8];
+        extern uint64_t g_wl_prof_enc[4];
+        int k;
+        uint64_t *pr = (uint64_t *)(RESULT_BASE + 384u * 4u);
+        __asm__ __volatile__("rdcycle %0" : "=r"(t0));
+        wl_state_init(&g_state, &cfg);
+        __asm__ __volatile__("rdcycle %0" : "=r"(t1));
+        for (k = 0; k < 12; k++) g_wl_prof[k] = 0;
+        for (k = 0; k < 8; k++) g_wl_prof_tx[k] = 0;
+        for (k = 0; k < 4; k++) g_wl_prof_enc[k] = 0;
+        wl_run_to_end(&g_state);
+        __asm__ __volatile__("rdcycle %0" : "=r"(t2));
+        (void)wl_result_pack(&g_state, res, WL_RESULT_WORDS);
+        __asm__ __volatile__("rdcycle %0" : "=r"(t3));
+        pr[0] = t1 - t0;       /* wl_state_init（含 12MB .bss 清零） */
+        pr[1] = t2 - t1;       /* wl_run_to_end（MAC 调度 + PHY 全链） */
+        pr[2] = t3 - t2;       /* wl_result_pack */
+        for (k = 0; k < 12; k++) pr[3 + k] = g_wl_prof[k];
+        for (k = 0; k < 8; k++) pr[15 + k] = g_wl_prof_tx[k];
+        for (k = 0; k < 4; k++) pr[23 + k] = g_wl_prof_enc[k];
+    }
+#else
     wl_state_init(&g_state, &cfg);
     wl_run_to_end(&g_state);
     (void)wl_result_pack(&g_state, res, WL_RESULT_WORDS);
+#endif
 
     /* 尾部协议（与 wlbench_bm.c:276-294 同布局，便于既有/新增 checker 复用） */
     res[WL_RESULT_WORDS + 0] = RESULT_MAGIC;

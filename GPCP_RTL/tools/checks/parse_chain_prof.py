@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""解析 tiled 整链 profile dump（wlbench_cgra_bm -DWL_PROFILE=1）。
+
+dump 为 64-bit word 序列（--nwords 220）。bench 在 32-bit 偏移 384 起写：
+  pr[0] wl_state_init（含 12MB .bss 清零）
+  pr[1] wl_run_to_end（MAC 调度 + PHY 全链）
+  pr[2] wl_result_pack
+  pr[3..14] g_wl_prof[0..11]（wl_phy.c PROF_MARK 分段，单位 cycle）
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from checklib import parse_dump  # noqa: E402
+
+LABELS = {
+    0: "TX 载荷/CRC/LDPC编码/速率匹配/加扰",
+    1: "信道构建 + h_fft",
+    2: "每符号 TX IFFT+CP+信道卷积",
+    3: "每符号 RX 噪声 + 写 grid",
+    4: "DMRS LS/CE/平滑/噪声估计",
+    5: "均衡 + 解调(LLR)",
+    6: "解扰/解速率匹配片段",
+    7: "LDPC 译码 + 逐CB CRC",
+    8: "每符号 QAM 映射/资源置换",
+    9: "每符号 RX FFT",
+    10: "CRC 校验 + 统计收尾",
+    11: "保留未用",
+}
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="tiled 整链分段 profile 解析")
+    ap.add_argument("dump")
+    ap.add_argument("--json", default="")
+    args = ap.parse_args()
+
+    st = parse_dump(args.dump)
+    words = st.get("words", [])
+    if len(words) < 220:
+        print("[FAIL] dump 64-bit words=%d 不够（需要 >=220）" % len(words))
+        return 2
+    base = 384 // 2
+    init, run, pack = words[base], words[base + 1], words[base + 2]
+    prof = [words[base + 3 + i] for i in range(12)]
+    tx = [words[base + 15 + i] for i in range(8)]
+    enc = [words[base + 23 + i] for i in range(4)]
+    total = init + run + pack
+    phy_sum = sum(prof[:11])
+
+    print("tiled 整链 profile（1 PRB/slot, simplified, slots=1）")
+    print(f"  cycles(total sim) = {st.get('cycles', '?')}")
+    print(f"  三段: init={init}  run_to_end={run}  pack={pack}  total={total}")
+    print(f"  占整链: init={init / total * 100:.2f}%  "
+          f"run={run / total * 100:.2f}%  pack={pack / total * 100:.2f}%")
+    print("  wl_phy 分段（PROF_MARK 11 段，sum=%d，占 run %.2f%%）:"
+          % (phy_sum, phy_sum / run * 100 if run else 0.0))
+    for i in range(11):
+        pct_run = prof[i] / run * 100 if run else 0.0
+        pct_tot = prof[i] / total * 100 if total else 0.0
+        print(f"    [{i:2d}] {LABELS[i]:<28} {prof[i]:>9d}  "
+              f"run {pct_run:5.2f}%  total {pct_tot:5.2f}%")
+    untracked = run - phy_sum if run >= phy_sum else 0
+    print(f"    未入 11 段（MARK 之外 / 段间）       {untracked:>9d}  "
+          f"run {untracked / run * 100 if run else 0:5.2f}%")
+    tx_labels = ["info 生成+CRC24A", "CB 循环总计", "TX 加扰(Gold)",
+                 "CB info+CRC24B", "LDPC 编码", "速率匹配 select", "p->enc 拷贝"]
+    print("  bucket0 细分（TX 载荷/编码/匹配/加扰）:")
+    for i, lab in enumerate(tx_labels):
+        pct_run = tx[i] / run * 100 if run else 0.0
+        print(f"    t[{i}] {lab:<18} {tx[i]:>9d}  run {pct_run:5.2f}%")
+    print(f"  ldpc_encode 内部：calls={enc[0]} pack={enc[1]} core+rows={enc[2]} unpack={enc[3]}")
+    if args.json:
+        Path(args.json).write_text(json.dumps({
+            "cycles": st.get("cycles"),
+            "init": init, "run": run, "pack": pack, "total": total,
+            "phy_prof": prof, "tx_prof": tx,
+        }, indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

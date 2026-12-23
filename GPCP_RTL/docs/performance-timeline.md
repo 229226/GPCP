@@ -1399,3 +1399,44 @@ OpenSTA fmax 502.49→**504.71 MHz**（+0.44%）。
 - tiled 整链 smoke：**296/296 逐字一致**、stub_err/sat=0、6,774,082 拍；
 - 契约：27 个内核调用序列 PASS，manifest 26 核（新增 `wl_tslice_viterbi_acs`
   追加尾部，既有核顺序/基址不变）。
+
+
+## 2026-12-23 续 2：整链分段 profile 门禁 + LDPC 编码器去 build/位打包（-29% run）
+
+**新增整链 profile 工具（不进正式口径）**
+- 目标 `run-wlbench-cgra-tiled-profile`（独立 BUILD=sw_cgra_tiled_prof，WL_PROFILE=1）：
+  `wlbench_cgra_bm.c` 在结果区 32-bit 偏移 384 写三段（init / run_to_end /
+  pack）与 `wl_phy.c` 的 `PROF_MARK` 11 段 + bucket0 8 个细分 + 编码器内部
+  3 段；`tools/checks/parse_chain_prof.py` 输出表格。
+- 基线（优化前，6,760,115 拍总仿真）：
+  - **init = 3,295,571（48.8%）**（`wl_state_init` 显式清零 12MB state）；
+  - run_to_end = 3,450,000；pack 0.01M；
+  - 运行段：bucket0 TX 编码链 1.366M（39.6%）、未入 11 段（MAC/调度等）0.404M
+    （11.7%）、TX IFFT+CP+卷积 0.408M、RX 噪声+grid 0.375M、RX FFT 0.231M、
+    descramble/解速率匹配 0.285M、eq+demap 0.162M、map 0.095M、h_fft 0.086M、
+    LDPC 译码+CRC 0.036M（1.0%，已 CGRA）；FFT/IFFT 合计 0.64M（18.7%）。
+  - bucket0 细分：**LDPC 编码 1,058,341（30.6% run）**、CB info+CRC24B 104k、
+    TX Gold 加扰 92.8k、速率匹配 select 37.5k、info+CRC24A 36k、enc 拷贝 25k。
+
+**修复：`wl_ldpc_encode` 误触发全图构建 + Zc=80 位打包编码**
+- 实测 `wl_ldpc_encode` 内 1.058M 拍中 **~860k 是 `wl_ldpc_build`**：编码只用
+  `wl_bg2_shift` 移位表，根本不需要 CSR 图（注释早有“叶核路径不 build”）。
+  改为 `zc_ok()` 校验；解码/伴随式仍各自按需 build。
+- 新增 `ldpc_encode_z80`：52 块 × 80-bit 用 `(lo,hi)` 64 位字表示，移位异或
+  都是字操作，末尾拆回 0/1 字节；与标量实现逐位一致（200 随机向量 ×
+  zc=80 + zc=208 回退对照 0 差异）。内部耗时：pack 7.7k + core/rows 16.5k +
+  unpack 29.4k = 53.6k 拍（1 次调用）。
+
+**结果**
+- LDPC 编码：1,058,341 → **53,795 拍（-94.9%，19.7×）**；
+- bucket0：1,366,380 → **362,140**（run 39.6%→14.8%）；
+- run_to_end：3,452,637 → **2,448,652 拍（-29.1%）**；
+- 整链 smoke 总拍：6,774,082 → **5,750,005 拍（-15.1%，≈10.4 ms @552.74 MHz）**；
+- 注意：init（12MB state 清零）现在占整链 57.3%，是冷启动一次性成本；
+  run_to_end 2.449M 拍是稳态单 slot（1 PRB）口径（4.43 ms）。
+- 回归：tiled smoke **296/296 逐字一致**、stub_err/sat=0、5,750,005 拍；
+  layers 42/42 + 1/2/1 迭代全 0 diff PASS；契约 27 内核调用序列 PASS。
+  RTL 未改，LDPC 主指标仍 51,738 拍 / 93.60 µs。
+- 下一步按新 profile：run 内最大项变为 TX IFFT+CP+卷积 0.408M、RX 噪声 0.375M
+  （信道仿真非 DUT）、descramble/解速率匹配 0.285M、RX FFT 0.231M、
+  eq+demap 0.162M、MAC/段外 0.404M；固定点 CGRA FFT/比特算子批处理是主战场。

@@ -12,6 +12,16 @@
 #include "wl_ldpc_bg2.h"
 #include "wl_math.h"
 
+#ifdef WL_PROFILE
+static __attribute__((always_inline)) inline uint64_t ldpc_rdcycle(void)
+{
+    uint64_t x;
+    __asm__ __volatile__("rdcycle %0" : "=r"(x));
+    return x;
+}
+uint64_t g_wl_prof_enc[4];  /* 0 calls, 1 pack, 2 core+rows, 3 unpack */
+#endif
+
 #if WL_CGRA_LEAF
 #include "wl_ldpc_cgra.h"
 /* 原地版声明放在这里（不改公共头，避免扰动 emit 签名）：tiled 路径用它
@@ -170,8 +180,14 @@ static void xor_shifted(uint8_t *acc, const uint8_t *cw, int blk, int sh, int zc
 /* ---------------------------------------------------------------- 编码
  * BG2 前 4 行构成双对角核心，其余每行只有一个未知校验块（对角结构），
  * 因此可顺序求解：只需 4×Zc 的临时空间。
+ *
+ * 标量版按字节（每个字节存 1 bit）做移位异或；CVA6 + -fno-inline 下
+ * 逐字节循环成为整链最大单项（实测 1.06M 拍）。主链路固定 Zc=80，
+ * 这里补一条 80-bit 位打包快路径：每个块用 (lo,hi) 两个 64 位字表示，
+ * 循环移位/xorin 都是少量 64 位字运算，末了再拆回 0/1 字节。输出与
+ * 标量版逐位相同；非 Zc=80 仍走标量版（保通用性）。
  */
-void wl_ldpc_encode(int zc, const uint8_t *info, uint8_t *cw)
+static void ldpc_encode_scalar(int zc, const uint8_t *info, uint8_t *cw)
 {
     uint8_t t[4][WL_LDPC_Z_MAX];
     uint8_t acc[WL_LDPC_Z_MAX];
@@ -180,7 +196,7 @@ void wl_ldpc_encode(int zc, const uint8_t *info, uint8_t *cw)
     const int n = WL_LDPC_NB * zc;
     int r, c, i;
 
-    if (wl_ldpc_build(zc) != 0)
+    if (!zc_ok(zc))
         return;
 
     for (i = 0; i < k; i++)
@@ -229,6 +245,159 @@ void wl_ldpc_encode(int zc, const uint8_t *info, uint8_t *cw)
         for (i = 0; i < zc; i++)
             cw[out * zc + i] = acc[i];
     }
+}
+
+typedef struct {
+    uint64_t lo;            /* bits 0..63 */
+    uint64_t hi;            /* bits 64..79（只用低 16 位） */
+} ldpc_b80;
+
+/* out[i] = x[(i + sh) mod 80]，sh ∈ [0,80) */
+static __attribute__((always_inline)) inline ldpc_b80
+ldpc_rot80(ldpc_b80 x, int sh)
+{
+    uint64_t lo = x.lo, hi = x.hi & 0xFFFFu;
+    uint64_t rl, rh, sl, shh;
+    ldpc_b80 y;
+
+    sh %= 80;
+    if (sh == 0) {
+        y.lo = lo;
+        y.hi = hi;
+        return y;
+    }
+    if (sh < 64) {
+        rl = (lo >> sh) | (hi << (64 - sh));
+        rh = (sh < 16) ? (hi >> sh) : 0;
+    } else {
+        rl = hi >> (sh - 64);
+        rh = 0;
+    }
+    {
+        int k = 80 - sh;        /* 1..79 */
+        if (k < 64) {
+            sl = lo << k;
+            shh = (lo >> (64 - k)) | (hi << k);
+        } else if (k == 64) {
+            sl = 0;
+            shh = lo;
+        } else {
+            sl = 0;
+            shh = lo << (k - 64);
+        }
+    }
+    y.lo = rl | sl;
+    y.hi = (rh | shh) & 0xFFFFu;
+    return y;
+}
+
+static __attribute__((always_inline)) inline void
+ldpc_xor_rot80(ldpc_b80 *acc, ldpc_b80 x, int sh)
+{
+    ldpc_b80 r = ldpc_rot80(x, sh);
+    acc->lo ^= r.lo;
+    acc->hi ^= r.hi;
+}
+
+static __attribute__((always_inline)) inline ldpc_b80
+ldpc_xor2(ldpc_b80 a, ldpc_b80 b)
+{
+    ldpc_b80 z;
+    z.lo = a.lo ^ b.lo;
+    z.hi = (a.hi ^ b.hi) & 0xFFFFu;
+    return z;
+}
+
+/* Zc=80 位打包编码：52 块 × 80 bit，与标量版逐位一致。 */
+static void ldpc_encode_z80(const uint8_t *info, uint8_t *cw)
+{
+    enum { ZC = 80, KB = WL_LDPC_KB, NB = WL_LDPC_NB, MB = WL_LDPC_MB };
+    ldpc_b80 blk[NB];
+    ldpc_b80 t[4];
+    int r, c, i;
+#ifdef WL_PROFILE
+    uint64_t _pt;
+#endif
+
+#ifdef WL_PROFILE
+    g_wl_prof_enc[0]++;
+    _pt = ldpc_rdcycle();
+#endif
+    for (c = 0; c < KB; c++) {
+        uint64_t lo = 0, hi = 0;
+        const uint8_t *s = info + c * ZC;
+        for (i = 0; i < 64; i++)
+            lo |= (uint64_t)(s[i] & 1u) << i;
+        for (i = 64; i < ZC; i++)
+            hi |= (uint64_t)(s[i] & 1u) << (i - 64);
+        blk[c].lo = lo;
+        blk[c].hi = hi;
+    }
+#ifdef WL_PROFILE
+    g_wl_prof_enc[1] += ldpc_rdcycle() - _pt;
+    _pt = ldpc_rdcycle();
+#endif
+    for (r = 0; r < 4; r++) {
+        t[r].lo = 0;
+        t[r].hi = 0;
+        for (c = 0; c < KB; c++) {
+            int sh = wl_bg2_shift[r][c];
+            if (sh >= 0)
+                ldpc_xor_rot80(&t[r], blk[c], sh % ZC);
+        }
+    }
+    {
+        ldpc_b80 u = ldpc_xor2(ldpc_xor2(t[0], t[1]), ldpc_xor2(t[2], t[3]));
+        blk[KB + 0] = ldpc_rot80(u, ZC - 1);
+        blk[KB + 1] = ldpc_xor2(t[0], blk[KB + 0]);
+        blk[KB + 2] = ldpc_xor2(t[1], blk[KB + 1]);
+        blk[KB + 3] = ldpc_xor2(t[3], blk[KB + 0]);
+    }
+    for (r = 4; r < MB; r++) {
+        int out = r + KB;
+        ldpc_b80 acc = { 0, 0 };
+        for (c = 0; c < KB; c++) {
+            int sh = wl_bg2_shift[r][c];
+            if (sh >= 0)
+                ldpc_xor_rot80(&acc, blk[c], sh % ZC);
+        }
+        for (c = KB; c < out; c++) {
+            int sh = wl_bg2_shift[r][c];
+            if (sh >= 0)
+                ldpc_xor_rot80(&acc, blk[c], sh % ZC);
+        }
+        blk[out] = acc;
+    }
+#ifdef WL_PROFILE
+    g_wl_prof_enc[2] += ldpc_rdcycle() - _pt;
+    _pt = ldpc_rdcycle();
+#endif
+    for (c = 0; c < NB; c++) {
+        uint64_t lo = blk[c].lo;
+        uint64_t hi = blk[c].hi & 0xFFFFu;
+        uint8_t *d = cw + c * ZC;
+        for (i = 0; i < 64; i++)
+            d[i] = (uint8_t)((lo >> i) & 1u);
+        for (i = 64; i < ZC; i++)
+            d[i] = (uint8_t)((hi >> (i - 64)) & 1u);
+    }
+#ifdef WL_PROFILE
+    g_wl_prof_enc[3] += ldpc_rdcycle() - _pt;
+#endif
+}
+
+/* 编码只读 wl_bg2_shift 移位表，不依赖 wl_ldpc_build 的 CSR 图：
+ * 旧调用只是为了 zc 合法性检查，却触发首帧 ~86 万拍的全图构建（且实际
+ * 编码从未用到它）。改为直接检查 zc_ok；解码/伴随式各自按需调用 build。 */
+void wl_ldpc_encode(int zc, const uint8_t *info, uint8_t *cw)
+{
+    if (!zc_ok(zc))
+        return;
+    if (zc == 80) {
+        ldpc_encode_z80(info, cw);
+        return;
+    }
+    ldpc_encode_scalar(zc, info, cw);
 }
 
 /* ---------------------------------------------------------------- 信道模型 */

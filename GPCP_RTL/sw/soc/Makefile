@@ -1220,6 +1220,10 @@ endif
 ifeq ($(WCC_TILED),1)
 WCC_CFLAGS += -DWL_CGRA_TILED=1
 endif
+# 整链分段 profile（wl_phy.c PROF_MARK + bench 外层三段）：独立 BUILD 目录使用。
+ifeq ($(WL_PROFILE),1)
+WCC_CFLAGS += -DWL_PROFILE=1
+endif
 # LDPC 分阶段 profile：仅 profile 构建加打点（独立 BUILD 目录使用，不污染正式性能）。
 ifeq ($(WL_LDPC_PROFILE),1)
 WCC_CFLAGS += -DWL_LDPC_PROFILE=1

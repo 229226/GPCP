@@ -593,8 +593,9 @@ void ph_conv_channel(wl_ph_c *x, int n, const wl_ph_c *h, int L,
 #ifdef WL_PROFILE
 #include <stdint.h>
 uint64_t g_wl_prof[12];
+uint64_t g_wl_prof_tx[8];   /* bucket0 细分：0 info+crc,1 cb循环,2 scrub,3 crc24b,4 enc,5 rm,6 enc copy */
 uint64_t g_wl_prof_t;
-inline uint64_t wl_rdcycle(void)
+static inline uint64_t wl_rdcycle(void)
 {
     uint64_t x;
     __asm__ __volatile__("rdcycle %0" : "=r"(x));
@@ -622,26 +623,43 @@ static int ph_cb_tx(wl_phy_ctx *p, const uint8_t *payload_bits, int bits,
 {
     uint32_t r;
     int i, j;
+#ifdef WL_PROFILE
+    uint64_t _pt;
+#endif
 
     for (i = 0; i < WL_LDPC_CB_INFO_MAX; i++)
         p->cb_info[i] = (i < bits) ? (uint8_t)(payload_bits[i] & 1u) : 0u;
 
+#ifdef WL_PROFILE
+    _pt = wl_rdcycle();
+#endif
     r = ph_crc24b(p->cb_info, WL_LDPC_CB_INFO_MAX);
     for (i = 0; i < 24; i++)
         p->cb_info[WL_LDPC_CB_INFO_MAX + i] =
             (uint8_t)((r >> (23 - i)) & 1u);
-
+#ifdef WL_PROFILE
+    g_wl_prof_tx[3] += wl_rdcycle() - _pt;
+    _pt = wl_rdcycle();
+#endif
     wl_ldpc_encode(WL_LDPC_Z_HOST, p->cb_info, p->cw_cb);
+#ifdef WL_PROFILE
+    g_wl_prof_tx[4] += wl_rdcycle() - _pt;
+#endif
 
     /* 38.212 §5.4.2.1：打孔前 2Zc 个系统比特，其余进环形缓冲，按 rv=0 位选择；
      * 38.211 §5.2.1：对选出的 E 个比特加扰（与收端同一 c_init，可逆）。 */
     {
         int n_cb = WL_LDPC_TX_HOST;
-
+#ifdef WL_PROFILE
+        _pt = wl_rdcycle();
+#endif
         for (j = 0; j < n_cb; j++)
             s_rm_d[j] = (uint8_t)(p->cw_cb[WL_LDPC_PUNCT_HOST + j] & 1u);
         if (wl_rm_select_blk(s_rm_d, n_cb, ecb, out, 0) != 0)
             return 0;
+#ifdef WL_PROFILE
+        g_wl_prof_tx[5] += wl_rdcycle() - _pt;
+#endif
         /* 加扰在调用方统一做（见 wl_phy_link 的 Gold 段），此处不重复。 */
     }
     return ecb;
@@ -898,10 +916,18 @@ int phy_run(wl_phy_ctx *p, const wl_phy_cfg *c, double snr_db,
 
     /* ---- 发端：载荷 + CRC24A ---- */
     ph_seed(&rng, seed);
+#ifdef WL_PROFILE
+    { uint64_t _pt = wl_rdcycle();
+#endif
     for (i = 0; i < info_len - 24; i++) p->info[i] = (uint8_t)(ph_u32(&rng) & 1u);
     crc_tx = ph_crc24(p->info, info_len - 24);
     for (i = 0; i < 24; i++)
         p->info[info_len - 24 + i] = (uint8_t)((crc_tx >> (23 - i)) & 1u);
+#ifdef WL_PROFILE
+    g_wl_prof_tx[0] += wl_rdcycle() - _pt; }
+    {
+    uint64_t _pt = wl_rdcycle();
+#endif
 
     /* ---- CB 分割 + LDPC 编码 + 打孔/速率匹配 ---- */
     {
@@ -917,8 +943,14 @@ int phy_run(wl_phy_ctx *p, const wl_phy_cfg *c, double snr_db,
             if (bits > WL_LDPC_CB_INFO_MAX) bits = WL_LDPC_CB_INFO_MAX;
             if (bits < 0) bits = 0;
             ph_cb_tx(p, p->info + start, bits, p->coded + pos, ecb);
+#ifdef WL_PROFILE
+            { uint64_t _pc = wl_rdcycle();
+#endif
             for (i = 0; i < WL_LDPC_N_HOST; i++)
                 p->enc[cb * WL_LDPC_N_HOST + i] = p->cw_cb[i];
+#ifdef WL_PROFILE
+            g_wl_prof_tx[6] += wl_rdcycle() - _pc; }
+#endif
             m->info_bits = bits;
             m->start = start;
             m->ecb = ecb;
@@ -928,11 +960,21 @@ int phy_run(wl_phy_ctx *p, const wl_phy_cfg *c, double snr_db,
             pos += ecb;
         }
     }
+#ifdef WL_PROFILE
+    g_wl_prof_tx[1] += wl_rdcycle() - _pt;
+    }
+#endif
 
     /* 38.211 §5.2.1 加扰：算子实现（与旧内联 Gold 逐位等价），
      * 同时缓存扰码位到 p->scr，供收端解扰直接读回。 */
+#ifdef WL_PROFILE
+    { uint64_t _pt = wl_rdcycle();
+#endif
     wl_scr_bits_mask_blk(p->coded, p->scr, coded_cap,
                          (uint32_t)(seed ^ 0x5A5Au));
+#ifdef WL_PROFILE
+    g_wl_prof_tx[2] += wl_rdcycle() - _pt; }
+#endif
     PROF_MARK(0);
 
     /* ---- 信道准备 ---- */

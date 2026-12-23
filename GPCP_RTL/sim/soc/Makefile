@@ -1297,6 +1297,26 @@ run-wlbench-tiled-ops:
 	python3 $(ROOT)/tools/checks/check_tiled_ops.py \
 	    $(ROOT)/$(WCC_TILED_OBJ)/wl_tiled_ops_dump.txt
 
+# ---- 整链分段 profile（tiled）：init / run_to_end / pack + wl_phy 12 段 ----
+# 独立 BUILD 目录（WL_PROFILE=1 会改所有 core 目标文件），不污染正式 smoke。
+WCC_TILED_PROF_BUILD := $(ROOT)/build/sw_cgra_tiled_prof
+.PHONY: run-wlbench-cgra-tiled-profile
+run-wlbench-cgra-tiled-profile:
+	env -u LD_LIBRARY_PATH $(MAKE) all CGRA_TILED=1 OBJ=$(WCC_TILED_OBJ)
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_tiled_prof WCC_TILED=1 WL_PROFILE=1 \
+	    cgra-stubs-tiled
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_tiled_prof WCC_TILED=1 WL_PROFILE=1 \
+	    WL_BSS_CLEAR=0 WL_BM_SLOTS=1 WL_BM_SEED=1 wlbench_cgra_bm
+	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	    --load $(WCC_TILED_PROF_BUILD)/wlbench_cgra_bm.bin@0x80000000 \
+	    --results 0x81E00000 --nwords 220 \
+	    --max-cycles 30000000 \
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_tiled_prof_dump.txt
+	python3 $(ROOT)/tools/checks/parse_chain_prof.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_tiled_prof_dump.txt
+
 # ---- PHY 链真实数据算子门禁（FFT8/FIR8）----
 .PHONY: run-wlbench-tiled-phy-ops
 run-wlbench-tiled-phy-ops:
