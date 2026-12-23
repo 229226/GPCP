@@ -126,6 +126,8 @@ int main(void)
         extern uint64_t g_wl_prof[12];
         extern uint64_t g_wl_prof_tx[8];
         extern uint64_t g_wl_prof_enc[4];
+        extern uint64_t g_wl_prof_fx[8];
+        extern uint64_t g_wl_prof_mac[9];
         int k;
         uint64_t *pr = (uint64_t *)(RESULT_BASE + 384u * 4u);
         __asm__ __volatile__("rdcycle %0" : "=r"(t0));
@@ -134,6 +136,8 @@ int main(void)
         for (k = 0; k < 12; k++) g_wl_prof[k] = 0;
         for (k = 0; k < 8; k++) g_wl_prof_tx[k] = 0;
         for (k = 0; k < 4; k++) g_wl_prof_enc[k] = 0;
+        for (k = 0; k < 8; k++) g_wl_prof_fx[k] = 0;
+        for (k = 0; k < 9; k++) g_wl_prof_mac[k] = 0;
         wl_run_to_end(&g_state);
         __asm__ __volatile__("rdcycle %0" : "=r"(t2));
         (void)wl_result_pack(&g_state, res, WL_RESULT_WORDS);
@@ -144,6 +148,8 @@ int main(void)
         for (k = 0; k < 12; k++) pr[3 + k] = g_wl_prof[k];
         for (k = 0; k < 8; k++) pr[15 + k] = g_wl_prof_tx[k];
         for (k = 0; k < 4; k++) pr[23 + k] = g_wl_prof_enc[k];
+        for (k = 0; k < 8; k++) pr[27 + k] = g_wl_prof_fx[k];
+        for (k = 0; k < 9; k++) pr[35 + k] = g_wl_prof_mac[k];
     }
 #else
     wl_state_init(&g_state, &cfg);

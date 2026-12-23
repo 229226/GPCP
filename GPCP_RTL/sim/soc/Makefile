@@ -1312,7 +1312,7 @@ run-wlbench-cgra-tiled-profile:
 	    WL_BSS_CLEAR=0 WL_BM_SLOTS=1 WL_BM_SEED=1 wlbench_cgra_bm
 	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(WCC_TILED_PROF_BUILD)/wlbench_cgra_bm.bin@0x80000000 \
-	    --results 0x81E00000 --nwords 220 \
+	    --results 0x81E00000 --nwords 240 \
 	    --max-cycles 30000000 \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_tiled_prof_dump.txt
 	python3 $(ROOT)/tools/checks/parse_chain_prof.py \

@@ -18,6 +18,22 @@
 #endif
 #include <stddef.h>
 
+#ifdef WL_PROFILE
+/* 只用于分账：g_wl_prof[11] 记 FFT 两段间的 D$ 全失效耗时，g_wl_prof_tx[7]
+ * 记调用次数（D$ 全刷 32 KiB 是链上最大的单笔固定开销之一）。
+ * g_wl_prof_fx[0..7] 进一步把 64 点定点 FFT 拆到子阶段，用于判断"阵列
+ * 只花 172 拍、主机胶水却上万拍"的分布。 */
+extern uint64_t g_wl_prof[12];
+extern uint64_t g_wl_prof_tx[8];
+uint64_t g_wl_prof_fx[8];
+static inline uint32_t ph_fx_now(void)
+{
+    uint32_t x;
+    __asm__ __volatile__("rdcycle %0" : "=r"(x));
+    return x;
+}
+#endif
+
 /* 加扰参数（38.211 §5.2.1）：固定取值，保证 host/SoC/VP 三处可复现。
  * 后续若需要真实 RNTI 语义，可提升为 wl_phy_cfg 字段。 */
 #define WL_SCR_RNTI 0x4601u
@@ -214,10 +230,32 @@ static void ph_fx_fft8_run(int32_t *buf)
         s_fx_agu_base = base;
         s_fx_fft_agu_valid = 1;
     }
+    #ifdef WL_PROFILE
+    { uint32_t _t = ph_fx_now(); ph_fx_agu_burst(0, buf);
+      g_wl_prof_fx[5] += (uint64_t)(ph_fx_now() - _t); }
+#else
     ph_fx_agu_burst(0, buf);
+#endif
+#ifdef WL_PROFILE
+    { uint32_t _t = ph_fx_now(); wl_tslice_fft8_spad();
+      g_wl_prof_fx[6] += (uint64_t)(ph_fx_now() - _t); }
+    { uint32_t _t = ph_fx_now(); ph_fx_agu_burst(1, buf);
+      g_wl_prof_fx[7] += (uint64_t)(ph_fx_now() - _t); }
+#else
     wl_tslice_fft8_spad();
     ph_fx_agu_burst(1, buf);
+#endif
+#ifdef WL_PROFILE
+    {
+        uint32_t _t = ph_fx_now();
+        (void)cgracc_target_dcache_sync(CGRA_TARGET_BASE);
+        g_wl_prof[11] += (uint64_t)(ph_fx_now() - _t);
+        g_wl_prof_tx[7] += 1u;
+        g_wl_prof_fx[7] += (uint64_t)(ph_fx_now() - _t);
+    }
+#else
     (void)cgracc_target_dcache_sync(CGRA_TARGET_BASE);
+#endif
 }
 
 /* 两级之间的旋转因子用 Q15 整数表（cos/sin*32768），中间级不再经过 double：
@@ -225,6 +263,14 @@ static void ph_fx_fft8_run(int32_t *buf)
  * 每 k0 组按最高位做 2 的幂 BFP 平移（目标幅值 ~4096..8191）后送第二级。 */
 static int32_t s_fx_w64r[64], s_fx_w64i[64];
 static int32_t s_fx_shift[8];
+/* 2^sh 精确表（sh = -13..13，全部为 2 的整数次幂，double 精确）。原实现每组
+ * 现算一次 1.0/(double)(1<<k) 除法；查表值与之一位不差。 */
+static const double ph_fx_p2[27] = {
+    1.0 / 8192.0, 1.0 / 4096.0, 1.0 / 2048.0, 1.0 / 1024.0, 1.0 / 512.0,
+    1.0 / 256.0, 1.0 / 128.0, 1.0 / 64.0, 1.0 / 32.0, 1.0 / 16.0,
+    1.0 / 8.0, 1.0 / 4.0, 1.0 / 2.0, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0,
+    128.0, 256.0, 512.0, 1024.0, 2048.0, 4096.0, 8192.0
+};
 static int     s_fx_w64_ready;
 
 static void ph_fx_w64_init(void)
@@ -386,13 +432,19 @@ static void ph_fft64_fx_core2(wl_ph_c *x0, wl_ph_c *x1, int inverse,
                               int32_t *qre0, int32_t *qim0,
                               int32_t *qre1, int32_t *qim1)
 {
-    int i, n0, k0, k1, s;
+    int i, k0, k1, s;
     int lo = (win_sc > 0) ? win_off : 0;
     int hi = (win_sc > 0) ? (win_off + win_sc) : 64;
     double max0 = 0.0, max1 = 0.0, sc0, sc1;
     int shv[2][8];
+#ifdef WL_PROFILE
+    uint32_t _ta, _tb;
+#endif
 
     ph_fx_w64_init();
+#ifdef WL_PROFILE
+    _ta = ph_fx_now();
+#endif
     for (i = lo; i < hi; i++) {
         double a0 = __builtin_fabs(x0[i].re), b0 = __builtin_fabs(x0[i].im);
         double a1 = __builtin_fabs(x1[i].re), b1 = __builtin_fabs(x1[i].im);
@@ -416,81 +468,130 @@ static void ph_fft64_fx_core2(wl_ph_c *x0, wl_ph_c *x1, int inverse,
         s_fx_fft_blk[(8 + w) * 16 + 8 + t] =
             ph_fx_rd((inverse ? -v1.im : v1.im) * sc1);
     }
+#ifdef WL_PROFILE
+    _tb = ph_fx_now(); g_wl_prof_fx[0] += (uint64_t)(_tb - _ta);
+#endif
     ph_fx_fft8_run(s_fx_fft_blk);
+#ifdef WL_PROFILE
+    _ta = ph_fx_now(); g_wl_prof_fx[1] += (uint64_t)(_ta - _tb);
+#endif
+
+    /* 中间级：每 (符号 s, 组 k0) 8 个 Q15 复乘 + 组内 2^k BFP。全展开写死 8 个
+     * 元素，16 个中间值留在寄存器里（原实现用 br[8]/bi[8] 栈数组 + 逐元素
+     * 分支，~570 拍/组；展开后 ~120 拍/组，算术与逐元素版逐位一致）。 */
+#define PH_FXM_EL(N)                                                      \
+    do {                                                                  \
+        const int m_ = (N) * k0;                                          \
+        int32_t zr_ = pr[N], zi_ = pi[N];                                 \
+        r##N = (zr_ * s_fx_w64r[m_] - zi_ * s_fx_w64i[m_] + 16384) >> 15; \
+        i##N = (zr_ * s_fx_w64i[m_] + zi_ * s_fx_w64r[m_] + 16384) >> 15; \
+    } while (0)
+#define PH_FXM_MB(N)                                                      \
+    do {                                                                  \
+        int32_t a_ = r##N < 0 ? -r##N : r##N;                             \
+        if (a_ > mb) mb = a_;                                             \
+        a_ = i##N < 0 ? -i##N : i##N;                                     \
+        if (a_ > mb) mb = a_;                                             \
+    } while (0)
+#define PH_FXM_ST(N)                                                      \
+    do {                                                                  \
+        dst[(N) * 16] = ph_fx_lshift(r##N, sh);                           \
+        dst[(N) * 16 + 128] = ph_fx_lshift(i##N, sh);                     \
+    } while (0)
 
     for (s = 0; s < 2; s++) {
-        int tb = s ? 8 : 0;
+        const int tb = s ? 8 : 0;
+        int32_t *dstb = s_fx_fft_blk2 + tb;
         for (k0 = 0; k0 < 8; k0++) {
-            int32_t br[8], bi[8], mb = 0, t;
-            int bl = 0, sh;
+            const int32_t *pr = s_fx_fft_blk + k0 * 16 + tb;
+            const int32_t *pi = pr + 128;
+            int32_t *dst = dstb + k0;
+            int32_t mb = 0, t, bl = 0, sh;
+            int32_t r0, r1, r2, r3, r4, r5, r6, r7;
+            int32_t i0, i1, i2, i3, i4, i5, i6, i7;
             if (k0 == 0) {
-                for (n0 = 0; n0 < 8; n0++) {
-                    int32_t rr = s_fx_fft_blk[k0 * 16 + tb + n0];
-                    int32_t ii = s_fx_fft_blk[(8 + k0) * 16 + tb + n0];
-                    int32_t ar = rr >= 0 ? rr : -rr;
-                    int32_t ai = ii >= 0 ? ii : -ii;
-                    br[n0] = rr; bi[n0] = ii;
-                    if (ar > mb) mb = ar;
-                    if (ai > mb) mb = ai;
-                }
+                r0 = pr[0]; i0 = pi[0]; r1 = pr[1]; i1 = pi[1];
+                r2 = pr[2]; i2 = pi[2]; r3 = pr[3]; i3 = pi[3];
+                r4 = pr[4]; i4 = pi[4]; r5 = pr[5]; i5 = pi[5];
+                r6 = pr[6]; i6 = pi[6]; r7 = pr[7]; i7 = pi[7];
             } else {
-                int m = 0;
-                for (n0 = 0; n0 < 8; n0++) {
-                    int32_t zr = s_fx_fft_blk[k0 * 16 + tb + n0];
-                    int32_t zi = s_fx_fft_blk[(8 + k0) * 16 + tb + n0];
-                    int32_t rr, ii, ar, ai;
-                    rr = (zr * s_fx_w64r[m] - zi * s_fx_w64i[m] + 16384) >> 15;
-                    ii = (zr * s_fx_w64i[m] + zi * s_fx_w64r[m] + 16384) >> 15;
-                    br[n0] = rr; bi[n0] = ii;
-                    ar = rr >= 0 ? rr : -rr;
-                    ai = ii >= 0 ? ii : -ii;
-                    if (ar > mb) mb = ar;
-                    if (ai > mb) mb = ai;
-                    m += k0;
-                }
+                PH_FXM_EL(0); PH_FXM_EL(1); PH_FXM_EL(2); PH_FXM_EL(3);
+                PH_FXM_EL(4); PH_FXM_EL(5); PH_FXM_EL(6); PH_FXM_EL(7);
             }
+            PH_FXM_MB(0); PH_FXM_MB(1); PH_FXM_MB(2); PH_FXM_MB(3);
+            PH_FXM_MB(4); PH_FXM_MB(5); PH_FXM_MB(6); PH_FXM_MB(7);
             t = mb;
             while (t > 0) { t >>= 1; bl++; }
             sh = (bl > 0) ? (13 - bl) : 0;
             shv[s][k0] = sh;
-            for (n0 = 0; n0 < 8; n0++) {
-                s_fx_fft_blk2[n0 * 16 + tb + k0] = ph_fx_lshift(br[n0], sh);
-                s_fx_fft_blk2[(8 + n0) * 16 + tb + k0] = ph_fx_lshift(bi[n0], sh);
-            }
+            PH_FXM_ST(0); PH_FXM_ST(1); PH_FXM_ST(2); PH_FXM_ST(3);
+            PH_FXM_ST(4); PH_FXM_ST(5); PH_FXM_ST(6); PH_FXM_ST(7);
         }
     }
+#undef PH_FXM_EL
+#undef PH_FXM_MB
+#undef PH_FXM_ST
+#ifdef WL_PROFILE
+    _tb = ph_fx_now(); g_wl_prof_fx[2] += (uint64_t)(_tb - _ta);
+#endif
     ph_fx_fft8_run(s_fx_fft_blk2);
+#ifdef WL_PROFILE
+    _ta = ph_fx_now(); g_wl_prof_fx[3] += (uint64_t)(_ta - _tb);
+#endif
 
-    for (s = 0; s < 2; s++) {
-        int tb = s ? 8 : 0;
-        double sc = s ? sc1 : sc0;
-        wl_ph_c *xp = s ? x1 : x0;
-        int32_t *qr = s ? qre1 : qre0;
-        int32_t *qi = s ? qim1 : qim0;
-        for (k0 = 0; k0 < 8; k0++) {
-            int sh = shv[s][k0];
-            double p2 = (sh >= 0) ? (double)(1 << sh) : 1.0 / (double)(1 << (-sh));
-            double g = (inverse ? 1.0 : 64.0) / (sc * p2);
-            if (qr != 0) {
-                int32_t gq = (int32_t)(g * 268435456.0 + 0.5);
-                for (k1 = 0; k1 < 8; k1++) {
-                    int32_t vr = s_fx_fft_blk2[k1 * 16 + tb + k0];
-                    int32_t vi = s_fx_fft_blk2[(8 + k1) * 16 + tb + k0];
-                    qr[k0 + 8 * k1] = (int32_t)(((int64_t)vr * gq + 32768) >> 16);
-                    if (inverse) vi = -vi;
-                    qi[k0 + 8 * k1] = (int32_t)(((int64_t)vi * gq + 32768) >> 16);
-                }
-            } else {
+    if (qre1 != 0) {
+        /* Q12 输出路径（RX FFT / h_fft）：int64 乘 + 四舍五入右移，展开 8 个 bin。 */
+#define PH_FXOUT(K)                                                        \
+        do {                                                               \
+            int32_t vr_ = src[(K) * 16];                                   \
+            int32_t vi_ = src[(K) * 16 + 128];                             \
+            if (inverse) vi_ = -vi_;                                       \
+            dr[(K) * 8] = (int32_t)(((int64_t)vr_ * gq + 32768) >> 16);    \
+            di[(K) * 8] = (int32_t)(((int64_t)vi_ * gq + 32768) >> 16);    \
+        } while (0)
+        for (s = 0; s < 2; s++) {
+            const int tb = s ? 8 : 0;
+            const double sc = s ? sc1 : sc0;
+            int32_t *qp = s ? qre1 : qre0;
+            int32_t *ip = s ? qim1 : qim0;
+            for (k0 = 0; k0 < 8; k0++) {
+                const int sh = shv[s][k0];
+                const double g = (inverse ? 1.0 : 64.0) /
+                                 (sc * ph_fx_p2[sh + 13]);
+                const int32_t gq = (int32_t)(g * 268435456.0 + 0.5);
+                const int32_t *src = s_fx_fft_blk2 + tb + k0;
+                int32_t *dr = qp + k0;
+                int32_t *di = ip + k0;
+                PH_FXOUT(0); PH_FXOUT(1); PH_FXOUT(2); PH_FXOUT(3);
+                PH_FXOUT(4); PH_FXOUT(5); PH_FXOUT(6); PH_FXOUT(7);
+            }
+        }
+#undef PH_FXOUT
+    } else {
+        /* double 输出路径（TX IFFT）：原地写回复数。 */
+        for (s = 0; s < 2; s++) {
+            const int tb = s ? 8 : 0;
+            const double sc = s ? sc1 : sc0;
+            wl_ph_c *xp = s ? x1 : x0;
+            for (k0 = 0; k0 < 8; k0++) {
+                const int sh = shv[s][k0];
+                const double g = (inverse ? 1.0 : 64.0) /
+                                 (sc * ph_fx_p2[sh + 13]);
+                const int32_t *src = s_fx_fft_blk2 + tb + k0;
+                wl_ph_c *dp = xp + k0;
                 for (k1 = 0; k1 < 8; k1++) {
                     wl_ph_c z;
-                    z.re = (double)s_fx_fft_blk2[k1 * 16 + tb + k0] * g;
-                    z.im = (double)s_fx_fft_blk2[(8 + k1) * 16 + tb + k0] * g;
+                    z.re = (double)src[k1 * 16] * g;
+                    z.im = (double)src[(8 + k1) * 16] * g;
                     if (inverse) z.im = -z.im;
-                    xp[k0 + 8 * k1] = z;
+                    dp[8 * k1] = z;
                 }
             }
         }
     }
+#ifdef WL_PROFILE
+    g_wl_prof_fx[4] += (uint64_t)(ph_fx_now() - _ta);
+#endif
 }
 
 static void ph_fft64_fx(wl_ph_c *x, int inverse)

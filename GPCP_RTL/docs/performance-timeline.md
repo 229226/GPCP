@@ -1834,3 +1834,50 @@ stub_err/sat=0；layers 42/42 + 1/2/1 迭代 0 diff；tiled-ops 764,800 PASS
 10,599,159 拍 PASS；pytest 11 failed / 221 passed / 98 subtests（与基线一致，
 无新增失败）。LDPC perf rdcycle 52,090 / perf_cycles 52,406、stub_err=0。
 RTL 未改，LDPC 主指标仍 51,738 拍 / 552.74 MHz / 93.60 µs。
+
+## 续 15（2026-12-23）—— 64 点定点 FFT/IFFT 主机胶水分账与压缩（-33.4k）
+
+**分账**（新增观测项，`WL_PROFILE` 构建）
+- `g_wl_prof_fx[0..7]`：64 点定点 FFT 子阶段（core2 一次处理 2 符号）。
+- `g_wl_prof_mac[0..7]`：`wl_slot_step` 的 MAC/控制层分桶。
+- 解析器 `parse_chain_prof.py` 同步输出（dump `--nwords` 220→240）。
+
+**关键发现**：RX FFT / TX IFFT 早已走 tiled 阵列（`wl_tslice_fft8` 两级 8×8），
+但整链里阵列两段只花 8.6k 拍、主机胶水 ~265k 拍：
+
+| FFT 子阶段（TX+RX，14 次 core2） | 改前 | 改后 |
+|---|---:|---:|
+| maxabs + 输入转置 | 59,340 | 59,175 |
+| stage1 run（gather+内核+scatter） | 17,717 | 17,582 |
+| 中间旋转 + BFP | 127,830 | **107,134** |
+| stage2 run | 18,198 | 18,152 |
+| 输出缩放 | 52,437 | **42,376** |
+| └ 阵列 kernel / gather / scatter+sync | 8,730 / 5,187 / 14,275 | 8,542 / 5,083 / 14,259 |
+
+**改动**（纯主机标量代码，算术与位序不变）
+- 中间级改为 8 元素全展开：16 个中间值留在寄存器，去掉 `br[8]/bi[8]` 栈数组
+  与逐元素 `if (k0==0)` 分支（-20.7k）；`k0==0` 仍单列一条直通路径（避免
+  Q15 乘溢出边界）。
+- 输出缩放：`2^sh` 改 27 项精确表（省每组一次 `1.0/(1<<k)` 除法）、
+  `qre!=0` / `inverse` 提到 `k0` 循环外、8 个 bin 展开（-10.8k）。
+- **D$ 全失效实测仅 30 拍/次（30 次共 918 拍）**，此前按 4k/次估计偏大 2 个量级。
+
+**结论（对后续设计的约束）**：CVA6 单发射 1 IPC，定点 FFT 的主机胶水约
+20–26 条指令/元素（128 复数/次 ≈ 7.6k 拍）已接近该指令集下的下限，而阵列
+两段合计仅 172 拍/段。1 PRB / 64 点这个规模上 **胶水 ≫ 计算**：整链阵列
+时间利用率仅 **2.86%**（array_busy 33,847 / 1,182,882）。要让阵列真正起作用，
+下一步只能走 ①整 slot（14 符号）批量 + 中间级也上阵列（需 AGU 转置 +
+每 tile twiddle/BFP 常量），或 ②更大 n_fft。
+
+**MAC/控制层分账**（同一轮加入）：`lte_tick` **173,975（14.6%）**、
+`slot_channels` 13,321、`arrivals` 274、`wants`+`wifi_tick` 1,473、
+`broadcast` 46、`schedule_ul` 434、`prach` 196；`schedule_dl` 892,886（含 PHY 全链）。
+`lte_tick` 是仿真侧并行 LTE 链路（`wl_eff_sinr` 覆盖全部 `lte_prb` 的软件
+pow10/exp），不计入基带改进。
+
+**总结果**：tiled smoke **1,216,311 → 1,182,882 拍（-33,429 / -2.75%）**，
+296/296 逐字一致（`--fx-phy` 契约未放宽），stub_err/sat=0，array_busy 33,847。
+回归：layers 42/42 + 1/2/1 全 0 diff；tiled-ops 764,800 PASS（QAM 96 电平 0 diff）；
+tiled-phy-ops rx_ok=1、FFT8 1202 ppm、FIR8 66 ppm、10,565,368 拍 PASS；
+LDPC perf rdcycle 52,063 / perf_cycles 52,381、stub_err=0。
+RTL 未改，LDPC 主指标仍 51,738 拍 / 552.74 MHz / 93.60 µs。

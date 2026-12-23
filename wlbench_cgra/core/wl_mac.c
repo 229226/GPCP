@@ -1078,21 +1078,45 @@ void wl_slot_arrivals(wl_state *s)
     }
 }
 
+#ifdef WL_PROFILE
+/* MAC/控制层分账：slot_step 里的各段（仿真侧信道/到达单独成桶，便于把
+ * "台架"与"芯片 MAC 工作量"分开看）。 */
+uint64_t g_wl_prof_mac[9];
+static inline uint32_t wl_mac_now(void)
+{
+    uint32_t x;
+    __asm__ __volatile__("rdcycle %0" : "=r"(x));
+    return x;
+}
+#define WL_MAC_BEG() uint32_t _tm = wl_mac_now()
+#define WL_MAC_ADD(i) do { uint32_t _tn = wl_mac_now(); \
+                           g_wl_prof_mac[i] += (uint64_t)(_tn - _tm); \
+                           _tm = _tn; } while (0)
+#else
+#define WL_MAC_BEG()
+#define WL_MAC_ADD(i) do { } while (0)
+#endif
+
 void wl_slot_step(wl_state *s)
 {
     int wants, gets, cc;
     double penalty;
 
+    WL_MAC_BEG();
     s->cce_used = 0;
     wl_slot_channels(s);
+    WL_MAC_ADD(0);
     wl_slot_arrivals(s);
+    WL_MAC_ADD(1);
 
     wants = wl_nr_wants_air(s);
     gets = wants && (!s->cfg.wifi_shared_band || wl_rng_random(&s->rng) < 0.7);
     penalty = wl_wifi_tick(s, gets);
+    WL_MAC_ADD(2);
 
     if (gets) {
         wl_broadcast(s);
+        WL_MAC_ADD(3);
         /* 每载波独立跑一遍 DL/UL 调度与 PHY 链路，KPI 累加到同一结果字；
          * 每载波有自己的 CORESET/PDCCH 容量，因此切换载波时重置 CCE 计数。 */
         for (cc = 0; cc < s->cfg.carrier_count; cc++) {
@@ -1101,6 +1125,7 @@ void wl_slot_step(wl_state *s)
             int64_t links0 = s->phy_ctx.st.tb_ok + s->phy_ctx.st.tb_fail;
             if (cc > 0) s->cce_used = 0;
             wl_schedule_dl(s, penalty, cc);
+            WL_MAC_ADD(4);
             wl_schedule_ul(s, penalty, cc);
             /* v5 per-carrier PHY 工作量：本载波调度前后 PHY 统计差分归集。 */
             if (cc < WL_MAX_CARRIER) {
@@ -1110,9 +1135,12 @@ void wl_slot_step(wl_state *s)
             }
             s->cce_sum += s->cce_used;
         }
+        WL_MAC_ADD(5);
         wl_prach(s);
+        WL_MAC_ADD(6);
     }
     wl_lte_tick(s);
+    WL_MAC_ADD(7);
 
     s->slot++;
 #if defined(__GNUC__)

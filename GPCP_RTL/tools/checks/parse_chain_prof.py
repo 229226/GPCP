@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """解析 tiled 整链 profile dump（wlbench_cgra_bm -DWL_PROFILE=1）。
 
-dump 为 64-bit word 序列（--nwords 220）。bench 在 32-bit 偏移 384 起写：
+dump 为 64-bit word 序列（--nwords 240）。bench 在 32-bit 偏移 384 起写：
   pr[0] wl_state_init（含 12MB .bss 清零）
   pr[1] wl_run_to_end（MAC 调度 + PHY 全链）
   pr[2] wl_result_pack
   pr[3..14] g_wl_prof[0..11]（wl_phy.c PROF_MARK 分段，单位 cycle）
+  pr[15..22] g_wl_prof_tx[0..7]  pr[23..26] g_wl_prof_enc[0..3]
+  pr[27..34] g_wl_prof_fx[0..7]（64 点定点 FFT 子阶段）
 """
 from __future__ import annotations
 
@@ -29,7 +31,7 @@ LABELS = {
     8: "每符号 QAM 映射/资源置换",
     9: "每符号 RX FFT",
     10: "CRC 校验 + 统计收尾",
-    11: "保留未用",
+    11: "FFT 段间 D$ 全失效（[2]/[9] 的子集）",
 }
 
 
@@ -41,14 +43,16 @@ def main() -> int:
 
     st = parse_dump(args.dump)
     words = st.get("words", [])
-    if len(words) < 220:
-        print("[FAIL] dump 64-bit words=%d 不够（需要 >=220）" % len(words))
+    if len(words) < 236:
+        print("[FAIL] dump 64-bit words=%d 不够（需要 >=236）" % len(words))
         return 2
     base = 384 // 2
     init, run, pack = words[base], words[base + 1], words[base + 2]
     prof = [words[base + 3 + i] for i in range(12)]
     tx = [words[base + 15 + i] for i in range(8)]
     enc = [words[base + 23 + i] for i in range(4)]
+    fx = [words[base + 27 + i] for i in range(8)]
+    mac = [words[base + 35 + i] for i in range(9)]
     total = init + run + pack
     phy_sum = sum(prof[:11])
 
@@ -67,13 +71,29 @@ def main() -> int:
     untracked = run - phy_sum if run >= phy_sum else 0
     print(f"    未入 11 段（MARK 之外 / 段间）       {untracked:>9d}  "
           f"run {untracked / run * 100 if run else 0:5.2f}%")
+    print(f"    其中 FFT D$ 全失效（[2]+[9] 内）     {prof[11]:>9d}  "
+          f"run {prof[11] / run * 100 if run else 0:5.2f}%  "
+          f"calls={tx[7]}")
     tx_labels = ["info 生成+CRC24A", "CB 循环总计", "TX 加扰(Gold)",
                  "CB info+CRC24B", "LDPC 编码", "速率匹配 select", "p->enc 拷贝"]
     print("  bucket0 细分（TX 载荷/编码/匹配/加扰）:")
     for i, lab in enumerate(tx_labels):
         pct_run = tx[i] / run * 100 if run else 0.0
         print(f"    t[{i}] {lab:<18} {tx[i]:>9d}  run {pct_run:5.2f}%")
+    mac_labels = ["信道推进（仿真）", "到达/业务生成（仿真）", "wants+wifi_tick",
+                  "broadcast", "schedule_dl（含 PHY TX/RX）", "schedule_ul",
+                  "prach", "lte_tick"]
+    print("  MAC/控制层分账（slot_step，单位 cycle）:")
+    for i, lab in enumerate(mac_labels):
+        print(f"    m[{i}] {lab:<22} {mac[i]:>9d}  run {mac[i] / run * 100 if run else 0:5.2f}%")
+    print(f"    m[8] （未归）{'':<16} {mac[8]:>9d}")
     print(f"  ldpc_encode 内部：calls={enc[0]} pack={enc[1]} core+rows={enc[2]} unpack={enc[3]}")
+    fx_labels = ["maxabs+输入转置", "stage1 run 总计", "中间旋转+BFP",
+                 "stage2 run 总计", "输出缩放", "  └ gather burst",
+                 "  └ 阵列 kernel", "  └ scatter burst+sync"]
+    print("  64 点定点 FFT 子阶段（core2，TX+RX 合计）:")
+    for i, lab in enumerate(fx_labels):
+        print(f"    f[{i}] {lab:<20} {fx[i]:>9d}  run {fx[i] / run * 100 if run else 0:5.2f}%")
     if args.json:
         Path(args.json).write_text(json.dumps({
             "cycles": st.get("cycles"),
