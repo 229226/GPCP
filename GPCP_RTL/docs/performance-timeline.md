@@ -1510,5 +1510,8 @@ OpenSTA fmax 502.49→**504.71 MHz**（+0.44%）。
   下一步：把 map/均衡/解调也定点化（去掉桥）、或一次打包 2 符号共用 16 tile
   把 58 次内核调用减半；否则 1 PRB 小向量下 CGRA 调度收益被桥接抵消。
 
-**回归**：layers 42/42 + 1/2/1 迭代全 0 diff PASS；tiled-ops 算子门禁 PASS；
-契约 27 内核 PASS。RTL 未改，LDPC 主指标仍 51,738 拍 / 552.74 MHz / 93.60 µs。
+**回归**：layers 42/42 + 1/2/1 迭代全 0 diff PASS；tiled-ops 算子门禁 PASS
+（740,882 拍）；tiled-phy-ops PASS（rx_ok=1、FFT8→64pt rel_rms=1178 ppm ≤2000、
+FIR8=56 ppm、stub_err=0/sat=0、12,047,183 拍；FFT 误差比 756 ppm 略升，因为
+喂入/参考数据已是定点链输出再往返）；契约 27 内核 PASS。RTL 未改，LDPC 主
+指标仍 51,738 拍 / 552.74 MHz / 93.60 µs。
