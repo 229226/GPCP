@@ -1554,3 +1554,59 @@ FIR8=56 ppm、stub_err=0/sat=0、12,047,183 拍；FFT 误差比 756 ppm 略升�
 回归：smoke `--fx-phy` PASS（293 逐字 + EVM/NMSE/SNR Δ=1/21/22 mdB）、
 layers 42/42 PASS、契约 27 内核 PASS、stub_err/sat=0。RTL 未改，LDPC 主指标
 仍 51,738 拍 / 552.74 MHz / 93.60 µs。
+
+
+## 2026-12-23 续 7：端到端定点 RX 数据链（Q12）+ TX IFFT 窗口输入
+
+**动机**：续 6 证明在 double 边界上把均衡/解调换成 Q16 反而更慢（每 SC 要
+from_d/to_d 转换 + int64 除）。本轮把 RX 从 FFT 输出到 LLR 全链路改成
+Q12 整数数据面，只在统计/外部字段边界回 double（仍只在 n_fft==64 启用）。
+
+**实现（`WL_CGRA_TILED && WL_PHY_FX_FFT`）**
+- `ph_fft64_fx_core(x, inverse, win_off, win_sc, qre, qim)`：
+  - 输入 max 扫描改用 `__builtin_fabs`（fabs.d）；TX IFFT 只扫描/转换
+    `[off, off+n_sc)` 窗口（52 个零 bin 直接置 0，数值 bit-exact）；
+    RX FFT 仍全 64 点；
+  - RX FFT 输出不再转 double：`gq = round(g*2^28)`（Q16 of Q12），每 bin
+    `(v*gq + 32768)>>16` 得 Q12 整数；符号循环里对 12 个有效 SC 直接加
+    量化噪声/干扰（`ph_fx_rd(nr*4096)`），写 `s_fxg_re/im` 与量化
+    `p->grid`（`q/4096` 是精确 double，rx_only 入口无损还原 Q12）。
+- 定点 RX（Q12；噪声方差 sigma2 用 Q20）：
+  - DMRS LS：偶数 SC `grid*conj(±1/√2 → Q12=2896)` 累加（Q24>>12）→/2
+    → 奇数 SC 线性插值 → 可选 [1/4,1/2,1/4] 平滑；`p->h_ls/h_est` 仍写
+    double（外部消费者：phy_ops 的 FIR 参考）。
+  - sigma2：h_ls 偶数 SC 二阶差分平方和（Q24），
+    `sigma2_q20 = s2sq*2/(48*cnt)`；sigma2_eff（干扰合并）沿用 double
+    公式后转 Q20。
+  - 均衡：原 MMSE+去偏在 `mu>1e-6` 时恒等于 ZF `y·conj(h)/|h|²`；每 SC
+    一次 32-bit 倒数 `invp=(1<<30)/p2q12`，`eq=num*invp>>30`、
+    `term=s2eff*invp>>18`（全乘法）；eq clamp ±4.0。
+  - max-log 解调：每 axis 先算 M 个平方距离（Q24），再按 Gray 树取 min
+    差；m=1/2/3 展开（`fx_demap_axis1/2/3`，同 double 叶核
+    `wl_demap_qam64_blk` 分组），m=4(256QAM) 保留通用循环；每符号一次
+    32-bit 倒数 `invs=(1<<28)/s2d_q20`，`llr=(diff*invs)>>26` clamp ±4096。
+  - EVM（Q12 最近星座点 slice，Q24 误差/参考功率累计）、raw 硬判决统计
+    在整数内完成；nmse/snr/evm 统计与 `p->st.sigma2` 在边界转 double。
+- 过程教训：通用循环+栈数组的定点 demap 比原 double 展开叶核反而慢
+  （[5] 154.7k→202.6k）；按 m 展开后 [5] 降到 78.9k。无分支 clamp/raw
+  （`(t>>63)` 掩码）实测 +3.8k，已回退。
+
+**数值（`--fx-phy` 契约）**：非 perf 296/296 与 golden 逐字相同
+（raw/post BER 完全一致，TB 仍按 1 iter 失败）；仅 EVM Δ7 mdB、
+NMSE Δ28 mdB、SNR Δ8 mdB（容差 100/200/100）。
+
+**性能（1 PRB smoke）**
+
+| 项 | 改前 | 改后 | 变化 |
+|---|---:|---:|---:|
+| 总拍 | 2,641,853 | **2,535,572** | **-106,281（-4.0%）** |
+| run_to_end（profile） | 1,603,758 | 1,492,429 | -111,329 |
+| [2] TX IFFT+CP+卷积 | 286,861 | 245,481 | -41,380（窗口输入） |
+| [5] 均衡+解调 | 154,701 | 78,955 | -75,746 |
+| [9] RX FFT | 205,535 | 206,244 | +709（持平） |
+| [3] RX 噪声+grid | 190,094 | 194,441 | +4,347（量化噪声/grid） |
+
+**回归**：tiled smoke 296/296 @2,535,572、layers 42/42 + 1/2/1 迭代 0 diff、
+契约 27 内核 PASS、stub_err/sat=0；tiled-ops PASS（740,882 拍）；
+tiled-phy-ops PASS（rx_ok=1，FFT8→64pt rel_rms 1184 ppm，FIR8 68 ppm，
+12,132,398 拍）。RTL 未改，LDPC 主指标仍 51,738 拍 / 552.74 MHz / 93.60 µs。

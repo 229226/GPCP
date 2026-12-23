@@ -246,30 +246,45 @@ WL_AI int32_t ph_fx_lshift(int32_t v, int sh)
 }
 #undef WL_AI
 
-static void ph_fft64_fx(wl_ph_c *x, int inverse)
+/* 共享核心：x 为 64 点复数（double），inverse=1 反变换。
+ *   win_sc>0：只有 [win_off, win_off+win_sc) 是输入（其余 bin 视为 0）——TX 映射
+ *             只填 n_sc 个 SC，省掉 52 个零点的 double→int 转换与扫描；
+ *   win_sc<=0：全 64 bin（h_fft / RX FFT）；
+ *   qre/qim 非 NULL：输出 Q12 整数（RX 定点数据链，不再转回 double）；
+ *   否则把 double 结果写回 x（TX IFFT / h_fft）。 */
+static void ph_fft64_fx_core(wl_ph_c *x, int inverse, int win_off, int win_sc,
+                             int32_t *qre, int32_t *qim)
 {
-    int i, n0, n1, k0, k1;
+    int i, n0, k0, k1;
+    int lo = (win_sc > 0) ? win_off : 0;
+    int hi = (win_sc > 0) ? (win_off + win_sc) : 64;
     double maxabs = 0.0, sc;
 
     ph_fx_w64_init();
-    for (i = 0; i < 64; i++) {
-        double a = x[i].re >= 0.0 ? x[i].re : -x[i].re;
-        double b = x[i].im >= 0.0 ? x[i].im : -x[i].im;
+    for (i = lo; i < hi; i++) {
+        double a = __builtin_fabs(x[i].re);
+        double b = __builtin_fabs(x[i].im);
         if (a > maxabs) maxabs = a;
         if (b > maxabs) maxabs = b;
     }
-    if (maxabs <= 0.0) return;
+    if (maxabs <= 0.0) {
+        if (qre != 0) {
+            for (i = 0; i < 64; i++) { qre[i] = 0; qim[i] = 0; }
+        }
+        return;
+    }
     sc = 8192.0 / maxabs;
 
-    /* 输入按 [word][tile] 转置写入 stage1（tile 0..7）；tile 8..15 留给
-     * stage2 输出，两段不冲突，不需要整块清零/拷贝。 */
-    for (n0 = 0; n0 < 8; n0++)
-        for (n1 = 0; n1 < 8; n1++) {
-            wl_ph_c v = x[n0 + 8 * n1];
-            s_fx_fft_blk[n1 * 16 + n0] = ph_fx_rd(v.re * sc);
-            s_fx_fft_blk[(8 + n1) * 16 + n0] =
-                ph_fx_rd((inverse ? -v.im : v.im) * sc);
-        }
+    /* 输入按 [word][tile] 转置写入 stage1 tiles 0..7（16 字全覆盖，窗口外
+     * 必须为 0）；tile 8..15 留给 stage2 输出，两段不冲突。 */
+    for (i = 0; i < 128; i++) s_fx_fft_blk[i] = 0;
+    for (i = lo; i < hi; i++) {
+        wl_ph_c v = x[i];
+        int t = i & 7, w = i >> 3;
+        s_fx_fft_blk[w * 16 + t] = ph_fx_rd(v.re * sc);
+        s_fx_fft_blk[(8 + w) * 16 + t] =
+            ph_fx_rd((inverse ? -v.im : v.im) * sc);
+    }
     ph_fx_fft8_run();
 
     /* 中间级：读 stage1(tile0..7) 的 8 个 FFT8 输出，Q15 旋转 + 2^k BFP，
@@ -305,15 +320,98 @@ static void ph_fft64_fx(wl_ph_c *x, int inverse)
         int sh = s_fx_shift[k0];
         double p2 = (sh >= 0) ? (double)(1 << sh) : 1.0 / (double)(1 << (-sh));
         double g = (inverse ? 1.0 : 64.0) / (sc * p2);
-        for (k1 = 0; k1 < 8; k1++) {
-            wl_ph_c z;
-            z.re = (double)s_fx_fft_blk[k1 * 16 + (8 + k0)] * g;
-            z.im = (double)s_fx_fft_blk[(8 + k1) * 16 + (8 + k0)] * g;
-            if (inverse) z.im = -z.im;
-            x[k0 + 8 * k1] = z;
+        if (qre != 0) {
+            /* 每 bin 一次 int64 乘（Q12 输出），替代 double 乘 + fcvt。
+             * gq = g*2^28（Q16 of Q12），vr*gq >> 16 = round(vr*g*4096)。 */
+            int64_t gq = (int64_t)(g * 268435456.0 + 0.5);
+            for (k1 = 0; k1 < 8; k1++) {
+                int32_t vr = s_fx_fft_blk[k1 * 16 + (8 + k0)];
+                int32_t vi = s_fx_fft_blk[(8 + k1) * 16 + (8 + k0)];
+                qre[k0 + 8 * k1] =
+                    (int32_t)(((int64_t)vr * gq + 32768) >> 16);
+                if (inverse) vi = -vi;
+                qim[k0 + 8 * k1] =
+                    (int32_t)(((int64_t)vi * gq + 32768) >> 16);
+            }
+        } else {
+            for (k1 = 0; k1 < 8; k1++) {
+                wl_ph_c z;
+                z.re = (double)s_fx_fft_blk[k1 * 16 + (8 + k0)] * g;
+                z.im = (double)s_fx_fft_blk[(8 + k1) * 16 + (8 + k0)] * g;
+                if (inverse) z.im = -z.im;
+                x[k0 + 8 * k1] = z;
+            }
         }
     }
 }
+
+static void ph_fft64_fx(wl_ph_c *x, int inverse)
+{
+    ph_fft64_fx_core(x, inverse, 0, 0, 0, 0);
+}
+
+/* ---------------------------------------------------------------- 定点 RX 数据链
+ * Q12 整数（1.0 = 4096）：RX FFT 输出（ph_fft64_fx_core qre/qim）→ DMRS LS/
+ * 插值/平滑 → sigma2 估计 → ZF 均衡 → max-log LLR，全程整数，不再往返 double。
+ * 原始 grid 以 Q12 存 s_fxg_*，同时写回 p->grid 的量化 double（rx_only 入口
+ * 精确还原）。统计量（nmse/snr/evm）在边界处用 double 累计。 */
+static int32_t s_fx_axq[5][16];
+static int32_t s_fx_nrmq[5];
+static uint16_t s_fx_bmask[5][4];
+
+/* 展开版定点 max-log（Q12 距离平方 Q24 → LLR，inv 为每符号 1/σ Q?）。
+ * 与 double 叶核 wl_demap_qam64_blk 同一 Gray 分组；展开后每 RE 仅
+ * M 次平方 + 固定 min 树，避免循环/栈数组开销（原通用循环占 [5] 大半）。 */
+#define WL_AI2 static inline __attribute__((always_inline))
+WL_AI2 int32_t fx_min2(int32_t a, int32_t b) { return a < b ? a : b; }
+WL_AI2 int32_t fx_min4(int32_t a, int32_t b, int32_t c, int32_t d)
+{
+    return fx_min2(fx_min2(a, b), fx_min2(c, d));
+}
+WL_AI2 int16_t fx_llr_d2(int32_t b0, int32_t b1, int64_t invs)
+{
+    int32_t diff = b1 - b0;
+    int64_t v = ((int64_t)diff * invs +
+                 (diff >= 0 ? (1 << 25) : -(1 << 25))) >> 26;
+    if (v > 4096) v = 4096;
+    if (v < -4096) v = -4096;
+    return (int16_t)v;
+}
+#define FX_D2(y, a, k) fx_d2((y), (a)[k])
+WL_AI2 int32_t fx_d2(int32_t y, int32_t a) { int32_t d = y - a; return d * d; }
+WL_AI2 void fx_demap_axis1(int32_t y, const int32_t *a, int16_t *o, int64_t invs)
+{
+    int32_t d0 = FX_D2(y, a, 0), d1 = FX_D2(y, a, 1);
+    o[0] = fx_llr_d2(d0, d1, invs);
+}
+WL_AI2 void fx_demap_axis2(int32_t y, const int32_t *a, int16_t *o, int64_t invs)
+{
+    int32_t d0 = FX_D2(y, a, 0), d1 = FX_D2(y, a, 1);
+    int32_t d2 = FX_D2(y, a, 2), d3 = FX_D2(y, a, 3);
+    o[0] = fx_llr_d2(fx_min2(d0, d1), fx_min2(d2, d3), invs);
+    o[1] = fx_llr_d2(fx_min2(d0, d3), fx_min2(d1, d2), invs);
+}
+WL_AI2 void fx_demap_axis3(int32_t y, const int32_t *a, int16_t *o, int64_t invs)
+{
+    int32_t d0 = FX_D2(y, a, 0), d1 = FX_D2(y, a, 1);
+    int32_t d2 = FX_D2(y, a, 2), d3 = FX_D2(y, a, 3);
+    int32_t d4 = FX_D2(y, a, 4), d5 = FX_D2(y, a, 5);
+    int32_t d6 = FX_D2(y, a, 6), d7 = FX_D2(y, a, 7);
+    o[0] = fx_llr_d2(fx_min4(d0, d1, d2, d3),
+                     fx_min4(d4, d5, d6, d7), invs);
+    o[1] = fx_llr_d2(fx_min4(d0, d1, d6, d7),
+                     fx_min4(d2, d3, d4, d5), invs);
+    o[2] = fx_llr_d2(fx_min4(d0, d3, d5, d6),
+                     fx_min4(d1, d2, d4, d7), invs);
+}
+#undef FX_D2
+#undef WL_AI2
+static int32_t s_fxg_re[WL_PHY_MAX_SYM][WL_PHY_MAX_SC];
+static int32_t s_fxg_im[WL_PHY_MAX_SYM][WL_PHY_MAX_SC];
+static int32_t s_fxhl_re[WL_PHY_MAX_SC], s_fxhl_im[WL_PHY_MAX_SC];
+static int32_t s_fxhe_re[WL_PHY_MAX_SC], s_fxhe_im[WL_PHY_MAX_SC];
+static int32_t s_fxeq_re[WL_PHY_MAX_SC], s_fxeq_im[WL_PHY_MAX_SC];
+static int32_t s_fft_qre[64], s_fft_qim[64];
 #endif /* WL_CGRA_TILED && WL_PHY_FX_FFT */
 
 /* 前 n_sc 个 SC 的单抽头均衡：host 循环逐 SC 调标量块核。 */
@@ -569,6 +667,22 @@ void ph_build_tables(void)
                 if ((v ^ (v >> 1)) == k) s_ginv[m][k] = (uint8_t)v;
         }
     }
+#if defined(WL_CGRA_TILED) && defined(WL_PHY_FX_FFT)
+    for (m = 1; m <= 4; m++) {
+        for (k = 0; k < (1 << m); k++) {
+            double amp = (2.0 * (double)k - (double)((1 << m) - 1)) / s_norm[m];
+            s_fx_axq[m][k] = (int32_t)(amp >= 0.0 ? amp * 4096.0 + 0.5
+                                                  : amp * 4096.0 - 0.5);
+        }
+        s_fx_nrmq[m] = (int32_t)(s_norm[m] * 4096.0 + 0.5);
+        for (k = 0; k < m; k++) {
+            uint32_t mask = 0;
+            for (v = 0; v < (1 << m); v++)
+                if ((s_ginv[m][v] >> (m - 1 - k)) & 1u) mask |= 1u << v;
+            s_fx_bmask[m][k] = (uint16_t)mask;
+        }
+    }
+#endif
     ready = 1;
 }
 
@@ -1316,6 +1430,11 @@ int phy_run(wl_phy_ctx *p, const wl_phy_cfg *c, double snr_db,
         for (i = 0; i < n_sc; i++) p->tx[off + i] = s_grid_row[i];
 
         PROF_MARK(8);
+#if defined(WL_CGRA_TILED) && defined(WL_PHY_FX_FFT)
+        if (n_fft == 64)
+            ph_fft64_fx_core(p->tx, 1, off, n_sc, 0, 0);
+        else
+#endif
         wl_phy_fft(p->tx, n_fft, 1);
         p->st.fft_ops += (int64_t)(n_fft / 2) * ph_log2i(n_fft);
 
@@ -1325,6 +1444,38 @@ int phy_run(wl_phy_ctx *p, const wl_phy_cfg *c, double snr_db,
         PROF_MARK(2);
 
         for (i = 0; i < n_fft; i++) p->rx[i] = p->td[cp + i];
+#if defined(WL_CGRA_TILED) && defined(WL_PHY_FX_FFT)
+        if (n_fft == 64) {
+            /* RX FFT 输出保持 Q12 整数，噪声/干扰在边界量化后直接加在整数上；
+             * p->grid 写回量化值（q/4096 是精确 double，rx_only 入口可无损还原），
+             * 符号循环内同时把定点 grid 存到 s_fxg_* 供定点 RX 使用。 */
+            ph_fft64_fx_core(p->rx, 0, 0, 0, s_fft_qre, s_fft_qim);
+            p->st.fft_ops += (int64_t)(n_fft / 2) * ph_log2i(n_fft);
+            PROF_MARK(9);
+            for (i = 0; i < n_sc; i++) {
+                double nr = nstd * ph_gauss(&rng);
+                double ni = nstd * ph_gauss(&rng);
+                int32_t qr, qi;
+                if (int_amp > 0.0) {
+                    uint32_t xi = (uint32_t)seed * 2654435761u +
+                                  (uint32_t)sym * 40503u +
+                                  (uint32_t)i * 2246822519u + 0x9E3779B9u;
+                    nr += ((xi & 1u) ? 0.70710678118654752
+                                     : -0.70710678118654752) * int_amp;
+                    ni += ((xi & 2u) ? 0.70710678118654752
+                                     : -0.70710678118654752) * int_amp;
+                }
+                qr = s_fft_qre[off + i] + ph_fx_rd(nr * 4096.0);
+                qi = s_fft_qim[off + i] + ph_fx_rd(ni * 4096.0);
+                s_fxg_re[sym][i] = qr;
+                s_fxg_im[sym][i] = qi;
+                p->grid[sym][i] = ph_mk((double)qr * (1.0 / 4096.0),
+                                        (double)qi * (1.0 / 4096.0));
+            }
+            PROF_MARK(3);
+        } else
+#endif
+        {
         wl_phy_fft(p->rx, n_fft, 0);
         p->st.fft_ops += (int64_t)(n_fft / 2) * ph_log2i(n_fft);
         PROF_MARK(9);
@@ -1344,6 +1495,7 @@ int phy_run(wl_phy_ctx *p, const wl_phy_cfg *c, double snr_db,
             p->grid[sym][i] = p->rx[off + i];
         }
         PROF_MARK(3);
+        }
     }
 
     if (stim) {
@@ -1385,6 +1537,253 @@ int phy_run(wl_phy_ctx *p, const wl_phy_cfg *c, double snr_db,
     if (!do_rx) return 0;
 
 rx_block:
+#if defined(WL_CGRA_TILED) && defined(WL_PHY_FX_FFT)
+    if (n_fft == 64) {
+        /* ===================== 端到端定点 RX（Q12 整数数据链） =====================
+         * RX FFT 输出已是 Q12（s_fxg_*）；DMRS LS/插值/平滑、sigma2 估计、
+         * ZF 均衡、max-log LLR、EVM/硬判决全部整数，不再往返 double。
+         * 边界：rx_only 从 p->grid 的量化 double 精确还原 Q12；统计量
+         * （nmse/snr/evm）在末尾用 double 累加；p->h_ls/h_est 仍写 double
+         * 供外部消费者（phy_ops 的 FIR 参考）。 */
+        int ii, kk, sy2, sym2, nb2, nleft2, si2, nsym2;
+        int bp = 0, lp = 0;
+        int m2 = qm / 2, M2 = 1 << (qm / 2);
+        int64_t s2sq, sigma2_q20, s2eff_q20;
+        int64_t evm_err2 = 0, evm_ref2 = 0;
+        int cnt;
+
+        if (rx_only) {
+            for (sym2 = 0; sym2 < n_sym; sym2++)
+                for (ii = 0; ii < n_sc; ii++) {
+                    s_fxg_re[sym2][ii] = ph_fx_rd(p->grid[sym2][ii].re * 4096.0);
+                    s_fxg_im[sym2][ii] = ph_fx_rd(p->grid[sym2][ii].im * 4096.0);
+                }
+        }
+
+        /* 1) DMRS LS：偶数 SC 累加 grid * conj(X)，X = ±1/√2 ± j/√2 */
+        for (ii = 0; ii < n_sc; ii += 2) { s_fxhe_re[ii] = 0; s_fxhe_im[ii] = 0; }
+        for (kk = 0; kk < 2; kk++) {
+            sy2 = dmrs_sym[kk];
+            for (ii = 0; ii < n_sc; ii += 2) {
+                int32_t xr = p->dmrs_re[kk][ii] >= 0.0 ? 2896 : -2896;
+                int32_t xi = p->dmrs_im[kk][ii] >= 0.0 ? 2896 : -2896;
+                int32_t gr = s_fxg_re[sy2][ii], gi = s_fxg_im[sy2][ii];
+                s_fxhe_re[ii] += (int32_t)(((int64_t)gr * xr +
+                                            (int64_t)gi * xi) >> 12);
+                s_fxhe_im[ii] += (int32_t)(((int64_t)gi * xr -
+                                            (int64_t)gr * xi) >> 12);
+            }
+        }
+        for (ii = 0; ii < n_sc; ii += 2) { s_fxhe_re[ii] >>= 1; s_fxhe_im[ii] >>= 1; }
+
+        /* 2) 奇数 SC 线性插值 */
+        for (ii = 1; ii < n_sc; ii += 2) {
+            int rr = (ii + 1 < n_sc) ? ii + 1 : ii - 1;
+            s_fxhe_re[ii] = (s_fxhe_re[ii - 1] + s_fxhe_re[rr]) >> 1;
+            s_fxhe_im[ii] = (s_fxhe_im[ii - 1] + s_fxhe_im[rr]) >> 1;
+        }
+        for (ii = 0; ii < n_sc; ii++) {
+            s_fxhl_re[ii] = s_fxhe_re[ii];
+            s_fxhl_im[ii] = s_fxhe_im[ii];
+            p->h_ls[ii] = ph_mk((double)s_fxhl_re[ii] * (1.0 / 4096.0),
+                                (double)s_fxhl_im[ii] * (1.0 / 4096.0));
+        }
+        /* 3) 可选一阶频域平滑 [1/4 1/2 1/4]（基于 h_ls） */
+        if (c->ce_mode > 0) {
+            for (ii = 0; ii < n_sc; ii++) {
+                int32_t ar = s_fxhl_re[ii > 0 ? ii - 1 : 0];
+                int32_t br = s_fxhl_re[ii];
+                int32_t dr = s_fxhl_re[ii + 1 < n_sc ? ii + 1 : n_sc - 1];
+                int32_t ai = s_fxhl_im[ii > 0 ? ii - 1 : 0];
+                int32_t bi = s_fxhl_im[ii];
+                int32_t di = s_fxhl_im[ii + 1 < n_sc ? ii + 1 : n_sc - 1];
+                s_fxhe_re[ii] = (ar + 2 * br + dr) >> 2;
+                s_fxhe_im[ii] = (ai + 2 * bi + di) >> 2;
+            }
+        }
+        for (ii = 0; ii < n_sc; ii++)
+            p->h_est[ii] = ph_mk((double)s_fxhe_re[ii] * (1.0 / 4096.0),
+                                 (double)s_fxhe_im[ii] * (1.0 / 4096.0));
+
+        /* 4) 噪声估计：h_ls 偶数 SC 二阶差分，sigma2 用 Q20 存 */
+        s2sq = 0;
+        cnt = 0;
+        for (ii = 2; ii + 2 < n_sc; ii += 2) {
+            int32_t dr = s_fxhl_re[ii] - ((s_fxhl_re[ii - 2] + s_fxhl_re[ii + 2]) >> 1);
+            int32_t di = s_fxhl_im[ii] - ((s_fxhl_im[ii - 2] + s_fxhl_im[ii + 2]) >> 1);
+            s2sq += (int64_t)dr * dr + (int64_t)di * di;
+            cnt++;
+        }
+        sigma2_q20 = (cnt > 0) ? (s2sq * 2) / ((int64_t)cnt * 48) : 0;
+        if (sigma2_q20 < 1) sigma2_q20 = 1;
+        p->st.sigma2 = (double)sigma2_q20 * (1.0 / 1048576.0);
+
+        /* 5) NMSE / SNR 统计（边界 double） */
+        {
+            double nm2 = 0.0;
+            for (ii = 0; ii < n_sc; ii++) {
+                double er = (double)s_fxhe_re[ii] * (1.0 / 4096.0) -
+                            p->h_true[off + ii].re;
+                double ei = (double)s_fxhe_im[ii] * (1.0 / 4096.0) -
+                            p->h_true[off + ii].im;
+                nm2 += er * er + ei * ei;
+            }
+            nm2 /= (hpow * (double)n_sc > 0.0 ? hpow * (double)n_sc : 1.0);
+            p->st.nmse_acc += nm2;
+            p->st.nmse_n++;
+            p->st.snr_acc += 10.0 * wl_log10(hpow / p->st.sigma2);
+            p->st.snr_n++;
+        }
+        PROF_MARK(4);
+
+        /* 6) sigma2_eff（与 double 路径同一合并公式，转 Q20） */
+        {
+            double int_factor = c->interference_ratio_lin;
+            double s2eff_d;
+            if (c->n_cells > 1) {
+                double nb = (double)c->n_cells * c->neighbor_load_pct * 0.01 *
+                            wl_pow10(-c->cell_isolation_db / 10.0);
+                if (c->neighbor_load_var > 0.0) nb *= nb_load_factor;
+                int_factor += nb;
+            }
+            s2eff_d = p->st.sigma2 *
+                      (1.0 + int_factor * (c->irc_mode ? 0.5 : 1.0));
+            s2eff_q20 = (int64_t)(s2eff_d * 1048576.0 + 0.5);
+            if (s2eff_q20 < 1) s2eff_q20 = 1;
+        }
+
+        /* 7) 逐符号：ZF 均衡（y*conj(h)/|h|^2）+ max-log 解调 + 统计 */
+        for (sym2 = 0; sym2 < n_sym; sym2++) {
+            int64_t s2sum_q20 = 0, s2d_q20;
+            int is_dmrs = (sym2 == dmrs_sym[0] || sym2 == dmrs_sym[1]);
+            if (is_dmrs) continue;
+            nb2 = n_sc * qm;
+            nleft2 = coded_cap - bp;
+            if (nb2 > nleft2) nb2 = nleft2;
+            if (nb2 <= 0) break;
+            nsym2 = nb2 / qm;
+
+            for (ii = 0; ii < n_sc; ii++) {
+                int32_t hr = s_fxhe_re[ii], hi = s_fxhe_im[ii];
+                int32_t yr = s_fxg_re[sym2][ii], yi = s_fxg_im[sym2][ii];
+                int64_t p2q24 = (int64_t)hr * hr + (int64_t)hi * hi;
+                int64_t p2q12 = p2q24 >> 12;
+                int32_t eqr = 0, eqi = 0;
+                if (p2q12 > 0 && p2q12 <= ((int64_t)1 << 30)) {
+                    /* 1/p2 用 Q18 倒数（每 SC 一次 32-bit 除），均衡/s2sum
+                     * 都改成乘法：eq = num*inv >> 30；term = s2eff*inv >> 18。 */
+                    uint32_t invp = ((uint32_t)1 << 30) / (uint32_t)p2q12;
+                    int64_t nr = (int64_t)yr * hr + (int64_t)yi * hi;
+                    int64_t ni = (int64_t)yi * hr - (int64_t)yr * hi;
+                    eqr = (int32_t)((nr * (int64_t)invp) >> 30);
+                    eqi = (int32_t)((ni * (int64_t)invp) >> 30);
+                    if (eqr > 16384) eqr = 16384;
+                    if (eqr < -16384) eqr = -16384;
+                    if (eqi > 16384) eqi = 16384;
+                    if (eqi < -16384) eqi = -16384;
+                    s2sum_q20 += (s2eff_q20 * (int64_t)invp) >> 18;
+                } else {
+                    s2sum_q20 += (int64_t)1 << 40;
+                }
+                s_fxeq_re[ii] = eqr;
+                s_fxeq_im[ii] = eqi;
+            }
+            s2d_q20 = s2sum_q20 / n_sc;
+            if (s2d_q20 < 1) s2d_q20 = 1;
+
+            /* max-log：逐轴逐 bit 求两类最近星座点平方距离差 */
+            {
+                const int32_t *ax = s_fx_axq[m2];
+                /* 每符号一次 32-bit 倒数：llr = diff*4/s2d = (diff*invs)>>26 */
+                int64_t invs = (s2d_q20 < ((int64_t)1 << 28))
+                    ? (int64_t)(((uint32_t)1 << 28) / (uint32_t)s2d_q20) : 1;
+                if (m2 == 3) {
+                    for (si2 = 0; si2 < nsym2; si2++) {
+                        int16_t *out = &p->llr[lp + si2 * qm];
+                        fx_demap_axis3(s_fxeq_re[si2], ax, out, invs);
+                        fx_demap_axis3(s_fxeq_im[si2], ax, out + 3, invs);
+                    }
+                } else if (m2 == 2) {
+                    for (si2 = 0; si2 < nsym2; si2++) {
+                        int16_t *out = &p->llr[lp + si2 * qm];
+                        fx_demap_axis2(s_fxeq_re[si2], ax, out, invs);
+                        fx_demap_axis2(s_fxeq_im[si2], ax, out + 2, invs);
+                    }
+                } else if (m2 == 1) {
+                    for (si2 = 0; si2 < nsym2; si2++) {
+                        int16_t *out = &p->llr[lp + si2 * qm];
+                        fx_demap_axis1(s_fxeq_re[si2], ax, out, invs);
+                        fx_demap_axis1(s_fxeq_im[si2], ax, out + 1, invs);
+                    }
+                } else {
+                    /* 256QAM（m=4）：通用循环（不在常规门禁工作点内） */
+                    for (si2 = 0; si2 < nsym2; si2++) {
+                        int axis, j, lv;
+                        int32_t yv[2];
+                        int16_t *out = &p->llr[lp + si2 * qm];
+                        yv[0] = s_fxeq_re[si2];
+                        yv[1] = s_fxeq_im[si2];
+                        for (axis = 0; axis < 2; axis++) {
+                            int32_t y = yv[axis];
+                            int32_t d2v[16];
+                            for (lv = 0; lv < M2; lv++)
+                                d2v[lv] = fx_d2(y, ax[lv]);
+                            for (j = 0; j < m2; j++) {
+                                int32_t best0 = 0x7fffffff, best1 = 0x7fffffff;
+                                uint32_t mask = s_fx_bmask[m2][j];
+                                for (lv = 0; lv < M2; lv++) {
+                                    int32_t v = d2v[lv];
+                                    if ((mask >> lv) & 1u) {
+                                        if (v < best1) best1 = v;
+                                    } else {
+                                        if (v < best0) best0 = v;
+                                    }
+                                }
+                                out[axis * m2 + j] =
+                                    fx_llr_d2(best0, best1, invs);
+                            }
+                        }
+                    }
+                }
+            }
+
+            /* 硬判决统计 */
+            for (si2 = 0; si2 < nb2; si2++) {
+                int hard = p->llr[lp + si2] < 0 ? 1 : 0;
+                if (hard != (p->coded[bp + si2] & 1)) raw_err++;
+                raw_bits++;
+            }
+            /* EVM：slice 到最近星座点（Q12），误差/参考功率 Q24 累计 */
+            for (si2 = 0; si2 < nsym2; si2++) {
+                int kq, er, ei, rr, ri;
+                int64_t t;
+                t = (int64_t)s_fxeq_re[si2] * s_fx_nrmq[m2];
+                kq = (int)((t + ((int64_t)M2 << 24)) >> 25);
+                if (kq < 0) kq = 0;
+                if (kq >= M2) kq = M2 - 1;
+                rr = s_fx_axq[m2][kq];
+                er = (int)s_fxeq_re[si2] - rr;
+                t = (int64_t)s_fxeq_im[si2] * s_fx_nrmq[m2];
+                kq = (int)((t + ((int64_t)M2 << 24)) >> 25);
+                if (kq < 0) kq = 0;
+                if (kq >= M2) kq = M2 - 1;
+                ri = s_fx_axq[m2][kq];
+                ei = (int)s_fxeq_im[si2] - ri;
+                evm_err2 += (int64_t)er * er + (int64_t)ei * ei;
+                evm_ref2 += (int64_t)rr * rr + (int64_t)ri * ri;
+            }
+            lp += nb2;
+            bp += nb2;
+            PROF_MARK(5);
+        }
+        llr_pos = lp;
+        if (evm_ref2 > 0) {
+            p->st.evm_acc += ph_sqrt_fast((double)evm_err2 / (double)evm_ref2);
+            p->st.evm_n++;
+        }
+        goto fx_rx_done;
+    }
+#endif
     /* ---- 收端：DMRS 最小二乘 + 频域插值 ---- */
     {
         int have = 0;
@@ -1527,6 +1926,9 @@ rx_block:
     }
 
     /* ---- 解扰：读回 TX 缓存的同一加扰比特（算子实现，语义等价） ---- */
+#if defined(WL_CGRA_TILED) && defined(WL_PHY_FX_FFT)
+fx_rx_done: ;
+#endif
     wl_scr_llr_mask_blk(p->llr, p->scr, llr_pos);
 
     /* ---- 解速率匹配 + LDPC 译码：逐 CB 合并到该码块的 LLR 向量 ---- */
