@@ -1731,3 +1731,30 @@ RTL 未改，LDPC 主指标 51,738 拍 / 552.74 MHz / 93.60 µs 不变。
 raw/post BER 相同），stub_err/sat=0；layers 42/42 + 1/2/1 迭代 0 diff；
 tiled-ops PASS（740,882 拍）；tiled-phy-ops PASS（rx_ok=1、FFT8→64pt
 1202 ppm、FIR8 66 ppm、10,592,173 拍）；契约 27 内核 PASS。
+
+
+## 2026-12-23 续 12：[5] 均衡/解调 min 树优化 + [6] 解扰/LLR 合并/O3
+
+本轮针对用户指定 [5] 约 10–15k、[6] 约 10k 的目标；RTL 未改，LDPC 主指标
+仍 51,738 拍 / 552.74 MHz / 93.60 µs。
+
+**[5] 均衡 + 解调**
+- 每 SC 的 `1/|h|^2`（invp）和 `sigma2_eff` 合入的 `s2d` 在 slot 内不变，
+  原先每个符号重算 12 次 32-bit 除；提到符号循环外只算一次。
+- `fx_min2` 从 `a<b?a:b` 改为差值符号位选边（`d=a-b; b+(d>>31)&d`），
+  去掉 max-log 8 点 min 树的分支预测；[5] 78,100→**69,447（-8,653）**。
+- [5] 剩余主要是 64QAM max-log 距离平方本身，已接近该实现的可压空间。
+
+**[6] 解扰 / LLR 合并 / LDPC 搬运**
+- `wl_scr_llr_mask_blk` 改 32-bit 双 int16 并行（保留 -32768→32767 特例），
+  `ph_cb_rx` LLR 合并按无环回两段写、info 比特 8 字节整字写出。
+- `wl_ldpc_decode_cgra_body` 局部 `optimize("O3")`，减少层调度循环开销。
+- [6] 93,782→**91,653（-2,129）**；未达到 10k 目标，剩余瓶颈是
+  `wl_ldpc_decode_cgra_body` 约 39k 的 LDPC 层调度/AGU 搬运，需要重排层序或
+  异步流水，不能靠客户端拷贝优化继续压。
+
+**整体**：tiled smoke 1,279,047→**1,266,191 拍（-12,856 / -1.0%）**；
+profile run 1,153,541；[5] 69,447、[6] 91,653。
+**回归**：296/296 逐字（EVM/NMSE/SNR Δ=7/29/16 mdB，raw/post BER 相同），
+layers 42/42 + 1/2/1 迭代 0 diff；tiled-ops 740,882 PASS；tiled-phy-ops
+rx_ok=1、FFT 1202 ppm、FIR 66 ppm、10,581,871 拍 PASS。

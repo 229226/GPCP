@@ -1564,8 +1564,9 @@ static int32_t g_post_cgra_buf[WL_LDPC_CGRA_N] __attribute__((aligned(8)));
 static int32_t *g_post_cgra = g_post_cgra_buf;
 static int32_t g_msg_cgra[WL_LDPC_CGRA_E];
 
-static int wl_ldpc_decode_cgra_body(const int32_t *llr, int max_iter,
-                                    uint8_t *cw)
+static __attribute__((optimize("O3")))
+int wl_ldpc_decode_cgra_body(const int32_t *llr, int max_iter,
+                             uint8_t *cw)
 {
     const wl_q16 scale = (wl_q16)WL_LDPC_CGRA_SCALE_Q16;
     int iter, v, ok = 0;

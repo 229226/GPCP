@@ -509,7 +509,12 @@ static uint16_t s_fx_bmask[5][4];
  * 与 double 叶核 wl_demap_qam64_blk 同一 Gray 分组；展开后每 RE 仅
  * M 次平方 + 固定 min 树，避免循环/栈数组开销（原通用循环占 [5] 大半）。 */
 #define WL_AI2 static inline __attribute__((always_inline))
-WL_AI2 int32_t fx_min2(int32_t a, int32_t b) { return a < b ? a : b; }
+WL_AI2 int32_t fx_min2(int32_t a, int32_t b)
+{
+    /* 分支版 max-log 的 min 树在随机距离上分支预测差；差值符号位选边。 */
+    int32_t d = a - b;
+    return b + (d & (d >> 31));
+}
 WL_AI2 int32_t fx_min4(int32_t a, int32_t b, int32_t c, int32_t d)
 {
     return fx_min2(fx_min2(a, b), fx_min2(c, d));
@@ -557,6 +562,7 @@ static int32_t s_fxg_im[WL_PHY_MAX_SYM][WL_PHY_MAX_SC];
 static int32_t s_fxhl_re[WL_PHY_MAX_SC], s_fxhl_im[WL_PHY_MAX_SC];
 static int32_t s_fxhe_re[WL_PHY_MAX_SC], s_fxhe_im[WL_PHY_MAX_SC];
 static int32_t s_fxeq_re[WL_PHY_MAX_SC], s_fxeq_im[WL_PHY_MAX_SC];
+static uint32_t s_fx_invp[WL_PHY_MAX_SC];
 static int32_t s_fft_qre[64], s_fft_qim[64];
 #endif /* WL_CGRA_TILED && WL_PHY_FX_FFT */
 
@@ -1403,11 +1409,31 @@ static void ph_zero_i32_fast(int32_t *q, int n)
         q[i++] = 0;
 }
 
+/* info 比特（0/1 字节）按 8 字节整字写出；对齐时 8 次 byte store 变 1 次。 */
+static void ph_store_info_bits(uint8_t *d, const uint8_t *s, int n)
+{
+    int i = 0;
+    if (((uintptr_t)d & 7u) == 0u) {
+        for (; i + 8 <= n; i += 8) {
+            uint64_t w = (uint64_t)(s[i] & 1u) |
+                         ((uint64_t)(s[i + 1] & 1u) << 8) |
+                         ((uint64_t)(s[i + 2] & 1u) << 16) |
+                         ((uint64_t)(s[i + 3] & 1u) << 24) |
+                         ((uint64_t)(s[i + 4] & 1u) << 32) |
+                         ((uint64_t)(s[i + 5] & 1u) << 40) |
+                         ((uint64_t)(s[i + 6] & 1u) << 48) |
+                         ((uint64_t)(s[i + 7] & 1u) << 56);
+            *(uint64_t *)(void *)(d + i) = w;
+        }
+    }
+    for (; i < n; i++) d[i] = (uint8_t)(s[i] & 1u);
+}
+
 static int ph_cb_rx(wl_phy_ctx *p, const wl_phy_cfg *c, wl_cb_meta *m,
                     uint8_t *info_out)
 {
     int32_t rx = 0;
-    int i, j, iters, ok;
+    int i, iters, ok;
 
 #if defined(WL_CGRA_TILED) && defined(WL_PHY_FX_FFT)
     s_fx_fft_agu_valid = 0;   /* 随后的 LDPC 译码会重配 AGU */
@@ -1415,13 +1441,24 @@ static int ph_cb_rx(wl_phy_ctx *p, const wl_phy_cfg *c, wl_cb_meta *m,
 
     ph_zero_i32_fast(p->llr_cb, WL_LDPC_N_HOST);
     {
-        int idx = WL_LDPC_PUNCT_HOST;
-        for (j = 0; j < m->ecb; j++) {
-            int32_t v = p->llr_cb[idx] + (int32_t)p->llr[m->coded_off + j];
+        const int start = WL_LDPC_PUNCT_HOST;
+        const int ncb = WL_LDPC_N_HOST;
+        int first = m->ecb;
+        int jj;
+        if (start + first > ncb) first = ncb - start;
+        for (jj = 0; jj < first; jj++) {
+            int idx = start + jj;
+            int32_t v = p->llr_cb[idx] + (int32_t)p->llr[m->coded_off + jj];
             if (v > 32000) v = 32000;
             if (v < -32000) v = -32000;
             p->llr_cb[idx] = v;
-            if (++idx >= WL_LDPC_N_HOST) idx = WL_LDPC_PUNCT_HOST;
+        }
+        for (jj = first; jj < m->ecb; jj++) {
+            int idx = start + jj - ncb;
+            int32_t v = p->llr_cb[idx] + (int32_t)p->llr[m->coded_off + jj];
+            if (v > 32000) v = 32000;
+            if (v < -32000) v = -32000;
+            p->llr_cb[idx] = v;
         }
     }
 
@@ -1438,8 +1475,7 @@ static int ph_cb_rx(wl_phy_ctx *p, const wl_phy_cfg *c, wl_cb_meta *m,
     if (!ok) p->st.cb_fail++;
     m->ok = ok;
 
-    for (i = 0; i < m->info_bits; i++)
-        info_out[i] = (uint8_t)(p->cw_cb[i] & 1u);
+    ph_store_info_bits(info_out, p->cw_cb, m->info_bits);
     return ok;
 }
 
@@ -1985,7 +2021,7 @@ rx_block:
         int ii, kk, sy2, sym2, nb2, nleft2, si2, nsym2;
         int bp = 0, lp = 0;
         int m2 = qm / 2, M2 = 1 << (qm / 2);
-        int64_t s2sq, sigma2_q20, s2eff_q20;
+        int64_t s2sq, sigma2_q20, s2eff_q20, s2d_q20;
         int64_t evm_err2 = 0, evm_ref2 = 0;
         int cnt;
 
@@ -2089,9 +2125,33 @@ rx_block:
             if (s2eff_q20 < 1) s2eff_q20 = 1;
         }
 
-        /* 7) 逐符号：ZF 均衡（y*conj(h)/|h|^2）+ max-log 解调 + 统计 */
+        /* 7) 预计算每 SC 的 1/|h|^2 与 s2d：h_est / sigma2_eff 在整个 slot
+         * 内不变，原来每个符号都重算 12 次 32-bit 除，纯属重复。 */
+        {
+            int64_t s2sum_q20 = 0;
+            for (ii = 0; ii < n_sc; ii++) {
+                int32_t hr = s_fxhe_re[ii], hi = s_fxhe_im[ii];
+                int64_t p2q24 = (int64_t)hr * hr + (int64_t)hi * hi;
+                int64_t p2q12 = p2q24 >> 12;
+                uint32_t invp = 0;
+                if (p2q12 > 0 && p2q12 <= ((int64_t)1 << 30)) {
+                    invp = ((uint32_t)1 << 30) / (uint32_t)p2q12;
+                    s2sum_q20 += (s2eff_q20 * (int64_t)invp) >> 18;
+                } else {
+                    s2sum_q20 += (int64_t)1 << 40;
+                }
+                s_fx_invp[ii] = invp;
+            }
+            s2d_q20 = s2sum_q20 / n_sc;
+            if (s2d_q20 < 1) s2d_q20 = 1;
+        }
+        {
+            const int32_t *ax = s_fx_axq[m2];
+            int64_t invs = (s2d_q20 < ((int64_t)1 << 28))
+                ? (int64_t)(((uint32_t)1 << 28) / (uint32_t)s2d_q20) : 1;
+
+        /* 8) 逐符号：ZF 均衡（y*conj(h)/|h|^2）+ max-log 解调 + 统计 */
         for (sym2 = 0; sym2 < n_sym; sym2++) {
-            int64_t s2sum_q20 = 0, s2d_q20;
             int is_dmrs = (sym2 == dmrs_sym[0] || sym2 == dmrs_sym[1]);
             if (is_dmrs) continue;
             nb2 = n_sc * qm;
@@ -2103,13 +2163,9 @@ rx_block:
             for (ii = 0; ii < n_sc; ii++) {
                 int32_t hr = s_fxhe_re[ii], hi = s_fxhe_im[ii];
                 int32_t yr = s_fxg_re[sym2][ii], yi = s_fxg_im[sym2][ii];
-                int64_t p2q24 = (int64_t)hr * hr + (int64_t)hi * hi;
-                int64_t p2q12 = p2q24 >> 12;
+                uint32_t invp = s_fx_invp[ii];
                 int32_t eqr = 0, eqi = 0;
-                if (p2q12 > 0 && p2q12 <= ((int64_t)1 << 30)) {
-                    /* 1/p2 用 Q18 倒数（每 SC 一次 32-bit 除），均衡/s2sum
-                     * 都改成乘法：eq = num*inv >> 30；term = s2eff*inv >> 18。 */
-                    uint32_t invp = ((uint32_t)1 << 30) / (uint32_t)p2q12;
+                if (invp != 0) {
                     int64_t nr = (int64_t)yr * hr + (int64_t)yi * hi;
                     int64_t ni = (int64_t)yi * hr - (int64_t)yr * hi;
                     eqr = (int32_t)((nr * (int64_t)invp) >> 30);
@@ -2118,22 +2174,13 @@ rx_block:
                     if (eqr < -16384) eqr = -16384;
                     if (eqi > 16384) eqi = 16384;
                     if (eqi < -16384) eqi = -16384;
-                    s2sum_q20 += (s2eff_q20 * (int64_t)invp) >> 18;
-                } else {
-                    s2sum_q20 += (int64_t)1 << 40;
                 }
                 s_fxeq_re[ii] = eqr;
                 s_fxeq_im[ii] = eqi;
             }
-            s2d_q20 = s2sum_q20 / n_sc;
-            if (s2d_q20 < 1) s2d_q20 = 1;
 
             /* max-log：逐轴逐 bit 求两类最近星座点平方距离差 */
             {
-                const int32_t *ax = s_fx_axq[m2];
-                /* 每符号一次 32-bit 倒数：llr = diff*4/s2d = (diff*invs)>>26 */
-                int64_t invs = (s2d_q20 < ((int64_t)1 << 28))
-                    ? (int64_t)(((uint32_t)1 << 28) / (uint32_t)s2d_q20) : 1;
                 if (m2 == 3) {
                     for (si2 = 0; si2 < nsym2; si2++) {
                         int16_t *out = &p->llr[lp + si2 * qm];
@@ -2213,6 +2260,7 @@ rx_block:
             bp += nb2;
             PROF_MARK(5);
         }
+        } /* precomputed ax/invs block */
         llr_pos = lp;
         if (evm_ref2 > 0) {
             p->st.evm_acc += ph_sqrt_fast((double)evm_err2 / (double)evm_ref2);

@@ -193,8 +193,31 @@ int wl_scr_llr_mask_blk(int16_t *llr, const uint8_t *mask, int n)
         return -1;
     /* tiled 路径原先走 16-tile 切片核 wl_tslice_scrllr16（256 元素/次），但
      * 该核只做"按 mask 位翻转 int16 符号"，打包/搬运/run 开销远超计算本身；
-     * 解扰是逐元素 1-2 op 的运算，留在 CPU 无分支执行更快（数值逐位一致）。 */
-    for (i = 0; i < n; i++) {
+     * 解扰是逐元素 1-2 op 的运算，留在 CPU 无分支执行更快（数值逐位一致）。
+     * llr 在 PHY 上下文里 8 字节对齐（offset 2499136），按 32-bit 双元素处理；
+     * -32768 取负饱和到 32767 的特例仍保留。 */
+    if (((uintptr_t)llr & 3u) == 0u) {
+        typedef uint32_t __attribute__((may_alias)) wl_u32a;
+        for (i = 0; i + 1 < n; i += 2) {
+            uint32_t v = *(const wl_u32a *)(const void *)(llr + i);
+            uint32_t lo = v & 0xFFFFu, hi = v >> 16;
+            uint32_t nlo = (lo == 0x8000u) ? 0x7FFFu : ((0x10000u - lo) & 0xFFFFu);
+            uint32_t nhi = (hi == 0x8000u) ? 0x7FFFu : ((0x10000u - hi) & 0xFFFFu);
+            uint32_t mm = (mask[i] ? 0xFFFFu : 0u) |
+                          ((uint32_t)(mask[i + 1] ? 0xFFFFu : 0u) << 16);
+            uint32_t r = v ^ ((v ^ (nlo | (nhi << 16))) & mm);
+            *(wl_u32a *)(void *)(llr + i) = r;
+        }
+    } else {
+        for (i = 0; i < n; i++) {
+            int32_t x = (int32_t)llr[i];
+            int32_t nx = -x - (int32_t)((x + 32768) == 0);
+            int32_t m = -(int32_t)(mask[i] != 0);
+            llr[i] = (int16_t)(x ^ ((x ^ nx) & m));
+        }
+        return 0;
+    }
+    if (i < n) {
         int32_t x = (int32_t)llr[i];
         int32_t nx = -x - (int32_t)((x + 32768) == 0);
         int32_t m = -(int32_t)(mask[i] != 0);
