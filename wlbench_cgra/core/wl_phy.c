@@ -1004,8 +1004,25 @@ static uint32_t ph_crc_bits_cpu(const uint8_t *bits, int n, int tab)
     uint32_t crc = 0;
     int total8 = ((n + 31) / 32) * 4;   /* 32-bit 对齐补零后的字节数 */
     int i = 0, k, nb = 0;
+    int full8 = n >> 3;
 
-    while (nb < total8) {
+    /* 完整 8 bit 字节不需要逐位判 i<n；一次装 8 个 0/1 字节。 */
+    for (; nb < full8; nb++) {
+        const uint8_t *p = bits + (nb << 3);
+        uint32_t byte = (uint32_t)(p[0] & 1u) |
+                        ((uint32_t)(p[1] & 1u) << 1) |
+                        ((uint32_t)(p[2] & 1u) << 2) |
+                        ((uint32_t)(p[3] & 1u) << 3) |
+                        ((uint32_t)(p[4] & 1u) << 4) |
+                        ((uint32_t)(p[5] & 1u) << 5) |
+                        ((uint32_t)(p[6] & 1u) << 6) |
+                        ((uint32_t)(p[7] & 1u) << 7);
+        crc = (((crc << 8) & 0xFFFFFFu) ^ t0[(crc >> 16) & 0xFFu] ^
+               tin[byte & 0xFFu]);
+    }
+    i = full8 << 3;
+    /* 尾字节（含 n 的对齐零）逐位；i>=n 时整字节为 0，仍要推进 CRC。 */
+    for (; nb < total8; nb++) {
         uint32_t byte = 0;
         for (k = 0; k < 8; k++) {
             if (i < n)
@@ -1014,7 +1031,6 @@ static uint32_t ph_crc_bits_cpu(const uint8_t *bits, int n, int tab)
         }
         crc = (((crc << 8) & 0xFFFFFFu) ^ t0[(crc >> 16) & 0xFFu] ^
                tin[byte & 0xFFu]);
-        nb++;
     }
     for (k = 0; k < 3; k++)
         crc = ((crc << 8) & 0xFFFFFFu) ^ t0[(crc >> 16) & 0xFFu];
