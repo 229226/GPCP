@@ -1336,3 +1336,34 @@ OpenSTA fmax 502.49→**504.71 MHz**（+0.44%）。
   **296/296 逐字一致**、stub_err=0/sat=0（6,787,710 拍）；PDSCH BN1
   旋转扩展回归 PASS（520 values，0 errors）；conformance 8 passed/0 failed/
   4 skipped；cgracc pytest 11 failed（既有基线）+ 220 passed + 98 subtests。
+
+
+## 2026-12-23：更多算子下沉 CGRA（tiled 非 LDPC 块核：FFT8 + FIR8）
+
+**动机**：此前 tiled CGRA 路径上只有 LDPC min-sum（及 CRC/bitops）；
+「通用通信处理器」验证缺口是只压测到单算子形态。先补两类与 LDPC 不同的
+访存/计算块核，并给一条独立的逐字门禁（不触碰 PHY 链 golden）。
+
+**新增 `wl_tslice_*` 核**（`wlbench_cgra/core/wl_tslice.c`，同 16 tile 切片通道，
+自动获得 host 切片桩；`%0` 数据区间由 `--outline-bound` 钉为 `[-8192,8192]`）：
+- `wl_tslice_fft8`：8 点 radix-2 DIF 定点 FFT，每 tile 1 块（re 0..7/im 8..15），
+  16 tile = 128 点/调用；Q14 旋转因子 c=11585，仅 W8^1/W8^3 走 OP_MUL，
+  W8^2=-j 用交换取负；每级 >>1（整体 /8）；**172 拍 / 2 段 [82,90] / 16 字**。
+- `wl_tslice_fir8`：8 抽头 FIR，每 tile `x[0..14] + h[16..23]` → 覆盖
+  `data[0..7]` 为 `sum(x*h)>>12`；系数随数据动态传入；**182 拍 / 2 段 [84,98] /
+  24 字**；16 tile = 128 输出/调用。
+
+**门禁**：`GPCP_RTL/sw/soc/bench/wl_tiled_ops_bm.c` +
+`GPCP_RTL/tools/checks/check_tiled_ops.py`，目标 `run-wlbench-tiled-ops`：
+- FFT8 随机输入 16×16=256 字 + 两个解析锚点（单位冲激 → 全 bin 512；
+  全 1 实部 → bin0=4096、其余 0），与 host 参考 C **0 diff**；
+- FIR8 16×8=128 输出与 host 参考 C **0 diff**；
+- stub_err=0、stub_sat=0；仿真 **99,391 拍**（3 次 FFT8 + 1 次 FIR8 调用 +
+  host 造数/搬运）。
+- 契约检查：`check_stub_contract` PASS（26 个内核调用序列），manifest 25 核
+  （新增 `wl_tslice_fft8`/`wl_tslice_fir8` 追加在尾部，既有核顺序/基址不变）。
+
+**回归**（RTL 无改动，无需重新综合/STA；LDPC 主指标维持 51,738 拍 / 93.60 µs）：
+- LDPC 分层差分门：42/42 层 + 解码 1/2/1 迭代全 0 diff，stub_err=0；
+- tiled 整链 smoke：**296/296 逐字一致**、stub_err=0/sat=0、6,778,050 拍
+  （代码布局微变导致与旧 6,787,710 差 -0.14%，结果不变）。

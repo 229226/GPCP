@@ -195,3 +195,23 @@
    （32 字）后 1024 点才可行（1056 字）。
 
 **待办**：真实周期与逐位验证须走 **RTL**（构造 kernel 级 bench：pack → HAL 调内核 → 比对 + 数拍）。
+
+### 16.1 tiled 通道的非 LDPC 块核（2026-12-23）
+
+为打破「CGRA 路径只跑 LDPC」的单算子形态，新增两个走 16 tile 私有 SPAD 切片
+通道（`wl_tslice_*`）的块核，专打两类与 LDPC min-sum 不同的
+访存/计算模式；均用 int32/Q 定点、可在 PE sx16 乘法域内逐位复刻。
+
+| 内核 | 数据布局（每 tile，32 位字） | 每 tile 容量 | 静态调度拍 | 覆盖形态 | 状态 |
+|---|---|---|---:|---|---|
+| `wl_tslice_fft8` | `data[0..7]=re`, `data[8..15]=im` | 16 字 → 16 tile = 128 点/调用 | 172（2 段 82+90） | 置换访问 + Q14 旋转因子 c=11585、`(x*c)>>15`、逐级 >>1（整体 /8）；自然序输出 | 已编译下沉 |
+| `wl_tslice_fir8` | `data[0..14]=x`, `data[16..23]=h`；输出覆盖 `data[0..7]` | 24 字 → 16 tile = 128 输出/调用 | 182（2 段 84+98） | 滑窗重叠读 + 8 抽头乘加（`sum x*h >> 12`），系数随数据动态传入 | 已编译下沉 |
+
+- 约束：PE 乘法为 `sext16(a)*sext16(b)`，所以两个核的 `%0` 数据区间经
+  `--outline-bound` 限定为 `[-8192,8192]`（FFT8 第一级差 ≤16384 仍在 sx16 内）；
+  FFT8 恒等常数 `11585` 与 FIR8 常量落各自 SPAD 常量区（16..22 / 24..26）。
+- 门禁：`run-wlbench-tiled-ops`（`sw/soc/bench/wl_tiled_ops_bm.c` +
+  `tools/checks/check_tiled_ops.py`）在真实 tiled SoC 上跑 FFT8 随机输入
+  256 字 + 两个解析锚点（冲激 → 全 bin 512；全 1 → bin0=4096）、FIR8 128 输出，
+  与 host 参考 C 逐字一致（bit-exact）、stub_err=0/sat=0。数字见
+  `docs/performance-timeline.md` 2026-12-23 节。

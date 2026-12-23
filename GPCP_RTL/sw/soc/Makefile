@@ -529,7 +529,9 @@ WLKB_EMIT_ARGS := compile-c --auto \
        --outline-bound "wl_tslice_ldpcap4:%0=-40000:40000" \
        --outline-bound "wl_tslice_ldpcap2:%0=-40000:40000" \
        --outline-bound "wl_tslice_ldpcmerge:%0=-40000:40000" \
-       --outline-bound "wl_tslice_signpack:%0=-40000:40000") \
+       --outline-bound "wl_tslice_signpack:%0=-40000:40000" \
+       --outline-bound "wl_tslice_fft8:%0=-8192:8192" \
+       --outline-bound "wl_tslice_fir8:%0=-8192:8192") \
     --max-prog-words 16384 \
     -I $(abspath $(WC_INC_DIR)) -I $(abspath $(WC_CORE_DIR)) \
     --emit-host $(abspath $(CGRACC_WB_KB)) --emit-build $(abspath $(CGRACC_WB_KB))
@@ -614,8 +616,9 @@ cgra-stubs-tiled: $(CGRACC_WB_KB)/.emit_stamp
 	        "wl_llr_clip_64_blk","wl_scr_llr_64_blk","wl_scr_xor_64_blk", \
 	        "wl_tslice_scrllr16","wl_tslice_ldpc6", \
 	        "wl_tslice_ldpcst4","wl_tslice_ldpcst4_b","wl_tslice_ldpcst2_c", \
-	        "wl_tslice_ldpcap4","wl_tslice_ldpcap4_b","wl_tslice_ldpcap2_c", \
-	        "wl_tslice_ldpcmerge_ab","wl_tslice_ldpcmerge_abc"]; \
+        "wl_tslice_ldpcap4","wl_tslice_ldpcap4_b","wl_tslice_ldpcap2_c", \
+        "wl_tslice_ldpcmerge_ab","wl_tslice_ldpcmerge_abc", \
+        "wl_tslice_fft8","wl_tslice_fir8"]; \
 	  miss=[w for w in want if w not in n]; \
 	  sys.exit("[wlkb] FAIL manifest 缺少内核: %s"%miss) if miss else \
 	  print("[wlkb] tiled manifest OK: %d kernels = %s"%(len(n), ",".join(n)))'
@@ -1412,3 +1415,30 @@ $(LDPC_LAY_BIN): $(LDPC_LAY_ELF)
 
 .PHONY: wlbench_ldpc_layers
 wlbench_ldpc_layers: $(LDPC_LAY_BIN)
+
+# ---- 非 LDPC 算子块核 smoke（tiled CGRA）：wl_tslice_fft8 / wl_tslice_fir8 ----
+# 只链 bench + 强桩（host_stubs.o）+ tiled 运行时，不链 wlbench 内核弱符号；
+# 这样 .bss 只有 bench 自己的几 KB 缓冲，门禁只判"算子结果逐字一致 + 桩无错"。
+# 必须 WCC_TILED=1（gpcp_4x4_tiled + wl_cgra_tiled emit）；共享架构冻结不提供。
+WLTOPS_OBJ := $(BUILD)/wl_tiled_ops_bm.o
+WLTOPS_ELF := $(BUILD)/wl_tiled_ops_bm.elf
+WLTOPS_BIN := $(BUILD)/wl_tiled_ops_bm.bin
+
+$(WLTOPS_OBJ): $(BENCH)/wl_tiled_ops_bm.c $(CGRACC_WB_KB)/cgracc_target.h \
+               $(WCC_FLAGS_STAMP)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) \
+	    -DWL_TOPS_STUBS=1 -c $< -o $@
+
+$(WLTOPS_ELF): start.S link_wlbench.ld $(WLTOPS_OBJ) $(WCC_STUB_OBJ) \
+               $(WCC_RUNTIME_OBJ) $(BUILD)/wl_fast_zero.o
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(LDFLAGS_WB) start.S \
+	    $(WLTOPS_OBJ) $(WCC_STUB_OBJ) $(WCC_RUNTIME_OBJ) \
+	    $(BUILD)/wl_fast_zero.o -o $@
+	env -u LD_LIBRARY_PATH $(OBJDUMP) -d $@ > $(BUILD)/wl_tiled_ops_bm.dis
+
+$(WLTOPS_BIN): $(WLTOPS_ELF)
+	env -u LD_LIBRARY_PATH $(OBJCOPY) -O binary $< $@
+	@ls -l $@
+
+.PHONY: wlbench_tiled_ops_bm
+wlbench_tiled_ops_bm: $(WLTOPS_BIN)

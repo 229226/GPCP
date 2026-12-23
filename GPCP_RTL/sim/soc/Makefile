@@ -1280,6 +1280,23 @@ run-wlbench-ldpc-layers:
 	python3 $(ROOT)/tools/checks/check_ldpc_layers.py \
 	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_ldpc_layers_dump.txt
 
+# ---- 非 LDPC 算子块核 smoke（tiled CGRA）：wl_tslice_fft8 + wl_tslice_fir8 ----
+.PHONY: run-wlbench-tiled-ops
+run-wlbench-tiled-ops:
+	env -u LD_LIBRARY_PATH $(MAKE) all CGRA_TILED=1 OBJ=$(WCC_TILED_OBJ)
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 cgra-stubs-tiled
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 WL_BSS_CLEAR=0 \
+	    wlbench_tiled_ops_bm
+	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	    --load $(WCC_TILED_BUILD)/wl_tiled_ops_bm.bin@0x80000000 \
+	    --results 0x81E00000 --nwords 16 \
+	    --max-cycles 3000000 \
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wl_tiled_ops_dump.txt
+	python3 $(ROOT)/tools/checks/check_tiled_ops.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wl_tiled_ops_dump.txt
+
 # ---- LDPC 译码（tiled CGRA）性能基准：单次 decode 1 iter，采集全量计数器 ----
 .PHONY: run-wlbench-ldpc-perf
 run-wlbench-ldpc-perf:

@@ -527,3 +527,129 @@ void wl_tslice_ldpc5_i0(int32_t *data)
     WL_P2(0); WL_P2(1); WL_P2(2); WL_P2(3); WL_P2(4);
 #undef WL_P2
 }
+
+/* ============================================================================
+ * 非 LDPC 通信算子（同一条 tiled 切片通道）：
+ *   wl_tslice_fft8 —— 8 点定点 FFT 蝶形块（每 tile 1 块，16 tile = 128 点/调用）
+ *   wl_tslice_fir8 —— 8 抽头 FIR 块（每 tile 8 个输出，16 tile = 128 输出/调用）
+ *
+ * 这两个核专门覆盖 LDPC min-sum 之外的两类访存/计算形态：
+ *   FFT8：跨位置置换 + 复数乘旋转因子（Q14 op 常量 + OP_MUL + 硬移位）
+ *   FIR8：滑窗重叠读 + 8 抽头乘加累加（系数随数据传入，Q12 定标）
+ * 全部运算落在有符号 16 位乘法操作数域内（PE 只有 sx16×sx16），
+ * 用 --outline-bound 把动态数据区间钉死（Makefile WLKB_EMIT_ARGS），
+ * 与 host 参考 C 逐位一致，不需要容差。
+ * ========================================================================== */
+
+/* wl_tslice_fft8 —— 8 点 radix-2 DIF 定点 FFT（每 tile 1 块，原地）。
+ *
+ * data[0..7] = re[0..7]，data[8..15] = im[0..7]（输入自然序）；
+ * 输出写回同一 16 字，为自然序 X[k] = sum_n x[n] W8^{nk}，每级 >>1（整体 /8）。
+ *
+ * 旋转因子 Q14：c = round(cos(pi/4) * 2^14) = 11585。
+ *   W8^0 = 1、W8^2 = -j（只交换/取负，不消耗乘法）；
+ *   W8^1 = c - jc、W8^3 = -c - jc 都用 (x*c)>>14 实现；级内 >>1 合并成 >>15。
+ *
+ * 动态范围：Makefile 声明 %0 ∈ [-8192, 8192]。第一级差 ≤ 16384（进 sx16
+ * 乘法不越界），逐级 /2 后中间量 ≤ 11585 < 16384；乘积和 ≤ 3.8e8 < INT32_MAX。
+ * 输出为 bit-reversed 位置的骶部按自然序回写：out[0]=pos0, out[1]=pos4,
+ * out[2]=pos2, out[3]=pos6, out[4]=pos1, out[5]=pos5, out[6]=pos3, out[7]=pos7。
+ * 编译结果：2 段共 172 拍，输入 16 字 @0，常量池 spad[16..22)。 */
+void wl_tslice_fft8(int32_t *data)
+{
+    int32_t ur, ui, vr, vi, dr, di;
+    int32_t or0, oi0, or1, oi1, or2, oi2, or3, oi3;
+    int32_t or4, oi4, or5, oi5, or6, oi6, or7, oi7;
+
+    /* 第 1 级：len=8，蝶形对 (n, n+4)，旋转因子 W8^n，输出各 /2 */
+    ur = data[0]; ui = data[8]; vr = data[4]; vi = data[12];
+    data[0] = (ur + vr) >> 1; data[8] = (ui + vi) >> 1;
+    data[4] = (ur - vr) >> 1; data[12] = (ui - vi) >> 1;
+
+    ur = data[1]; ui = data[9]; vr = data[5]; vi = data[13];
+    data[1] = (ur + vr) >> 1; data[9] = (ui + vi) >> 1;
+    dr = ur - vr; di = ui - vi;
+    data[5] = (dr * 11585 + di * 11585) >> 15;
+    data[13] = (di * 11585 - dr * 11585) >> 15;
+
+    ur = data[2]; ui = data[10]; vr = data[6]; vi = data[14];
+    data[2] = (ur + vr) >> 1; data[10] = (ui + vi) >> 1;
+    data[6] = (ui - vi) >> 1; data[14] = (vr - ur) >> 1;
+
+    ur = data[3]; ui = data[11]; vr = data[7]; vi = data[15];
+    data[3] = (ur + vr) >> 1; data[11] = (ui + vi) >> 1;
+    dr = ur - vr; di = ui - vi;
+    data[7] = (di * 11585 - dr * 11585) >> 15;
+    data[15] = (-(dr * 11585 + di * 11585)) >> 15;
+
+    /* 第 2 级：len=4，两组 {0..3}/{4..7}，对 (g,g+2)、(g+1,g+3)，W4^0=1 / W4^1=-j */
+    ur = data[0]; ui = data[8]; vr = data[2]; vi = data[10];
+    data[0] = (ur + vr) >> 1; data[8] = (ui + vi) >> 1;
+    data[2] = (ur - vr) >> 1; data[10] = (ui - vi) >> 1;
+    ur = data[1]; ui = data[9]; vr = data[3]; vi = data[11];
+    data[1] = (ur + vr) >> 1; data[9] = (ui + vi) >> 1;
+    dr = ur - vr; di = ui - vi;
+    data[3] = di >> 1; data[11] = (-dr) >> 1;
+
+    ur = data[4]; ui = data[12]; vr = data[6]; vi = data[14];
+    data[4] = (ur + vr) >> 1; data[12] = (ui + vi) >> 1;
+    data[6] = (ur - vr) >> 1; data[14] = (ui - vi) >> 1;
+    ur = data[5]; ui = data[13]; vr = data[7]; vi = data[15];
+    data[5] = (ur + vr) >> 1; data[13] = (ui + vi) >> 1;
+    dr = ur - vr; di = ui - vi;
+    data[7] = di >> 1; data[15] = (-dr) >> 1;
+
+    /* 第 3 级：len=2，四对 (2m,2m+1)，输出按自然序回写（见上面置换） */
+    ur = data[0]; ui = data[8]; vr = data[1]; vi = data[9];
+    or0 = (ur + vr) >> 1; oi0 = (ui + vi) >> 1;
+    or4 = (ur - vr) >> 1; oi4 = (ui - vi) >> 1;
+
+    ur = data[2]; ui = data[10]; vr = data[3]; vi = data[11];
+    or2 = (ur + vr) >> 1; oi2 = (ui + vi) >> 1;
+    or6 = (ur - vr) >> 1; oi6 = (ui - vi) >> 1;
+
+    ur = data[4]; ui = data[12]; vr = data[5]; vi = data[13];
+    or1 = (ur + vr) >> 1; oi1 = (ui + vi) >> 1;
+    or5 = (ur - vr) >> 1; oi5 = (ui - vi) >> 1;
+
+    ur = data[6]; ui = data[14]; vr = data[7]; vi = data[15];
+    or3 = (ur + vr) >> 1; oi3 = (ui + vi) >> 1;
+    or7 = (ur - vr) >> 1; oi7 = (ui - vi) >> 1;
+
+    data[0] = or0; data[8] = oi0;
+    data[1] = or1; data[9] = oi1;
+    data[2] = or2; data[10] = oi2;
+    data[3] = or3; data[11] = oi3;
+    data[4] = or4; data[12] = oi4;
+    data[5] = or5; data[13] = oi5;
+    data[6] = or6; data[14] = oi6;
+    data[7] = or7; data[15] = oi7;
+}
+
+/* wl_tslice_fir8 —— 8 抽头 FIR 块（每 tile 8 个输出，原地）。
+ *
+ * data[0..14]  = x[0..14]（每输出 y[i] 用 x[i..i+7]）
+ * data[16..23] = h[0..7]   （Q12 系数，落在 sx16 内）
+ * data[0..7]   = y[0..7]   （写回覆盖 x[0..7]；y[i] 只依赖 x[i..i+7]，
+ *                            按 i 升序写不会破坏后面输出所需的样本）
+ *
+ * 标量语义：y[i] = (sum_{t=0..7} x[i+t]*h[t]) >> 12（先累加再右移一次，
+ * 不逐乘截断）。Makefile 声明 %0 ∈ [-8192, 8192]：单积 ≤ 2^26、8 项和
+ * ≤ 2^29 不溢 int32。每 tile 8 输出 × 16 tile = 128 输出/调用。
+ * 编译结果：2 段共 182 拍，输入 24 字 @0，常量池 spad[24..26)。 */
+void wl_tslice_fir8(int32_t *data)
+{
+    int i;
+    for (i = 0; i < 8; i++) {
+        int32_t acc = 0;
+        acc += data[i + 0] * data[16];
+        acc += data[i + 1] * data[17];
+        acc += data[i + 2] * data[18];
+        acc += data[i + 3] * data[19];
+        acc += data[i + 4] * data[20];
+        acc += data[i + 5] * data[21];
+        acc += data[i + 6] * data[22];
+        acc += data[i + 7] * data[23];
+        data[i] = acc >> 12;
+    }
+}
