@@ -72,16 +72,17 @@ void wl_result_words(uint32_t *words, uint32_t config_hash, uint32_t slots,
 /* UE 区每个槽的 8 个字段，固定展开 16 槽：槽下标为字面量，
  * 结构体成员访问 s->ues[k] 也是常量下标（R3）。 */
 #define WL_RESULT_UE_ENTRY(k) do {                                                    \
-    const wl_ue *u_k = &s->ues[k];                                                    \
+    const int _on_k = ((k) < s->n_ue);                                                \
+    const wl_ue *_u = _on_k ? &s->ues[k] : (const wl_ue *)0;                          \
     int base_k = WL_R_UE_OFFSET + (k) * WL_UE_STRIDE;                                 \
-    wl_put_u64(words, base_k + WL_UE_DL_BITS_LO, u_k->dl_bits);                       \
-    wl_put_u64(words, base_k + WL_UE_UL_BITS_LO, u_k->ul_bits);                       \
-    words[base_k + WL_UE_DL_QUEUE] = wl_clamp_u32(u_k->dl_queue);                     \
-    words[base_k + WL_UE_UL_QUEUE] = wl_clamp_u32(u_k->ul_queue);                     \
-    words[base_k + WL_UE_DL_NACK] = (uint32_t)u_k->dl_nack;                           \
-    words[base_k + WL_UE_UL_NACK] = (uint32_t)u_k->ul_nack;                           \
-    words[base_k + WL_UE_OLLA_MDB] = wl_i32(u_k->olla_db * 1000.0);                   \
-    words[base_k + WL_UE_UL_POWER_MDB] = wl_i32(u_k->ul_power_db * 1000.0);           \
+    wl_put_u64(words, base_k + WL_UE_DL_BITS_LO, _on_k ? _u->dl_bits : 0u);           \
+    wl_put_u64(words, base_k + WL_UE_UL_BITS_LO, _on_k ? _u->ul_bits : 0u);           \
+    words[base_k + WL_UE_DL_QUEUE] = _on_k ? wl_clamp_u32(_u->dl_queue) : 0u;         \
+    words[base_k + WL_UE_UL_QUEUE] = _on_k ? wl_clamp_u32(_u->ul_queue) : 0u;         \
+    words[base_k + WL_UE_DL_NACK] = _on_k ? (uint32_t)_u->dl_nack : 0u;               \
+    words[base_k + WL_UE_UL_NACK] = _on_k ? (uint32_t)_u->ul_nack : 0u;               \
+    words[base_k + WL_UE_OLLA_MDB] = _on_k ? wl_i32(_u->olla_db * 1000.0) : 0;        \
+    words[base_k + WL_UE_UL_POWER_MDB] = _on_k ? wl_i32(_u->ul_power_db * 1000.0) : 0; \
 } while (0)
 
 int wl_result_pack(const wl_state *s, uint32_t *words, int out_cap)

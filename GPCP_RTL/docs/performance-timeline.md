@@ -1440,3 +1440,29 @@ OpenSTA fmax 502.49→**504.71 MHz**（+0.44%）。
 - 下一步按新 profile：run 内最大项变为 TX IFFT+CP+卷积 0.408M、RX 噪声 0.375M
   （信道仿真非 DUT）、descramble/解速率匹配 0.285M、RX FFT 0.231M、
   eq+demap 0.162M、MAC/段外 0.404M；固定点 CGRA FFT/比特算子批处理是主战场。
+
+
+## 2026-12-23 续 4：bit-exact 软件快路径（清零域/内联/Gold 跳转/CPU CRC/EESM 复用）
+
+全部改动只在 `wlbench_cgra/core` 与 `wlbench_cgra/include/wl_bitops.h`；
+**不碰 RTL / 不改任何数值结果**（296 字 golden 仍逐字一致），LDPC 主指标
+维持 51,738 拍 / 552.74 MHz / 93.60 µs。
+
+| 改动 | 根因（PC 采样/分段） | 效果 |
+|---|---|---|
+| `wl_state_init` 只清语义可达区 | 9.45MB state 全清占 init 3.17M；`ues[1..16)` 与随后的 `wl_phy_init` 又把 `phy_ctx` 清第二遍 | init 3,295,648→**1,031,429**（-68.7%）。`pack` 的 UE 槽改为 `k<n_ue` 才读 `ues[k]`，未用槽显式写 0；单 UB 场景语义等价 |
+| `ph_mk/ph_add/ph_mul/ph_scale/ph_conj/ph_abs2` 加 always_inline | WCC 统一 `-fno-inline`，复数 helper 逐次真实调用（PC 采样 ~19 万拍） | run 2,448,652→2,132,287（-12.9%）；[2] 408k→222k、[9] 231k→132k |
+| Gold 1600 拍预热改 GF(2) 线性跳转 | TX 加扰/LLR 解扰/DMRS 每包先跑 1600 拍 LFSR（3 处） | TX 加扰 92.8k→23.9k、[8] 95.4k→23.5k；总 -129k 拍 |
+| tiled 路径 CRC24A/B 用位串行 CPU 等价式（`ph_crc_bits_cpu`） | 每 32-bit step 调一次 CGRA 桩：16 tile replicate 上传/下载/run ~4k 拍，739 位一包 25 step ≈ 10 万拍 | TX CB CRC24B 104.0k→17.7k、TX CRC24A 36.1k→7.8k、RX CRC24A 36.1k→7.8k、RX CB CRC 91k→0；总 -228k 拍。**结论：串行小状态控制留 CPU，阵列只跑数据并行核**（CRC 核仍在 manifest，契约 27 内核不变） |
+| `wl_eff_sinr` 4 个 beta 共用一次 `wl_pow10` | EESM 对同一 `v/10` 每个 beta 重算 exp（软件浮点 18 项 Taylor） | 未入段（MAC 调度）403.8k→**290.9k**（-112.9k 拍）；逐位等价（同值复用、累加顺序不变） |
+
+**最终口径（profile9 / smoke）**
+- smoke 整链：**2,703,381 拍**（5,750,005 → 2,703,381，**-53.0%**），
+  minstret 1,485,534，CPI 1.82；296/296 逐字一致、stub_err=0/sat=0、
+  array_busy=29,717 / array_runs=221 / inst_issued=475,472。
+- 三段：init=1,031,429（38.2%）run_to_end=1,661,457（61.5%）pack=8,874（0.3%）。
+- 剩余 run 主要项（profile9）：噪声+grid 375.5k（信道仿真，非 DUT）、
+  未入段 MAC 290.9k、TX IFFT+CP+卷积 222.7k、解扰/解速率匹配/LDPC 193.9k、
+  TX 比特链 179.0k、均衡+解调 155.1k、RX FFT 132.2k、信道构建+h_fft 77.4k。
+- 回归：layers 42/42 + 1/2/1 迭代全 0 diff PASS（8,915,705 拍）；tiled smoke
+  296/296 PASS；契约 27 内核 PASS。

@@ -52,7 +52,11 @@ void ph_zero(void *p, uint32_t n)
     for (i = 0; i < n; i++) b[i] = 0;
 }
 
-wl_ph_c ph_mk(double re, double im)
+/* WCC 统一 -fno-inline：这些 per-element 小 helper 必须显式 always_inline，
+ * 否则每个复数运算都是一次真实调用（PC 采样约 19 万拍）。 */
+#define WL_AI static inline __attribute__((always_inline))
+
+WL_AI wl_ph_c ph_mk(double re, double im)
 {
     wl_ph_c z;
     z.re = re;
@@ -60,30 +64,32 @@ wl_ph_c ph_mk(double re, double im)
     return z;
 }
 
-wl_ph_c ph_add(wl_ph_c a, wl_ph_c b)
+WL_AI wl_ph_c ph_add(wl_ph_c a, wl_ph_c b)
 {
     return ph_mk(a.re + b.re, a.im + b.im);
 }
 
-wl_ph_c ph_mul(wl_ph_c a, wl_ph_c b)
+WL_AI wl_ph_c ph_mul(wl_ph_c a, wl_ph_c b)
 {
     return ph_mk(a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re);
 }
 
-wl_ph_c ph_scale(wl_ph_c a, double s)
+WL_AI wl_ph_c ph_scale(wl_ph_c a, double s)
 {
     return ph_mk(a.re * s, a.im * s);
 }
 
-wl_ph_c ph_conj(wl_ph_c a)
+WL_AI wl_ph_c ph_conj(wl_ph_c a)
 {
     return ph_mk(a.re, -a.im);
 }
 
-double ph_abs2(wl_ph_c a)
+WL_AI double ph_abs2(wl_ph_c a)
 {
     return a.re * a.re + a.im * a.im;
 }
+
+#undef WL_AI
 
 int ph_next_pow2(int n)
 {
@@ -306,18 +312,12 @@ typedef struct {
 
 void ph_gold_init(ph_gold *g, uint32_t c_init)
 {
-    int i;
-    g->x1 = 1u;
-    g->x2 = c_init & 0x7FFFFFFFu;
-    for (i = 0; i < 1600; i++) {
-        uint32_t b1 = (g->x1 ^ (g->x1 >> 3)) & 1u;
-        uint32_t b2 = (g->x2 ^ (g->x2 >> 1) ^ (g->x2 >> 2) ^ (g->x2 >> 3)) & 1u;
-        g->x1 = (g->x1 >> 1) | (b1 << 30);
-        g->x2 = (g->x2 >> 1) | (b2 << 30);
-    }
+    /* 1600 拍预热：与逐拍 LFSR 逐位一致的 GF(2) 线性跳转（见 wl_bitops.h）。 */
+    g->x1 = WL_GOLD_X1_1600;
+    g->x2 = wl_gold_x2_1600(c_init);
 }
 
-uint32_t ph_gold_next(ph_gold *g)
+static inline __attribute__((always_inline)) uint32_t ph_gold_next(ph_gold *g)
 {
     uint32_t b1 = (g->x1 ^ (g->x1 >> 3)) & 1u;
     uint32_t b2 = (g->x2 ^ (g->x2 >> 1) ^ (g->x2 >> 2) ^ (g->x2 >> 3)) & 1u;
@@ -465,6 +465,45 @@ extern uint32_t crc24_tail(uint32_t crc);
 extern uint32_t crc24b_step(uint32_t crc, uint32_t word);
 extern uint32_t crc24b_tail(uint32_t crc);
 
+#if defined(WL_CGRA_TILED)
+/* tiled 路径：CRC 是逐字串行的 24-bit LFSR，每个 32-bit step 下沉 CGRA 都要
+ * 16 tile replicate 上传/下载/run（实测 ~4k 拍/step）；739 位一包要 25 个
+ * step ≈ 10 万拍。规则：串行小状态控制留在 CPU，阵列只跑数据并行核。
+ * 这里用与 crc24_step/tail 逐位等价的 LSB-first 位串行形式（poly 同
+ * wl_crc.c；末字补零到 32 位再补 24 个零），无浮点/无表。 */
+static uint32_t ph_crc_bits_cpu(const uint8_t *bits, int n, uint32_t poly)
+{
+    uint32_t crc = 0;
+    int i = 0, k;
+    while (i < n) {
+        int m = n - i;
+        if (m > 32) m = 32;
+        for (k = 0; k < 32; k++) {
+            uint32_t b = (k < m) ? (bits[i + k] & 1u) : 0u;
+            uint32_t fb = ((crc >> 23) & 1u) ^ b;
+            crc = (crc << 1) & 0xFFFFFFu;
+            if (fb) crc ^= poly;
+        }
+        i += 32;
+    }
+    for (k = 0; k < 24; k++) {
+        uint32_t fb = (crc >> 23) & 1u;
+        crc = (crc << 1) & 0xFFFFFFu;
+        if (fb) crc ^= poly;
+    }
+    return crc & 0xFFFFFFu;
+}
+
+uint32_t ph_crc24(const uint8_t *bits, int n)
+{
+    return ph_crc_bits_cpu(bits, n, 0x864CFBu);
+}
+
+uint32_t ph_crc24b(const uint8_t *bits, int n)
+{
+    return ph_crc_bits_cpu(bits, n, 0x800063u);
+}
+#else
 uint32_t ph_crc24(const uint8_t *bits, int n)
 {
     uint32_t crc = 0;
@@ -508,6 +547,7 @@ uint32_t ph_crc24b(const uint8_t *bits, int n)
     }
     return crc24b_tail(crc) & 0xFFFFFFu;
 }
+#endif /* WL_CGRA_TILED */
 
 /* ================================================================ CB 分割
  * TS 38.212 的简化子集：待分割比特 = TB 载荷 + CRC24A（B = A + 24），

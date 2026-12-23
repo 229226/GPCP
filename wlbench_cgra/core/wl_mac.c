@@ -69,8 +69,21 @@ void wl_state_init(wl_state *s, const wl_config *c)
 {
     int i, k;
 
-    /* 不依赖调用方把状态放在清零段：显式清零，保证栈上/复用状态也可复现。 */
-    wl_memzero(s, sizeof(*s));
+    /* 不依赖调用方把状态放在清零段：显式清零，保证栈上/复用状态也可复现。
+     * 只清语义可达区：ues[0..n_ue) 之外的槽在 pack/调度中都不读（结果槽按 n_ue
+     * 写 0），phy_ctx 落在尾部区间一次清完（不再调只做 ph_zero 的 wl_phy_init）。 */
+    {
+        int nu = c->n_ue;
+        unsigned char *b = (unsigned char *)s;
+        unsigned char *p_ues = (unsigned char *)&s->ues[0];
+        unsigned char *p_after = (unsigned char *)&s->n_ue;
+        if (nu < 1) nu = 1;
+        if (nu > WL_MAX_UE) nu = WL_MAX_UE;
+        wl_memzero(b, (uint64_t)(p_ues - b));                 /* cfg/rng/slot */
+        wl_memzero(p_ues, (uint64_t)nu * sizeof(s->ues[0]));  /* 仅活跃 UE */
+        wl_memzero(p_after, (uint64_t)(sizeof(*s) -
+                                       (size_t)(p_after - b))); /* 尾部含 phy_ctx */
+    }
     s->cfg = *c;
 
     if (s->cfg.slots < 0) s->cfg.slots = 0;
@@ -199,7 +212,8 @@ void wl_state_init(wl_state *s, const wl_config *c)
         wl_phy_init_fx(&g_fx, &fx);
     }
 #else
-    wl_phy_init(&s->phy_ctx, &s->cfg.phy);
+    /* phy_ctx 已在 wl_state_init 的清零区间内（wl_phy_init 仅做 ph_zero），
+     * 不再重复清零。 */
 #endif
     s->phy_enabled = s->cfg.phy.enable ? 1 : 0;
     s->q16_enabled = WL_PHY_Q16 ? 1 : 0;

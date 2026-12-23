@@ -97,7 +97,7 @@ uint32_t wl_scr_c_init(uint32_t n_rnti, uint32_t q, uint32_t n_id)
     return ((n_rnti & 0xFFFFu) << 15) | ((q & 0x1u) << 13) | (n_id & 0x3FFu);
 }
 
-static void gold_step(uint32_t *x1, uint32_t *x2, uint8_t *out)
+static inline __attribute__((always_inline)) void gold_step(uint32_t *x1, uint32_t *x2, uint8_t *out)
 {
     uint32_t b1 = (*x1 ^ (*x1 >> 3)) & 1u;
     uint32_t b2 = (*x2 ^ (*x2 >> 1) ^ (*x2 >> 2) ^ (*x2 >> 3)) & 1u;
@@ -116,8 +116,8 @@ int wl_scr_bits_blk(uint8_t *bits, int n, uint32_t c_init)
     if (!bits || n < 0)
         return -1;
 
-    for (i = 0; i < 1600; i++)     /* 38.211：预热 1600 拍 */
-        gold_step(&x1, &x2, &c);
+    x1 = WL_GOLD_X1_1600;          /* 38.211：预热 1600 拍（线性跳转，逐位一致） */
+    x2 = wl_gold_x2_1600(c_init);
 
     for (i = 0; i < n; i++) {
         gold_step(&x1, &x2, &c);
@@ -136,8 +136,8 @@ int wl_scr_bits_mask_blk(uint8_t *bits, uint8_t *mask, int n, uint32_t c_init)
     if (!bits || n < 0)
         return -1;
 
-    for (i = 0; i < 1600; i++)
-        gold_step(&x1, &x2, &c);
+    x1 = WL_GOLD_X1_1600;
+    x2 = wl_gold_x2_1600(c_init);
 
     for (i = 0; i < n; i++) {
         gold_step(&x1, &x2, &c);
@@ -158,8 +158,8 @@ int wl_scr_llr_blk(int16_t *llr, int n, uint32_t c_init)
     if (!llr || n < 0)
         return -1;
 
-    for (i = 0; i < 1600; i++)
-        gold_step(&x1, &x2, &c);
+    x1 = WL_GOLD_X1_1600;
+    x2 = wl_gold_x2_1600(c_init);
 
     for (i = 0; i < n; i++) {
         gold_step(&x1, &x2, &c);

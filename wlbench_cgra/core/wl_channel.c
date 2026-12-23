@@ -241,7 +241,18 @@ void wl_eff_sinr(const wl_state *s, const wl_channel *ch, const int *rbs, int n,
         double v = wl_lin_db(vals, n);
         for (k = 0; k < 4; k++) out[k] = v;
     } else {
-        for (k = 0; k < 4; k++) out[k] = wl_eesm_db(vals, n, g_eesm_beta[k]);
+        /* 4 个 beta 共用同一批 wl_pow10(v/10)，结果与逐个 wl_eesm_db 逐位一致
+         * （同值复用、累加顺序不变），但省掉 3/4 的 pow10/exp 软件浮点循环。 */
+        double p10[WL_MAX_RB];
+        for (i = 0; i < n; i++) p10[i] = wl_pow10(vals[i] / 10.0);
+        for (k = 0; k < 4; k++) {
+            double beta = g_eesm_beta[k];
+            double acc = 0.0;
+            for (i = 0; i < n; i++)
+                acc += wl_exp(-p10[i] / beta);
+            acc /= (double)n;
+            out[k] = 10.0 * wl_log10(-beta * wl_log(acc > 1e-12 ? acc : 1e-12));
+        }
     }
 }
 

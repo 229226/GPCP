@@ -44,6 +44,30 @@ int wl_rm_combine_i16_blk(const int16_t *e, int e_len, int32_t *acc, int n_cb,
 /* 返回本次位选择要用到的 j0（供 host/自检交叉验证）。 */
 int wl_rm_j0(int n_cb, int rv);
 
+/* Gold 序列 1600 拍预热（38.211 §5.2.1）的线性跳转：
+ * x1 初值恒 1，1600 步后为常量；x2 的 1600 步推进是 GF(2) 线性映射，
+ * 用 31 列预计算矩阵逐位异或即可得到与逐拍 LFSR 完全相同的状态。 */
+static inline __attribute__((always_inline)) uint32_t wl_gold_x2_1600(uint32_t c_init)
+{
+    static const uint32_t col[31] = {
+        0x70889900u, 0x1199ab01u, 0x53bbcf03u, 0x57ff0707u,
+        0x2ffe0e0eu, 0x5ffc1c1cu, 0x3ff83838u, 0x7ff07070u,
+        0x7fe0e0e1u, 0x7fc1c1c2u, 0x7f838384u, 0x7f070708u,
+        0x7e0e0e11u, 0x7c1c1c22u, 0x78383844u, 0x70707088u,
+        0x60e0e111u, 0x41c1c222u, 0x03838444u, 0x07070889u,
+        0x0e0e1113u, 0x1c1c2226u, 0x3838444cu, 0x70708899u,
+        0x60e11132u, 0x41c22264u, 0x038444c8u, 0x07088990u,
+        0x0e111320u, 0x1c222640u, 0x38444c80u
+    };
+    uint32_t s = c_init & 0x7FFFFFFFu;
+    uint32_t r = 0;
+    int j;
+    for (j = 0; j < 31; j++)
+        if ((s >> j) & 1u) r ^= col[j];
+    return r;
+}
+#define WL_GOLD_X1_1600 0x5e485840u
+
 /* ---------------- 加扰 / 解扰（38.211 §5.2.1） ----------------
  * c_init = n_RNTI·2^15 + q·2^13 + n_ID（PDSCH/PUSCH 数据信道）。
  * q 为码字序号（0/1），n_ID 为数据加扰标识（未配置时取小区 ID）。
