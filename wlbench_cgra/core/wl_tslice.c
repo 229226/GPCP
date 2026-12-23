@@ -702,3 +702,35 @@ void wl_tslice_viterbi_acs(int32_t *data)
     }
     data[15] = (int32_t)dec;
 }
+
+/* QAM 映射（tiled 切片核，每 tile 1 个 RE）：
+ *   data[0] = I 支路符号位组值（QPSK 1 bit / 16QAM 2 bit / 64QAM 3 bit）
+ *   data[1] = Q 支路符号位组值
+ *   data[2] = I 电平（Q15，即 level*32768）
+ *   data[3] = Q 电平（Q15）
+ * 表按 Gray 逆映射预置（与 wl_phy_map 的 ax2/ax4/ax8 同值）：
+ *   QPSK  ±1/√2      → ±23170
+ *   16QAM (2k-3)/√10 → -31086,-10362,31086,10362
+ *   64QAM (2k-7)/√42 → -35393,-25286,-5057,-15171,25286,35393,15171,5057
+ * 全部 qN-exact：host 侧 `(double)q15 * 2^-15` 是精确缩放。 */
+void wl_tslice_map_qpsk(int32_t *data)
+{
+    static const int32_t ax[2] = { -23170, 23170 };
+    data[2] = ax[data[0] & 1];
+    data[3] = ax[data[1] & 1];
+}
+
+void wl_tslice_map_qam16(int32_t *data)
+{
+    static const int32_t ax[4] = { -31086, -10362, 31086, 10362 };
+    data[2] = ax[data[0] & 3];
+    data[3] = ax[data[1] & 3];
+}
+
+void wl_tslice_map_qam64(int32_t *data)
+{
+    static const int32_t ax[8] = { -35393, -25286, -5057, -15171,
+                                    25286, 35393, 15171, 5057 };
+    data[2] = ax[data[0] & 7];
+    data[3] = ax[data[1] & 7];
+}

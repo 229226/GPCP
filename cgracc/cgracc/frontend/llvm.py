@@ -2194,6 +2194,14 @@ def lower_function(sig: str, body: list[str], name: str,
             cmp_ops[dst] = (pred, ops[0], ops[1])
             return
         if expr.startswith("icmp "):
+            # 指针空判断：切片核的数组参数由 host 保证非空，`p != NULL`
+            # 恒真、`p == NULL` 恒假。host 侧 bitops/rate-match 一类内核
+            # 都带这种防御性检查，按常量折叠即可（否则整个函数在前端被拒）。
+            pm = re.match(r"icmp (eq|ne) (?:[^ ]+\*|ptr) (.+?), null$", expr)
+            if pm:
+                vals[dst] = em.const_at(1.0 if pm.group(1) == "ne" else 0.0,
+                                        0)
+                return
             # 整数比较：定点域里整数就是 Q0 的值，复用掩码比较
             im = re.match(r"icmp (\w+) i(\d+) (.+?), (.+)$", expr)
             if not im:

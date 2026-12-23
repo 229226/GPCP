@@ -16,15 +16,17 @@
  *
  * 判定口径：整数运算 bit-exact，主机侧用同一语义的参考 C 在 CPU 上算期望，
  * 与 CGRA 回读结果逐字比对；FFT 另加两个解析锚点（单位冲激/全 1 实部）。
- * 结果区 28 字（32-bit）：
- *   [0] MAGIC 0x574C4F50 ("WLOP")  [1] schema=2  [2] nwords=28
+ * 结果区 36 字（32-bit）：
+ *   [0] MAGIC 0x574C4F50 ("WLOP")  [1] schema=3  [2] nwords=36
  *   [3] fft_diff  [4] fft_first_idx [5] fft_exp  [6] fft_got  [7] fft_imp_diff
  *   [8] fir_diff  [9] fir_first_idx [10] fir_exp [11] fir_got
  *   [12] fft_blocks=16  [13] fir_outputs=128
  *   [14] stub_err [15] stub_sat
  *   [16] vit_pm_diff  [17] vit_dec_diff  [18] vit_steps=24
  *   [19] vit_first_step [20] vit_first_state  [21] vit_exp  [22] vit_got
- *   [23] vit_pm_checks=1536  [24..26] 保留 0  [27] 0x600D
+ *   [23] vit_pm_checks=1536
+ *   [24] map_diff  [25] map_first_idx  [26] map_exp  [27] map_got
+ *   [28] map_cases=48  [29] map_checks=96  [30..34] 保留 0  [35] 0x600D
  */
 #include <stdint.h>
 
@@ -35,6 +37,9 @@
 extern void wl_tslice_fft8(int32_t *data);
 extern void wl_tslice_fir8(int32_t *data);
 extern void wl_tslice_viterbi_acs(int32_t *data);
+extern void wl_tslice_map_qpsk(int32_t *data);
+extern void wl_tslice_map_qam16(int32_t *data);
+extern void wl_tslice_map_qam64(int32_t *data);
 
 #ifdef WL_TOPS_STUBS
 extern uint32_t cgracc_stub_err;
@@ -43,7 +48,7 @@ extern uint32_t cgracc_stub_sat;
 
 #define WLTOPS_MAGIC 0x574C4F50u
 #define WLTOPS_EPI   0x600Du
-#define WLTOPS_WORDS 28u
+#define WLTOPS_WORDS 36u
 #define WLTOPS_VIT_STEPS 24
 #define WLTOPS_VIT_NULL  (-1000000000)
 
@@ -158,11 +163,24 @@ static uint64_t ref_vit_step(const int32_t *pm, int32_t l0, int32_t l1,
     return dec;
 }
 
+/* ---------------- host 参考：QAM 映射（与 wl_tslice_map_* 同表同值） */
+static int32_t ref_map_axis(int qm, int32_t v)
+{
+    static const int32_t ax2[2] = { -23170, 23170 };
+    static const int32_t ax4[4] = { -31086, -10362, 31086, 10362 };
+    static const int32_t ax8[8] = { -35393, -25286, -5057, -15171,
+                                     25286, 35393, 15171, 5057 };
+    if (qm == 2) return ax2[v & 1];
+    if (qm == 4) return ax4[v & 3];
+    return ax8[v & 7];
+}
+
 static void wtops_run(uint32_t *out)
 {
     static int32_t buf[384] __attribute__((aligned(8)));
     static int32_t ref[384] __attribute__((aligned(8)));
     static int32_t vit_buf[256] __attribute__((aligned(8)));
+    static int32_t map_buf[64] __attribute__((aligned(8)));
     int32_t x[135], h[8];
     uint32_t fft_diff = 0, fft_first = 0xFFFFFFFFu, fft_exp = 0, fft_got = 0;
     uint32_t imp_diff = 0;
@@ -170,6 +188,7 @@ static void wtops_run(uint32_t *out)
     uint32_t vit_pm_diff = 0, vit_dec_diff = 0;
     uint32_t vit_first_step = 0xFFFFFFFFu, vit_first_state = 0xFFFFFFFFu;
     uint32_t vit_exp = 0, vit_got = 0;
+    uint32_t map_diff = 0, map_first = 0xFFFFFFFFu, map_exp = 0, map_got = 0;
     uint32_t stub_err = 0, stub_sat = 0;
     int i, j, t, k, step;
 
@@ -244,6 +263,37 @@ static void wtops_run(uint32_t *out)
                 fir_diff++;
             }
         }
+
+    /* ---- QAM 映射：QPSK/16QAM/64QAM 各 16 RE，逐 tile 1 RE ---- */
+    {
+        static const int qms[3] = { 2, 4, 6 };
+        for (k = 0; k < 3; k++) {
+            int qm = qms[k];
+            int mask = (qm == 2) ? 1 : ((qm == 4) ? 3 : 7);
+            for (i = 0; i < 64; i++) map_buf[i] = 0;
+            for (t = 0; t < 16; t++) {
+                map_buf[t * 4 + 0] = (int32_t)(wtops_prbs() & (uint32_t)mask);
+                map_buf[t * 4 + 1] = (int32_t)(wtops_prbs() & (uint32_t)mask);
+            }
+            if (qm == 2) wl_tslice_map_qpsk(map_buf);
+            else if (qm == 4) wl_tslice_map_qam16(map_buf);
+            else wl_tslice_map_qam64(map_buf);
+            for (t = 0; t < 16; t++) {
+                int32_t ei = ref_map_axis(qm, map_buf[t * 4 + 0]);
+                int32_t eq = ref_map_axis(qm, map_buf[t * 4 + 1]);
+                if (map_buf[t * 4 + 2] != ei || map_buf[t * 4 + 3] != eq) {
+                    if (map_diff == 0) {
+                        map_first = (uint32_t)(qm * 1000 + t * 4 +
+                                              (map_buf[t * 4 + 2] != ei ? 2 : 3));
+                        map_exp = (uint32_t)(map_buf[t * 4 + 2] != ei ? ei : eq);
+                        map_got = (uint32_t)(map_buf[t * 4 + 2] != ei ?
+                                            map_buf[t * 4 + 2] : map_buf[t * 4 + 3]);
+                    }
+                    map_diff++;
+                }
+            }
+        }
+    }
 
     /* ---- Viterbi ACS：24 步、每步 64 状态；16 tile 各 4 状态 ---- */
     {
@@ -320,7 +370,7 @@ static void wtops_run(uint32_t *out)
 #endif
 
     out[0] = WLTOPS_MAGIC;
-    out[1] = 2u;
+    out[1] = 3u;
     out[2] = WLTOPS_WORDS;
     out[3] = fft_diff;
     out[4] = fft_first;
@@ -343,7 +393,13 @@ static void wtops_run(uint32_t *out)
     out[21] = vit_exp;
     out[22] = vit_got;
     out[23] = (uint32_t)(64 * WLTOPS_VIT_STEPS);
-    out[27] = WLTOPS_EPI;
+    out[24] = map_diff;
+    out[25] = map_first;
+    out[26] = map_exp;
+    out[27] = map_got;
+    out[28] = 48u;      /* 3 modes × 16 RE */
+    out[29] = 96u;      /* 3 modes × 16 RE × 2 (I/Q) */
+    out[35] = WLTOPS_EPI;
 }
 
 #define WLTOPS_RESULT_BASE 0x81E00000u

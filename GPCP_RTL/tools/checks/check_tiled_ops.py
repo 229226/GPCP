@@ -2,7 +2,7 @@
 """判定 wlbench tiled 非 LDPC 算子块核 smoke（wl_tiled_ops_bm）。
 
 结果区布局（32-bit words，见 GPCP_RTL/sw/soc/bench/wl_tiled_ops_bm.c）：
-  [0] MAGIC 0x574C4F50   [1] schema=2   [2] nwords=28
+  [0] MAGIC 0x574C4F50   [1] schema=3   [2] nwords=36
   [3] fft_diff  [4] fft_first_idx [5] fft_exp [6] fft_got
   [7] fft_impulse_diff（两个解析锚点：冲激 + 全 1 实部）
   [8] fir_diff  [9] fir_first_idx [10] fir_exp [11] fir_got
@@ -10,7 +10,9 @@
   [14] stub_err [15] stub_sat
   [16] vit_pm_diff  [17] vit_dec_diff  [18] vit_steps=24
   [19] vit_first_step [20] vit_first_state [21] vit_exp [22] vit_got
-  [23] vit_pm_checks=1536  [27] 0x600D
+  [23] vit_pm_checks=1536
+  [24] map_diff [25] map_first_idx [26] map_exp [27] map_got
+  [28] map_cases=48 [29] map_checks=96 [35] 0x600D
 
 判据（缺一不可）：
   1. exit_code == 0x600D、timeout == 0、结果区尾字 0x600D；
@@ -18,7 +20,8 @@
   3. FIR8：16 tile × 8 输出与 host 参考逐字一致（fir_diff==0）；
   4. Viterbi ACS：24 步 × 64 状态新路径度量与 64 位判决逐字一致
      （vit_pm_diff==0 且 vit_dec_diff==0）；
-  5. stub_err == 0、stub_sat == 0。
+  5. QAM 映射：QPSK/16QAM/64QAM 各 16 RE，I/Q 共 96 个电平逐字一致（map_diff==0）；
+  6. stub_err == 0、stub_sat == 0。
 """
 from __future__ import annotations
 
@@ -46,8 +49,8 @@ def main() -> int:
 
     st = parse_dump(args.dump)
     w = words32(st)
-    if len(w) < 28:
-        print("[FAIL] dump 太短：%d 字（需要 28）" % len(w))
+    if len(w) < 36:
+        print("[FAIL] dump 太短：%d 字（需要 36）" % len(w))
         return 2
 
     ok = True
@@ -57,12 +60,12 @@ def main() -> int:
     if st.get("exit_code") != EXIT_MAGIC:
         print("[FAIL] exit_code=0x%X（期望 0x600D）" % st.get("exit_code", 0))
         ok = False
-    if w[0] != MAGIC or w[1] != 2 or w[2] != 28:
+    if w[0] != MAGIC or w[1] != 3 or w[2] != 36:
         print("[FAIL] header 不对：magic=0x%X schema=%d nwords=%d"
               % (w[0], w[1], w[2]))
         ok = False
-    if w[27] != EXIT_MAGIC:
-        print("[FAIL] 结果区尾字=0x%X（期望 0x600D）" % w[27])
+    if w[35] != EXIT_MAGIC:
+        print("[FAIL] 结果区尾字=0x%X（期望 0x600D）" % w[35])
         ok = False
 
     fft_diff, fft_first, fft_exp, fft_got = w[3], w[4], w[5], w[6]
@@ -99,6 +102,15 @@ def main() -> int:
                   f"hw={s32(vgot)} ref={s32(vexp)}")
 
     print(f"stub_err={stub_err} stub_sat={stub_sat} cycles={st.get('cycles', '?')}")
+    map_diff, map_first, map_exp, map_got = w[24], w[25], w[26], w[27]
+    print(f"QAM 映射: 3 模式 × 16 RE × I/Q = {w[29]} 个电平，diff={map_diff}")
+    if w[28] != 48 or w[29] != 96:
+        ok = False
+        print("[FAIL] QAM 检查计数不对")
+    if map_diff != 0:
+        ok = False
+        if map_first != NONE_U32:
+            print(f"  QAM 首个差异 idx={map_first} hw={s32(map_got)} ref={s32(map_exp)}")
     if stub_err != 0:
         print("[FAIL] stub_err != 0")
         ok = False
@@ -111,7 +123,7 @@ def main() -> int:
 
     if ok:
         print("[PASS] tiled 算子块核：FFT8 256/256 + 锚点、FIR8 128/128、"
-              "Viterbi ACS 24 步 × 64 状态逐字一致")
+              "Viterbi ACS 24 步 × 64 状态、QAM 映射 96 电平逐字一致")
         return 0
     print("[FAIL] tiled 算子块核门禁未过")
     return 1

@@ -1292,7 +1292,7 @@ run-wlbench-tiled-ops:
 	    wlbench_tiled_ops_bm
 	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(WCC_TILED_BUILD)/wl_tiled_ops_bm.bin@0x80000000 \
-	    --results 0x81E00000 --nwords 16 \
+	    --results 0x81E00000 --nwords 36 \
 	    --max-cycles 3000000 \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wl_tiled_ops_dump.txt
 	python3 $(ROOT)/tools/checks/check_tiled_ops.py \
@@ -1346,7 +1346,7 @@ run-wlbench-ldpc-perf:
 	    wlbench_ldpc_perf
 	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(WCC_TILED_BUILD)/wlbench_ldpc_perf.bin@0x80000000 \
-	    --results 0x81E00000 --nwords 80 \
+	    --results 0x81E00000 --nwords 96 \
 	    --max-cycles 30000000 \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_ldpc_perf_dump.txt
 	python3 $(ROOT)/tools/checks/cgra_util_ldpc.py \
