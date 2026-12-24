@@ -58,7 +58,7 @@ P0 RESULT: PASS (7/7)
 | `run-wlbench-ldpc-layers` | 95.3 s |
 | `run-wlbench-wifi-ldpc` | 29.9 s |
 | `run-pbch-pack` | 17.2 s |
-| **合计** | **314.3 s < 600 s** |
+| **合计** | **314.3 s < 600 s（P0.5 首跑）** |
 
 - 结果：**PASS 7 / FAIL 0**。
 - 注：E0 需在 WSL 下执行（Windows 本机无 GNU make 工具链）；`reproduce_level.py` 默认 `make -C GPCP_RTL/sim/soc`，在 WSL 中运行。
