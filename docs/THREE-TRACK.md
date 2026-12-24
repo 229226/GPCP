@@ -1,6 +1,7 @@
 # 三轨成熟度看板（Three Track）
 
-> 机器可读源：`docs/three_track.json`。校验：`python3 tools/check_three_track.py`
+> 机器可读源：`docs/three_track.json`（P0.6 快照）。校验：`python3 tools/check_three_track.py`
+> **当前 P1 状态见 `docs/THREE-TRACK-P1.md`：H2 / C1 / B2（差距 1 级，规则满足）。**
 > 生成日期：2026-12-24（P0.6）。定义来源：`docs/development-plan-2027.md` §4.3/§4.4。
 
 ## 一句话结论
