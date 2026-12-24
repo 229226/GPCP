@@ -1,5 +1,7 @@
 # P1 验收包（P1 Acceptance，2026-12-25）
 
+> 阶段总结报告：`docs/P1-FINAL-REPORT.md`（目标 vs 实际、证据索引、未完成清单）。
+
 > 验收命令：`bash tools/p1_accept.sh`（当前 PASS 6/6）。
 > 这不是 P1 全部完成的声明，而是对已交付 P1 工作的证据索引；未完成项在 §3 明列。
 
