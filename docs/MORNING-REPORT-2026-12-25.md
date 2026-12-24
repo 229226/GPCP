@@ -1,96 +1,91 @@
-# 早上好：2026-12-24 夜间到 2026-12-25 的工作汇总
+# 早上好：2026-12-24 夜间 → 2026-12-25 08:00 工作汇总
 
-> 你睡觉期间按计划推进：先完成 P0.6/P0.7，再进入 P1.0a/P1.1/P1.2/P1.3。
-> 所有改动已提交到 `master`，工作区干净；P0 基线 tag 仍是 `baseline-2026-12-24`。
+> 你睡觉期间按计划连续推进：P0 全部完成 → P1.0c 严格同二进制 A/B → P1.3 标准向量
+> → P2.0 FFT 诊断/微优化；L1 msg 压缩做过一次原型但触到 IMEM 布局耦合，已回退并留下设计。
+> 所有改动已提交 `master`，工作区干净；P0 tag `baseline-2026-12-24`。
 
 ## 1. 一页结论
 
 | 项 | 状态 |
 |---|---|
 | **P0 全部 7 个工作包** | ✅ `bash tools/p0_accept.sh` → **PASS (7/7)** |
-| P1.0a FFT8 同算法 A/B | 🟡 完成（CGRA 比 CPU 快 90k 拍；功能 296/296） |
-| P1.1 LDPC 稳态 profile | 🟡 完成（82,868 拍/iter；gather+scatter 61.5%） |
-| P1.2 C1 生成器 | ✅ **C0→C1 达成**（4 核，全部 ≥1.00× 手写，已接入产品构建） |
-| P1.3 位域 E2 | ✅ **B2 达成**（1.85×，563,888 vs 1,043,082） |
-| P1 验收入口 | ✅ `bash tools/p1_accept.sh` → **PASS (6/6)** |
+| **P1.0c 严格同二进制 A/B** | ✅ **2.959×**（同一 ELF，CGRA 1,102,257 vs CPU 3,261,592；309 结果字指纹一致） |
+| P1.2 C1 生成器 | ✅ C0→C1（4 核，≥1.00× 手写，已接入产品构建） |
+| P1.3 位域 E2 | ✅ B2（1.85×，563,888 vs 1,043,082） |
+| **P1.3 LDPC 编码标准向量** | ✅ **8/8**（BG1/BG2 × Zc20/64，CVA6+CGRA 均逐位一致、syndrome=0） |
+| P1.1 LDPC 稳态 | 🟡 82,868 拍/iter（目标 ≤60k 未达；L1 是唯一路径） |
+| **P2.0 FFT 胶水微优化** | ✅ **−6,659 拍（−0.60%）**，逐位一致；其余实验均负收益 |
+| `bash tools/p1_accept.sh` | ✅ **PASS (8/8)** |
 | 三轨 | **H2 / C1 / B2**，差距 1 级，规则满足 |
 
-## 2. 关键数字
+## 2. 今晚最重要的三个结果
 
-### P1.2 C1
+### 2.1 P1.0c 严格同二进制 A/B（论文主表口径）
 
-| 生成核 | 手写 cycles | 生成 cycles | 比值 |
+- 同一 ELF 同时编入 CGRA 与 CPU 路径；bench 从 `0x81E00800` 读 4-byte 开关字
+  （bit0=FFT8→CPU，bit1=LDPC→CPU）；两次运行只有这个开关字不同；
+- **CGRA 1,102,257 拍 vs CPU 3,261,592 拍 = 2.959×**；
+- 309 个 v5 结果字指纹完全一致，golden 296/296 双 PASS；
+- V1c 的 3.20× proxy 退役，`2.959×` 成为可对外引用的严格口径。
+- 证据：`docs/P1.0c-SAMEBIN-AB.md`、`docs/reports/P1.0c-samebin-ab.md`；
+  命令 `make -C GPCP_RTL/sim/soc run-wlbench-cgra-samebin-ab`。
+
+### 2.2 LDPC 编码标准算法向量（BG1 首次有 RTL 逐位证据）
+
+| 码型 | CVA6 cycles | CGRA cycles | 加速比 |
 |---|---:|---:|---:|
-| scrllr16 | 264 | 246 | 1.07× |
-| map_qpsk | 28 | 28 | 1.00× |
-| map_qam16 | 64 | 64 | 1.00× |
-| map_qam64 | 174 | 174 | 1.00× |
+| BG2 Zc=20 | 98,074 | 7,091 | 13.8× |
+| BG2 Zc=64 | 270,965 | 18,588 | 14.6× |
+| BG1 Zc=20 | 154,307 | 19,678 | 7.8× |
+| BG1 Zc=64 | 429,894 | 56,650 | 7.6× |
 
-- 产品构建已 include `wl_tslice_scrllr.inc` / `wl_tslice_map.inc`；
-- `run-wlbench-tiled-ops` PASS（FFT8/FIR8/Viterbi/QAM/复乘全逐字）；
-- `run-wlbench-ldpc-layers` 42/42 + 1/2/1 迭代 0 diff；整链 smoke 仍 1,100,998 拍 PASS。
+- Golden 是 `GPCP_RTL/tools/models/nr_ldpc.py`（38.212 5.3.2 独立 Python 实现），
+  不是本项目的 C 代码；检查器另独立重算 syndrome；
+- 证据：`docs/reports/P1.3-ldpc-stdvectors.log`（8/8 `[OK]`）；
+- 这不能替代 3GPP 官方外部向量，但把"golden 全自建"的缺口缩到只剩官方向量文件。
 
-### P1.3 位域 E2（生产路径）
+### 2.3 P2.0 FFT 胶水诊断
 
-| 阶段 | CGRA | CPU | 比值 |
-|---|---:|---:|---:|
-| CRC24A | 9,588 | 41,336 | 4.31× |
-| LDPC encode | 25,993 | 25,854 | 0.99× |
-| 速率匹配（简化） | 24,519 | 24,521 | 1.00× |
-| 加扰 | 19,805 | 19,733 | 1.00× |
-| QAM map QPSK | 46,198 | 179,098 | 3.88× |
-| QAM demap QPSK | 363,484 | 678,260 | 1.87× |
-| LLR 解扰 | 74,301 | 74,280 | 1.00× |
-| **合计** | **563,888** | **1,043,082** | **1.85×** |
-
-### P1.0a FFT8（Q12 同算法，单宏切换）
-
-- FFT 相关段 [2]+[9]（另加 [1] h_fft）：CGRA 351,163 vs CPU 441,673 → CGRA 快 90,510 拍。
-- 整链总拍：1,106,941 vs 1,203,989（CPU 慢 8.8%）。
-- 功能 296/296 PASS；报告：`docs/reports/P1.0a-fft8-ab.md`。
-- **P2 预判**：FFT 的 host 胶水（f[0]+f[2]+f[4]=208,943，占 76%）才是瓶颈；原 `≤150k` 目标需重估为基线 280k/冲刺 200k，见 `docs/P2-FFT-PRECHECK.md`。
-
-### P1.1 LDPC
-
-- 正式基线：82,868 拍/iter；array 40,197；msg gather+scatter ~42.7k。
-- Profile 稳态 89,764（含打点）：gather 27,099（30.2%）+ scatter 28,089（31.3%）= 61.5%；kernel 仅 7.3%。
-- L2 负结果：去 signpack 反而 93,219（+10.4k）→ 保留。
-- 结论：**L1 msg 16-bit 压缩是达到 ≤60k 的唯一现实路径**，已在 `docs/P1.1-LDPC-BACKLOG.md` 设计；夜间未冒险改内核 ABI。
+- 采纳：`g = K/(sc·2^sh)` 改为 `(K/sc)×精确倒数表` → **f[4] 42,328→38,389**，
+  [2]+[9] **351,163→347,069**，整链 **1,106,941→1,100,282（−6,659，−0.60%）**，逐位一致；
+- 否决：maxabs 合并（净 −0.1%）、core `-O3`（+21.5k）、全局 `-finline-functions`（+235.9k）；
+- 结论：微优化空间基本用尽；P2 目标维持 `[2]+[9] ≤280k 基线 / ≤200k 冲刺`，
+  必须做结构改动（TX 输入 Q12 直存 / 4 符号批量 / 中间级下沉）。
+- 证据：`docs/P2.0-FFT-GLUE.md`。
 
 ## 3. P0 完成情况
 
-- `docs/TRUTH.md`：39 条记录（P0 33 + P1 6），0 冲突，5 stale。
-- `docs/bench_ladder.yaml`：146 个目标 100% 分类，E0 11（gate 7 + 诊断 4）。
-- `docs/contracts/`：arch/abi/bench/compiler v0.1.0；2 条 known discrepancy 已在配置中注释。
-- `archive/2026-12-24-stale/`：100 条归档记录，只移动不删除。
-- E0 最新（`--full` 重跑）：**7/7 PASS，389.9 s < 600 s**（此前缓存摘要 318.1 s）。
-- P0 tag：`baseline-2026-12-24`（commit `200c514`）。
+- `docs/TRUTH.md`：**44 条记录**（P0 33 + P1/P2 11），0 冲突，5 stale；
+- `docs/bench_ladder.yaml`：**150 个目标** 100% 分类，E0 11（gate 7 + 诊断 4）；
+- `docs/contracts/`：arch/abi/bench/compiler v0.1.0；
+- `archive/2026-12-24-stale/`：100 条归档记录，只移动不删除；
+- E0 最新 `--full`：**7/7 PASS，389.9 s < 600 s**；P0 tag `baseline-2026-12-24`。
 
-## 4. 提交记录（夜间新增）
+## 4. 未完成（诚实清单）
 
-```text
-200c514 docs(p0): mark P0.7 complete — p0_accept PASS 7/7
-ac405b0 feat(p1): P1.0 A/B harness + P1.1 LDPC profile/backlog
-c45a5c8 feat(p1): FFT8 same-algorithm A/B + C1 generator prototype + bit-domain E2 baseline
-04b66e2 feat(p1.3): bit-domain E2 A/B (tiled vs CPU) 1.81x
-22bbe9d feat(c1): integrate template-generated slice kernels into product build
-0621add docs(p1): v3.2 evidence update + TRUTH P1 records + E0 re-run after C1
-0c402d4 feat(p1.3): production-path bit-domain E2 (mask reuse) 1.85x
-baf2eb4 docs: sync P0 acceptance counts + LDPC backlog note; WiFi 11be regression PASS
-5a4252d docs: point THREE-TRACK snapshot to P1 live status
-b2dfe9e docs(config): annotate known tiled config discrepancies from P0.3 contracts
-a5e4091 docs(p1): coverage matrix P1 update
-5587ce6 docs(p1): P1 acceptance index
-b77935a feat(p1): add p1_accept.sh verification entry (PASS 6/6)
-e2fd856 docs: add P1 morning report
-a4c0c83 test(e0): full E0 reproduce — 7/7 PASS 389.9s
-1a9a9ca docs: morning report E0 latest timing
-4c29ed6 docs(p0): note full E0 re-run timing after C1
-```
+| 项 | 状态 | 说明 |
+|---|---|---|
+| P1.1 L1 msg 16-bit 压缩 | ❌ 未完成 | 5 内核改写 + emit 已做通，但改内核尺寸导致大层链 IMEM 入口偏移、层差分 0/42；已回退。设计见 `docs/P1.1-LDPC-BACKLOG.md` §6/§7，需 0.5–1 天专门排期 |
+| P1.1 目标 ≤60k/iter | ❌ 未达 | 当前 82,868；只有 L1 能达标 |
+| 3GPP/802.11be 官方外部向量 | ⬜ | 已有独立模型 8/8，仍缺官方文件 |
+| P2 结构级 FFT 优化 | ⬜ | P2.1/P2.2 待排期 |
 
 ## 5. 醒来后建议先做
 
 1. `bash tools/p0_accept.sh` 和 `bash tools/p1_accept.sh` 各跑一遍（一条命令看全貌）；
-2. 看 `docs/P1-ACCEPTANCE.md` §3「未完成清单」——那里没有美化；
-3. 决定 P1.1 是否投入 L1 msg 压缩（预计 3–5 天，收益 ~25k 拍/iter，是 P1 最大杠杆）；
-4. P2 目标按 `docs/P2-FFT-PRECHECK.md` 重定，避免沿用旧的 150k 假设。
+2. 看 `docs/P1-ACCEPTANCE.md` §3「未完成清单」——没有美化；
+3. 决定 L1 msg 压缩是否投入（0.5–1 天，收益约 −23k 拍/iter，直接决定 P1 能否达标）；
+4. P2 从 `docs/P2.0-FFT-GLUE.md` 的结论出发，先做 TX 输入 Q12 直存（预计 −20~40k）。
+
+## 6. 本次夜间提交（最新在前，完整见 `git log`）
+
+```text
+0729485 docs: development plan v3.3 execution status + P2 status board
+508e8a5 docs(p1.1): record first L1 msgpack attempt and rollback reason (IMEM base coupling)
+e927142 docs: update three-track P1 status (2.959x, 8/8 std vectors, P2.0 micro-opt)
+4970394 docs(p1.1/p2.0): L1 packing implementation notes + inline experiment negative result
+ee967ef feat(p1.3): LDPC encoder standard vectors BG1/BG2 x Zc20/64 — 8/8 bit-exact
+44e10aa perf(p2.0): FFT reciprocal-table optimization — full chain -6,659 cycles (-0.60%), bit-exact
+df90505 feat(p1.0c): strict same-binary A/B — 2.952x (single ELF, runtime switch)
+ba67a39 docs: update morning report commit list
+```
