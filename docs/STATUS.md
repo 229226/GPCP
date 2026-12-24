@@ -8,7 +8,7 @@
 |---|---|---|
 | **P0 口径/账本/阶梯/契约** | ✅ 完成 | `bash tools/p0_accept.sh` → PASS 7/7；tag `baseline-2026-12-24` |
 | **P1 基线 + LDPC + C1 + B2** | ✅ 完成（9/9） | `bash tools/p1_accept.sh` → PASS 9/9 |
-| **P2 FFT 族** | 🟡 进行中（有决策点） | `bash tools/p2_accept.sh` → PASS 5/5；目标 280k 未达（当前 347k） |
+| **P2 FFT 族** | 🟡 进行中（RTL 方案已立项） | `bash tools/p2_accept.sh` → PASS 5/5；当前 347k；P2.R0–R4 见 `docs/P2-RTL-PLAN.md` |
 | **P3 EQ/demap/位域** | ⬜ 待启动 | 候选见 `docs/P3-STATUS.md` |
 
 ## 2. 当前主指标（口径：NR 1 PRB / 1 slot / seed=1）
@@ -28,9 +28,9 @@
 
 1. **P1 已达成**：严格同二进制 2.959×、C1 生成器 4 核、位域 E2 1.85×、LDPC 编码
    BG1/BG2×Zc20/64 8/8 逐位一致。
-2. **P2 遇到架构天花板**：两次 FFT 中间级下沉实验分别 **+83.7k / +44.4k**，
-   当前 FFT 段 347k 已接近现有结构上限；280k 目标建议降为 stretch，
-   建议 P2 以 347k 收口、转 P3（`docs/P2-DECISION.md`）。
+2. **P2 转 RTL 结构改造**：纯软件两次下沉均负收益（+83.7k/+44.4k）；
+   2026-12-25 用户决定允许改 RTL，按 `docs/P2-RTL-PLAN.md` 执行
+   （R1 描述符/定序器+BFP/SCALE，目标 ≤280k；R2 FFT64 冲刺 ≤180k）。
 3. **P3 机会明确**：[5] EQ/demap 69.8k、[6b] LLR 解扰 38.5k、[0] 位域 40.9k、
    [8] QAM map 20.7k，合计约 170k 的 CPU 段可逐步下沉（`docs/P3-STATUS.md`）。
 

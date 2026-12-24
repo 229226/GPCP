@@ -24,6 +24,7 @@
 | **技术债与已知红区** | `docs/TECH-DEBT.md` |
 | P2 进度/验收入口 | `docs/P2-STATUS.md` / `tools/p2_accept.sh` |
 | **P2 决策备忘** | `docs/P2-DECISION.md` |
+| **P2-RTL 专项计划** | `docs/P2-RTL-PLAN.md` |
 | P3 进度/候选清单 | `docs/P3-STATUS.md` |
 | LDPC 内核布局校验 | `tools/check_ldpc_kernel_map.py` |
 
