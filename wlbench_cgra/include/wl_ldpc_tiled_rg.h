@@ -26,6 +26,8 @@ typedef struct {
     uint32_t tdst;                /* 每 tile 步距（128 字） */
     uint32_t kernel_row;          /* 内核链起始 IMEM 行 */
     uint32_t kernel_cycles;       /* 内核链拍数（DEG8 = 353） */
+    uint32_t kernel_deg;          /* 内核链 DEG（8；patch 缓存用） */
+    uint32_t msg_burst;           /* 1 = msg 转置布局 + AGU burst（lane_base|0x80） */
 } wl_tiled_rg_desc_t;
 
 /* 一次性预热：常量/IMEM 装载（同步跑一次 DEG10 全链）+ patch DEG8。 */

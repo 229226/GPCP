@@ -40,7 +40,7 @@
 | 制式/子系统 | 状态 | RTL 证据 | 缺口/下一步 |
 |---|---|---|---|
 | LTE Turbo | 🟡 | `run-new-kernels` `case_turbo`（单步 ACS，共享阵列）；`GPCP_RTL/sw/soc/gen/turbo_*_prog.h` | 全 Turbo 译码接链（fwd/bwd/交织） |
-| WiFi LDPC | 🟡→🟢 | `run-wifi-kernels`（共享阵列 0 diff）；**`run-wlbench-wifi-ldpc`：N648_R12 完整分层解码上 tiled（复用 LTE 大层 DEG8 五核链，12 层整层 + 整解码 1/2/3 迭代 0 diff，续20）；`run-wlbench-wifi-ldpc-iter`：稳态 57,246 拍/迭代、阵列 8,496（14.8%），（续21）** | 1296/1944 码长与整链接链；AGU 转置 burst + 成对下发优化 |
+| WiFi LDPC | 🟡→🟢 | `run-wifi-kernels`（共享阵列 0 diff）；**`run-wlbench-wifi-ldpc`：N648_R12 完整分层解码上 tiled（复用 LTE 大层 DEG8 五核链，12 层整层 + 整解码 1/2/3 迭代 0 diff，续20）；`run-wlbench-wifi-ldpc-iter`：稳态 **40,631 拍/迭代**（8 迭代 337,856）、阵列 8,496（20.9%）；msg 转置 burst + 表预装复用（续22）** | 1296/1944 码长与整链接链；成对下发需先改 RTL 0x0520/0x0530 的 mod 硬编码 |
 | Polar | ❌ | 无 | catalog 明确标 ❌（逐位串行） |
 | PRACH/同步 | ❌ | wlbench 有 CPU 参考，无 CGRA 用例 | 相关 MAC 核可后续评估 |
 | CRC16/11/6/32/8 | ❌ | 只有 24A/24B | 表驱动小核，工作量低但优先级低于位域链 |

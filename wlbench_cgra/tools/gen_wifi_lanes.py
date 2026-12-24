@@ -14,12 +14,15 @@ Descriptor -> tables, all through the shared tiled LDPC model
 
 post lane: src_off = col*Z, shift = (row0+shift) % Z, tstep=1, mod=Z in
 the runner (AGU wraps ti*tstep + shift, never src_off).
-msg lane:  src_off = lbase + row0*deg + k, tstep=deg, mod=0.
+msg lane:  transposed [layer][chunk][k][i] layout (chunk=16 rows, chunk1 pad
+           to 16), src_off = lbase_t + chunk*16*deg + k*16, moved with AGU
+           burst (lane_base 8|0x80, tstep=1, mod=0; 0x80 = CTRL[13]).
 """
 from pathlib import Path
 
 from ldpc_tiled_desc import (ROOT, build_layers, emit_u64_rows, pack,
-                             parse_base_graph, row_groups)
+                             parse_base_graph, row_groups,
+                             transposed_msg_layout)
 
 SRC_H = ROOT.parent / "GPCP_RTL" / "sw" / "soc" / "gen" / "wifi_ldpc_648_r12.h"
 OUT = ROOT / "core" / "wl_wifi_lanes.h"
@@ -34,6 +37,18 @@ layers, total = build_layers(base, Z)
 assert total == 2376, total
 groups = row_groups(layers, Z, GROUP_SIZE)
 assert len(groups) == 24, len(groups)
+
+# msg 转置布局（chunk=16 行）：[layer][chunk][k][i]，
+# 每 lane 的 16 行连续 → AGU burst（lane_base|0x80, tstep=1, mod=0）。
+# chunk1 的 5 个 pad 行在层区间内占位（burst 固定 16 字），不参与语义。
+lbase_t, msg_words, row_pad = transposed_msg_layout(layers, Z, GROUP_SIZE)
+assert row_pad == 32 and msg_words == 32 * sum(l["deg"] for l in layers)
+lbase_nat = []
+_acc = 0
+for lay in layers:
+    lbase_nat.append(_acc)
+    _acc += lay["deg"] * Z
+assert _acc == 2376
 
 
 def post_dst(k):
@@ -56,7 +71,11 @@ for (li, row0, tiles) in groups:
             c = lay["cols"][k]
             s = lay["shifts"][k]
             pt.append(pack(c * Z, dst_off=pd, shift=(row0 + s) % Z))
-            mt.append(pack(lay["lbase"] + row0 * deg + k, dst_off=md))
+            # msg: 转置布局 + burst；组必须 16 行对齐（行组 16/16+...）。
+            assert row0 % GROUP_SIZE == 0
+            chunk = row0 // GROUP_SIZE
+            mt.append(pack(lbase_t[li] + chunk * GROUP_SIZE * deg
+                           + k * GROUP_SIZE, dst_off=md))
         else:
             pt.append(pack(0, dst_off=pd, const=True, cval=32000))
             mt.append(pack(0, dst_off=md, const=True, cval=0))
@@ -72,13 +91,18 @@ lines.append("")
 lines.append(f"#define WL_WIFI_LANES_Z {Z}")
 lines.append(f"#define WL_WIFI_LANES_MB {MB}")
 lines.append(f"#define WL_WIFI_LANES_GROUPS {len(groups)}")
+lines.append(f"#define WL_WIFI_LANES_ROW_ALIGN {GROUP_SIZE}")
+lines.append(f"#define WL_WIFI_MSG_WORDS {msg_words}")
 lines.append("")
 lines.append("/* 层元数据（由基图生成，驱动/差分台共用）。 */")
 lines.append(f"static const uint8_t wl_wifi_layer_deg[{MB}] = {{")
 lines.append("    " + ", ".join(str(l["deg"]) for l in layers))
 lines.append("};")
 lines.append(f"static const uint16_t wl_wifi_layer_lbase[{MB}] = {{")
-lines.append("    " + ", ".join(str(l["lbase"]) for l in layers))
+lines.append("    " + ", ".join(str(b) for b in lbase_t))
+lines.append("};")
+lines.append(f"static const uint16_t wl_wifi_layer_lbase_nat[{MB}] = {{")
+lines.append("    " + ", ".join(str(b) for b in lbase_nat))
 lines.append("};")
 lines.append("")
 lines.append("/* 每组的 (layer, row0, tiles)。 */")
@@ -91,7 +115,7 @@ lines.append("")
 lines.append("/* post lane 表（8 条/组）：标准 AGU 64-bit 布局（pack 于 ldpc_tiled_desc）。 */")
 lines.append(emit_u64_rows("wl_wifi_post0", post_tabs, decl=(len(groups), 8)))
 lines.append("")
-lines.append("/* msg lane 表（8 条/组）。 */")
+lines.append("/* msg lane 表（8 条/组）：转置布局 [layer][chunk][k][i]，burst 16 字/lane。 */")
 lines.append(emit_u64_rows("wl_wifi_msg0", msg_tabs, decl=(len(groups), 8)))
 lines.append("")
 lines.append("/* 每组 8 条 lane 的 TILES/LANES 固定：TILES=grp_tiles[g]、LANES=8。 */")

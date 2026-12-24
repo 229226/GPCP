@@ -93,6 +93,23 @@ def row_groups(layers, z: int, group_size: int = 16):
     return groups
 
 
+def transposed_msg_layout(layers, z: int, align: int = 16):
+    """Per-layer base offsets for msg[chunk][k][i] layout (chunk = `align` rows).
+
+    Rows are padded up to a multiple of `align` so each lane's chunk is a
+    contiguous 16-word burst; the AGU reads/writes 16 words even when the last
+    group has fewer active tiles (padding stays inside the layer region).
+    Returns (bases, total_words, row_pad).
+    """
+    row_pad = ((z + align - 1) // align) * align
+    bases = []
+    total = 0
+    for lay in layers:
+        bases.append(total)
+        total += lay["deg"] * row_pad
+    return bases, total, row_pad
+
+
 def emit_u64_rows(name: str, rows, static: bool = True,
                   decl: str = "") -> str:
     """Format a uint64_t 2-D table as C source lines (one row per line)."""

@@ -42,7 +42,7 @@ extern uint32_t cgracc_stub_err;
 #define WW_ZC  WL_WIFI_ZC
 
 static int32_t g_post_hw[WW_N] __attribute__((aligned(8)));
-static int32_t g_msg_hw[WW_E] __attribute__((aligned(8)));
+static int32_t g_msg_hw[WL_WIFI_MSG_WORDS] __attribute__((aligned(8)));
 static int32_t g_post_ref[WW_N] __attribute__((aligned(8)));
 static int32_t g_msg_ref[WW_E] __attribute__((aligned(8)));
 static int32_t g_llr_hw[WW_N] __attribute__((aligned(8)));
@@ -70,6 +70,13 @@ void *memcpy(void *dst, const void *src, size_t n)
     return dst;
 }
 
+/* tiled 转置 msg 下标：[layer][chunk][k][i]（chunk = 16 行，行 16..26 在
+ * chunk1 的 i=0..10，i=11..15 是 pad）。 */
+static inline int wifi_msg_tidx(int lbase_t, int deg, int row, int k)
+{
+    return lbase_t + (row / 16) * 16 * deg + k * 16 + (row % 16);
+}
+
 int main(void)
 {
     volatile uint32_t *res = (volatile uint32_t *)RESULT_BASE;
@@ -93,20 +100,38 @@ int main(void)
             g_post_hw[i] = (int32_t)(rnd() % 20001u) - 10000;
             g_post_ref[i] = g_post_hw[i];
         }
-        for (int i = 0; i < WW_E; i++) {
-            g_msg_hw[i] = (int32_t)(rnd() % 8001u) - 4000;
-            g_msg_ref[i] = g_msg_hw[i];
+        /* 金标准 msg 是自然序；硬件 msg 是转置序（每层独立区域），
+         * 按层把随机值映射进硬件缓冲（pad 位置清零）。 */
+        for (int i = 0; i < WL_WIFI_MSG_WORDS; i++)
+            g_msg_hw[i] = 0;
+        for (int L2 = 0; L2 < WW_MB; L2++) {
+            int deg2 = wl_wifi_layer_deg[L2];
+            int bt = wl_wifi_layer_lbase[L2];
+            int bn = wl_wifi_layer_lbase_nat[L2];
+            for (int row = 0; row < WW_ZC; row++) {
+                for (int k = 0; k < deg2; k++) {
+                    int32_t v = (int32_t)(rnd() % 8001u) - 4000;
+                    g_msg_ref[bn + row * deg2 + k] = v;
+                    g_msg_hw[wifi_msg_tidx(bt, deg2, row, k)] = v;
+                }
+            }
         }
 
-        /* 硬件：层 L 的两组（g = 2L 行 0..15、g = 2L+1 行 16..26）。 */
-        wl_wifi_test_group(2 * L, g_post_hw, g_msg_hw);
-        wl_wifi_test_group(2 * L + 1, g_post_hw, g_msg_hw);
+        /* 硬件：层 L 的两组（g = 2L 行 0..15、g = 2L+1 行 16..26；后者
+         * 由描述符/生成器给出）。 */
+        {
+            int gbase = 2 * L;
+            wl_wifi_test_group(gbase, g_post_hw, g_msg_hw);
+            wl_wifi_test_group(gbase + 1, g_post_hw, g_msg_hw);
+        }
 
         /* 金标准：整层宏版。 */
         wl_wifi_layers[L](g_post_ref, g_msg_ref);
 
-        /* 对比整层 post（648）+ 层 msg 区 [lbase, lbase+27*deg)。 */
+        /* 对比整层 post（648）+ 该层 msg（硬件转置 vs 金标准自然序）。 */
         uint32_t lbase = (uint32_t)wl_wifi_layer_lbase[L];
+        uint32_t lbase_nat = (uint32_t)wl_wifi_layer_lbase_nat[L];
+        int deg_l = wl_wifi_layer_deg[L];
         for (int i = 0; i < WW_N; i++) {
             if (g_post_hw[i] != g_post_ref[i]) {
                 bad = 1; bad_kind = 0; bad_idx = (uint32_t)i;
@@ -115,12 +140,16 @@ int main(void)
             }
         }
         if (!bad) {
-            for (int i = 0; i < 27 * wl_wifi_layer_deg[L]; i++) {
-                if (g_msg_hw[lbase + i] != g_msg_ref[lbase + i]) {
-                    bad = 1; bad_kind = 1; bad_idx = lbase + (uint32_t)i;
-                    bad_hw = g_msg_hw[lbase + i];
-                    bad_gold = g_msg_ref[lbase + i];
-                    break;
+            for (int row = 0; row < WW_ZC && !bad; row++) {
+                for (int k = 0; k < deg_l; k++) {
+                    int hidx = wifi_msg_tidx((int)lbase, deg_l, row, k);
+                    int nidx = (int)lbase_nat + row * deg_l + k;
+                    if (g_msg_hw[hidx] != g_msg_ref[nidx]) {
+                        bad = 1; bad_kind = 1; bad_idx = (uint32_t)nidx;
+                        bad_hw = g_msg_hw[hidx];
+                        bad_gold = g_msg_ref[nidx];
+                        break;
+                    }
                 }
             }
         }

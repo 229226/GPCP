@@ -8,8 +8,9 @@
  *   3) 差分台入口与组元数据访问器。
  *
  * 24 组/迭代 = 12 层 × 2 行组（16 + 11 行）；deg=7 的层第 8 条 lane 是
- * const 恒等元（post=+32000 / msg=0）。msg 布局为自然序
- * msg[lbase + row*deg + k]（与金标准宏版一致）；每调用前 msg 清零。
+ * const 恒等元（post=+32000 / msg=0）。msg 为转置布局
+ * [layer][chunk][k][i]（chunk=16 行，chunk1 补 5 行 pad），AGU burst 搬运；
+ * 每调用前 msg 清零（金标准宏版仍是自然序，差分台做映射）。
  */
 #include <stdint.h>
 #include <stddef.h>
@@ -35,6 +36,8 @@ static const wl_tiled_rg_desc_t wl_wifi_rg_desc = {
     .tdst = 128u,
     .kernel_row = 0u,
     .kernel_cycles = 353u,      /* LTE 大层 DEG8 五核链 */
+    .kernel_deg = 8u,
+    .msg_burst = 1u,            /* msg 转置布局 + AGU burst */
 };
 
 /* 一次性预热：装 ldpcbig 常量/IMEM 并 patch 到 DEG8 五核链。 */
@@ -59,14 +62,14 @@ void wl_wifi_group_desc(int g, int *layer, int *row0, int *tiles)
 
 int wl_wifi_decode_cgra_tiled(int32_t *llr, int max_iter, uint8_t *cw)
 {
-    static int32_t msg[WL_WIFI_E];
+    static int32_t msg[WL_WIFI_MSG_WORDS];
     int32_t *post = llr;
     int iter, v, ok = 0;
 
     if (max_iter < 1)
         max_iter = 1;
 
-    for (v = 0; v < WL_WIFI_E; v++)
+    for (v = 0; v < WL_WIFI_MSG_WORDS; v++)
         msg[v] = 0;
     __asm__ __volatile__("fence" ::: "memory");
 

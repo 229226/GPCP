@@ -2170,3 +2170,53 @@ RTL 未改，主指标更新为 **51,621 拍 / 552.74 MHz / 93.39 µs**（fmax �
   LTE 保留两条调优快路径（保护主指标 51,621 拍），但生成器/lane 打包同源。
   下一步把 WiFi 的 AGU 优化做进通用 runner（同时惠及后续制式），再把
   LTE/新 Zc 作为描述表实例并入。
+
+## 续 22：通用 runner 内 WiFi AGU 优化（msg 转置 burst + 表预装复用 + 轻量直写）
+
+**改动（纯软件，RTL 未改）**
+- **msg 转置布局 + AGU burst**：`[layer][chunk][k][i]`（chunk=16 行，
+  Z=27 → chunk1 补 5 行 pad，每层 32*deg 字，共 2,816 字）。`gen_wifi_lanes.py`
+  经 `ldpc_tiled_desc.transposed_msg_layout()` 生成 msg lane：
+  `src_off = lbase_t + chunk*16*deg + k*16`、tstep=1、mod=0；搬运置
+  `lane_base = 8|0x80`（0x80 → CTRL[13] burst）。pad 让 tiles=11 的组也安全
+  （burst 固定 16 字落在层内 pad 区，不越界、不污染语义）。
+  - post 仍是元素模式（mod=Zc 行回绕）：burst 不按 tiles 截断，group1 若用
+    burst scatter 会把回绕后的 5 个无效 tile 写回有效 post 行。
+- **通用 runner（`wl_ldpc_tiled_rg.c`）**：
+  - 每组把 post 表装 lane 基址 0、msg 表装基址 8，**只装一次**（原 4 次搬运
+    各装一次表 = 32 条 64-bit 写 → 16 条）；`rg_xfer` 通过 lane_base 选择表。
+  - 直接写 AGU 寄存器（0x0404 SRC / 0x0408 TILES 按组缓存 / 0x0410 TSTEP+MOD /
+    0x0418 TDST 预热一次），0x0400 CTRL 启动并同地址轮询（替代 HAL
+    `setup_tab` 的逐次全量写）。描述符新增 `kernel_deg`（DEG patch 只做一次）
+    与 `msg_burst`。
+  - 发现：RTL 的 0x0520/0x0530 预挂队列把 mod 硬编码为 `bit15 ? 80 : 0`
+    （为 LTE Z=80 设计），WiFi 的 post mod=27 无法走该队列 —— 这也是 LTE
+    成对下发无法直接复用到 WiFi 的原因。本轮不做成对下发；若后续要共享，
+    需小改 RTL（0x0520/0x0530 的 mod 改取 0x0410 寄存器值）并重跑综合/STA。
+- 差分台同步：硬件 msg 转置 vs 金标准自然序用 `wifi_msg_tidx()` 映射；解码
+  差分（post/cw/迭代数）不受布局影响。驱动 `msg[]` 改 2,816 字。
+
+**效果（N648_R12 / Z=27，预热后稳态，与续21 同口径）**
+
+| 口径 | 续21 基线 | 本版 | 变化 |
+|---|---:|---:|---:|
+| 1 迭代 rdcycle | 66,244 | **51,395** | -22.4% |
+| 8 迭代 rdcycle | 469,061 | **337,856** | -28.0% |
+| 稳态边际/迭代 | 57,246 | **40,631** | **-29.0%** |
+| array_busy/迭代 | 8,496（14.8%） | 8,496（**20.9%**） | 占比 +6.1pt |
+| AGU + 主机/迭代 | 48,750 | **32,135** | -34.1% |
+
+**分解（隔离实验，max_iter 1→8 增量 @ 40,631）**
+- 纯引擎（无 D$ flush / 硬判决 / 伴随式）：**34,043/迭代**（阵列 8,496 +
+  AGU/循环 25,547 ≈ 1,064/组，24 组）；每组 = 内核 353 + AGU ~1,064。
+- 主机：D$ 全失效 + 硬判决 ≈ **5,997/迭代**（648 字 post 冷读回填主导，全
+  失效只能用 CSR 开关整片刷，无 cbo.inval）；伴随式 ≈ 591（失败早退）。
+- 下一步若再压：25.5k 的 AGU/循环里主要是 4 次搬运 + 轮询；要靠 0x0520/0x0530
+  成对下发需先改 RTL 的 mod 硬编码（动 RTL → 综合/STA）。主机 6k 已接近
+  “每迭代读 2.6KB post”的冷缓存下限。
+
+**验证**
+- `run-wlbench-wifi-ldpc` PASS：12/12 层 0 diff（msg 转置映射逐字一致）；
+  解码 1/2/3 迭代 post/cw/it 0 diff；stub_err=0。
+- `run-wlbench-wifi-ldpc-iter` PASS：上表四点单调、stub_err=0。
+- LTE 侧文件未动（RTL 未改），主指标沿用 51,621 拍 / 552.74 MHz / 93.39 µs。
