@@ -184,3 +184,7 @@ make -C GPCP_RTL/sim/soc run-wlbench-tiled-phy-ops
 
 > 结论不变：**"通用"仍是最短板**——编码/译码覆盖在扩，但 held-out 编译成功率还没动；
 > P1.4/P4 必须继续投入描述符生成器和 32-bit 打包位核。
+
+> **E4 状态（2026-12-25）**：`run-soc-suite` 重跑 **FAIL**（至少 sum16/bitop/clamp8/maxmin8/
+> dot256/matvec4/crc24b_rep 失败，115.4s）。这是共享架构旧用例的已知红区，**不能引用
+> 2026-12-12 的 PASS 作为当前结论**；P4 前需逐 case 修复或明确移出验收集。

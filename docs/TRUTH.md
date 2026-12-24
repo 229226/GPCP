@@ -55,7 +55,8 @@
 | C-02 | 覆盖 | NR 整链功能逐字 | 1 PRB / 1 slot / seed=1 | 296/296 + header 24/24 | 字 | E3 | active | a86c8df | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-smoke | GPCP_RTL/sim/soc/build_tiled/wlbench_cgra_tiled_dump.txt |
 | C-03 | 覆盖 | WiFi LDPC 三码长差分 | N648 / N1296 / N1944 | PASS | gate | E0 | active | a86c8df | make -C GPCP_RTL/sim/soc run-wlbench-wifi-ldpc（及 -1296/-1944） | GPCP_RTL/sim/soc/build_tiled/wifi_ldpc_dump.txt |
 | C-04 | 覆盖 | held-out 位域函数可直接编译 | wl_bitops.c 9 个函数 | 0/9 | 函数 | E0 | active | a86c8df | python3 wlbench_cgra/tools/probe_catalog.py | wlbench_cgra/build/cgra-gen/catalog_probe.json |
-| C-05 | 覆盖 | SoC 基本功能套件 | 6 gates + 14 cases | PASS | 套件 | E4 | candidate | a86c8df | make -C GPCP_RTL/sim/soc run-soc-suite | README.md#7.0（2026-12-12 实测，P0.4 未重跑） |
+| C-05 | 覆盖 | SoC 基本功能套件（历史） | 6 gates + 14 cases | PASS（2026-12-12 历史） | 套件 | E4 | stale | a86c8df | make -C GPCP_RTL/sim/soc run-soc-suite | 2026-12-25 重跑 **FAIL**（至少 sum16/bitop/clamp8/maxmin8/dot256/matvec4/crc24b_rep 失败）；旧 PASS 不再引用 |
+| C-08 | 覆盖 | SoC 基本功能套件（当前树） | 6 gates + 14 cases | FAIL（≥6 case 失败） | 套件 | E4 | candidate | n/a | make -C GPCP_RTL/sim/soc run-soc-suite | /tmp/soc_suite.log（2026-12-25，115.4s） |
 | C-06 | 覆盖 | C1 生成器核 cycles 对比 | scrllr16/QPSK/16QAM/64QAM vs 手写 | 4/4 ≤0.8× 手写 | 核 | E1 | active | 22bbe9d | python3 tools/check_c1_generator.py | docs/reports/P1.2-c1-generator.log |
 | C-07 | 覆盖 | LDPC 编码标准算法向量 | BG1/BG2 × Zc=20/64，CVA6+CGRA 各 4 组 | 8/8 逐位一致、syndrome=0 | 组 | E1 | active | n/a | make -C GPCP_RTL/sim/soc run-ldpc-enc ; run-ldpc-enc-cgra | docs/reports/P1.3-ldpc-stdvectors.log |
 
