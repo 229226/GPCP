@@ -1,6 +1,6 @@
 # GPCP 真相表（TRUTH）
 
-> 更新时间：2026-12-24 22:45
+> 更新时间：2026-12-25 01:00
 > **本文件是主指标的唯一真相源**。`README.md §7.0`、`GPCP_RTL/docs/master-roadmap.md`、`GPCP_RTL/docs/performance-timeline.md` 与本文件冲突时，一律以本文件为准；旧数字必须标 `stale`。
 >
 > 状态定义：`active` = 可直接引用；`candidate` = 已测量但还需 strict same-binary/A-B 定稿；`derived` = 由其他记录计算得出；`pending` = 待补；`stale` = 旧口径，不得引用。
@@ -35,6 +35,11 @@
 | P-13 | 性能 | NR CPU 参考 V1c 净基带 | tiled 软件结构 / CGRA off / 1 iter | 3,083,830 | cycles | E3 | candidate | a86c8df | make -C GPCP_RTL/sim/soc run-wlbench-cgra-v1c-cpu-profile | GPCP_RTL/sim/soc/build_tiled/wlbench_cgra_v1c_cpu_prof_dump.txt |
 | P-14 | 性能 | NR 候选覆盖率 | V1c / LDPC 单算子 | 70.3 | % | E3 | candidate | a86c8df | python3 tools/check_coverage_ledger.py | docs/COVERAGE-LEDGER.md |
 | P-15 | 性能 | NR 参考加速比 | V1c / 非严格 same-binary | 3.20 | × | E3 | candidate | a86c8df | python3 tools/check_coverage_ledger.py | docs/COVERAGE-LEDGER.md |
+| P-16 | 性能 | FFT 族 [2]+[9] 同算法 A/B（CGRA 侧） | NR 1 PRB / Q12 定点 / single-switch | 351,163 | cycles | E3 | candidate | 22bbe9d | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | docs/reports/P1.0a-fft8-ab.md |
+| P-17 | 性能 | FFT 族 [2]+[9] 同算法 A/B（CPU 侧） | NR 1 PRB / Q12 定点 / FFT8 CPU | 441,673 | cycles | E3 | candidate | 22bbe9d | make -C GPCP_RTL/sim/soc run-wlbench-cgra-cpufft-profile | docs/reports/P1.0a-fft8-ab.md |
+| P-18 | 性能 | 位域子系统 E2（CGRA tiled） | 1 PRB / CRC+LDPC enc+RM+加扰+QAM map/demap+LLR 解扰 | 596,115 | cycles | E2 | active | 22bbe9d | make -C GPCP_RTL/sim/soc run-wlbench-bitdomain | docs/reports/P1.3-bitdomain-ab.md |
+| P-19 | 性能 | 位域子系统 E2（CPU） | 同 P-18 负载 | 1,077,396 | cycles | E2 | active | 22bbe9d | make -C GPCP_RTL/sim/soc run-wlbench-bitdomain-cpu | docs/reports/P1.3-bitdomain-ab.md |
+| P-20 | 性能 | 位域子系统 E2 加速比 | 同 P-18 / P-19 | 1.81 | × | E2 | active | 22bbe9d | python3 tools/bitdomain_ab.py <tiled> <cpu> | docs/reports/P1.3-bitdomain-ab.md |
 
 > 注：P-01 的 93.39 µs 由 `51,621 / 552.74 MHz` 计算；P-02 的 8 迭代约 1.18 ms。两者共用同一 LDPC 工作点，不得与 W1 整链混报。
 
@@ -47,6 +52,7 @@
 | C-03 | 覆盖 | WiFi LDPC 三码长差分 | N648 / N1296 / N1944 | PASS | gate | E0 | active | a86c8df | make -C GPCP_RTL/sim/soc run-wlbench-wifi-ldpc（及 -1296/-1944） | GPCP_RTL/sim/soc/build_tiled/wifi_ldpc_dump.txt |
 | C-04 | 覆盖 | held-out 位域函数可直接编译 | wl_bitops.c 9 个函数 | 0/9 | 函数 | E0 | active | a86c8df | python3 wlbench_cgra/tools/probe_catalog.py | wlbench_cgra/build/cgra-gen/catalog_probe.json |
 | C-05 | 覆盖 | SoC 基本功能套件 | 6 gates + 14 cases | PASS | 套件 | E4 | candidate | a86c8df | make -C GPCP_RTL/sim/soc run-soc-suite | README.md#7.0（2026-12-12 实测，P0.4 未重跑） |
+| C-06 | 覆盖 | C1 生成器核 cycles 对比 | scrllr16/QPSK/16QAM/64QAM vs 手写 | 4/4 ≤0.8× 手写 | 核 | E1 | active | 22bbe9d | python3 tools/check_c1_generator.py | docs/reports/P1.2-c1-generator.log |
 
 ## 4. PPA
 
