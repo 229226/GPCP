@@ -46,3 +46,11 @@ bash tools/p1_accept.sh        # P1 6 项检查
 make -C GPCP_RTL/sim/soc run-wlbench-bitdomain
 make -C GPCP_RTL/sim/soc run-wlbench-bitdomain-cpu
 ```
+
+## 4. 2026-12-25 补充：LDPC 编码 BG1/BG2 × Zc=20/64 标准算法向量
+
+- `run-ldpc-enc`（CVA6）与 `run-ldpc-enc-cgra`（CGRA 阵列）各跑 4 组：
+  BG2/Zc20、BG2/Zc64、BG1/Zc20、BG1/Zc64，全部与 `nr_ldpc.py` 逐位一致、syndrome=0。
+- 这使 **BG1** 从"无 RTL 证据"升为"编码器有逐位证据"；BG1 的译码仍走参考路径，
+  需在 P4 补 tiled 描述符表。
+- 证据：`docs/reports/P1.3-ldpc-stdvectors.log`。

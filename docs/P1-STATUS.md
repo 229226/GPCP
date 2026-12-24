@@ -13,7 +13,7 @@
 | P1.1-L1 | msg 16-bit 压缩设计与原型 | ⬜ | — | 预计 -25k，风险高 |
 | P1.1-L3 | 层内 host 优化 | ⬜ | — | 预计 -3~5k |
 | P1.2 | C1 生成器最小闭环（3 核 ≥0.8× 手写） | ✅ C1 达成（4 核） | `tools/gen_slice_kernel.py` / `check_c1_generator.py` / `wl_tslice_scrllr.inc` / `wl_tslice_map.inc` / `docs/P1.2-C1-GENERATOR.md` | 4 核全部 ≥1.00× 手写；已接入产品构建；`tiled-ops` PASS、`ldpc-layers` 42/42 PASS |
-| P1.3 | 位域子系统 E2 + 标准向量 | ✅ E2 A/B 完成 | `docs/P1.3-BITDOMAIN.md` / `docs/reports/P1.3-bitdomain{,-ab}.md` / `run-wlbench-bitdomain{,-cpu}` | **1.85×**（563,888 vs 1,043,082）；CRC 4.31×、QAM map 3.88×、demap 1.87×；LDPC encode/RM/加扰/LLR 解扰仍 1.00× → P3 清单 |
+| P1.3 | 位域子系统 E2 + 标准向量 | ✅ E2 A/B + 编码标准向量完成 | `docs/P1.3-BITDOMAIN.md` / `docs/reports/P1.3-bitdomain{,-ab}.md` / `run-wlbench-bitdomain{,-cpu}` | **1.85×**（563,888 vs 1,043,082）；CRC 4.31×、QAM map 3.88×、demap 1.87×；LDPC encode/RM/加扰/LLR 解扰仍 1.00× → P3 清单；**LDPC 编码 BG1/BG2×Zc20/64 8/8 逐位 PASS**（`P1.3-ldpc-stdvectors.log`） |
 | P1.4 | 多制式/可编程性后续 | ⬜ | — | P2 后 |
 
 ## 当前阻塞

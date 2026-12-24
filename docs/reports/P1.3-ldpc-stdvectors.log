@@ -1,0 +1,28 @@
+# P1.3 标准算法向量：LDPC 编码（BG1/BG2 × Zc=20/64）
+# 模型：GPCP_RTL/tools/models/nr_ldpc.py（38.212 5.3.2 独立 Python 实现）
+# 数据：GPCP_RTL/sim/soc/build/ldpc_enc_{,cgra_}bg*_zc*.txt
+
+---- BG2 Zc=20 (CVA6) ----
+[info] BG2/i_LS=2/Zc=20 kb_used=6: 1040 coded bits, 52 columns, 42 rows, 96701 cycles, hardware syndrome 0
+[ OK ] LDPC encode BG2/Zc=20: codeword matches ldpc_nr.encode bit-exactly, syndrome 0
+---- BG2 Zc=20 (CGRA) ----
+[info] CGRA encode BG2/Zc=20 kb_used=6: 141 cycles x 16 PE (2256 IMEM words), CPU 98074 cycles vs CGRA path 7091 cycles, 1 array run(s)
+[ OK ] CGRA LDPC encode BG2/Zc=20: codeword bit-exact vs ldpc_nr.encode and vs the CVA6 encoder, syndrome 0
+---- BG2 Zc=64 (CVA6) ----
+[info] BG2/i_LS=0/Zc=64 kb_used=6: 3328 coded bits, 52 columns, 42 rows, 269128 cycles, hardware syndrome 0
+[ OK ] LDPC encode BG2/Zc=64: codeword matches ldpc_nr.encode bit-exactly, syndrome 0
+---- BG2 Zc=64 (CGRA) ----
+[info] CGRA encode BG2/Zc=64 kb_used=6: 317 cycles x 16 PE (5072 IMEM words), CPU 270965 cycles vs CGRA path 18588 cycles, 1 array run(s)
+[ OK ] CGRA LDPC encode BG2/Zc=64: codeword bit-exact vs ldpc_nr.encode and vs the CVA6 encoder, syndrome 0
+---- BG1 Zc=20 (CVA6) ----
+[info] BG1/i_LS=2/Zc=20 kb_used=22: 1360 coded bits, 68 columns, 46 rows, 151956 cycles, hardware syndrome 0
+[ OK ] LDPC encode BG1/Zc=20: codeword matches ldpc_nr.encode bit-exactly, syndrome 0
+---- BG1 Zc=20 (CGRA) ----
+[info] CGRA encode BG1/Zc=20 kb_used=22: 206 cycles x 16 PE (3296 IMEM words), CPU 154307 cycles vs CGRA path 19678 cycles, 1 array run(s)
+[ OK ] CGRA LDPC encode BG1/Zc=20: codeword bit-exact vs ldpc_nr.encode and vs the CVA6 encoder, syndrome 0
+---- BG1 Zc=64 (CVA6) ----
+[info] BG1/i_LS=0/Zc=64 kb_used=22: 4352 coded bits, 68 columns, 46 rows, 426536 cycles, hardware syndrome 0
+[ OK ] LDPC encode BG1/Zc=64: codeword matches ldpc_nr.encode bit-exactly, syndrome 0
+---- BG1 Zc=64 (CGRA) ----
+[info] CGRA encode BG1/Zc=64 kb_used=22: 448 cycles x 16 PE (7168 IMEM words), CPU 429894 cycles vs CGRA path 56650 cycles, 1 array run(s)
+[ OK ] CGRA LDPC encode BG1/Zc=64: codeword bit-exact vs ldpc_nr.encode and vs the CVA6 encoder, syndrome 0

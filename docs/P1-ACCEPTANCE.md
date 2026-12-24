@@ -7,12 +7,14 @@
 
 | 检查项 | 结果 | 证据 | 命令 |
 |---|---|---|---|
+| **P1.0c strict same-binary A/B** | **PASS（2.959×）** | `docs/P1.0c-SAMEBIN-AB.md` / `docs/reports/P1.0c-samebin-ab.md` | `make -C GPCP_RTL/sim/soc run-wlbench-cgra-samebin-ab` |
+| **P1.3 LDPC 编码标准向量** | **PASS（8/8）** | `docs/reports/P1.3-ldpc-stdvectors.log` | `make -C GPCP_RTL/sim/soc run-ldpc-enc` / `run-ldpc-enc-cgra` |
 | P1.1 LDPC profile | PASS | `docs/reports/P1.1-ldpc-profile.log` / `docs/P1.1-LDPC-BACKLOG.md` | `make -C GPCP_RTL/sim/soc run-wlbench-ldpc-prof` |
 | P1.2 C1 生成器 | PASS | `docs/reports/P1.2-c1-generator.log` / `docs/P1.2-C1-GENERATOR.md` | `python3 tools/check_c1_generator.py` |
 | P1.3 位域 E2 A/B | PASS | `docs/reports/P1.3-bitdomain-ab.md` / `docs/P1.3-BITDOMAIN.md` | `python3 tools/bitdomain_ab.py <tiled> <cpu>` |
 | E0 摘要 | PASS | `docs/reports/E0-summary.md`（7/7，318.1 s） | `python3 tools/check_e0_summary.py` |
-| TRUTH | PASS | `docs/TRUTH.md`（39 条、0 冲突） | `python3 tools/check_truth.py` |
-| Bench ladder | PASS | `docs/bench_ladder.yaml`（146 目标 100% 分类） | `python3 tools/check_bench_ladder.py` |
+| TRUTH | PASS | `docs/TRUTH.md`（44 条、0 冲突） | `python3 tools/check_truth.py` |
+| Bench ladder | PASS | `docs/bench_ladder.yaml`（150 目标 100% 分类） | `python3 tools/check_bench_ladder.py` |
 
 ## 2. 关键交付
 
@@ -24,6 +26,12 @@
 - 回归：
   - `run-wlbench-tiled-ops` PASS（FFT8 256/256 + 锚点、FIR8 128/128、Viterbi 24×64、QAM 96 电平、复乘 32 字）；
   - `run-wlbench-ldpc-layers` 42/42 + 1/2/1 迭代 0 diff。
+
+### P1.0c 严格同二进制 A/B（2026-12-25）
+
+- 同一 ELF、同一负载，仅 4-byte 运行期开关字不同（bit0 FFT8→CPU、bit1 LDPC→CPU）；
+- **CGRA 1,102,257 拍 vs CPU 3,261,592 拍 = 2.959×**；309 结果字指纹一致，golden 296/296 双 PASS；
+- 这替代 V1c 的 3.20× proxy，成为 P1.0 主表口径。
 
 ### P1.3 B2（B 轨 B1→B2）
 
@@ -46,10 +54,9 @@
 
 | 项 | 状态 | 原因/下一步 |
 |---|---|---|
-| P1.0b/c strict same-binary（全链） | ⬜ | 当前只有 FFT8 single-switch；严格同 ELF 需路径 A/C（见 `docs/P1.0-AB-PLAN.md`） |
 | P1.1 L1 msg 16-bit 压缩 | ⬜ | 已设计（backlog L1），牵动 5 个内核 ABI/固定行号，未在夜间冒险实现 |
 | P1.1 目标 ≤60k 拍/iter | ❌ 未达 | 需 L1；当前 82,868 |
-| P1.3 标准向量（38.212/802.11be 官方） | ⬜ | 仅自建 golden；需外部向量接入 |
+| 3GPP/802.11be **官方外部**测试向量 | ⬜ | 已有独立模型 8/8（BG1/BG2×Zc20/64）；仍缺官方向量文件 |
 | P0 之外的全芯片 SoC/前传 | ⬜ | P3–P5 范围 |
 
 ## 4. 结论

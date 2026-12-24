@@ -39,6 +39,27 @@ run "P1.1" "LDPC profile evidence" check_p11
 # P1.2 C1 generator（会生成临时文件并调 cgracc）
 run "P1.2" "C1 generator (4 kernels >=0.8x hand)" python3 tools/check_c1_generator.py
 
+# P1.0c strict same-binary A/B evidence
+check_p10c() {
+    python3 -c '
+import json, sys
+d = json.load(open("docs/reports/P1.0c-samebin-ab.json", encoding="utf-8"))
+ok = (d.get("strict_same_binary") is True and d.get("same_results") is True
+      and (d.get("speedup_cgra_over_cpu") or 0) >= 2.5)
+print("strict=%s same_results=%s speedup=%.3fx" % (
+    d.get("strict_same_binary"), d.get("same_results"),
+    d.get("speedup_cgra_over_cpu") or 0))
+sys.exit(0 if ok else 1)
+'
+}
+run "P1.0c" "strict same-binary A/B (>=2.5x)" check_p10c
+
+# P1.3 LDPC encoder standard vectors (8/8 [OK])
+check_stdvec() {
+    [ "$(grep -c '\[ OK \]' docs/reports/P1.3-ldpc-stdvectors.log 2>/dev/null)" -ge 8 ]
+}
+run "P1.3v" "LDPC encoder std vectors (8/8)" check_stdvec
+
 # P1.3 bitdomain A/B（需要既有 dumps）
 check_bitdomain() {
     [ -f GPCP_RTL/sim/soc/build_tiled/wlbench_bitdomain_dump.txt ] &&
