@@ -81,6 +81,11 @@ baf2eb4 docs: sync P0 acceptance counts + LDPC backlog note; WiFi 11be regressio
 b2dfe9e docs(config): annotate known tiled config discrepancies from P0.3 contracts
 a5e4091 docs(p1): coverage matrix P1 update
 5587ce6 docs(p1): P1 acceptance index
+b77935a feat(p1): add p1_accept.sh verification entry (PASS 6/6)
+e2fd856 docs: add P1 morning report
+a4c0c83 test(e0): full E0 reproduce — 7/7 PASS 389.9s
+1a9a9ca docs: morning report E0 latest timing
+4c29ed6 docs(p0): note full E0 re-run timing after C1
 ```
 
 ## 5. 醒来后建议先做
