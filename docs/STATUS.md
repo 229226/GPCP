@@ -1,0 +1,51 @@
+# GPCP 项目状态总览（2026-12-25 05:30）
+
+> 一页纸看全项目。所有数字以 `docs/TRUTH.md` 为准；本文只做索引与状态汇总。
+
+## 1. 阶段状态
+
+| 阶段 | 状态 | 验收 |
+|---|---|---|
+| **P0 口径/账本/阶梯/契约** | ✅ 完成 | `bash tools/p0_accept.sh` → PASS 7/7；tag `baseline-2026-12-24` |
+| **P1 基线 + LDPC + C1 + B2** | ✅ 完成（9/9） | `bash tools/p1_accept.sh` → PASS 9/9 |
+| **P2 FFT 族** | 🟡 进行中（有决策点） | `bash tools/p2_accept.sh` → PASS 5/5；目标 280k 未达（当前 347k） |
+| **P3 EQ/demap/位域** | ⬜ 待启动 | 候选见 `docs/P3-STATUS.md` |
+
+## 2. 当前主指标（口径：NR 1 PRB / 1 slot / seed=1）
+
+| 指标 | 值 | 证据 |
+|---|---:|---|
+| 严格同二进制 A/B（CGRA vs CPU） | **2.959×** | `docs/P1.0c-SAMEBIN-AB.md` |
+| CGRA 整链拍数 | **1,102,257** | `docs/reports/regression-2026-12-25-0515.log` |
+| CPU 整链拍数 | **3,261,592** | 同上 |
+| FFT 段 [2]+[9] | **347,069** | `docs/reports/P2.0-final-profile.log` |
+| LDPC 1 iter / 8 iter 稳态 | 51,621 / 82,803~82,890 拍 | `docs/TRUTH.md` |
+| 位域 E2 加速比 | **1.85×**（563,888 vs 1,043,082） | `docs/P1.3-BITDOMAIN.md` |
+| PPA（cgra_top_tiled） | 217,940 cells / 331,033 µm² / 552.74 MHz | `docs/TRUTH.md` |
+| 覆盖率（V1c 候选） | offload 70.3% / runtime 8.1% | `docs/COVERAGE-LEDGER.md` |
+
+## 3. 关键结论（写给决策）
+
+1. **P1 已达成**：严格同二进制 2.959×、C1 生成器 4 核、位域 E2 1.85×、LDPC 编码
+   BG1/BG2×Zc20/64 8/8 逐位一致。
+2. **P2 遇到架构天花板**：两次 FFT 中间级下沉实验分别 **+83.7k / +44.4k**，
+   当前 FFT 段 347k 已接近现有结构上限；280k 目标建议降为 stretch，
+   建议 P2 以 347k 收口、转 P3（`docs/P2-DECISION.md`）。
+3. **P3 机会明确**：[5] EQ/demap 69.8k、[6b] LLR 解扰 38.5k、[0] 位域 40.9k、
+   [8] QAM map 20.7k，合计约 170k 的 CPU 段可逐步下沉（`docs/P3-STATUS.md`）。
+
+## 4. 已知红区（不得引用为 PASS）
+
+- `run-soc-suite`（共享架构旧用例）：当前树 FAIL（≥6 case），见 `docs/TECH-DEBT.md`；
+- `verify.sh smart`：在 `wifi_vn` 黄金处 FAIL，见 `docs/TECH-DEBT.md`；
+- 3GPP/802.11be 官方外部测试向量：仍缺（现有独立 Python 模型 8/8 过渡）；
+- `run-new-kernels` / 旧共享架构 bring-up：已知 red，不在 E0 验收内。
+
+## 5. 一页入口
+
+- 文档索引：`docs/INDEX.md`
+- 早间汇总：`docs/MORNING-REPORT-2026-12-25.md`
+- P1 总结：`docs/P1-FINAL-REPORT.md`
+- P2 决策：`docs/P2-DECISION.md`
+- P3 候选：`docs/P3-STATUS.md`
+- 技术债：`docs/TECH-DEBT.md`
