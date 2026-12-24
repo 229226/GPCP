@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# P1 验收入口（P1.0a/P1.1/P1.2/P1.3 的可复现检查）。
+# 用法：
+#   bash tools/p1_accept.sh          # 使用已保存的 dump/日志
+#   bash tools/p1_accept.sh --full   # 重跑 E0 + 位域 E2（较慢）
+set -u
+cd "$(dirname "$0")/.." || exit 2
+ROOT="$(pwd)"
+TMP="${TMPDIR:-/tmp}/gpcp_p1_accept"
+mkdir -p "$TMP"
+
+FULL=0
+[ "${1:-}" = "--full" ] && FULL=1
+declare -a IDS=() STATUS=() LABELS=()
+
+run() {
+    local id="$1" label="$2"
+    shift 2
+    local log="$TMP/${id}.log"
+    printf '\n[%s] %s\n' "$id" "$label"
+    if "$@" >"$log" 2>&1; then
+        IDS+=("$id"); STATUS+=("PASS"); LABELS+=("$label")
+        echo "[PASS] $id $label"
+        tail -n 2 "$log" | sed 's/^/    /'
+    else
+        IDS+=("$id"); STATUS+=("FAIL"); LABELS+=("$label")
+        echo "[FAIL] $id $label"
+        tail -n 20 "$log" | sed 's/^/    /'
+    fi
+}
+
+# P1.1 profile evidence
+check_p11() {
+    grep -q "gather" docs/reports/P1.1-ldpc-profile.log &&
+    grep -q "89,764" docs/reports/P1.1-ldpc-profile.log
+}
+run "P1.1" "LDPC profile evidence" check_p11
+
+# P1.2 C1 generator（会生成临时文件并调 cgracc）
+run "P1.2" "C1 generator (4 kernels >=0.8x hand)" python3 tools/check_c1_generator.py
+
+# P1.3 bitdomain A/B（需要既有 dumps）
+check_bitdomain() {
+    [ -f GPCP_RTL/sim/soc/build_tiled/wlbench_bitdomain_dump.txt ] &&
+    [ -f GPCP_RTL/sim/soc/build_tiled/wlbench_bitdomain_cpu_dump.txt ] &&
+    python3 tools/bitdomain_ab.py \
+        GPCP_RTL/sim/soc/build_tiled/wlbench_bitdomain_dump.txt \
+        GPCP_RTL/sim/soc/build_tiled/wlbench_bitdomain_cpu_dump.txt | grep -q "PASS"
+}
+run "P1.3" "bit-domain E2 A/B" check_bitdomain
+
+# E0 证据
+if [ "$FULL" -eq 1 ]; then
+    run "E0" "E0 full reproduce" python3 tools/reproduce_level.py --level E0
+else
+    run "E0" "E0 summary (cached)" python3 tools/check_e0_summary.py
+fi
+
+run "TRUTH" "truth table" python3 tools/check_truth.py
+run "LADDER" "bench ladder" python3 tools/check_bench_ladder.py
+
+printf '\n================================================================\n'
+p=0; f=0
+for i in "${!IDS[@]}"; do
+    printf '%-7s %-6s %s\n' "${IDS[$i]}" "${STATUS[$i]}" "${LABELS[$i]}"
+    [ "${STATUS[$i]}" = "PASS" ] && p=$((p+1)) || f=$((f+1))
+done
+if [ "$f" -eq 0 ]; then
+    echo
+    echo "P1 RESULT: PASS ($p/$p)"
+    exit 0
+fi
+echo
+echo "P1 RESULT: FAIL ($p PASS, $f FAIL)"
+exit 1
