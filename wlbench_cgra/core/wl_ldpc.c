@@ -655,7 +655,7 @@ int wl_ldpc_decode(int zc, const int32_t *llr, int max_iter, int layered,
 {
     if (max_iter < 1)
         max_iter = 1;
-#if WL_CGRA_LEAF
+#if WL_CGRA_LEAF && !defined(WL_LDPC_CPU_ONLY)
     /* 主链路 Zc=80 + layered 正好是叶核的固定形状（C-LDPC@1）；
      * 其它工作点（Zc=208 重负载、flooding）保留参考实现。
      * 叶核路径的伴随式校验直接读 BG2 移位表，不需要 wl_ldpc_build，

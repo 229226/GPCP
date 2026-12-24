@@ -1,0 +1,11 @@
+P0.1 覆盖账本校验
+  schema=gpcp.coverage-ledger/1  workloads=3
+
+workload             stages  net_current      net_cpu  offload  runtime status                      
+--------------------------------------------------------------------------------------------------------------
+nr_1prb_smoke            12      641,195    3,083,830    70.3%     8.1% same_source_tiled_cgra_off  
+wifi_11be                 4      932,002    1,279,607    31.6%     6.1% measured                    
+lte_turbo_block           2            0            0      n/a      n/a block_only_unmeasured       
+
+P0.1 RESULT: PASS
+  说明：offload = Σ已加速 CPU 基线 / ΣCPU 基线；runtime = Σ已加速当前 cycles / Σ当前 cycles。

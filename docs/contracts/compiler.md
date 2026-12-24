@@ -1,0 +1,103 @@
+# 编译器契约（Compiler Contract）
+
+> **Contract version: 0.1.0**
+> 实现：`cgracc`（CLI `python -m cgracc`，target `gpcp_4x4_tiled`）
+> 事实源：`cgracc/cgracc/frontend/irscan.py`、`cgracc/cgracc/clic.py`、`cgracc/cgracc/hostgen.py`、`cgracc/README.md`
+
+## 1. 输入到产物
+
+```
+C 源码 → clang IR → 定点 DFG → 路由/调度/切段 → 微码 + 主机桩
+```
+
+标准命令：
+
+```bash
+python -m cgracc compile-c --auto \
+  --arch gpcp_4x4_tiled \
+  --target-path GPCP_RTL/compiler/targets \
+  -I wlbench_cgra/include -I wlbench_cgra/core \
+  --src wlbench_cgra/core/wl_bitops.c \
+  --spad-addressing replicate --route \
+  --partition build/partition.json --emit-build build/kernels \
+  --emit-host build/host
+```
+
+## 2. 支持的 C 子集
+
+| 类别 | 支持 | 限制/说明 |
+|---|---|---|
+| 函数形态 | 单入口、可内联的直线/结构化函数 | 不能内联的 `call` 判 host |
+| 控制流 | `if/else`、固定上界计数循环、`phi/select` | 非结构化 `br/phi`、提前返回判 host |
+| 循环 | 编译期已知 trip count；`--hw-loop` 可卷回 | 未知上界/运行期形状判 host |
+| 指针 | `double*`、`float*`、`i16*`、`i32*` 数组参数 | 不支持 `opaque ptr`；非 double 数组 GEP 需可分析 |
+| 标量 | `double/float/i16/i32/i8/i64`、`i1` 布尔 | `i64` 拆 lo/hi；`i1` 按 0/1 |
+| 结构体 | 纯 i32 结构体整块/逐字段搬运 | 含 i64/指针字段判 host |
+| 算术 | 16-bit 有符号乘加、32-bit 整数算术、移位/位运算 | 32-bit 机器字；除法仅编译期常量倒数 |
+| 内存 | SPAD 数组、局部固定数组、常量表 | 无动态内存/无 libc/libm |
+| 精度 | Q15/Q16/Q31 自动定标、fp32 直传 | Q 由区间传播选择；饱和由桩计数 |
+
+## 3. Blocker 分类（必须与 `probe_catalog.py` 对齐）
+
+`cgracc/frontend/irscan.py` 的前端 blocker（顺序即扫描输出顺序）：
+
+| blocker code | 含义 | 后续处理 |
+|---|---|---|
+| `control_flow` | `br/phi` 未结构化或循环未展开 | 先结构化/展开；否则改写成切片核 |
+| `call` | 函数调用未内联 | 内联或拆分 |
+| `alloca` | 局部数组/动态栈 | 固定大小可支持；变长判 host |
+| `struct` | 结构体字段/指针 | 纯 i32 结构体可搬；混合字段判 host |
+| `int_memory` | 整数 `load/store` | 支持 i16/i32 指针；逐 bit/byte 数组改写 |
+| `int_arith` | 整数比较/转换/除法 | 32-bit 范围内支持；trunc/div 需掩码/常量 |
+| `fcmp` | 不支持的浮点比较谓词 | 只支持 LLVM 常见 12 种谓词 |
+| `ptr_arith` | 非 double 数组的 GEP | 改写为切片核/裸指针常量偏移 |
+| `return_value` | 非 void 返回（主机桩只支持 void/double/float/i32） | 回写参数或改 ABI |
+
+`probe_catalog.py` 的实证 blocker 还包括：
+
+| blocker | 含义 | 实例 |
+|---|---|---|
+| `int_memory` + `ptr_arith` + `int_arith` | host 位域函数按逐 bit/byte 数组写，存储模型不匹配 | `wl_rm_select_blk`、`wl_scr_bits_blk` |
+| `control_flow` + `return_value` | 分支未汇合、返回 i32 | `wl_rm_combine_blk` |
+| 路由中转区不足 | 需要 17 字 > 容量 16 | `wl_demap_qam64_blk` |
+| `input_words=1, n 未特化` | auto 判 kernel 但只对 n=1 正确 | `wl_harq_combine_blk`、`wl_llr_clip_blk` |
+
+**资源类 blocker**（不是前端能力不足，按“更细切分/多段”处理）：
+
+| blocker class | 触发条件 | 处理 |
+|---|---|---|
+| `max_run_cycles` | 单段拍数 > 目标上限 | 切段/多段 run |
+| `register_pressure` | 每 PE 活跃值 > 16 寄存器 | 切段/重排 |
+| `spad_capacity` | 输入+常量+输出+中转 > tile 容量 | 分块/换布局 |
+| `routing_transit` | 中转区 > 16 字 | 换路由/切分 |
+| `imem_budget` | 微码槽数 > 单段/IMEM 预算 | `--max-prog-words` 裁剪/切段 |
+| `search_budget` | `CGRA_SCHED_BUDGET*` / `CGRA_CUT_BUDGET_S` 超限 | 细化或判 host，日志记录预算值 |
+
+## 4. 产物格式
+
+`--emit-host DIR` 生成：
+
+| 文件 | 内容 |
+|---|---|
+| `kernels.h` | 每核 `K_prog[]` 64-bit 微码槽、`K_SEGMENTS`/`K_SEG_ROWS`/`K_SEG_CYCLES`/`K_SEG_OFFSET`、输入/输出/标量基址与 Q 表 |
+| `host_stubs.c` | 与源码同名同签名的主机桩：量化 → 上传动态前缀 → 常量常驻 → 逐段 run → 下载输出 → 反量化；失败累加 `cgracc_stub_err` |
+| `cgracc_target.h` | 硬件项目实现的 HAL 声明（见 `abi.md`） |
+| `manifest.json` | 每核 `name/sig/segments/inputs/input_words/outputs/output_words/scalars` |
+| `partition.json` | 每函数 `kind(kernel/host)/reason/blockers/features/calls/stub` |
+| `partition.mk` | 整文件混合编译构建片段（`objcopy --weaken-symbol` + 生成桩接管） |
+
+## 5. Target 插件契约
+
+一个 target 目录（如 `GPCP_RTL/compiler/targets/gpcp_4x4_tiled/`）必须提供：
+- `model.yaml`：五段（`time_model` / `compute` / `store` / `move` / `interconnect`）；
+- 可选 `emitter.py`：自定义发射器；
+- 可选 `runtime/`：HAL 实现。
+
+`model.yaml` 必须声明 `api_version: 1`、`branch`、`max_run_cycles`、SPAD 几何、IMEM 几何、操作延迟。**编译器不内置任何芯片参数**。
+
+## 6. 版本与门禁
+
+- 本契约版本 **0.1.0**；`model.yaml.api_version` = **1**；
+- 新增 blocker 类别必须同时更新本文件、`probe_catalog.py` 和 `generality-matrix.md`；
+- 任何 C 子集/产物字段变更必须通过：`python -m unittest discover -s cgracc/tests -v` + `python3 tools/check_contracts.py`；
+- 每次编译器升级必须重跑 `python3 wlbench_cgra/tools/probe_catalog.py`，把 `catalog_probe.json/md` 作为 P0 证据。

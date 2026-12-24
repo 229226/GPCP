@@ -7,6 +7,8 @@
 > 规范/细则：`wlbench/docs/spec/`（Spec-F 功能一致性 / Spec-P 性能测量）、
 > `vp/docs/phy-cgra-status.md`（算子下沉现状）、`GPCP_RTL/docs/p3-cgra-feasibility.md`（容量评估）、
 > `GPCP_RTL/docs/rework-session-log.md`（重构与发现复盘）。
+>
+> 归档区：`archive/2026-12-24-stale/README.md`（旧文档/脚本/诊断已移出活跃路径；不要引用归档内容作当前结论）。
 
 ## 0. 一句话总纲
 **用 benchmark 探索体系结构优劣；SoC 用自己的测试集保证基本功能正确；`wlbench_cgra` 变体的编译产物正确性由 VP 功能对账保证；性能结论只从 RTL 同二进制 A/B + PPA 出，VP 只做趋势与参数扫描。**
@@ -269,6 +271,8 @@ host 包装 = 规范名 + `_blk_host`（与 `wl_ldpc_cgra_compact42` 的 `_compa
 ## 7. 当前能力基线（随架构演进更新，非永久结论）
 
 ### 7.0 当前真相表（2026-12-14；只列已复现的数字）
+
+> ⚠ **STALE（2026-12-24）**：本表是 2026-12-14 历史口径，**已被 `docs/TRUTH.md` 取代**；引用任何数字前请查 `docs/TRUTH.md` 的 `status` 与 `评估级别`。本表仅保留作历史对照，不作为当前结论。
 
 | 项 | 数字 | 证据 | 口径 |
 |---|---|---|---|

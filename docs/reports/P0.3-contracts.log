@@ -1,0 +1,16 @@
+P0.3 四份契约校验
+  found arch.yaml: docs\contracts\arch.yaml
+  found abi.md: docs\contracts\abi.md
+  found bench.md: docs\contracts\bench.md
+  found compiler.md: docs\contracts\compiler.md
+[WARN] known discrepancy: target_tiled.yaml isa.op_bits = 5 vs contract 4 (RTL cgra_top_tiled.sv decodes op as inst_q[33:30] (4 bits). target_tiled.yaml 的 5 是旧字段口径；编译器实际 emitter 使用 4-bit opcode。P1 前应修正配置或注明。)
+[WARN] known discrepancy: model.yaml time_model.max_run_cycles = 2048 vs contract 512 (tiled RTL per-tile IMEM 只有 512 行 x 64-bit；2048 是共享架构口径。单次 run >512 拍会按 pc[8:0] 回绕，必须按 512 限制或走多段。P1 前应修正 model.yaml。)
+arch: gpcp_4x4_tiled  version=0.1.0  tiles=16  SPAD=2048  IMEM=512x64  op_bits=4
+abi: 15/15 个关键项通过
+bench: 13/13 个关键项通过
+compiler: blockers 9/9  artifacts 6/6
+
+警告 2 条（不阻塞 P0.3）：
+  - known discrepancy: target_tiled.yaml isa.op_bits = 5 vs contract 4 (RTL cgra_top_tiled.sv decodes op as inst_q[33:30] (4 bits). target_tiled.yaml 的 5 是旧字段口径；编译器实际 emitter 使用 4-bit opcode。P1 前应修正配置或注明。)
+  - known discrepancy: model.yaml time_model.max_run_cycles = 2048 vs contract 512 (tiled RTL per-tile IMEM 只有 512 行 x 64-bit；2048 是共享架构口径。单次 run >512 拍会按 pc[8:0] 回绕，必须按 512 限制或走多段。P1 前应修正 model.yaml。)
+P0.3 RESULT: PASS

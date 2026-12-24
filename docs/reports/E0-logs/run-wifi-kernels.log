@@ -1,0 +1,33 @@
+make: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc wifi_kernels_bm
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+make[1]: Nothing to be done for 'wifi_kernels_bm'.
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH ../../sim/soc/build/Vgpcp_soc \
+	--load ../../build/sw/wifi_kernels_bm.bin@0x80000000 \
+	--results 0x80010000 --nwords 8 \
+	--max-cycles 3000000 \
+	--dump ../../sim/soc/build/wifi_kernels_dump.txt
+[tb] loaded ../../build/sw/wifi_kernels_bm.bin          63784 bytes @ 0x80000000
+
+[tb] exit after 38549 cycles
+word 0 0x00000000574c4b54
+word 1 0x0000000000000000
+word 2 0x0000031700000148
+word 3 0x000000000000600d
+word 4 0x0000000000000000
+word 5 0xffffebfbffffec0c
+word 6 0xffffebd9ffffebea
+word 7 0xffffebb7ffffebc8
+python3 ../../tools/checks/check_wifi_kernels.py \
+	../../sim/soc/build/wifi_kernels_dump.txt
+[OK] exit_code: got=24589 want=24589
+[OK] timeout: got=0 want=0
+[OK] magic: got=0x574c4b54 want=0x574c4b54
+[OK] vn_diff: got=0 want=0
+[OK] cn_diff: got=0 want=0
+[OK] errors: got=0 want=0
+[OK] end word: got=24589 want=24589
+wifi_vn cycles=328  wifi_cn8_wb cycles=791
+[PASS] WiFi LDPC CGRA 微码自检
+make: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'

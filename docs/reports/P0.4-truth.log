@@ -1,0 +1,6 @@
+P0.4 真相表校验
+  记录数=33  id 唯一=33
+  状态分布: active=21  candidate=6  derived=1  pending=0  stale=5
+  级别分布: E0=3  E1=5  E2=0  E3=11  E4=1  ARCH=4  PPA=4  STALE=5
+  冲突数=0  stale 条目=5  缺失字段=0
+P0.4 RESULT: PASS

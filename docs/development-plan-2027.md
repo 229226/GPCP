@@ -1,0 +1,628 @@
+# GPCP 开发计划 v3.1（2026-12-24 P0.1 实测修订）
+
+> **v3.1 修订核心**：在 v3 的**算子覆盖账本（Coverage Ledger）**之上，新增 **双工作点 W1/W2 + 双榜（墙钟占比 / CPU 基线占比）** 优先级。P0.1 实测把覆盖率从假设的约 6% 修正到 **70.3%**，因此 v3.1 的主线不再是"补覆盖率"，而是：**先钉死 strict same-binary A/B，再打两个真实瓶颈——W2 的 LDPC 稳态效率、W1/W2 的 FFT 族**；位域批降为服务性小批。
+
+---
+
+## 0. 版本演进与判断确认
+
+### 0.1 v1 → v2 → v3 → v3.1
+
+| 版本 | 主要问题 | 本版修正 |
+|---|---|---|
+| v1 | 把整链 A/B 放在第一阶段；没考虑 benchmark/编译器/芯片三轨同步开发 | — |
+| v2 | 增加了评估阶梯 E0–E4 与三轨成熟度 H/C/B，但阶段仍是粗线条，没说每阶段具体干什么 | — |
+| **v3** | **阶段目标悬空、算子级工作没有展开** | **引入算子覆盖账本；每阶段列出具体算子清单、九步验收流程、覆盖门槛、整链评估门** |
+| **v3.1** | **P0.1 实测推翻 v3 的覆盖率假设（约 6% → 70.3%）；"FFT 是覆盖率决胜点""LDPC 已下沉不再投入"两条判断都需要修正** | **新增双工作点 W1/W2 与双榜（墙钟占比/CPU 基线占比）优先级；P1 改为基线定稿 + LDPC 稳态效率，P2 改为 FFT 族，位域批降为 P3 服务性小批** |
+
+### 0.2 对用户判断的确认
+
+你说的完全正确，而且这是芯片/加速器开发的通用规律：
+
+> **先让 SoC 能加速单个算子 → 算子覆盖或运算量足够大 → 才跑整链评估性能。**
+
+v3 把它形式化为两条规则：
+
+1. **功能整链可以早跑，性能整链必须过覆盖门**：
+   - 功能整链（跑通、逐字对拍）从 P1 起就可以跑，用于发现集成问题；
+   - 但**任何端到端性能结论（E3）必须等 CGRA 覆盖的 cycle 占比 ≥60%，且通过严格 same-binary A/B**；覆盖不足时 Amdahl 上限很低（v3 曾按 6% 估算约 1.06×；P0.1 实测覆盖率已是 70.3%，但绝对性能瓶颈换到了 FFT 族——见 §0.3）。
+2. **每个算子必须先过 E0/E1，才允许进入整链**：
+   - E0：定向向量逐位/容差通过；
+   - E1：cycles/word、array_util、run 开销可测；
+   - 两者都过，才允许把该算子接到子系统/整链。
+
+### 0.3 P0.1 实测后的修正（v3.1）
+
+P0.1 的 V1c 基线（`docs/COVERAGE-LEDGER.md`）推翻了 v3 的三条隐含假设，本版据此修正：
+
+| 项 | v3 假设 | P0.1 实测（V1c） | v3.1 结论 |
+|---|---|---|---|
+| 当前覆盖率 | 约 6%（只沉 LDPC decode） | **70.3%**（LDPC 单算子；Amdahl 上限 3.37×） | 覆盖门已候选满足；"先补覆盖率"不再是主矛盾 |
+| FFT/IFFT 地位 | 占 net baseband 55%，是**覆盖率**决胜点 | W1 墙钟 **54.8%**，但 CPU 基线只占 **11.4%** | **仍是绝对性能第一杠杆，不能降级**；它不再是"覆盖率决胜点"，而是"绝对时延决胜点" |
+| 位域链地位 | P1 第一优先 | CPU 基线 **3.2%**、W1 墙钟 15.6% | 对 NR 端到端加速比边际小；降为服务 WiFi / 编译器 C1 / 完整性的小批 |
+| LDPC 地位 | 已下沉，不再投入 | W1 占 8.1%，但 **8 迭代稳态占 W2 的 52.4%** | **LDPC 稳态效率是 W2 第一杠杆**，必须单列专项 |
+
+**双工作点纪律（新增，强制）**：
+
+- **W1 = NR 1 PRB / LDPC 1 iter**：**641,195 拍**（net baseband，tiled 当前），用于功能门、逐段剖析和冒烟；
+- **W2 = NR 1 PRB / LDPC 8 iter**：641,195 − 51,621 + 649,804 = **约 1,239,378 拍**，用于真实译码负载下的性能结论；
+- 所有优化项必须同时报 **ΔW1 / ΔW2**；任何只报 W1 的收益不得写进论文主表。
+
+> **一句话**：v3 的"覆盖率"回答的是"相对 CPU 还有多少加速空间"，v3.1 新增的"墙钟占比"回答的是"这颗处理器自己还慢在哪"。两个问题都要回答，不能再用一个覆盖率数字代替全部判断。
+
+---
+
+## 1. 项目定义
+
+### 1.1 三层目标
+
+| 层级 | 时间 | 目标 | 验收物 |
+|---|---|---|---|
+| 长期产品愿景 | 3–5 年 | 一套硬件靠软件重配支持 LTE/NR/WiFi 的基站基带 SoC | 芯片/产品（非当前阶段） |
+| 中期研究目标 | 12–18 个月 | 体系结构论文：tiled CGRA 在多制式 PHY 上的性能-能效-可编程性 | 1 篇论文 + 复现包 |
+| 近期作品集目标 | 3–6 个月 | 可展示的完整项目：架构、数据、代码、文档 | GitHub 仓库 + 技术报告 + 面试材料 |
+
+### 1.2 范围边界（做 / 不做）
+
+| 做 | 不做 |
+|---|---|
+| CVA6 + tiled CGRA 的 SoC 集成（AXI/NoC/DMA/SRAM/外设） | RF/模拟前端、天线、功放、ADC/DAC |
+| PHY 全链软件：同步、FFT/IFFT、信道估计、均衡、解调、信道编码、速率匹配、加扰、映射 | 完整 MAC/调度硬件、RLC/PDCP 硬件 |
+| 多制式：NR（BG1/BG2）、LTE（Turbo/Viterbi）、WiFi（11be LDPC） | 完整 eCPRI/以太网前传硬件（只留 AXI-Stream 端口） |
+| 标准向量与独立开源实现交叉验证 | 64 项算子全覆盖（用分级覆盖矩阵说话） |
+| 45nm 综合/STA + 活动因子功耗估算 | 商用 pJ/bit 宣称、流片级 signoff |
+
+### 1.3 论文主 claim（只在 P3 之后允许写）
+
+> 在 45nm、约 331k µm²、552.74 MHz 的 16-tile tiled CGRA 上，作为 CVA6 的紧耦合加速器，能在 NR/LTE/WiFi 三类基带 PHY 工作负载上取得 **≥2.5× 的端到端加速（V1c 候选 3.2×，待 strict same-binary A/B 定稿）**与 **可量化的 pJ/bit 能效**，同时保持 **≥70% 的 held-out 算子可编译率**——证明"通用"不必以数量级效率为代价。
+
+- 若 P2（FFT 族）无法达标，退守 **"LDPC 加速带来的 3× 级端到端加速 + LDPC/整链能效"** 的 claim，并把 FFT 的绝对性能瓶颈写成负结果；不再使用旧的 bit-domain 分层 claim（覆盖率已被 LDPC 拉到 70.3%，旧叙事不成立）。
+- **绝不允许用 VP 或模型数字补位。**
+
+---
+
+## 2. 核心机制：算子覆盖账本 + 整链性能评估门
+
+### 2.1 算子覆盖账本（Coverage Ledger）
+
+**定义**：对每个目标 workload，逐个列出其所有阶段/算子，记录：
+
+| 字段 | 含义 |
+|---|---|
+| `stage` | 工作负载中的阶段编号（如 NR smoke 的 [0]…[9]） |
+| `operator` | 具体算子（如 LDPC decode、FFT、QAM map） |
+| `cpu_cycles` | 该算子/阶段在 CVA6-only 基线中的 cycles（来自 profile） |
+| `share` | 该 stage 占 net baseband 总 cycles 的比例 |
+| `accel_status` | 未加速 / 块核已有 / 已接链 / 已优化 |
+| `precision` | `int-exact` / `qN-exact` / `qN-snr` / `bfp16-snr` / `f32-2e-3` |
+| `plan_phase` | 计划在哪个阶段做（P1/P2/P3） |
+| `target_cycles` | 目标加速后 cycles |
+| `evidence` | 对应的 E0/E1/E2 门禁与日志 |
+
+**三个派生指标**：
+- `coverage_share = Σ(cpu_cycles of accelerated operators) / Σ(cpu_cycles of net baseband)`；
+- `Amdahl_upper = 1 / (1 − coverage_share)`；
+- `expected_speedup = 1 / ((1 − coverage_share) + Σ(share_i / speedup_i))`。
+
+**维护方式**：`coverage_ledger.yaml`（机器可读）+ `COVERAGE-LEDGER.md`（人读）；每次算子状态变化必须更新，否则阶段门不通过。
+
+### 2.2 整链性能评估门（E3 Gate）
+
+| 门 | 条件 | 允许做什么 | 不允许做什么 |
+|---|---|---|---|
+| **E3 预览** | `coverage_share ≥ 30%` 且所有已加速算子 E0/E1 通过 | 跑整链，观察趋势，只作内部参考 | 写进论文/对外结论 |
+| **E3 正式** | `coverage_share ≥ 60%` 且 `Amdahl_upper ≥ 2.5×` 且 **strict same-binary A/B 可用**；必须同时报 **W1/W2** | 出端到端加速比、cycles/bit、初步 pJ/bit | 多制式覆盖结论 |
+| **E4 正式** | 每格 `coverage_share ≥ 60%`（按该 workload 计）或有明确说明 | 出覆盖矩阵、性能包络 | 无（注明抽样率） |
+
+> **P0.1 实测（2026-12-24）**：NR 1 PRB 的 `coverage_share ≈ 70.3%`（V1c，LDPC decode 单算子），`Amdahl_upper ≈ 3.37×`，E3 覆盖门已候选满足。但 **覆盖门只保证"还有多少加速空间"，不保证"绝对性能好"**——当前 W1 墙钟仍有 54.8% 在 FFT/IFFT、10.9% 在 EQ/demap。因此 v3.1 加两条：E3 正式必须用**严格 same-binary A/B**；整链性能必须同时报 **W1（1 iter）/ W2（8 iter）** 两个工作点。
+
+### 2.3 当前 NR 1 PRB 双榜（V1c 实测，P0.1 定稿）
+
+> 数据源：`docs/COVERAGE-LEDGER.md` / `coverage_ledger.json`（V1c tiled CGRA-off，3,548,350 拍，net baseband 3,083,830；功能对拍 296/296 + header 24/24）。W1 = 当前 tiled 1 iter；W2 = 将 [6a] 替换为 8 迭代 649,804 拍后的稳态估算。**W2 为合成值，P1.0 strict A/B 后转实测。**
+
+| stage | 算子 | W1 cycles | W1 占比 | CPU 基线 | CPU 占比 | W2 占比 | 现状 | v3.1 计划 |
+|---|---:|---:|---:|---:|---:|---|---|---|
+| [0] | TX 编码链（LDPC encode/CRC/RM/加扰） | 41,180 | 6.4% | 36,062 | 1.2% | 3.3% | CPU | P3 小批 |
+| [1] | 信道构建 + h_fft | 60,982 | 9.5% | 317,857 | 10.3% | 4.9% | CPU | **P2 FFT 族** |
+| [2] | TX IFFT + CP + 信道卷积 | 214,637 | 33.5% | 220,411 | 7.1% | 17.3% | CPU（胶水为主） | **P2 FFT 族** |
+| [4] | DMRS LS/CE/平滑/噪声估计 | 3,522 | 0.5% | 3,597 | 0.1% | 0.3% | CPU | P3 |
+| [5] | 均衡 + 解调（LLR） | 69,696 | 10.9% | 140,308 | 4.5% | 5.6% | CPU | **P3 EQ/demap** |
+| [6a] | LDPC 译码（BG2 Zc=80，42 层） | 51,621 | 8.1% | 2,168,148 | **70.3%** | **52.4%（8 iter）** | 已下沉 | **P1 稳态效率** |
+| [6b] | LLR 合并 + 逐 CB CRC24B | 38,525 | 6.0% | 38,525 | 1.2% | 3.1% | CPU | P3 小批 |
+| [7] | TB CRC24A + 统计 | 3,905 | 0.6% | 4,157 | 0.1% | 0.3% | CPU | — |
+| [8] | QAM 映射/资源置换 | 20,538 | 3.2% | 23,247 | 0.8% | 1.7% | CPU（块核已有） | P3 小批 |
+| [9] | RX FFT | 136,526 | 21.3% | 131,462 | 4.3% | 11.0% | CPU（胶水为主） | **P2 FFT 族** |
+| [10] | CRC 校验 + 统计 | 63 | 0.0% | 56 | 0.0% | 0.0% | CPU | — |
+
+> 注：[1] 是粗粒度 stage（信道构建 + h_fft），P2.0 必须先拆子算子再判断可加速部分；上表 92% 是按整段计入的上限，实际值以拆分后的账本为准。
+
+**双榜（按簇合并）**：
+
+| 簇 | W1 墙钟占比 | W2 墙钟占比 | CPU 基线占比（加速空间） | 判定 |
+|---|---:|---:|---:|---|
+| **FFT 族 [1]+[2]+[9]** | **64.3%** | **33.3%** | **21.7%** | **A 级：绝对性能第一簇，且是最大未覆盖块** |
+| **LDPC [6a]** | 8.1% | **52.4%** | 70.3%（已覆盖） | **A 级：W2 第一大头，做"自身效率"而非"新增覆盖"** |
+| **EQ/demap [5]** | 10.9% | 5.6% | 4.5% | B 级：第三簇，量大且是 FFT 后的次瓶颈 |
+| **位域 [0]+[6b]+[8]** | 15.6% | 8.1% | 3.2% | C 级：NR 加速比边际小；服务 WiFi/C1/完整性 |
+| [4]+[7]+[10] | 1.1% | 0.6% | 0.2% | D 级：不做 |
+
+**覆盖推演（v3.1）**：
+- 现状：LDPC 单算子 → **coverage 70.3%**，Amdahl 3.37×；
+- P1 完成：LDPC 效率提升，**coverage 不变**（70.3%），但 W2 整链下降 ≥14%；
+- P2 完成：+FFT 族 [1]+[2]+[9] → **coverage ≈92.0%**，Amdahl ≈12.5×；
+- P3 完成：+[5] + 位域小批 → **coverage ≈99.7%**。
+
+> **结论**：v3 的"P1 位域 → P2 FFT → P3 CE/EQ"顺序作废。v3.1 的顺序是 **P1 基线定稿 + LDPC 稳态效率 → P2 FFT 族 → P3 EQ/demap + 位域小批 + E3**。原因不是覆盖率，而是**两个工作点的墙钟大头**：W1 在 FFT，W2 在 LDPC。
+
+### 2.4 单个算子的标准加速流程（九步，所有算子统一）
+
+> 每个算子都必须按这九步走；任何一步没有证据，不得进入下一步。
+
+| 步 | 内容 | 产物 |
+|---|---|---|
+| 1 | **归属与双占比**：属于哪个 stage、CPU cycles、CPU 基线占比、当前墙钟占比（W1/W2）；`CPU<2%` 且 `W1/W2<2%` 的算子除非系统关键否则不做 | 账本条目 |
+| 2 | **精度格式**：`int-exact` / `qN-exact` / `qN-snr` / `bfp16-snr` / `f32-2e-3`；先定容差 | 精度声明 |
+| 3 | **E0 定向向量**：固定输入、独立 golden、逐位/容差通过 | E0 runner + 日志 |
+| 4 | **内核设计**：输入/输出/常量/标量、每 tile 字数、内存布局、lane 表 | 内核规格 |
+| 5 | **编译器路径**：手写 / 生成器 / C 编译；记录 C 轨等级 | 编译器记录 |
+| 6 | **E0 通过**：全部向量通过；int 逐位、float 容差 | E0 报告 |
+| 7 | **E1 微基准**：cycles/word、array_util、run 开销、与 CPU 对比 | E1 表 |
+| 8 | **接入 E2 子系统**：加入位域链/子系统 benchmark，全 golden 通过 | E2 门禁 |
+| 9 | **更新账本**：coverage、实际 speedup、遗留问题 | 账本更新 |
+
+---
+
+## 3. 现状基线
+
+### 3.1 架构基线
+
+| 项 | `gpcp_4x4_tiled`（主线） | `gpcp_4x4`（冻结对照） |
+|---|---|---|
+| 阵列 | 16 tile × 128 字 SPAD，单 PE/tile | 16 PE 共享 SPAD（双视图 4096 字 / 单页 2048） |
+| 控制 | AGU lane 表 + 0x0540 微任务队列（32 槽 × 16-bit uop） | compact ABI + 多段 run |
+| 指令 | 64-bit 微码，IMEM 广播 | 40-bit ISA，IMEM 多 bank |
+| PPA | **217,940 cells / 331,033 µm² / 552.74 MHz（WNS +0.1908 ns）** | 历史约 313k µm²（2026-12-03 口径），500MHz 未收敛 |
+| 状态 | **主线** | 冻结 |
+
+### 3.2 性能基线（带工作点）
+
+| 工作负载 | 工作点 | 数字 | 证据 |
+|---|---|---|---|
+| NR LDPC BG2 Zc=80 42 层 | 1 迭代、跳过末次 msg scatter | **51,621 拍 / 93.39 µs @552.74 MHz** | `run-wlbench-ldpc-perf` |
+| 同上 | 8 迭代稳态 | **649,804 拍 ≈ 1.18 ms**；稳态边际 **82,968 拍/迭代** | `run-wlbench-ldpc-iter` |
+| WiFi LDPC N648 | 8 迭代 | **339,667 拍**；稳态 **40,356 拍/迭代** | `run-wlbench-wifi-ldpc-iter` |
+| WiFi 11be 整链 | 7 符号 256 点 OFDM | CPU 1,279,607 → tiled **932,002 拍（1.37×）** | `run-wlbench-wifi-11be` |
+| LTE 整链 smoke | 1 PRB / 1 slot / 1 迭代 | **1,100,998 拍**（init ~104k / run ~994k / pack 8.9k） | `run-wlbench-cgra-tiled-smoke` |
+| **NR 1 PRB — W1（当前）** | 1 iter / 净基带 | **641,195 拍**（tiled 当前） | `run-wlbench-cgra-tiled-profile` |
+| **NR 1 PRB — W2（估算）** | 8 iter / 净基带 | **≈1,239,378 拍**（LDPC 占 52.4%） | 1-iter + 8-iter 合成，P1.0 转实测 |
+| **NR 1 PRB — CPU 参考（V1c）** | tiled 软件结构、CGRA off | **3,548,350 拍**（net baseband 3,083,830） | `run-wlbench-cgra-v1c-cpu-profile` |
+
+### 3.3 覆盖与可编程性基线
+
+| 维度 | 现状 | 等级 |
+|---|---|---|
+| NR LDPC BG2 Zc=80 | 42/42 层逐字 | ✅ |
+| **NR LDPC 覆盖率** | **70.3%**（CPU 基线，V1c 候选） | ✅（待 strict A/B） |
+| **NR FFT 族 [1]+[2]+[9]** | CPU 基线 21.7%，W1 墙钟 64.3%，未加速 | ❌ |
+| NR LDPC BG1 / 其它 Zc | 无 | ❌ |
+| WiFi LDPC 648/1296/1944 | 三码长 tiled 解码 PASS | ✅ |
+| LTE Turbo / Viterbi | 单步 ACS / 块核，未接链 | 🟡 |
+| CRC 24A/24B / 其它 CRC | 24A/24B 已沉；家族未全 | 🟡 |
+| TX 位域链（RM/加扰/LDPC 编码/QAM map） | CPU 为主；QAM 块核未批量接链 | 🟡 |
+| Polar / PRACH | 无 | ❌ |
+| held-out 编译 | 位域 9 函数 **0/9**；17 函数 13 host/blocker | ❌ |
+
+### 3.4 三轨成熟度现状
+
+| 轨道 | 级别 | 现状 |
+|---|---|---|
+| H（RTL） | **H2 子系统** | 单核/块核/整链 smoke 可跑；缺标准 AXI-Stream 与完整 SoC 接口 |
+| C（编译器） | **C0 手写切片核** | 以 `wl_tslice_*` 为主；生成器未上线；held-out 0/9 |
+| B（Benchmark） | **B1–B2** | 有微基准与整链 smoke；无标准向量、无同二进制 A/B、整链含仿真开销 |
+
+> 当前差距 H2 − C0 = **2 级，已违反"三轨最多领先一级"**。所以 P0–P1 的重点是补 C 轨和 B 轨，不是继续加 RTL 功能。
+
+---
+
+## 4. 指标体系
+
+### 4.1 四层指标
+
+| 层 | 指标 | 定义/公式 | 用途 |
+|---|---|---|---|
+| **L0 正确性门** | 标准向量逐位/容差、回归全绿、单命令复现 | int-exact 逐位；f32 ≤2e-3 + 端到端 KPI；FFT SNR≥64 dB / EVM≤0.063% | 一票否决 |
+| **L1 性能** | 端到端加速比 S = T_cpu / T_cgra；cycles/bit；T = cycles / fmax；**W1/W2 双工作点** | 同二进制 A/B；分母只能是本芯片 CVA6-only；W1 = 1 iter、W2 = 8 iter | 架构研究期主指标 |
+| **L2 效率** | pJ/bit、Gbps/W、Gbps/mm²、fmax、面积 | 45nm 综合 + 活动因子估算；标 `estimate` | 产品/论文后期主指标 |
+| **L3 通用/可编程** | 覆盖矩阵格数（只认 RTL）、held-out 编译成功率、blocker 分类、新增核人天 | 每格必须有 `run-*` 门禁与日志 | "通用" ground truth |
+
+### 4.2 评估阶梯 E0–E4
+
+| 级别 | 名称 | 规模 / 时长 | 目的 | 允许的结论 | 禁止的结论 |
+|---|---|---|---|---|---|
+| **E0** | 单元定向向量 | 单核 8–256 字，秒级 | 正确性 | 逐位/容差通过、coverage | 任何性能结论 |
+| **E1** | 块核微基准 | 单算子真实尺寸，秒–分钟 | 微性能 | cycles/word、array_util、run 开销 | 端到端加速比 |
+| **E2** | 子系统工作负载 | 位域链 1 PRB/1 slot，分钟 | 子系统性能 | 子系统 cycles/bit、A/B、CGRA 覆盖占比 | 整链/整机结论 |
+| **E3** | 整链 PHY | 完整 PHY 或 WiFi 1 frame，十分钟–小时 | 端到端性能 | 端到端加速比、初步 pJ/bit | 多制式覆盖结论 |
+| **E4** | 多制式矩阵 | 抽样矩阵，小时–隔夜 | 覆盖/回归 | 覆盖矩阵、性能包络、pJ/bit 全表 | —（注明抽样率） |
+
+### 4.3 三轨成熟度 H/C/B
+
+| 轨道 | 级别定义 |
+|---|---|
+| **H（RTL）** | H0 单元内核 → H1 块核/通道 → H2 子系统 → H3 整 SoC → H4 多制式/可制造性 |
+| **C（编译器）** | C0 手写切片核 → C1 模板生成器 → C2 静态 shape C 编译 → C3 动态 shape/描述符 |
+| **B（Benchmark）** | B0 定向向量 → B1 块核微基准 → B2 子系统 → B3 整链 → B4 多制式矩阵 |
+
+### 4.4 三轨协同规则
+
+1. **三轨最多领先一级**：阶段出口 `max(H,C,B) − min(H,C,B) ≤ 1`；
+2. **三道门**：RTL 门 + 编译器门 + benchmark 门，全过才算阶段通过；
+3. **契约冻结**：`arch.yaml` / `abi.md` / `bench.md` / `compiler.md`，semver 管理；
+4. **互相约束**：benchmark 不得用编译器未支持的 C 特性；编译器不得发射 RTL 未实现的指令；RTL 新增特性必须配 E0/E1 用例；
+5. **债务登记**：`BENCH-DEBT.md` / `COMPILER-DEBT.md` 每阶段更新。
+
+### 4.5 口径铁律
+
+1. 加速比分母 = 本芯片 CVA6-only；同二进制或同编译选项仅切开关；
+2. LDPC 双工作点（1 iter + 8 iter）；**整链双工作点 W1（1 iter）/ W2（8 iter）**；整链双列（净基带 / 含仿真）；
+3. T = cycles / fmax，注明 CGRA/CPU/SoC 主频假设；
+4. 覆盖分级 ✅/🟡/🟠/❌，只认 RTL 证据；
+5. pJ/bit 标 `estimate @45nm`；
+6. **单一真相源 + 评估级别**：`TRUTH.md` 每条数字带 commit/命令/日志/E 级别；
+7. **双指标**：每个优化必须同时报 `cpu_share`（相对 CPU 的加速空间）与 `wall_share`（W1/W2 绝对性能占比）；禁止用覆盖率一个数字代替优先级判断。
+
+---
+
+## 5. 技术路线（工作包）
+
+### WP-0｜契约与三轨协同
+
+| 编号 | 工作项 | 出口 |
+|---|---|---|
+| 0.1 | `docs/contracts/arch.yaml`（tiles/spad/imem/指令/描述符/时钟域） | CI 校验 |
+| 0.2 | `docs/contracts/abi.md`（内核输入/输出/常量/标量参数/对齐） | hostgen + benchmark 共用 |
+| 0.3 | `docs/contracts/bench.md`（结果字/golden/workload schema/E 级别） | 所有 `run-*` 带级别 |
+| 0.4 | `docs/contracts/compiler.md`（C 子集/blocker/产物格式） | 每次编译器升级更新 |
+| 0.5 | `tools/check_three_track.py`（级别差/契约版本/债务检查） | 阶段门自动检查 |
+
+### WP-A｜架构与 RTL
+
+| 编号 | 工作项 | 说明 |
+|---|---|---|
+| A1 | AGU 写吞吐 2→1 拍/字 | 稳态 msg AGU 42.8k 拍/迭代；RTL 改动 + 综合/STA |
+| A2 | 微任务/硬件循环 | 降低小层 run 固定开销 |
+| A3 | SPAD/IMEM 容量（128→256 字/tile） | BG1/大 FFT 需要；参数化综合 |
+| A4 | 8×8 tiled 扩展研究 | 时间盒 4 周，只做综合级研究 |
+| A5 | SoC 集成（AXI-Stream/DMA/存储映射） | 作品集 SoC 故事 |
+
+### WP-B｜编译器与可编程性
+
+| 编号 | 工作项 | 出口 |
+|---|---|---|
+| B1 | 前端 blocker 清零（i16/ptrtoint/非结构化/运行期 shape） | 每类至少一个通过用例 |
+| B2 | 切片核生成器（微码 + lane 表 + host 桩） | C1：至少 3 个核由生成器产出（P1 内）；P3 前 ≥5 |
+| B3 | held-out 30–50 函数 | C2：≥70%，生成核 ≥0.7× |
+| B4 | 描述符运行时 v2（多 Zc / 非 80 模数） | C3：多 Zc 不重编译 |
+
+### WP-C｜Benchmark 工程
+
+| 编号 | 工作项 | 出口 |
+|---|---|---|
+| C1 | 评估阶梯标签（所有 `run-*` 打 E0–E4 + runtime 预算） | `BENCH-LADDER.md` |
+| C2 | E0 定向向量库（每算子独立 golden） | 全核 E0 runner |
+| C3 | E1 微基准（cycles/word、array_util、run 开销） | 全核 E1 表 |
+| C4 | E2 子系统 harness（位域链、同二进制 A/B、净基带分列） | `run-wlbench-sub` |
+| C5 | E3/E4 harness（整链、抽样、并行、结果契约） | `run-wlbench-full` / `matrix` |
+| C6 | 覆盖账本工具（`coverage_ledger.yaml` → 表/图） | `tools/coverage_report.py` |
+
+### WP-D｜标准与算子覆盖
+
+| 编号 | 工作项 | 出口 |
+|---|---|---|
+| D1 | 标准向量库（NR/LTE/WiFi，独立开源实现交叉验证） | 版本/命令入库 |
+| D2 | NR BG1 46 层 + Zc 变体 + 多 PRB | 每格 RTL 门禁 |
+| D3 | TX 位域链（CRC 家族/encode/RM/加扰/map） | P3 完成（服务 WiFi/C1/完整性，非 NR 主性能杠杆） |
+| D4 | LTE Turbo 全链 + Viterbi 接链 | P4 |
+| D5 | WiFi 11be 全 PHY（256 FFT/Viterbi/LDPC） | P4 |
+| D6 | CRC16/11/6/32/8、Polar/PRACH 可行性 | CRC 全绿；Polar 负结果 |
+
+### WP-E｜PPA 与能效
+
+| 编号 | 工作项 | 出口 |
+|---|---|---|
+| E1 | 功耗流程（Yosys + OpenSTA + SAIF/VCD） | 动态/漏电，两种活动因子交叉 |
+| E2 | pJ/bit 表（LDPC/FFT/WiFi） | 每 workload 一行 |
+| E3 | SoC 面积/fmax | 整 SoC 估算 + 时钟域说明 |
+| E4 | Gbps/W、Gbps/mm² | 论文设计空间 |
+
+### WP-F｜验证与工程化
+
+| 编号 | 工作项 | 出口 |
+|---|---|---|
+| F1 | `TRUTH.md` + `reproduce_headline.sh` | 一条命令出主表 |
+| F2 | 覆盖矩阵自动化 | `coverage_matrix.py` |
+| F3 | 架构规格 + 编程模型文档 | `arch-spec.md` / `programming-model.md` |
+| F4 | 回归/CI | 对应级别 gate 不过不得进主干 |
+| F5 | 三轨看板 | `THREE-TRACK.md` |
+
+---
+
+## 6. 阶段计划（P0–P5，详细 WBS）
+
+### P0｜账本、阶梯、契约（2–3 周）
+
+**目标**：先建立"评估什么、怎么评估、当前覆盖多少"的账本，不写新 RTL、不跑整链。
+
+**具体任务**：
+1. `docs/COVERAGE-LEDGER.md` + `coverage_ledger.yaml`：录入 NR 1 PRB、WiFi 11be、LTE Turbo 三个 workload 的全部 stage/operator、CPU cycles、现状、计划阶段、目标。
+2. `docs/BENCH-LADDER.md` + `bench_ladder.yaml`：给每个 `run-*` 目标打 E0–E4 标签、runtime 预算、确定性检查。
+3. `docs/contracts/` 四件套（arch/abi/bench/compiler）v0.1.0。
+4. `docs/TRUTH.md`：主指标表，每条带评估级别。
+5. `tools/reproduce_level.py --level E0`：跑所有 E0 目标。
+6. `docs/THREE-TRACK.md`：H2/C0/B1–B2 现状、差距、下一步。
+7. 打 tag `baseline-2026-12-24`。
+
+**评估载体**：E0 only。
+**出口**：三个 workload 账本完整；E0 全绿；契约冻结；三轨看板完成。
+**允许结论**：现状描述、E0 通过率、coverage 实测值（V1c 70.3%，以 `COVERAGE-LEDGER.md` 为准）。
+**禁止结论**：任何对外加速比、pJ/bit、整链性能。
+
+---
+
+### P1｜基线定稿 + LDPC 稳态效率（8–10 周）
+
+**目标**：先把"到底快多少"钉死（strict same-binary A/B，W1/W2 两张表），再把 W2 的第一大头 LDPC 稳态效率做上去——稳态边际 82,968 → ≤60,000 拍/迭代，8 迭代 649,804 → ≤480,000 拍，W2 整链 ≈1,239,378 → ≤1,070,000 拍（−14%）。
+
+**P1.0 严格 same-binary A/B（2 周，前置门）**
+
+1. 同一 `wlbench_cgra_bm` 源码、同一编译选项，只切 `WL_CGRA_*` 开关，产出 CPU-only 与 tiled 两版；
+2. 输出 W1/W2 两列：总拍、net baseband、逐 stage cycles、`coverage_share`、`Amdahl_upper`；
+3. 写入 `TRUTH.md`，作为后续所有性能结论的唯一分母；
+4. **P1.0 未过，P1 其余任务不启动。**
+
+**P1.1 LDPC 稳态效率专项（6–8 周）**
+
+| 项 | 现状 | 目标 | 验收 |
+|---|---:|---:|---|
+| 稳态边际 | 82,968 拍/迭代 | ≤60,000 拍/迭代 | `run-wlbench-ldpc-iter`（E1） |
+| 8 迭代总拍 | 649,804 | ≤480,000 | 同上 |
+| 1 迭代最好点 | 51,621 | 不回归（≤51,621） | `run-wlbench-ldpc-perf`（E1） |
+| W2 整链 | ≈1,239,378 | ≤1,070,000 | P1.0 harness（E3 内部） |
+
+关键工作：msg AGU burst 效率（42.8k/迭代）、成对下发覆盖、微任务小层固定开销、early-exit 调度（逐位结果不变）。任何 RTL 改动必须综合 + OpenSTA，fmax 不得低于 552.74 MHz 的 95%。
+
+**P1.2 C1 生成器最小闭环（并行小批，2–3 周）**
+
+- 用 3 个位域小核（CRC24A、scramble、QAM map）验证生成器，产出 ≥0.8× 手写核；
+- 这是 C 轨 C0→C1 的最低要求，不占性能主线；位域链的完整批量下沉移到 P3。
+
+**评估载体**：E1（LDPC 微基准）+ E3（仅 baseline，不出对外结论）。
+**出口（三道门）**：
+- RTL 门：LDPC E1 达标，回归全绿；
+- 编译器门：C1 至少 3 核由生成器产出；
+- Benchmark 门：strict same-binary A/B 的 W1/W2 两张表 PASS；
+- 覆盖门：`coverage_share` 保持 70.3%（本阶段不新增覆盖）。
+**允许结论**：LDPC 自身效率、W1/W2 基线。
+**禁止结论**：多制式、论文主表加速比（P3 才允许）。
+
+---
+
+### P2｜FFT 族 [1]+[2]+[9]（10–12 周，**绝对性能决胜阶段**）
+
+**目标**：把 FFT 族从 W1 的 412.1k 拍（64.3%）压到 ≤175k（[1] 61→<25k、[2]+[9] 351→<150k）；W1 整链 641k→≤410k，W2（含 P1 的 LDPC 收益）→≤840k；coverage 70.3%→≈92%，Amdahl ≈12.5×。
+
+> **定位修正**：FFT 在 CPU 基线只占 11.4%，所以它不是"覆盖率补丁"；它的价值在**绝对时延**——W1 的 54.8%、W2 的 28.3% 都在这里，是 LDPC 之外唯一能再砍 200k 的簇。v3 的"FFT 决定覆盖率"叙事作废，v3.1 的"FFT 决定绝对性能"成立。
+
+**子任务（按顺序）**：
+1. **P2.0 诊断（1–2 周）**：把 [1] h_fft + [2] TX IFFT+CP + [9] RX FFT 统一拆成"输入转置 / twiddle / 蝶形 / BFP / 输出缩放 / CP / 卷积"七段，逐段测 cycles；基线：阵列两段 kernel 仅 8.6k，主机胶水约 20–26 指令/元素。
+2. **P2.1 整 slot 批量（2–3 周）**：一次处理 14 符号 × 128 子载波（或按 SPAD 容量分块），复用 IMEM、减少 run/启动/装载次数。
+3. **P2.2 中间级上阵列（3–4 周）**：`wl_tslice_cmul16` 或新 kernel 做中间级复乘；AGU 转置 lane 表；per-tile twiddle/BFP 常量；branch-free bitlen；避免主机 BFP 往返。
+4. **P2.3 大 n 内核（2–3 周）**：FFT64/FFT256 kernel；评估 16 tile×128 字容量与分段。
+5. **P2.4 集成与精度（2 周）**：替换主机胶水，保持 SNR≥64 dB / EVM≤0.063% / 定点逐位；跑 E2 bit+FFT 链。
+6. **P2.5 回退判定**：时间盒结束若 [2]+[9] 仍 >250k 或 W1 整链 >500k，记录负结果，论文退守"LDPC 3× 级 + 绝对瓶颈分析"。
+
+**评估载体**：E1（FFT 微基准）+ E2（bit+FFT 子系统）。
+**出口（三道门）**：
+- RTL 门：[2]+[9] <150k 且 [1] <25k（E1）；
+- 编译器门：FFT kernel 由生成器或 C2 产出，不靠手写微码；
+- Benchmark 门：E2 bit+FFT 链 A/B；精度门通过；
+- 覆盖门：`coverage_share ≥ 90%`，`Amdahl_upper ≥ 8×`。
+**允许结论**：FFT 族子系统性能、W1/W2 更新。
+**禁止结论**：多制式、论文主表最终加速比（P3 才允许）。
+
+---
+
+### P3｜EQ/demap + 位域小批 + E3 正式（8–10 周）
+
+**目标**：补齐 [5] 均衡/解调（69.7k→<30k）与位域小批（[0]+[6b]+[8]，100k→<50k），coverage 从 ≈92% 到 ≈99%；**此时跑 E3 正式整链性能评估**（W1+W2、strict same-binary）。
+
+**算子清单**：
+
+| 序号 | 算子 | W1 cycles | 目标 | 精度 | 关键工作 |
+|---|---|---:|---|---|---|
+| 1 | EQ MRC / ZF / MMSE | 69.7k 内 | tiled 核 | `f32-2e-3` 或 Q12 | 先做 host C 精度实验，再上阵列 |
+| 2 | Demap QPSK/16/64/256QAM | 69.7k 内 | tiled 核 | `q15-snr` + 端到端 KPI | LLR 精度过端到端 |
+| 3 | TX 位域批：CRC 家族/LDPC encode/RM/加扰 | 41.2k | <20k | `int-exact` | 表驱动小核 + 32-bit 打包 |
+| 4 | RX 位域批：LLR combine/CB CRC/QAM map | 59.1k | <30k | `int-exact`/`q15-exact` | 与 LDPC 前后处理合并 |
+| 5 | 噪声估计 / EESM | 少量 | 可选 | — | 优先级低 |
+
+**具体任务**：
+1. 每个算子按九步流程；精度实验先在 host C 做。
+2. 接入 E2 子系统；更新覆盖账本。
+3. **E3 正式门检查**：coverage ≥95%（目标 ≈99%）、Amdahl ≥10×、strict same-binary A/B 可用。
+4. 跑 NR 1 PRB 整链 E3：W1 + W2 两列，报 S、cycles/bit、T；净基带/仿真分列。
+5. 同步做 WiFi 11be E3（复用 FFT/EQ 核）。
+6. 更新 `TRUTH.md` 与论文主表。
+
+**评估载体**：E2 + **E3 正式**。
+**出口**：
+- 覆盖门：`coverage_share ≥ 95%`（目标 ≈99%）；
+- E3 A/B 表：NR W1 + W2；
+- 精度门：全部算子逐位/容差通过；
+- 三轨：H3/C2/B3（C3 留 P4）。
+**允许结论**：端到端加速比、cycles/bit、初步 pJ/bit。
+**禁止结论**：多制式覆盖结论（P4 才允许）。
+
+---
+
+### P4｜多制式与可编程性覆盖（10–14 周）
+
+**目标**：把单制式扩展为 NR/LTE/WiFi 三制式矩阵，并把 held-out 编译成功率提到 ≥70%。
+
+**具体任务**：
+1. **NR**：BG1 46 层；Zc 20/64/80/128 变体；PRB 1/4/10 抽样；每格 RTL 门禁 + 覆盖账本。
+2. **LTE**：Turbo 全链（fwd/bwd/交织/硬判）、Viterbi 接链、CRC 家族。
+3. **WiFi**：11be 全 PHY（256 点 FFT + Viterbi + LDPC）；648/1296/1944 三码长已有。
+4. **可编程性**：held-out 30–50 函数；前端 blocker 清零；C2 静态 shape；生成核 ≥0.7×。
+5. **E4 矩阵**：运行 `coverage_matrix.py`，每格标注 ✅/🟡/🟠/❌、覆盖率和评估级别。
+6. **标准向量**：NR/LTE/WiFi 各至少一个独立开源实现交叉验证。
+
+**评估载体**：E2/E3 per cell + E4 汇总。
+**出口**：
+- 覆盖矩阵 ≥20 个 ✅ 格；
+- 每格有 E2/E3 证据和 coverage；
+- held-out ≥70%；
+- 三轨 H4/C3/B4。
+**允许结论**：覆盖矩阵、性能包络、每格 pJ/bit。
+
+---
+
+### P5｜能效、SoC 与收口（8–10 周）
+
+**目标**：补 pJ/bit、Gbps/W、Gbps/mm²；补 AXI-Stream SoC demo；论文 + 作品集收口。
+
+**具体任务**：
+1. 功耗流程：SAIF/VCD → OpenSTA `report_power`；动态 + 漏电；两种活动因子交叉。
+2. pJ/bit 表：LDPC、FFT、WiFi、NR 整链。
+3. SoC demo：样本进 → PHY → 比特出；AXI-Stream + DMA + 存储映射。
+4. 8×8 扩展研究（时间盒 4 周，只做参数化综合 + 面积/fmax 外推）。
+5. 论文初稿 + 作品集（README/架构图/结果表/演示/博客）。
+6. `reproduce.sh`：一条命令输出全部图表。
+
+**评估载体**：E4。
+**出口**：
+- pJ/bit ≥3 行；SoC demo PASS；
+- 论文所有数字可追溯；
+- 作品集完成。
+
+---
+
+## 7. 优先级矩阵
+
+| 优先级 | 事项 | 理由 |
+|---|---|---|
+| **P0** | P0.2–P0.7 收口；P1.0 strict same-binary A/B | 所有数字的可信地基；没有同二进制分母，后面所有优化无法验收 |
+| **P1a** | LDPC 稳态效率（W2 第一大头 52.4%） | 82,968 → ≤60,000 拍/迭代；这是真实译码负载下最大的绝对收益 |
+| **P1b** | FFT 族 [1]+[2]+[9]（W1 64.3% / W2 33.3%） | 唯一能再砍 200k 的簇；与 LDPC 并列，不是"补覆盖率" |
+| **P2** | EQ/demap [5]；C1 生成器 | 第三簇 + 三轨补课；C1 是 C 轨最低门槛 |
+| **P3** | 位域批、LTE Turbo、WiFi 全 PHY、held-out、8×8 研究 | 服务通用性/完整性，不服务 NR 端到端加速比 |
+| **不做** | RF/模拟、完整 MAC/协议栈、商用 pJ/bit、VP 周期结论 | 超出单人/仿真条件 |
+
+---
+
+## 8. 风险与应对
+
+| 风险 | 表现 | 应对 |
+|---|---|---|
+| **FFT 攻不下来**（最大技术风险） | P2 结束 [2]+[9] 仍 >250k，W1 锁在 500k+ | 时间盒 + 明确回退：论文退守"LDPC 3× 级 + 绝对瓶颈分析"，把 FFT 负结果写成分析 |
+| **LDPC 稳态效率停滞** | W2 的 52.4% 锁死在 82,968 拍/迭代 | P1 专项 + early-exit/AGU 优化；P1.0 后先确认 W2 实测值 |
+| **W1/W2 混报** | 用 1-iter 冒烟点代表真实译码性能 | 双工作点纪律；`TRUTH.md` 必须两列，缺一列即 FAIL |
+| **三轨失衡** | RTL 加功能，编译器/benchmark 跟不上 | "最多领先一级" + 三道门 + 三轨看板 |
+| **评估越级** | 早期用整链大 benchmark | E0–E4 标签 + 阶段门 + runtime 预算 |
+| **算子精度不达标** | EQ/demap 定点误差放大 LDPC | 先 host C 精度实验，再上阵列；必须过端到端 KPI |
+| **范围蔓延** | "整颗 SoC"不断加子系统 | 锁定 §1.2 边界；新增子系统过"主 claim"评审 |
+| **AI 生成代码质量** | 破坏微架构/时序/数值 | 任务卡 + 强制回归 + RTL 改动必综合/STA |
+| **功耗模型不准** | pJ/bit 被质疑 | 两种活动因子交叉；标 estimate @45nm |
+| **BG1 工作集超容量** | 46 层编译/分段失败 | 先算 SPAD 预算；按行组切分 |
+| **8×8 无底洞** | RTL/工具链重做 | 时间盒 4 周；只做综合级研究 |
+
+---
+
+## 9. 最近两周行动清单（P0）
+
+| # | 任务 | 验收命令/产物 |
+|---|---|---|
+| 1 | ✅ `docs/COVERAGE-LEDGER.md` + `coverage_ledger.json`：NR 1 PRB / WiFi 11be / LTE Turbo 三本账（2026-12-24 完成，V1c 基线） | 每 workload 的 stage/operator/CPU cycles/share/plan_phase 完整；`python3 tools/check_coverage_ledger.py` PASS |
+| 2 | `docs/BENCH-LADDER.md` + `bench_ladder.yaml`：全部 `run-*` 打 E0–E4 | `python3 tools/check_bench_ladder.py` PASS |
+| 3 | `docs/contracts/` 四件套 v0.1.0 | `tools/check_contracts.py` PASS |
+| 4 | `docs/TRUTH.md`：主指标 + 评估级别 | 含 51,621 / 296/296 / 42/42 三条样例 |
+| 5 | `tools/reproduce_level.py --level E0` | 全部 E0 目标 PASS |
+| 6 | `docs/THREE-TRACK.md`：H2/C0/B1–B2 + 差距 | 一页图 |
+| 7 | 打 tag `baseline-2026-12-24` | `git tag` 可见、`git status` 干净 |
+
+> P0 阶段**不写新 RTL、不做正式 A/B、不出对外加速比**。先把"账本、阶梯、契约"做出来；strict same-binary A/B 是 P1.0 的第一个动作。P0.1 已于 2026-12-24 完成（V1c，coverage 70.3%）。
+
+---
+
+## 10. 附录
+
+### A. 任务卡模板（给 AI 执行用）
+
+```text
+【任务】<一句话目标>
+【评估级别】E0 / E1 / E2 / E3 / E4（不得高于阶段允许级别）
+【输入】commit=<hash>；文件=<路径>；当前基线=<数字>
+【允许改动】<目录/文件白名单>
+【必须运行】<验收命令 1>；<验收命令 2>；<回归门>
+【必须产出】diff + 运行日志 + 指标前后对比表 + 覆盖账本更新
+【回退条件】任一回归失败 / 综合时序恶化 >5% / 数值非逐位一致
+【禁止】改口径；越级评估；用 VP 周期当结论；跳过回归
+```
+
+### B. 覆盖账本条目模板
+
+```yaml
+- workload: nr_1prb_smoke
+  stage: "[2]"
+  operator: "tx_ifft_cp_conv"
+  cpu_cycles: 216653
+  share: 0.34
+  accel_status: "none"   # none / block_kernel / integrated / optimized
+  precision: "bfp16-snr"
+  plan_phase: "P2"
+  target_cycles: 100000
+  evidence:
+    e0: ""
+    e1: ""
+    e2: ""
+```
+
+### C. `TRUTH.md` 主表模板
+
+| 类别 | 指标 | 工作点 | 值 | 单位 | 评估级别 | commit | 命令 | 日志 | 备注 |
+|---|---|---|---|---|---|---|---|---|---|
+| 性能 | LDPC 1 iter | BG2 Zc=80 / 1 iter | 51,621 | cycles | E1 | … | `run-wlbench-ldpc-perf` | … | 93.39 µs @552.74 MHz |
+| 性能 | LDPC 8 iter | BG2 Zc=80 / 8 iter | 649,804 | cycles | E1 | … | `run-wlbench-ldpc-iter` | … | ≈1.18 ms |
+| 性能 | WiFi 11be | EHT SU 20MHz / 7 sym | 932,002 vs 1,279,607 | cycles | E3 | … | `run-wlbench-wifi-11be` | … | 1.37× |
+| 覆盖 | NR BG2 | Zc=80 / 42 层 | 42/42 | pass | E0 | … | `run-wlbench-ldpc-layers` | … | 1/2/1 迭代 0 diff |
+| PPA | cgra_top_tiled | nangate45 / 2 ns | 217,940 cells / 331,033 µm² / 552.74 MHz | — | — | … | `make -C GPCP_RTL/syn …` | … | WNS +0.1908 ns |
+
+### D. 术语表
+
+| 术语 | 含义 |
+|---|---|
+| PHY | 物理层：把比特变成波形、再变回来的数字信号处理 |
+| MAC | 媒体接入控制：调度、HARQ、随机接入；本项目用 CPU 软件 |
+| 前传 | DU 与 RU 之间的数据链路；本项目用 AXI-Stream 桩 |
+| pJ/bit | 每比特能量，能效核心指标 |
+| cycles/bit | 每比特周期数，架构效率指标 |
+| held-out | 未参与手工优化、用于测试"通用编译能力"的函数集合 |
+| **coverage_share** | 被 CGRA 加速的算子 CPU cycles / net baseband 总 cycles，Amdahl 上限的直接度量 |
+| **E0–E4** | 评估阶梯：定向向量 / 块核微基准 / 子系统 / 整链 / 多制式矩阵 |
+| **H/C/B** | 三轨成熟度：RTL / 编译器 / Benchmark |
+
+### E. 关键文档索引
+
+- 根 `README.md` §2/§2.1/§4
+- `archive/2026-12-24-stale/docs/master-roadmap.md`（旧版，已归档；原路径保留 MOVED 指针）
+- `GPCP_RTL/docs/performance-timeline.md`
+- `GPCP_RTL/docs/generality-matrix.md`
+- `GPCP_RTL/docs/operator-catalog.md`
+- `docs/dev-iteration-flow.md`
+- `docs/perf-bottleneck-methodology.md`
+
+---
+
+> **本计划的唯一成功标准**：一年后，一个陌生人拿到仓库，能在一天内复现"多制式 PHY 的端到端加速比 + pJ/bit + 覆盖矩阵"三张表，并相信这些数字。
+>
+> **v3 的额外成功标准**：每个进入整链性能评估的 workload，`coverage_share ≥ 60%`；每个算子都能在覆盖账本里找到它的 E0/E1/E2 证据链。

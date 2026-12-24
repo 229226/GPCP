@@ -1,0 +1,197 @@
+make: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc \
+    BUILD=../../build/sw_ldpc wl_ldpc_kbm
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-objcopy -O binary ../../build/sw_ldpc/wl_ldpc_kbm.elf ../../build/sw_ldpc/wl_ldpc_kbm.bin
+-rwxrwxrwx 1 root root 608308 Dec 24  2026 ../../build/sw_ldpc/wl_ldpc_kbm.bin
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc \
+    BUILD=../../build/sw_ldpc wl_ldpc_kb_golden
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH cc -O2 -std=c11 -Wall -Wextra -ffp-contract=off \
+    -DWLLB_HOST -DWL_LDPC_COMPACT_HOST_REF -DWLLB_LAYER=18 \
+    -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -c bench/wl_ldpc_kbm.c -o ../../build/sw_ldpc/wl_ldpc_kbm_host.o
+env -u LD_LIBRARY_PATH cc -O2 -std=c11 -Wall -Wextra -ffp-contract=off \
+    -DWLLB_HOST -DWL_LDPC_COMPACT_HOST_REF -DWLLB_LAYER=18 \
+    -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core \
+    bench/wl_ldpc_kbm.c ../../../wlbench_cgra/core/wl_ldpc_cgra_compact42_host.c \
+    ../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c ../../../wlbench_cgra/core/wl_ldpc_cgra.c \
+    ../../../wlbench_cgra/core/wl_fixed.c ../../../wlbench_cgra/core/wl_ldpc.c -o ../../build/sw_ldpc/wl_ldpc_kbm_host
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_0_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:28: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+   28 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_1_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:523: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+  523 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_2_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:705: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+  705 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_3_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:1200: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+ 1200 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_4_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:1382: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+ 1382 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_5_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:1753: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+ 1753 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_6_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:2080: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+ 2080 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_7_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:2407: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+ 2407 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_8_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:2734: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+ 2734 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_9_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:3105: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+ 3105 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_10_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:3604: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+ 3604 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_11_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:4103: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+ 4103 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_12_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:4602: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+ 4602 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_13_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:4973: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+ 4973 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_14_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:5472: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+ 5472 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_15_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:5971: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+ 5971 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_16_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:6342: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+ 6342 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_17_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:6841: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+ 6841 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_18_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:7340: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+ 7340 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_19_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:7711: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+ 7711 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_20_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:8082: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+ 8082 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_21_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:8453: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+ 8453 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_22_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:8824: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+ 8824 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_23_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:9083: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+ 9083 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_24_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:9454: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+ 9454 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_25_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:9825: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+ 9825 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_26_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:10084: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+10084 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_27_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:10583: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+10583 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_28_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:10842: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+10842 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_29_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:11213: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+11213 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_30_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:11472: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+11472 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_31_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:11971: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+11971 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_32_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:12230: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+12230 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_33_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:12601: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+12601 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_34_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:12972: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+12972 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_35_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:13343: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+13343 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_36_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:13714: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+13714 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_37_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:14085: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+14085 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_38_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:14344: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+14344 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_39_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:14715: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+14715 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_40_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:15086: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+15086 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c: In function ‘wl_ldpc_layer_41_compact’:
+../../../wlbench_cgra/core/wl_ldpc_cgra_compact42.c:15457: warning: ignoring ‘#pragma clang loop’ [-Wunknown-pragmas]
+15457 |   _Pragma("clang loop unroll(disable)")
+      | 
+../../../wlbench_cgra/core/wl_ldpc_cgra.c: In function ‘wl_ldpc_decode_cgra_body’:
+../../../wlbench_cgra/core/wl_ldpc_cgra.c:1741:9: warning: implicit declaration of function ‘rt_dcache_flush’ [-Wimplicit-function-declaration]
+ 1741 |         rt_dcache_flush();
+      |         ^~~~~~~~~~~~~~~
+../../../wlbench_cgra/core/wl_ldpc_cgra.c: Assembler messages:
+../../../wlbench_cgra/core/wl_ldpc_cgra.c:1663: Error: no such instruction: `fence'
+make[1]: *** [Makefile:849: ../../build/sw_ldpc/wl_ldpc_kbm_host] Error 1
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+make: *** [Makefile:1159: run-wl-ldpc-cgra] Error 2
+make: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'

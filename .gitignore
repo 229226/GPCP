@@ -33,3 +33,9 @@ third_party/
 gmon.out
 # PPA 临时输出（根 syn/ 为拷贝产物；脚本/基线在 GPCP_RTL/syn/ppa）
 /syn/
+
+# 历史归档产物（旧 QA/PPA 临时品不入库；文档/清单仍在 archive 下）
+archive/2026-12-24-stale/artifacts/
+
+# WorkBuddy 会话记忆（本地，不入库）
+/.workbuddy/

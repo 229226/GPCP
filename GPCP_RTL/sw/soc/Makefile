@@ -1341,6 +1341,105 @@ $(WCC_BIN): $(WCC_ELF)
 .PHONY: wlbench_cgra_bm
 wlbench_cgra_bm: $(WCC_BIN)
 
+# ---- wlbench_cgra CPU-only 基线（P0.1-V1：与 tiled 整链同负载/同 seed）----
+# 目的：给覆盖账本一个真正的 CVA6 纯 CPU 全链基线，不链接任何 CGRA 桩/微码。
+# 编译口径：变体 core 但不定义 WL_CGRA_LEAF / WL_CGRA_TILED / WL_PHY_FX_FFT，
+# 使 wl_ldpc.c / wl_phy.c 走 CPU 实现；bench 侧 WL_CPU_ONLY 去掉 CGRA 访问。
+WCC_CPU_SRCS := $(WCC_CORE_DIR)/wl_config.c $(WCC_CORE_DIR)/wl_rng.c \
+                $(WCC_CORE_DIR)/wl_channel.c $(WCC_CORE_DIR)/wl_mac.c \
+                $(WCC_CORE_DIR)/wl_result.c $(WCC_CORE_DIR)/wl_bench.c \
+                $(WCC_CORE_DIR)/wl_crc.c $(WCC_CORE_DIR)/wl_ldpc.c \
+                $(WCC_CORE_DIR)/wl_phy.c $(WCC_CORE_DIR)/wl_fixed.c \
+                $(WCC_CORE_DIR)/wl_fft_blk.c $(WCC_CORE_DIR)/wl_scalar_blk.c \
+                $(WCC_CORE_DIR)/wl_map_blk.c $(WCC_CORE_DIR)/wl_bitops.c \
+                $(WCC_CORE_DIR)/wl_bitops_blk.c $(WCC_CORE_DIR)/wl_viterbi.c \
+                $(WCC_CORE_DIR)/wl_viterbi_blk.c
+WCC_CPU_OBJS := $(WCC_CPU_SRCS:$(WCC_CORE_DIR)/%.c=$(BUILD)/wcccore_cpu/%.o)
+WCC_CPU_CFLAGS := $(filter-out -DWL_CGRA_TILED=1 -DWL_PHY_FX_FFT=1,$(WCC_CFLAGS))
+WCC_CPU_BM_OBJ := $(BUILD)/wlbench_cgra_cpu_bm.o
+WCC_CPU_ELF    := $(BUILD)/wlbench_cgra_cpu_bm.elf
+WCC_CPU_BIN    := $(BUILD)/wlbench_cgra_cpu_bm.bin
+
+$(BUILD)/wcccore_cpu/%.o: $(WCC_CORE_DIR)/%.c $(WCC_HDR) $(WCC_FLAGS_STAMP)
+	@mkdir -p $(dir $@)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CPU_CFLAGS) -c $< -o $@
+
+$(WCC_CPU_BM_OBJ): $(BENCH)/wlbench_cgra_bm.c $(WCC_INC_DIR)/wlbench.h $(WCC_FLAGS_STAMP)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CPU_CFLAGS) -DWL_CPU_ONLY=1 \
+	    -DWL_BM_SLOTS=$(WL_BM_SLOTS) -DWL_BM_SEED=$(WL_BM_SEED) -c $< -o $@
+
+$(WCC_CPU_ELF): start.S link_wlbench.ld $(WCC_CPU_BM_OBJ) $(WCC_CPU_OBJS)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CPU_CFLAGS) $(LDFLAGS_WB) start.S \
+	    $(WCC_CPU_BM_OBJ) $(WCC_CPU_OBJS) -o $@
+	env -u LD_LIBRARY_PATH $(OBJDUMP) -d $@ > $(BUILD)/wlbench_cgra_cpu_bm.dis
+
+$(WCC_CPU_BIN): $(WCC_CPU_ELF)
+	env -u LD_LIBRARY_PATH $(OBJCOPY) -O binary $< $@
+	@ls -l $@
+
+.PHONY: wlbench_cgra_cpu_bm
+wlbench_cgra_cpu_bm: $(WCC_CPU_BIN)
+
+# ---- wlbench_cgra same-ABI CPU 基线（P0.1-V1b）----
+# 与 tiled 相同的软件结构（WL_CGRA_LEAF=1，走块核 CPU 实现），但：
+#   - 不定义 WL_CGRA_TILED / WL_PHY_FX_FFT（不走 tiled 切片核/AGU）
+#   - 定义 WL_LDPC_CPU_ONLY（LDPC 走 CPU 参考译码，而非 CGRA 分派）
+WCC_SAMEABI_CFLAGS := $(WCC_CPU_CFLAGS) -DWL_CGRA_LEAF=1 -DWL_LDPC_CPU_ONLY=1
+WCC_SAMEABI_OBJS := $(WCC_CPU_SRCS:$(WCC_CORE_DIR)/%.c=$(BUILD)/wcccore_sameabi/%.o)
+WCC_SAMEABI_BM_OBJ := $(BUILD)/wlbench_cgra_sameabi_cpu_bm.o
+WCC_SAMEABI_ELF    := $(BUILD)/wlbench_cgra_sameabi_cpu_bm.elf
+WCC_SAMEABI_BIN    := $(BUILD)/wlbench_cgra_sameabi_cpu_bm.bin
+
+$(BUILD)/wcccore_sameabi/%.o: $(WCC_CORE_DIR)/%.c $(WCC_HDR) $(WCC_FLAGS_STAMP)
+	@mkdir -p $(dir $@)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_SAMEABI_CFLAGS) -c $< -o $@
+
+$(WCC_SAMEABI_BM_OBJ): $(BENCH)/wlbench_cgra_bm.c $(WCC_INC_DIR)/wlbench.h $(WCC_FLAGS_STAMP)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_SAMEABI_CFLAGS) -DWL_CPU_ONLY=1 \
+	    -DWL_BM_SLOTS=$(WL_BM_SLOTS) -DWL_BM_SEED=$(WL_BM_SEED) -c $< -o $@
+
+$(WCC_SAMEABI_ELF): start.S link_wlbench.ld $(WCC_SAMEABI_BM_OBJ) $(WCC_SAMEABI_OBJS)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_SAMEABI_CFLAGS) $(LDFLAGS_WB) start.S \
+	    $(WCC_SAMEABI_BM_OBJ) $(WCC_SAMEABI_OBJS) -o $@
+	env -u LD_LIBRARY_PATH $(OBJDUMP) -d $@ > $(BUILD)/wlbench_cgra_sameabi_cpu_bm.dis
+
+$(WCC_SAMEABI_BIN): $(WCC_SAMEABI_ELF)
+	env -u LD_LIBRARY_PATH $(OBJCOPY) -O binary $< $@
+	@ls -l $@
+
+.PHONY: wlbench_cgra_sameabi_cpu_bm
+wlbench_cgra_sameabi_cpu_bm: $(WCC_SAMEABI_BIN)
+
+# ---- wlbench_cgra V1c：tiled 软件结构 + CGRA 关闭（CPU 块核/CPU LDPC）----
+# 保留 WL_CGRA_TILED（tiled 位域/CRC CPU 路径），但去掉 WL_PHY_FX_FFT（FFT 走
+# CPU 参考），并加 WL_LDPC_CPU_ONLY（LDPC 走 CPU 参考）。不链接任何 CGRA 桩。
+WCC_V1C_CFLAGS := $(filter-out -DWL_PHY_FX_FFT=1,$(WCC_CFLAGS)) \
+                  -DWL_CGRA_LEAF=1 -DWL_LDPC_CPU_ONLY=1
+WCC_V1C_OBJS := $(WCC_CPU_SRCS:$(WCC_CORE_DIR)/%.c=$(BUILD)/wcccore_v1c/%.o)
+WCC_V1C_BM_OBJ := $(BUILD)/wlbench_cgra_v1c_cpu_bm.o
+WCC_V1C_ELF    := $(BUILD)/wlbench_cgra_v1c_cpu_bm.elf
+WCC_V1C_BIN    := $(BUILD)/wlbench_cgra_v1c_cpu_bm.bin
+
+$(BUILD)/wcccore_v1c/%.o: $(WCC_CORE_DIR)/%.c $(WCC_HDR) $(WCC_FLAGS_STAMP)
+	@mkdir -p $(dir $@)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_V1C_CFLAGS) -c $< -o $@
+
+$(WCC_V1C_BM_OBJ): $(BENCH)/wlbench_cgra_bm.c $(WCC_INC_DIR)/wlbench.h $(WCC_FLAGS_STAMP)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_V1C_CFLAGS) -DWL_CPU_ONLY=1 \
+	    -DWL_BM_SLOTS=$(WL_BM_SLOTS) -DWL_BM_SEED=$(WL_BM_SEED) -c $< -o $@
+
+$(WCC_V1C_ELF): start.S link_wlbench.ld $(WCC_V1C_BM_OBJ) $(WCC_V1C_OBJS)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_V1C_CFLAGS) $(LDFLAGS_WB) start.S \
+	    $(WCC_V1C_BM_OBJ) $(WCC_V1C_OBJS) -o $@
+	env -u LD_LIBRARY_PATH $(OBJDUMP) -d $@ > $(BUILD)/wlbench_cgra_v1c_cpu_bm.dis
+
+$(WCC_V1C_BIN): $(WCC_V1C_ELF)
+	env -u LD_LIBRARY_PATH $(OBJCOPY) -O binary $< $@
+	@ls -l $@
+
+.PHONY: wlbench_cgra_v1c_cpu_bm
+wlbench_cgra_v1c_cpu_bm: $(WCC_V1C_BIN)
+
 # ---- LDPC-only 性能基准（wlbench_ldpc_perf.c）----
 # 只跑一次 wl_ldpc_decode_cgra(1 iter)，采集硬件计数器 + HAL/分核统计。
 # 仅 tiled 构建使用（WCC_TILED=1）；共享架构冻结，不提供共享版。

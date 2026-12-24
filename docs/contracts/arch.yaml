@@ -1,0 +1,142 @@
+{
+  "_format": "JSON syntax (valid YAML 1.2). Human-readable summary: docs/contracts/README.md",
+  "schema": "gpcp.contract.arch/1",
+  "contract_version": "0.1.0",
+  "generated_at": "2026-12-24",
+  "target": "gpcp_4x4_tiled",
+  "status": "mainline",
+  "source_of_truth": [
+    "GPCP_RTL/cgra/target_tiled.yaml",
+    "GPCP_RTL/compiler/targets/gpcp_4x4_tiled/model.yaml",
+    "GPCP_RTL/rtl/cgra/cgra_top_tiled.sv",
+    "GPCP_RTL/rtl/cgra/cgra_pkg.sv",
+    "GPCP_RTL/rtl/cgra/cgra_desc64.yml"
+  ],
+  "array": {
+    "rows": 4,
+    "cols": 4,
+    "npes": 16,
+    "tiles": 16,
+    "pe_regs": 16,
+    "issue_per_pe_per_cycle": 1,
+    "accumulator": true,
+    "link": true
+  },
+  "spad": {
+    "private_per_tile": true,
+    "tiles": 16,
+    "banks_per_tile": 2,
+    "words_per_bank": 64,
+    "words_per_tile": 128,
+    "total_words": 2048,
+    "word_bits": 32,
+    "pages": 1,
+    "read_timing": "registered",
+    "write_timing": "next_cycle",
+    "cross_tile_access": false,
+    "host_window_base": "0xA000",
+    "address_rule": "addr = base + 128 * tile; addr[10:7] must equal the executing PE's tile"
+  },
+  "imem": {
+    "per_tile_rows": 512,
+    "slot_bits": 64,
+    "banks_per_tile": 1,
+    "host_mmio_patch_rows": 512,
+    "max_run_cycles_target_yaml": 512,
+    "pc_bits": 9,
+    "notes": "RTL cgra_top_tiled.sv: imem[0:511], 512 x 64 per tile; pc_q[8:0] indexes rows."
+  },
+  "instruction": {
+    "slot_bits": 64,
+    "fields": {
+      "imm": [15, 0],
+      "dst": [19, 16],
+      "src_b": [24, 20],
+      "src_a": [29, 25],
+      "op": [33, 30],
+      "jmp": [34, 34],
+      "jtgt": [45, 35]
+    },
+    "op_bits": 4,
+    "src_bits": 5,
+    "dst_bits": 4,
+    "imm_bits": 16,
+    "branch_supported": true,
+    "opcodes": {
+      "nop": 0, "mov": 1, "add": 2, "sub": 3, "mul": 4, "mac": 5,
+      "lacc": 6, "shr": 7, "shl": 8, "and": 9, "xor": 10, "max": 11,
+      "min": 12, "macl": 13, "ld": 14, "st": 15
+    }
+  },
+  "microtask": {
+    "host_register": "0x0540",
+    "write_bits": 64,
+    "uop_slots": 32,
+    "uop_bits": 16,
+    "uop_format": {
+      "op": [1, 0],
+      "bank": [2, 2],
+      "dir": [3, 3],
+      "lane_base": [9, 4],
+      "step": [10, 10],
+      "flip32": [11, 11]
+    },
+    "descriptor_write_format": {
+      "kcyc": [15, 0],
+      "krow": [24, 16],
+      "lanes": [30, 25],
+      "buf": [31, 31],
+      "post_src_31_2": [61, 32],
+      "start": [62, 62]
+    },
+    "readback": "{62'b0, done, busy}"
+  },
+  "descriptor": {
+    "source_of_truth": "GPCP_RTL/rtl/cgra/cgra_desc64.yml",
+    "bytes": 64,
+    "words_32bit": 16,
+    "alignment_bytes": 8,
+    "field_count": 28,
+    "fields": [
+      "src", "spad", "page", "dir", "irq", "tgt_rot", "in_len", "stride", "row",
+      "cycles", "arr_page", "arr_imem", "arr_en", "out_len", "out_spad", "out_en",
+      "out_dst", "rep", "in_step", "out_step", "pf_src", "pf_len", "pf_spad",
+      "pf_page", "pf_stride", "pf_row", "pf_in", "pf_en"
+    ]
+  },
+  "host_map": {
+    "cgra_base_default": "0x50000000",
+    "control_status": "0x0000",
+    "num_cycles": "0x0004",
+    "perf_ctrl": "0x0068",
+    "perf_base": "0x0100",
+    "perf_counters": 64,
+    "spad_mmio_base": "0xA000",
+    "pe_base": "0x1000",
+    "pe_hi_base": "0x1500",
+    "pe_acc_base": "0x1200",
+    "imem_mmio_base": "0x2000",
+    "microtask": "0x0540"
+  },
+  "clocks": {
+    "soc_clk_hz": 100000000,
+    "cgra_clk_domain": "same as soc clk in gpcp_soc.sv",
+    "cgra_fmax_mhz_nangate45_2ns": 552.74,
+    "wns_ns": 0.1908,
+    "note": "100 MHz is the protocol/timing reference; 552.74 MHz is the synthesized CGRA fmax, not the SoC clock."
+  },
+  "known_discrepancies": [
+    {
+      "item": "target_tiled.yaml isa.op_bits",
+      "contract_value": 4,
+      "config_value": 5,
+      "impact": "RTL cgra_top_tiled.sv decodes op as inst_q[33:30] (4 bits). target_tiled.yaml 的 5 是旧字段口径；编译器实际 emitter 使用 4-bit opcode。P1 前应修正配置或注明。"
+    },
+    {
+      "item": "model.yaml time_model.max_run_cycles",
+      "contract_value": 512,
+      "config_value": 2048,
+      "impact": "tiled RTL per-tile IMEM 只有 512 行 x 64-bit；2048 是共享架构口径。单次 run >512 拍会按 pc[8:0] 回绕，必须按 512 限制或走多段。P1 前应修正 model.yaml。"
+    }
+  ]
+}

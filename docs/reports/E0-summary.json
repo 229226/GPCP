@@ -1,0 +1,81 @@
+{
+  "level": "E0",
+  "started_at": "2026-12-24 23:25:45",
+  "elapsed_s": 314.31,
+  "targets": [
+    {
+      "target": "run-wlbench-tiled-ops",
+      "status": "PASS",
+      "rc": 0,
+      "elapsed_s": 13.13,
+      "budget_s": 20.0,
+      "log": "docs/reports/E0-logs/run-wlbench-tiled-ops.log",
+      "note": "",
+      "group": "e0_kernel_unit"
+    },
+    {
+      "target": "run-wlbench-tiled-phy-ops",
+      "status": "PASS",
+      "rc": 0,
+      "elapsed_s": 101.15,
+      "budget_s": 180.0,
+      "log": "docs/reports/E0-logs/run-wlbench-tiled-phy-ops.log",
+      "note": "",
+      "group": "e0_kernel_unit"
+    },
+    {
+      "target": "run-wifi-kernels",
+      "status": "PASS",
+      "rc": 0,
+      "elapsed_s": 2.55,
+      "budget_s": 20.0,
+      "log": "docs/reports/E0-logs/run-wifi-kernels.log",
+      "note": "",
+      "group": "e0_kernel_unit"
+    },
+    {
+      "target": "run-smoke-ops",
+      "status": "PASS",
+      "rc": 0,
+      "elapsed_s": 55.02,
+      "budget_s": 90.0,
+      "log": "docs/reports/E0-logs/run-smoke-ops.log",
+      "note": "",
+      "group": "e0_kernel_unit"
+    },
+    {
+      "target": "run-wlbench-ldpc-layers",
+      "status": "PASS",
+      "rc": 0,
+      "elapsed_s": 95.35,
+      "budget_s": 120.0,
+      "log": "docs/reports/E0-logs/run-wlbench-ldpc-layers.log",
+      "note": "",
+      "group": "e0_layer_diff"
+    },
+    {
+      "target": "run-wlbench-wifi-ldpc",
+      "status": "PASS",
+      "rc": 0,
+      "elapsed_s": 29.94,
+      "budget_s": 90.0,
+      "log": "docs/reports/E0-logs/run-wlbench-wifi-ldpc.log",
+      "note": "",
+      "group": "e0_layer_diff"
+    },
+    {
+      "target": "run-pbch-pack",
+      "status": "PASS",
+      "rc": 0,
+      "elapsed_s": 17.18,
+      "budget_s": 30.0,
+      "log": "docs/reports/E0-logs/run-pbch-pack.log",
+      "note": "",
+      "group": "e0_soc_kernel_selfcheck"
+    }
+  ],
+  "passed": 7,
+  "failed": 0,
+  "total": 7,
+  "max_seconds": 600.0
+}

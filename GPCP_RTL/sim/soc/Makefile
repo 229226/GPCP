@@ -1396,6 +1396,54 @@ run-wlbench-cgra-tiled-profile:
 	python3 $(ROOT)/tools/checks/parse_chain_prof.py \
 	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_tiled_prof_dump.txt
 
+# ---- 纯 CPU 整链 profile（P0.1-V1：同负载/同 seed，不链接任何 CGRA 桩）----
+WCC_CPU_PROF_BUILD := $(ROOT)/build/sw_cgra_cpu_prof
+.PHONY: run-wlbench-cgra-cpu-profile
+run-wlbench-cgra-cpu-profile:
+	env -u LD_LIBRARY_PATH $(MAKE) all CGRA_TILED=1 OBJ=$(WCC_TILED_OBJ)
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_cpu_prof WCC_TILED=0 WL_PROFILE=1 \
+	    WL_BSS_CLEAR=0 WL_BM_SLOTS=1 WL_BM_SEED=1 wlbench_cgra_cpu_bm
+	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	    --load $(WCC_CPU_PROF_BUILD)/wlbench_cgra_cpu_bm.bin@0x80000000 \
+	    --results 0x81E00000 --nwords 240 \
+	    --max-cycles 100000000 \
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_cpu_prof_dump.txt
+	python3 $(ROOT)/tools/checks/parse_chain_prof.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_cpu_prof_dump.txt
+
+# ---- same-ABI CPU 整链 profile（P0.1-V1b：WL_CGRA_LEAF=1 + CPU 块核 + CPU LDPC）----
+WCC_SAMEABI_PROF_BUILD := $(ROOT)/build/sw_cgra_sameabi_prof
+.PHONY: run-wlbench-cgra-sameabi-cpu-profile
+run-wlbench-cgra-sameabi-cpu-profile:
+	env -u LD_LIBRARY_PATH $(MAKE) all CGRA_TILED=1 OBJ=$(WCC_TILED_OBJ)
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_sameabi_prof WCC_TILED=0 WL_PROFILE=1 \
+	    WL_BSS_CLEAR=0 WL_BM_SLOTS=1 WL_BM_SEED=1 wlbench_cgra_sameabi_cpu_bm
+	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	    --load $(WCC_SAMEABI_PROF_BUILD)/wlbench_cgra_sameabi_cpu_bm.bin@0x80000000 \
+	    --results 0x81E00000 --nwords 240 \
+	    --max-cycles 100000000 \
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_sameabi_cpu_prof_dump.txt
+	python3 $(ROOT)/tools/checks/parse_chain_prof.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_sameabi_cpu_prof_dump.txt
+
+# ---- V1c：tiled 软件结构 + CGRA 关闭（CPU 块核/CPU LDPC）----
+WCC_V1C_PROF_BUILD := $(ROOT)/build/sw_cgra_v1c_prof
+.PHONY: run-wlbench-cgra-v1c-cpu-profile
+run-wlbench-cgra-v1c-cpu-profile:
+	env -u LD_LIBRARY_PATH $(MAKE) all CGRA_TILED=1 OBJ=$(WCC_TILED_OBJ)
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_v1c_prof WCC_TILED=1 WL_PROFILE=1 \
+	    WL_BSS_CLEAR=0 WL_BM_SLOTS=1 WL_BM_SEED=1 wlbench_cgra_v1c_cpu_bm
+	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	    --load $(WCC_V1C_PROF_BUILD)/wlbench_cgra_v1c_cpu_bm.bin@0x80000000 \
+	    --results 0x81E00000 --nwords 240 \
+	    --max-cycles 100000000 \
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_v1c_cpu_prof_dump.txt
+	python3 $(ROOT)/tools/checks/parse_chain_prof.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_v1c_cpu_prof_dump.txt
+
 # ---- PHY 链真实数据算子门禁（FFT8/FIR8）----
 .PHONY: run-wlbench-tiled-phy-ops
 run-wlbench-tiled-phy-ops:

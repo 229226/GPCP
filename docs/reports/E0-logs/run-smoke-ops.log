@@ -1,0 +1,135 @@
+make: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+[smoke-ops] run-sync ...
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc ../../build/sw/sync_bm.bin
+make[2]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+make[2]: '../../build/sw/sync_bm.bin' is up to date.
+make[2]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH ../../sim/soc/build/Vgpcp_soc \
+	--load ../../build/sw/sync_bm.bin@0x80000000 \
+	--results 0x80010000 --nwords 53 \
+	--dump ../../sim/soc/build/sync_dump.txt \
+	--max-cycles 2000000
+[tb] loaded ../../build/sw/sync_bm.bin                  10256 bytes @ 0x80000000
+
+[tb] exit after 25011 cycles
+word 0 0x0233c73800045017
+word 1 0x000000010006d2d2
+word 2 0x31711d1d00000001
+word 3 0xe782b0fb1b7fc900
+word 4 0x04a0f6bef42d17a6
+word 5 0x1803cff8019efcc2
+word 6 0x2e7ca3060c1867cf
+word 7 0x183dcf841643d378
+word 8 0xe7ceb06308ed6e25
+word 9 0xff540158f17a9d0b
+word 10 0xd03bdf89ffa980ad
+word 11 0xe93aad8be94cad67
+word 12 0x16a0d2bef4701720
+word 13 0xd1165dd409c46c77
+word 14 0x30381f8fe8a8aeaf
+word 15 0xd0055ff61be44837
+word 16 0xfdeb8429e7e2303c
+word 17 0xf1d49c57fe61033e
+word 18 0x6047bf6ffa138bd9
+word 19 0x5f37c18f31d29c5a
+word 20 0x5dbb448830399f8c
+word 21 0x60093fec2ff7a010
+word 22 0x5f6641322ee9222d
+word 23 0x5cf546142d4ba568
+word 24 0x5dacc4a52d30259f
+word 25 0x5b9648d22f7e2103
+word 26 0x601dbfc331031df9
+word 27 0x5f83c0f7303d1f85
+word 28 0x5bc3487830849ef6
+word 29 0x5cce46622e2223bb
+word 30 0x5ff8c00d2f1d21c5
+word 31 0x5d3f458032341b97
+word 32 0x5dd3c45732579b50
+word 33 0x54b0d69d2ea0a2be
+word 34 0x19794d0d27333199
+word 35 0xb8a10ebf0d9de4c4
+word 36 0xfefd0206dc3b478a
+word 37 0xe8f62e14fc33079a
+word 38 0xfdb004a0f52b95a9
+word 39 0x0070ff1eff59014e
+word 40 0xe989acedffc8806f
+word 41 0x1959cd4cf1b39c99
+word 42 0xe897aed10e2563b5
+word 43 0xe5beb483f6449377
+word 44 0x01e3fc38f43a178c
+word 45 0x1706d1f2ff0181fd
+word 46 0xe75bb1490ba268bb
+word 47 0x171ad1caf1369d93
+word 48 0x2d1825cf0b8ae8ea
+word 49 0x251d35c515c5d474
+word 50 0x000000000fd9604d
+word 51 0x0000000300000cd3
+word 52 0x000000000000600d
+python3 ../../tools/checks/check_sync.py ../../sim/soc/build/sync_dump.txt
+[info] PSS: metrics (282647, 36947768, 447186) -> N_ID2=1 (true 1), 3 array runs, 3283 cycles
+[ OK ] NR PSS detection: 3 candidates correlated on the CGRA, partials bit-exact, argmax = true N_ID2
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+[smoke-ops] run-sync rc=0 dt=2s
+[smoke-ops] run-sss ...
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc ../../build/sw/sss_bm.bin
+make[2]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+make[2]: '../../build/sw/sss_bm.bin' is up to date.
+make[2]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH ../../sim/soc/build/Vgpcp_soc \
+	--load ../../build/sw/sss_bm.bin@0x80000000 \
+	--results 0x80010000 --nwords 41 \
+	--dump ../../sim/soc/build/sss_dump.txt \
+	--max-cycles 4000000
+[tb] loaded ../../build/sw/sss_bm.bin                   11232 bytes @ 0x80000000
+
+[tb] exit after 1592704 cycles
+word 0 0x000000c8000000c8
+word 1 0x022cf6a600000001
+word 2 0x00000000022cf6a6
+word 3 0x000001510003df45
+word 4 0x5cc646720000600d
+word 5 0x5f0441f62d0725f1
+word 6 0x5fb3c0972d51255d
+word 7 0x5c78c70d2f9120dd
+word 8 0x5c42477a2f732119
+word 9 0x5d70c51d2ef5a214
+word 10 0x5c4c47662c0627f3
+word 11 0x5de5c4332dbda484
+word 12 0x5dc2c4792eada2a4
+word 13 0x5c80c6fd2fa8a0ae
+word 14 0x5cc5c6732ea322b9
+word 15 0x5bb448962edc2247
+word 16 0x60adbea32e85a2f4
+word 17 0x5efdc20330ca1e6b
+word 18 0x5dd8444e2e85a2f4
+word 19 0x50c55e742ecd2265
+word 20 0x5cc646722c69a72c
+word 21 0x5f0441f62d0725f1
+word 22 0x5fb3c0972d51255d
+word 23 0x5c78c70d2f9120dd
+word 24 0x5c42477a2f732119
+word 25 0x5d70c51d2ef5a214
+word 26 0x5c4c47662c0627f3
+word 27 0x5de5c4332dbda484
+word 28 0x5dc2c4792eada2a4
+word 29 0x5c80c6fd2fa8a0ae
+word 30 0x5cc5c6732ea322b9
+word 31 0x5bb448962edc2247
+word 32 0x60adbea32e85a2f4
+word 33 0x5efdc20330ca1e6b
+word 34 0x5dd8444e2e85a2f4
+word 35 0x50c55e742ecd2265
+word 36 0x000000002c69a72c
+word 37 0x0000000000000000
+word 38 0x0000000000000000
+word 39 0x0000000000000000
+word 40 0x0000000000000000
+python3 ../../tools/checks/check_sss.py ../../sim/soc/build/sss_dump.txt
+[info] SSS: 336 hypotheses, 337 array runs, 253765 cycles, best metric 36501158 (true candidate 36501158)
+[ OK ] NR SSS search: N_ID1=200 (true 200), partials bit-exact for the detected and the true candidate
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+[smoke-ops] run-sss rc=0 dt=53s
+[smoke-ops] PASS (ops: run-sync run-sss)
+make: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'

@@ -1,0 +1,18 @@
+# 契约目录（Contracts v0.1.0）
+
+四份契约是 P0 的"地基"，所有 RTL / 编译器 / benchmark 改动都必须先对齐这里：
+
+| 文件 | 内容 | 机器校验 |
+|---|---|---|
+| `arch.yaml` | 目标几何、SPAD/IMEM、指令格式、微任务、描述符、时钟 | `tools/check_contracts.py` |
+| `abi.md` | C 内核 ↔ 主机桩 ↔ HAL 的参数/量化/布局/端序约定 | 同上 |
+| `bench.md` | wlbench v5 结果字、结果区协议、golden、E0–E4 标注规则 | 同上 |
+| `compiler.md` | cgracc C 子集、blocker 分类、产物格式、target 插件 | 同上 |
+
+```bash
+python3 tools/check_contracts.py
+```
+
+当前状态：**P0.3 PASS**（版本 0.1.0）。`arch.yaml` 中登记了两条已知配置与 RTL 不一致项（`target_tiled.yaml isa.op_bits`、`model.yaml max_run_cycles`），P1 前修正。
+
+> 契约不是"写完就结束"：任何字段/布局变更必须 bump 版本并重跑校验、相关 E0/E1 门禁与覆盖账本。

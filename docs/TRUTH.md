@@ -1,0 +1,76 @@
+# GPCP 真相表（TRUTH）
+
+> 更新时间：2026-12-24 22:45
+> **本文件是主指标的唯一真相源**。`README.md §7.0`、`GPCP_RTL/docs/master-roadmap.md`、`GPCP_RTL/docs/performance-timeline.md` 与本文件冲突时，一律以本文件为准；旧数字必须标 `stale`。
+>
+> 状态定义：`active` = 可直接引用；`candidate` = 已测量但还需 strict same-binary/A-B 定稿；`derived` = 由其他记录计算得出；`pending` = 待补；`stale` = 旧口径，不得引用。
+>
+> 评估级别：E0–E4 为 benchmark 阶梯；`ARCH` = 架构/契约事实；`PPA` = 综合/STA；`STALE` = 历史口径。
+
+## 1. 架构（Architecture）
+
+| id | 类别 | 指标 | 工作点 | 值 | 单位 | 评估级别 | 状态 | commit | 命令 | 日志/证据 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| A-01 | 架构 | CGRA tile 数 | gpcp_4x4_tiled | 16 | tile | ARCH | active | a86c8df | python3 tools/check_contracts.py | docs/contracts/arch.yaml |
+| A-02 | 架构 | 每 tile SPAD | gpcp_4x4_tiled | 128 | 字 | ARCH | active | a86c8df | python3 tools/check_contracts.py | docs/contracts/arch.yaml |
+| A-03 | 架构 | 总 SPAD | gpcp_4x4_tiled | 2048 | 字 | ARCH | active | a86c8df | python3 tools/check_contracts.py | docs/contracts/arch.yaml |
+| A-04 | 架构 | 每 tile IMEM | gpcp_4x4_tiled | 512×64 | 行×bit | ARCH | active | a86c8df | python3 tools/check_contracts.py | docs/contracts/arch.yaml |
+
+## 2. 性能（Performance）
+
+| id | 类别 | 指标 | 工作点 | 值 | 单位 | 评估级别 | 状态 | commit | 命令 | 日志/证据 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| P-01 | 性能 | LDPC 译码 cycles | NR BG2 Zc=80 / 42 层 / 1 iter / 跳过末次 msg scatter | 51,621 | cycles | E1 | active | a86c8df | make -C GPCP_RTL/sim/soc run-wlbench-ldpc-perf | GPCP_RTL/sim/soc/build_tiled/wlbench_ldpc_perf_dump.txt |
+| P-02 | 性能 | LDPC 译码 8 迭代总拍 | NR BG2 Zc=80 / 42 层 / 8 iter | 649,804 | cycles | E1 | active | a86c8df | make -C GPCP_RTL/sim/soc run-wlbench-ldpc-iter | GPCP_RTL/sim/soc/build_tiled/wlbench_ldpc_iter_dump.txt |
+| P-03 | 性能 | LDPC 稳态边际 | NR BG2 Zc=80 / 42 层 / 8 iter | 82,968 | cycles/iter | E1 | active | a86c8df | make -C GPCP_RTL/sim/soc run-wlbench-ldpc-iter | GPCP_RTL/sim/soc/build_tiled/wlbench_ldpc_iter_dump.txt |
+| P-04 | 性能 | WiFi LDPC 8 迭代总拍 | N648_R12 / Z=27 / 8 iter | 339,667 | cycles | E1 | active | a86c8df | make -C GPCP_RTL/sim/soc run-wlbench-wifi-ldpc-iter | GPCP_RTL/sim/soc/build_tiled/wifi_ldpc_iter_dump.txt |
+| P-05 | 性能 | WiFi LDPC 稳态边际 | N648_R12 / Z=27 / 8 iter | 40,356 | cycles/iter | E1 | active | a86c8df | make -C GPCP_RTL/sim/soc run-wlbench-wifi-ldpc-iter | GPCP_RTL/sim/soc/build_tiled/wifi_ldpc_iter_dump.txt |
+| P-06 | 性能 | WiFi 11be 整链 CPU 参考 | 7 sym / 256 点 OFDM / MCS0 | 1,279,607 | cycles | E3 | active | a86c8df | make -C GPCP_RTL/sim/soc run-wlbench-wifi-11be | GPCP_RTL/sim/soc/build_tiled/wifi_11be_dump.txt |
+| P-07 | 性能 | WiFi 11be 整链 tiled | 7 sym / 256 点 OFDM / MCS0 | 932,002 | cycles | E3 | active | a86c8df | make -C GPCP_RTL/sim/soc run-wlbench-wifi-11be | GPCP_RTL/sim/soc/build_tiled/wifi_11be_dump.txt |
+| P-08 | 性能 | WiFi 11be 整链加速比 | 7 sym / 256 点 OFDM / MCS0 | 1.37 | × | E3 | active | a86c8df | python3 GPCP_RTL/tools/checks/check_wifi_11be.py <dump> | GPCP_RTL/sim/soc/build_tiled/wifi_11be_dump.txt |
+| P-09 | 性能 | NR 1 PRB 净基带 cycles（W1） | NR 1 PRB / 1 slot / 1 LDPC iter / seed=1 | 641,195 | cycles | E3 | candidate | a86c8df | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | GPCP_RTL/sim/soc/build_tiled/wlbench_cgra_tiled_prof_dump.txt |
+| P-10 | 性能 | NR 1 PRB 整链 smoke 总拍 | NR 1 PRB / 1 slot / 1 LDPC iter / seed=1 | 1,100,998 | cycles | E3 | active | a86c8df | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-smoke | GPCP_RTL/sim/soc/build_tiled/wlbench_cgra_tiled_dump.txt |
+| P-11 | 性能 | NR W2 稳态估算 | NR 1 PRB / 8 LDPC iter | 1,239,378 | cycles | E3 | derived | a86c8df | python3 tools/check_coverage_ledger.py（由 P-09 + P-02 合成） | docs/COVERAGE-LEDGER.md |
+| P-12 | 性能 | NR CPU 参考 V1c 总拍 | tiled 软件结构 / CGRA off / 1 iter | 3,548,350 | cycles | E3 | candidate | a86c8df | make -C GPCP_RTL/sim/soc run-wlbench-cgra-v1c-cpu-profile | GPCP_RTL/sim/soc/build_tiled/wlbench_cgra_v1c_cpu_prof_dump.txt |
+| P-13 | 性能 | NR CPU 参考 V1c 净基带 | tiled 软件结构 / CGRA off / 1 iter | 3,083,830 | cycles | E3 | candidate | a86c8df | make -C GPCP_RTL/sim/soc run-wlbench-cgra-v1c-cpu-profile | GPCP_RTL/sim/soc/build_tiled/wlbench_cgra_v1c_cpu_prof_dump.txt |
+| P-14 | 性能 | NR 候选覆盖率 | V1c / LDPC 单算子 | 70.3 | % | E3 | candidate | a86c8df | python3 tools/check_coverage_ledger.py | docs/COVERAGE-LEDGER.md |
+| P-15 | 性能 | NR 参考加速比 | V1c / 非严格 same-binary | 3.20 | × | E3 | candidate | a86c8df | python3 tools/check_coverage_ledger.py | docs/COVERAGE-LEDGER.md |
+
+> 注：P-01 的 93.39 µs 由 `51,621 / 552.74 MHz` 计算；P-02 的 8 迭代约 1.18 ms。两者共用同一 LDPC 工作点，不得与 W1 整链混报。
+
+## 3. 覆盖与正确性（Coverage / Correctness）
+
+| id | 类别 | 指标 | 工作点 | 值 | 单位 | 评估级别 | 状态 | commit | 命令 | 日志/证据 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| C-01 | 覆盖 | NR LDPC 分层差分 | BG2 Zc=80 / 42 层 + 1/2/1 迭代 | 42/42 | 层 | E0 | active | a86c8df | make -C GPCP_RTL/sim/soc run-wlbench-ldpc-layers | GPCP_RTL/sim/soc/build_tiled/wlbench_ldpc_layers_dump.txt |
+| C-02 | 覆盖 | NR 整链功能逐字 | 1 PRB / 1 slot / seed=1 | 296/296 + header 24/24 | 字 | E3 | active | a86c8df | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-smoke | GPCP_RTL/sim/soc/build_tiled/wlbench_cgra_tiled_dump.txt |
+| C-03 | 覆盖 | WiFi LDPC 三码长差分 | N648 / N1296 / N1944 | PASS | gate | E0 | active | a86c8df | make -C GPCP_RTL/sim/soc run-wlbench-wifi-ldpc（及 -1296/-1944） | GPCP_RTL/sim/soc/build_tiled/wifi_ldpc_dump.txt |
+| C-04 | 覆盖 | held-out 位域函数可直接编译 | wl_bitops.c 9 个函数 | 0/9 | 函数 | E0 | active | a86c8df | python3 wlbench_cgra/tools/probe_catalog.py | wlbench_cgra/build/cgra-gen/catalog_probe.json |
+| C-05 | 覆盖 | SoC 基本功能套件 | 6 gates + 14 cases | PASS | 套件 | E4 | candidate | a86c8df | make -C GPCP_RTL/sim/soc run-soc-suite | README.md#7.0（2026-12-12 实测，P0.4 未重跑） |
+
+## 4. PPA
+
+| id | 类别 | 指标 | 工作点 | 值 | 单位 | 评估级别 | 状态 | commit | 命令 | 日志/证据 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| PPA-01 | PPA | cells | cgra_top_tiled / nangate45 / 2 ns / PERF_DISABLE | 217,940 | cells | PPA | active | aa25008b3778a76ae1975c839d4cc459f7f7b3b7 | make -C GPCP_RTL/syn syn DESIGN=cgra_top_tiled CLK_FREQ_MHZ=500 | GPCP_RTL/build/syn/cgra_top_tiled-500MHz/synth_stat.txt |
+| PPA-02 | PPA | 面积 | cgra_top_tiled / nangate45 / 2 ns / PERF_DISABLE | 331,033.0 | µm² | PPA | active | aa25008b3778a76ae1975c839d4cc459f7f7b3b7 | make -C GPCP_RTL/syn syn DESIGN=cgra_top_tiled CLK_FREQ_MHZ=500 | GPCP_RTL/build/syn/cgra_top_tiled-500MHz/synth_stat.txt |
+| PPA-03 | PPA | fmax | cgra_top_tiled / nangate45 / 2 ns / OpenSTA 3.2 | 552.74 | MHz | PPA | active | aa25008b3778a76ae1975c839d4cc459f7f7b3b7 | OpenSTA（见 performance-timeline §0） | GPCP_RTL/docs/performance-timeline.md |
+| PPA-04 | PPA | WNS | cgra_top_tiled / nangate45 / 2 ns / OpenSTA 3.2 | +0.1908 | ns | PPA | active | aa25008b3778a76ae1975c839d4cc459f7f7b3b7 | OpenSTA（见 performance-timeline §0） | GPCP_RTL/docs/performance-timeline.md |
+
+## 5. 历史 / 过期（STALE）
+
+| id | 类别 | 指标 | 工作点 | 值 | 单位 | 评估级别 | 状态 | commit | 命令 | 日志/证据 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| S-01 | 历史 | README §7.0 wlbench smoke cycles | 2026-12-14 旧表 / 1 PRB×1 slot | 10,028,046 | cycles | STALE | stale | n/a | 不得引用；以 P-10 1,100,998 为准 | README.md §7.0 |
+| S-02 | 历史 | LDPC 1 iter 旧值 | 2026-12 中旬 / 已由 51,621 取代 | 51,738 | cycles | STALE | stale | n/a | 不得引用；以 P-01 51,621 为准 | GPCP_RTL/docs/performance-timeline.md |
+| S-03 | 历史 | 旧加速比（VP/模型） | 1.03× / 1.95× / 2.73× | 1.03/1.95/2.73 | × | STALE | stale | n/a | 只能标 model estimate，不得当 RTL A/B | README.md §7.0 |
+| S-04 | 历史 | PPA 结论 | 2026-12-10 旧表 | 无有效数据 | — | STALE | stale | n/a | 以 PPA-01..04 为准 | README.md §7.0 |
+| S-05 | 历史 | 项目验收范围 | master-roadmap 2026-12-14 | 信道编码/位域子系统 | scope | STALE | stale | n/a | 已被 development-plan-2027 v3.1（加速器 SoC + PHY）取代 | archive/2026-12-24-stale/docs/master-roadmap.md |
+
+## 6. 复现与引用规则
+
+1. 引用任何数字前先查本表 `status`；`stale` 一律不得出现在论文/作品集正文。
+2. `candidate` 只能写"候选/待 A/B"，不得写"正式加速比"。
+3. `derived` 必须写出推导来源；`pending` 不得当结论。
+4. 新增/修改数字必须同时补：工作点、单位、评估级别、commit、命令、日志路径；否则 `python3 tools/check_truth.py` FAIL。
+5. 旧文档（README §7.0、master-roadmap、performance-timeline）保留作历史，不做二次加工；引用时指向本表对应 id。

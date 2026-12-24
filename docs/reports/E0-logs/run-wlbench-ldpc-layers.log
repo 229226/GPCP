@@ -1,0 +1,44 @@
+make: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+env -u LD_LIBRARY_PATH make all CGRA_TILED=1 OBJ=sim/soc/build_tiled
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc \
+    BUILD=../../build/sw_ldpc_layers WCC_TILED=1 WL_BSS_CLEAR=0 \
+    wlbench_ldpc_layers
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+[wlkb] emit stamp 未变，跳过 emit
+[wlkb] emit 落位 OK：../../../cgracc/build/wb_cgra_tiled 下 5 个产物齐全且不比 stamp 旧
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH ../../sim/soc/build_tiled/Vgpcp_soc \
+    --load ../../build/sw_ldpc_layers/wlbench_ldpc_layers.bin@0x80000000 \
+    --results 0x81E00000 --nwords 16 \
+    --max-cycles 30000000 \
+    --dump ../../sim/soc/build_tiled/wlbench_ldpc_layers_dump.txt
+[tb] loaded ../../build/sw_ldpc_layers/wlbench_ldpc_layers.bin   344336 bytes @ 0x80000000
+
+[tb] exit after 9808889 cycles
+word 0 0x000000000000002a
+word 1 0x00000000ffffffff
+word 2 0x0000000000000000
+word 3 0x0000000000000000
+word 4 0x0000000000000000
+word 5 0x0000000100000001
+word 6 0x00000822ffffffff
+word 7 0x0000000000000822
+word 8 0x0000000200000000
+word 9 0xffffffff00000002
+word 10 0x0000081600000816
+word 11 0x0000000000000000
+word 12 0x0000000100000001
+word 13 0x00000822ffffffff
+word 14 0x0000600d00000822
+word 15 0x0000000000000000
+python3 ../../tools/checks/check_ldpc_layers.py \
+    ../../sim/soc/build_tiled/wlbench_ldpc_layers_dump.txt
+单层差分: 42/42 层一致（失败 0 层），stub_err=0
+  PASS: 42 层单层 post/msg 与 host 金版逐字一致
+解码 case0（1 iter）: post_diffs=0 cw_diffs=0 it_hw=1 it_gold=1 neg_hw=2082 neg_gold=2082 -> PASS
+解码 case1（2 iter）: post_diffs=0 cw_diffs=0 it_hw=2 it_gold=2 neg_hw=2070 neg_gold=2070 -> PASS
+解码 case2（1 iter 再跑）: post_diffs=0 cw_diffs=0 it_hw=1 it_gold=1 neg_hw=2082 neg_gold=2082 -> PASS
+[PASS]
+make: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'

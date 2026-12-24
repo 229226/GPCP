@@ -28,8 +28,10 @@
 #include <stddef.h>
 
 #include "wlbench.h"
+#ifndef WL_CPU_ONLY
 #include "cgracc_target.h"
 #include "gpcp_cgra.h"
+#endif
 
 /* freestanding：变体 core 的大结构体赋值可能让 GCC 发射 memcpy/memset；
  * SoC 裸机没有 libc，这里补最小实现（与 wlbench_bm.c 同款）。 */
@@ -78,8 +80,10 @@ void *memmove(void *dst, const void *src, size_t n)
 
 /* cgracc 桩导出的反向证据（host_stubs.c 里的全局）：搬运/装载/启动失败、
  * 量化饱和次数。判定器要求两者都为 0。 */
+#ifndef WL_CPU_ONLY
 extern uint32_t cgracc_stub_err;
 extern uint32_t cgracc_stub_sat;
+#endif
 
 /* ~12.2 MiB：放 .bss（link_wlbench.ld 安排在结果区之前，构建期有 ASSERT）。 */
 static wl_state g_state;
@@ -91,7 +95,9 @@ int main(void)
     int i;
 
     /* 清 CGRA 性能计数器（PERF_CTRL @ 0x68），让统计只覆盖本次运行 */
+#ifndef WL_CPU_ONLY
     gpcp_cgra_write(CGRA_TARGET_BASE, 0x0068u, 1u);
+#endif
 
     /* 默认配置 + 与 programs/wl_cli.c 的 --smoke 完全同参覆盖
      * （见 wl_cli.c:334-347；顺序与字段一致，validate 只读不改）。 */
@@ -164,9 +170,14 @@ int main(void)
     res[WL_RESULT_WORDS + 3] = EXIT_MAGIC;
 
     /* 64 个性能计数器（perf.h 的索引） */
+#ifndef WL_CPU_ONLY
     for (i = 0; i < 64; i++)
         res[WL_RESULT_WORDS + 4 + i] =
             gpcp_cgra_read(CGRA_TARGET_BASE, 0x0100u + 4u * (uint32_t)i);
+#else
+    for (i = 0; i < 64; i++)
+        res[WL_RESULT_WORDS + 4 + i] = 0;
+#endif
 
     /* 退休指令数（minstret）：CPI 归因用 */
     {
@@ -177,8 +188,13 @@ int main(void)
     }
 
     /* 桩反向证据：B0 的唯一下沉通道是 CRC，两个计数都必须为 0。 */
+#ifndef WL_CPU_ONLY
     res[WL_RESULT_WORDS + 70] = cgracc_stub_err;
     res[WL_RESULT_WORDS + 71] = cgracc_stub_sat;
+#else
+    res[WL_RESULT_WORDS + 70] = 0;
+    res[WL_RESULT_WORDS + 71] = 0;
+#endif
 
     /* 结果区要能被 testbench 从 RAM 直接读到 */
     __asm__ __volatile__("fence iorw, iorw" ::: "memory");

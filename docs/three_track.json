@@ -1,0 +1,101 @@
+{
+  "_format": "JSON syntax (valid YAML 1.2). Human-readable view: docs/THREE-TRACK.md",
+  "schema": "gpcp.three-track/1",
+  "generated_at": "2026-12-24",
+  "source_of_truth": [
+    "docs/development-plan-2027.md §4.3/§4.4（级别定义与协同规则）",
+    "docs/bench_ladder.yaml（E0–E4 目标与 gate 标记）",
+    "docs/reports/E0-summary.json（E0 实测证据）",
+    "docs/COVERAGE-LEDGER.md（覆盖率与基线证据）",
+    "docs/TRUTH.md（主指标唯一真相源）"
+  ],
+  "tracks": {
+    "H": {
+      "name": "RTL",
+      "scale": ["H0", "H1", "H2", "H3", "H4"],
+      "current": "H2",
+      "current_index": 2,
+      "summary": "子系统：tile 阵列 + AGU + 微任务 + LDPC 通路可跑；整链 smoke 可跑但仅 LDPC 一个算子下沉",
+      "evidence": [
+        "docs/reports/E0-summary.md：7/7 E0 gate PASS（tiled-ops / tiled-phy-ops / wifi-kernels / smoke-ops / ldpc-layers / wifi-ldpc / pbch-pack）",
+        "docs/TRUTH.md：run-wlbench-cgra-tiled-smoke = 1,100,998 拍（整链 smoke，E3 级）",
+        "docs/TRUTH.md：LDPC 1 iter 51,621 拍 / 8 iter 649,804 拍（E1 级）",
+        "docs/COVERAGE-LEDGER.md：当前仅 LDPC decode 下沉，offload_coverage 70.3%（CPU 基线）/ runtime_share 8.1%"
+      ],
+      "missing_for_next": [
+        "标准 AXI-Stream 前传端口与完整 SoC 外设接口",
+        "整链多算子协同（当前整链只有 LDPC 一个下沉算子）",
+        "多制式（NR BG1 / LTE Turbo / WiFi 全 PHY）"
+      ],
+      "p1_target": "H2",
+      "p1_actions": [
+        "维持 H2，不新增 RTL 功能（三轨补课优先）",
+        "为 C1 生成器提供稳定的 E0/E1 门禁与 ABI 契约",
+        "P1 只做 LDPC 稳态效率优化（不改 ISA/微任务格式）"
+      ]
+    },
+    "C": {
+      "name": "Compiler",
+      "scale": ["C0", "C1", "C2", "C3"],
+      "current": "C0",
+      "current_index": 0,
+      "summary": "手写切片核：22 个 wl_tslice_* 手写核；cgracc 生成器未上线；held-out 位域函数 0/9 可编译",
+      "evidence": [
+        "wlbench_cgra/core/wl_tslice.c：22 个手写 wl_tslice_* 内核",
+        "GPCP_RTL/docs/generality-matrix.md：held-out 17 函数中 13 host/blocker；位域 9 函数 0/9",
+        "wlbench_cgra/tools/probe_catalog.py：blocker 分类（9 类）",
+        "cgracc/cgracc/tiled_big.py：现有“生成”仅为微码链常量重定位，不是切片核生成器"
+      ],
+      "missing_for_next": [
+        "模板化切片核生成器（微码 + lane 表 + host 桩）",
+        "生成核性能 ≥0.8× 手写核",
+        "至少 3 个核（CRC24A / scramble / QAM map）由生成器产出"
+      ],
+      "p1_target": "C1",
+      "p1_actions": [
+        "P1.2 C1 生成器最小闭环：3 个位域小核（CRC24A、scramble、QAM map）",
+        "生成核性能门槛 ≥0.8× 手写核",
+        "生成产物进 E0 门禁，与手写核同 golden 对拍"
+      ]
+    },
+    "B": {
+      "name": "Benchmark",
+      "scale": ["B0", "B1", "B2", "B3", "B4"],
+      "current_min": "B1",
+      "current_max": "B2",
+      "current_index_min": 1,
+      "current_index_max": 2,
+      "summary": "块核微基准完整（B1）；子系统级仅有 SoC 数据面/调度门（E2），缺位域链 A/B 与同二进制全链 A/B（B2 部分达成）",
+      "evidence": [
+        "docs/bench_ladder.yaml：E1=37 个块核/微基准目标全覆盖",
+        "docs/TRUTH.md：LDPC 1 iter 51,621 拍、8 iter 649,804 拍（E1 微基准）",
+        "docs/TRUTH.md：WiFi LDPC 8 iter 339,667 拍（E1 微基准）",
+        "docs/bench_ladder.yaml：E2=24 个 SoC 子系统目标（dataplane/scheduler/SSB/channel-fragments）",
+        "docs/COVERAGE-LEDGER.md：V1c 为 same-source CGRA-off，不是严格 same-binary A/B"
+      ],
+      "missing_for_next": [
+        "位域子系统工作负载 E2（1 PRB / 1 slot）",
+        "严格 same-binary CVA6-only vs CVA6+tiled A/B",
+        "标准向量（3GPP / 802.11be 官方或开源测试向量）"
+      ],
+      "p1_target": "B2",
+      "p1_actions": [
+        "P1.0 strict same-binary A/B：同一 tiled 镜像只切 CGRA 使能位",
+        "P1.1 建立位域子系统 E2 基线（1 PRB / 1 slot）",
+        "P1.3 标准向量接入计划（NR LDPC BG2 Zc=80 优先）"
+      ]
+    }
+  },
+  "rule": {
+    "max_lead": 1,
+    "gap": 2,
+    "gap_expression": "max(H2=2, B2=2) - min(C0=0) = 2",
+    "violated": true,
+    "note": "违反“三轨最多领先一级”。P0–P1 优先补 C 轨与 B 轨，不新增 RTL 功能。"
+  },
+  "p1_targets": {
+    "H": "H2",
+    "C": "C1",
+    "B": "B2"
+  }
+}

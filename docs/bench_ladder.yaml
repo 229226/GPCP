@@ -1,0 +1,706 @@
+{
+  "_format": "JSON syntax (valid YAML 1.2). Human-readable view: docs/BENCH-LADDER.md",
+  "schema": "gpcp.bench-ladder/1",
+  "generated_at": "2026-12-24",
+  "source_files": [
+    "GPCP_RTL/sim/soc/Makefile",
+    "GPCP_RTL/Makefile",
+    "GPCP_RTL/proto/scenarios/*.py (protocol scenario names)",
+    "GPCP_RTL/tools/verify.sh (gate runner; its run-* references are all covered)"
+  ],
+  "scope_note": "仅统计项目自有 Makefile（排除 third_party）；run 目标名统一按 make 目标名。",
+  "budget_inheritance": "targets 未写 runtime_budget_s 时继承所在组的 runtime_budget_s；每个有效预算都必须 >0。",
+  "level_definitions": {
+    "E0": {
+      "name": "单元定向向量",
+      "scale": "单核 8–256 字，秒级",
+      "allowed": "逐位/容差、blocker",
+      "forbidden": "任何性能结论"
+    },
+    "E1": {
+      "name": "块核微基准",
+      "scale": "单算子真实尺寸，秒–分钟",
+      "allowed": "cycles/word、array_util、run 开销",
+      "forbidden": "端到端加速比"
+    },
+    "E2": {
+      "name": "子系统工作负载",
+      "scale": "位域链/数据面 1 PRB/1 slot，分钟",
+      "allowed": "子系统 cycles/bit、A/B、CGRA 占比",
+      "forbidden": "整链/整机结论"
+    },
+    "E3": {
+      "name": "整链 PHY",
+      "scale": "完整 PHY 或 WiFi 1 frame，分钟–小时",
+      "allowed": "端到端加速比、初步 pJ/bit",
+      "forbidden": "多制式覆盖结论"
+    },
+    "E4": {
+      "name": "多制式矩阵/回归套件",
+      "scale": "抽样矩阵/套件，小时–隔夜",
+      "allowed": "覆盖矩阵、性能包络、pJ/bit 全表",
+      "forbidden": "无（注明抽样率）"
+    }
+  },
+  "e0_total_budget_limit_s": 600,
+  "groups": [
+    {
+      "id": "e0_kernel_unit",
+      "level": "E0",
+      "family": "kernel-unit",
+      "runtime_budget_s": 20,
+      "determinism": "逐字 golden diff=0；固定 seed；checker PASS",
+      "targets": [
+        {
+          "name": "run-wlbench-tiled-ops"
+        },
+        {
+          "name": "run-wlbench-tiled-phy-ops",
+          "runtime_budget_s": 180
+        },
+        {
+          "name": "run-wifi-kernels"
+        },
+        {
+          "name": "run-smoke-ops",
+          "runtime_budget_s": 90
+        }
+      ],
+      "gate": true
+    },
+    {
+      "id": "e0_layer_diff",
+      "level": "E0",
+      "family": "layer-gate",
+      "runtime_budget_s": 120,
+      "determinism": "逐层/整解码 golden diff=0；固定 seed；checker PASS",
+      "targets": [
+        {
+          "name": "run-wlbench-ldpc-layers"
+        },
+        {
+          "name": "run-wlbench-wifi-ldpc",
+          "runtime_budget_s": 90
+        }
+      ],
+      "gate": true
+    },
+    {
+      "id": "e0_diagnostics",
+      "level": "E0",
+      "family": "diagnostic",
+      "runtime_budget_s": 10,
+      "determinism": "诊断 dump；无 PASS/FAIL，不进入 E0 验收",
+      "gate": false,
+      "targets": [
+        {
+          "name": "run-wl-diag"
+        },
+        {
+          "name": "run-wl-spad-probe"
+        },
+        {
+          "name": "run-wl-hist-probe"
+        },
+        {
+          "name": "run-wl-word-probe"
+        }
+      ]
+    },
+    {
+      "id": "e0_soc_kernel_selfcheck",
+      "level": "E0",
+      "family": "kernel-selfcheck",
+      "runtime_budget_s": 30,
+      "determinism": "逐值自检 PASS；固定输入；checker PASS",
+      "targets": [
+        {
+          "name": "run-pbch-pack",
+          "runtime_budget_s": 30
+        }
+      ],
+      "gate": true
+    },
+    {
+      "id": "e1_fft_blocks",
+      "level": "E1",
+      "family": "block-kernel",
+      "runtime_budget_s": 180,
+      "determinism": "结果字逐字/容差；固定工作点；cycles 计数器",
+      "targets": [
+        {
+          "name": "run-fft"
+        },
+        {
+          "name": "run-ifft"
+        },
+        {
+          "name": "run-fftprobe"
+        },
+        {
+          "name": "run-fft-cosim"
+        },
+        {
+          "name": "run-fft-diff"
+        },
+        {
+          "name": "run-fft-rfdiff"
+        },
+        {
+          "name": "soc-run-fft"
+        },
+        {
+          "name": "soc-run-fftprobe"
+        }
+      ],
+      "gate": true
+    },
+    {
+      "id": "e1_ldpc_blocks",
+      "level": "E1",
+      "family": "block-kernel",
+      "runtime_budget_s": 120,
+      "determinism": "逐字 golden diff=0；固定工作点；cycles 计数器",
+      "targets": [
+        {
+          "name": "run-pdsch"
+        },
+        {
+          "name": "run-pdsch-zc64"
+        },
+        {
+          "name": "run-pdsch-bg1-zc64"
+        },
+        {
+          "name": "run-pdsch-bg2"
+        },
+        {
+          "name": "run-pdsch-bn1"
+        },
+        {
+          "name": "run-pdsch-gather"
+        },
+        {
+          "name": "run-pdsch-iter"
+        },
+        {
+          "name": "run-ldpc-enc"
+        },
+        {
+          "name": "run-ldpc-enc-cgra"
+        },
+        {
+          "name": "run-wlbench-wifi-ldpc-1296"
+        },
+        {
+          "name": "run-wlbench-wifi-ldpc-1944"
+        }
+      ],
+      "gate": true
+    },
+    {
+      "id": "e1_ldpc_perf",
+      "level": "E1",
+      "family": "microbench",
+      "runtime_budget_s": 120,
+      "determinism": "固定工作点 cycles；结果字逐字；同二进制定点重跑",
+      "targets": [
+        {
+          "name": "run-wlbench-ldpc-perf"
+        },
+        {
+          "name": "run-wlbench-ldpc-cpu"
+        },
+        {
+          "name": "run-wlbench-ldpc-prof"
+        },
+        {
+          "name": "run-wlbench-ldpc-iter"
+        },
+        {
+          "name": "run-wlbench-wifi-ldpc-iter"
+        }
+      ],
+      "gate": true
+    },
+    {
+      "id": "e1_compiler_overhead",
+      "level": "E1",
+      "family": "microbench",
+      "runtime_budget_s": 60,
+      "determinism": "结果字逐字；cycles 计数器；固定输入",
+      "targets": [
+        {
+          "name": "run-overhead"
+        },
+        {
+          "name": "run-cgracc-dot"
+        },
+        {
+          "name": "run-cgracc-dot-cosim"
+        }
+      ],
+      "gate": true
+    },
+    {
+      "id": "e1_channel_blocks",
+      "level": "E1",
+      "family": "block-kernel",
+      "runtime_budget_s": 60,
+      "determinism": "结果字逐字；checker PASS；固定工作点",
+      "targets": [
+        {
+          "name": "run-polar"
+        },
+        {
+          "name": "run-sss"
+        },
+        {
+          "name": "soc-run-polar"
+        },
+        {
+          "name": "soc-run-sss"
+        }
+      ],
+      "gate": true
+    },
+    {
+      "id": "e1_legacy_shared",
+      "level": "E1",
+      "family": "legacy-shared",
+      "runtime_budget_s": 120,
+      "determinism": "冻结的共享 4×4 通路；已知红/超时，不进入 E0 验收",
+      "gate": false,
+      "targets": [
+        {
+          "name": "run-wlbench-cgra-smoke"
+        },
+        {
+          "name": "run-wl-ldpc-cgra"
+        },
+        {
+          "name": "run-wl-ldpc-cgra-sym"
+        },
+        {
+          "name": "run-new-kernels"
+        }
+      ]
+    },
+    {
+      "id": "e1_legacy_crc",
+      "level": "E1",
+      "family": "legacy-crc",
+      "runtime_budget_s": 120,
+      "determinism": "旧 CRC 诊断/errata；已知红，不进入 E0 验收",
+      "gate": false,
+      "targets": [
+        {
+          "name": "run-wl-crc-probe"
+        },
+        {
+          "name": "run-wl-crc-errata"
+        }
+      ]
+    },
+    {
+      "id": "e2_dataplane",
+      "level": "E2",
+      "family": "soc-subsystem",
+      "runtime_budget_s": 180,
+      "determinism": "结果字逐字 + checker PASS；固定 stimulus/seed",
+      "targets": [
+        {
+          "name": "run-tiled-e2e"
+        },
+        {
+          "name": "run-tiled-dma"
+        },
+        {
+          "name": "run-dma"
+        },
+        {
+          "name": "run-irq"
+        },
+        {
+          "name": "run-parallel"
+        },
+        {
+          "name": "run-ring"
+        },
+        {
+          "name": "run-rxchain"
+        },
+        {
+          "name": "soc-run-dma"
+        },
+        {
+          "name": "soc-run-irq"
+        },
+        {
+          "name": "soc-run-ring"
+        },
+        {
+          "name": "soc-run-rxchain"
+        }
+      ],
+      "gate": true
+    },
+    {
+      "id": "e2_scheduler",
+      "level": "E2",
+      "family": "soc-subsystem",
+      "runtime_budget_s": 120,
+      "determinism": "结果字逐字 + checker PASS；固定 tick 配置",
+      "targets": [
+        {
+          "name": "run-sync"
+        },
+        {
+          "name": "run-slot"
+        },
+        {
+          "name": "soc-run-slot"
+        },
+        {
+          "name": "soc-run-sync"
+        }
+      ],
+      "gate": true
+    },
+    {
+      "id": "e2_ssb_frontend",
+      "level": "E2",
+      "family": "soc-subsystem",
+      "runtime_budget_s": 300,
+      "determinism": "结果字逐字 + checker PASS；固定 SSB 激励",
+      "targets": [
+        {
+          "name": "run-ssb"
+        },
+        {
+          "name": "run-ssbfft"
+        },
+        {
+          "name": "run-ssb-slot"
+        },
+        {
+          "name": "run-ssb-fid"
+        },
+        {
+          "name": "run-pbch-tx"
+        },
+        {
+          "name": "soc-run-ssb"
+        },
+        {
+          "name": "soc-run-ssb-slot"
+        },
+        {
+          "name": "soc-run-ssbfft"
+        }
+      ],
+      "gate": true
+    },
+    {
+      "id": "e2_channel_fragments",
+      "level": "E2",
+      "family": "soc-subsystem",
+      "runtime_budget_s": 180,
+      "determinism": "结果字逐字 + checker PASS；固定激励",
+      "targets": [
+        {
+          "name": "run-mimo-ce"
+        }
+      ],
+      "gate": true
+    },
+    {
+      "id": "e3_wlbench_chain",
+      "level": "E3",
+      "family": "full-chain",
+      "runtime_budget_s": 600,
+      "determinism": "309 字逐字 + stub_err/sat=0 + exit 0x600D；固定 seed",
+      "targets": [
+        {
+          "name": "run-wlbench"
+        },
+        {
+          "name": "run-wlbench-lite"
+        },
+        {
+          "name": "run-wlbench-smoke"
+        },
+        {
+          "name": "run-wlbench-perf",
+          "runtime_budget_s": 600
+        },
+        {
+          "name": "run-wlbench-profile",
+          "runtime_budget_s": 600
+        },
+        {
+          "name": "run-wlbench-heavy",
+          "runtime_budget_s": 1800
+        },
+        {
+          "name": "run-wlbench-cgra"
+        },
+        {
+          "name": "run-wlbench-cgra-chain-smoke"
+        },
+        {
+          "name": "run-wlbench-cgra-tiled-smoke",
+          "runtime_budget_s": 600
+        },
+        {
+          "name": "run-wlbench-cgra-tiled-profile",
+          "runtime_budget_s": 600
+        },
+        {
+          "name": "run-wlbench-cgra-cpu-profile",
+          "runtime_budget_s": 600
+        },
+        {
+          "name": "run-wlbench-cgra-sameabi-cpu-profile",
+          "runtime_budget_s": 600
+        },
+        {
+          "name": "run-wlbench-cgra-v1c-cpu-profile",
+          "runtime_budget_s": 600
+        }
+      ],
+      "gate": true
+    },
+    {
+      "id": "e3_wifi_full",
+      "level": "E3",
+      "family": "full-chain",
+      "runtime_budget_s": 600,
+      "determinism": "整帧结果逐字 + checker PASS；固定帧/seed",
+      "targets": [
+        {
+          "name": "run-wlbench-wifi-11be"
+        }
+      ],
+      "gate": true
+    },
+    {
+      "id": "e3_channel_chains",
+      "level": "E3",
+      "family": "full-chain",
+      "runtime_budget_s": 600,
+      "determinism": "结果区逐字 + checker PASS；固定激励/seed",
+      "targets": [
+        {
+          "name": "run-pdsch-full"
+        },
+        {
+          "name": "run-pdsch-16qam"
+        },
+        {
+          "name": "run-pdsch-64qam"
+        },
+        {
+          "name": "run-pdsch-harq"
+        },
+        {
+          "name": "run-pusch"
+        },
+        {
+          "name": "run-pusch-tp"
+        },
+        {
+          "name": "run-csi"
+        },
+        {
+          "name": "run-mimo"
+        },
+        {
+          "name": "run-pucch"
+        },
+        {
+          "name": "run-sib1"
+        },
+        {
+          "name": "run-pdcch"
+        },
+        {
+          "name": "run-link-e2e"
+        },
+        {
+          "name": "run-prach"
+        },
+        {
+          "name": "run-prach-cgra"
+        },
+        {
+          "name": "run-rach",
+          "runtime_budget_s": 900
+        },
+        {
+          "name": "run-ssb-tx"
+        },
+        {
+          "name": "run-pdcch-tx"
+        },
+        {
+          "name": "run-dl-mod"
+        },
+        {
+          "name": "run-pdcch-loop"
+        },
+        {
+          "name": "run-pdsch-loop"
+        },
+        {
+          "name": "soc-run-pdsch-16qam"
+        },
+        {
+          "name": "soc-run-prach"
+        },
+        {
+          "name": "soc-run-pucch"
+        },
+        {
+          "name": "soc-run-rach"
+        }
+      ],
+      "gate": true
+    },
+    {
+      "id": "e3_protocol",
+      "level": "E3",
+      "family": "full-chain",
+      "runtime_budget_s": 600,
+      "determinism": "场景报告 PASS + 阶段表/判据；固定 seed",
+      "targets": [
+        {
+          "name": "run-proto-lte_cell_search"
+        },
+        {
+          "name": "run-proto-lte_pdsch"
+        },
+        {
+          "name": "run-proto-lte_prach"
+        },
+        {
+          "name": "run-proto-lte_pusch"
+        },
+        {
+          "name": "run-proto-nr_csi"
+        },
+        {
+          "name": "run-proto-nr_mimo"
+        },
+        {
+          "name": "run-proto-nr_pdcch"
+        },
+        {
+          "name": "run-proto-nr_pdsch"
+        },
+        {
+          "name": "run-proto-nr_pdsch_16qam"
+        },
+        {
+          "name": "run-proto-nr_pdsch_64qam"
+        },
+        {
+          "name": "run-proto-nr_pdsch_harq"
+        },
+        {
+          "name": "run-proto-nr_prach"
+        },
+        {
+          "name": "run-proto-nr_pucch"
+        },
+        {
+          "name": "run-proto-nr_pusch"
+        },
+        {
+          "name": "run-proto-nr_pusch_tp"
+        },
+        {
+          "name": "run-proto-nr_ssb"
+        },
+        {
+          "name": "run-proto-wifi_11be"
+        },
+        {
+          "name": "soc-run-proto-lte_cell_search"
+        },
+        {
+          "name": "soc-run-proto-lte_pdsch"
+        },
+        {
+          "name": "soc-run-proto-lte_prach"
+        },
+        {
+          "name": "soc-run-proto-lte_pusch"
+        },
+        {
+          "name": "soc-run-proto-nr_csi"
+        },
+        {
+          "name": "soc-run-proto-nr_mimo"
+        },
+        {
+          "name": "soc-run-proto-nr_pdcch"
+        },
+        {
+          "name": "soc-run-proto-nr_pdsch"
+        },
+        {
+          "name": "soc-run-proto-nr_pdsch_16qam"
+        },
+        {
+          "name": "soc-run-proto-nr_pdsch_64qam"
+        },
+        {
+          "name": "soc-run-proto-nr_pdsch_harq"
+        },
+        {
+          "name": "soc-run-proto-nr_prach"
+        },
+        {
+          "name": "soc-run-proto-nr_pucch"
+        },
+        {
+          "name": "soc-run-proto-nr_pusch"
+        },
+        {
+          "name": "soc-run-proto-nr_pusch_tp"
+        },
+        {
+          "name": "soc-run-proto-nr_ssb"
+        },
+        {
+          "name": "soc-run-proto-wifi_11be"
+        }
+      ],
+      "gate": true
+    },
+    {
+      "id": "e4_matrix",
+      "level": "E4",
+      "family": "matrix-suite",
+      "runtime_budget_s": 3600,
+      "determinism": "矩阵逐格 PASS；汇总报告；抽样率注明",
+      "targets": [
+        {
+          "name": "run-soc-suite",
+          "runtime_budget_s": 3600
+        }
+      ],
+      "gate": true
+    }
+  ],
+  "status_overrides": {
+    "run-wlbench-cgra-chain-smoke": "frozen (shared 4×4 对照，不日常跑；见 MEMORY)",
+    "run-wlbench-cgra-smoke": "frozen (shared 4x4 bring-up; timeout in P0.5 2026-12-24)",
+    "run-wl-ldpc-cgra": "frozen (shared WLKB channel; FAIL in P0.5)",
+    "run-wl-ldpc-cgra-sym": "frozen (shared WLKB symbol check; passes but not mainline)",
+    "run-wl-crc-probe": "frozen (shared CRC diagnostic; FAIL in P0.5)",
+    "run-wl-crc-errata": "frozen (shared errata gate; FAIL in P0.5)",
+    "run-new-kernels": "known_red (README: stale gen vs new ISA; not daily)"
+  }
+}
