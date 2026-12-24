@@ -1729,7 +1729,7 @@ int wl_ldpc_decode_cgra_body(const int32_t *llr, int max_iter,
 #endif
         {
         int sign_done = 0;
-#if defined(WL_CGRA_TILED) && !defined(WL_CGRA_TILED_NO_LDPC)
+#if defined(WL_CGRA_TILED) && !defined(WL_CGRA_TILED_NO_LDPC) && !defined(WL_LDPC_NO_SIGNPACK)
         if ((((uintptr_t)g_post_cgra & 7u) == 0u) &&
             (((uintptr_t)cw & 3u) == 0u) &&
             wl_signpack_cgra(g_post_cgra, cw) == 0) {

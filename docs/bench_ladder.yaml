@@ -219,6 +219,10 @@
         },
         {
           "name": "run-wlbench-wifi-ldpc-iter"
+        },
+        {
+          "name": "run-wlbench-ldpc-iter-nosign",
+          "runtime_budget_s": 120
         }
       ],
       "gate": true
@@ -701,6 +705,7 @@
     "run-wl-ldpc-cgra-sym": "frozen (shared WLKB symbol check; passes but not mainline)",
     "run-wl-crc-probe": "frozen (shared CRC diagnostic; FAIL in P0.5)",
     "run-wl-crc-errata": "frozen (shared errata gate; FAIL in P0.5)",
-    "run-new-kernels": "known_red (README: stale gen vs new ISA; not daily)"
+    "run-new-kernels": "known_red (README: stale gen vs new ISA; not daily)",
+    "run-wlbench-ldpc-iter-nosign": "ablation (CPU hard-decision control; slower, keep signpack)"
   }
 }

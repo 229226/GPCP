@@ -1,0 +1,28 @@
+max_iter=2: total=164,925 cycles, iters=2
+  层内 host        26,300  ( 15.9%)
+  AGU load        3,650  (  2.2%)
+  gather         43,412  ( 26.3%)
+  kernel         13,537  (  8.2%)
+  scatter        47,992  ( 29.1%)
+  层外 host         6,414  (  3.9%)
+  init 拷贝+flush         41  (  0.0%)
+  硬判决+flush      12,266  (  7.4%)
+max_iter=3: total=254,689 cycles, iters=3
+  层内 host        39,240  ( 15.4%)
+  AGU load        5,393  (  2.1%)
+  gather         70,511  ( 27.7%)
+  kernel         20,116  (  7.9%)
+  scatter        76,081  ( 29.9%)
+  层外 host         8,806  (  3.5%)
+  init 拷贝+flush         44  (  0.0%)
+  硬判决+flush      18,423  (  7.2%)
+增量（稳态 iter2）: total=89,764 cycles, iters 2->3
+  层内 host        12,940  ( 14.4%)
+  AGU load        1,743  (  1.9%)
+  gather         27,099  ( 30.2%)
+  kernel          6,579  (  7.3%)
+  scatter        28,089  ( 31.3%)
+  层外 host         2,392  (  2.7%)
+  init 拷贝+flush          3  (  0.0%)
+  硬判决+flush       6,157  (  6.9%)
+magic=0x600D

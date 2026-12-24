@@ -1253,6 +1253,10 @@ endif
 ifeq ($(WL_LDPC_PROFILE),1)
 WCC_CFLAGS += -DWL_LDPC_PROFILE=1
 endif
+# LDPC 硬判决路径：WL_LDPC_SIGNPACK=0 强制 CPU 硬判决（对照实验用）。
+ifeq ($(WL_LDPC_SIGNPACK),0)
+WCC_CFLAGS += -DWL_LDPC_NO_SIGNPACK=1
+endif
 # LDPC post gather burst 开关：WL_LDPC_BURST=0 编普通 per-element gather 对照。
 ifeq ($(WL_LDPC_BURST),0)
 WCC_CFLAGS += -DWL_LDPC_POST_BURST=0

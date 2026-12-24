@@ -121,6 +121,7 @@
 |---|---:|---|
 | `run-wlbench-ldpc-cpu` | 120 | active |
 | `run-wlbench-ldpc-iter` | 120 | active |
+| `run-wlbench-ldpc-iter-nosign` | 120 | ablation (CPU hard-decision control; slower, keep signpack) |
 | `run-wlbench-ldpc-perf` | 120 | active |
 | `run-wlbench-ldpc-prof` | 120 | active |
 | `run-wlbench-wifi-ldpc-iter` | 120 | active |

@@ -1,0 +1,5 @@
+# P1.1 L2 ablation: signpack vs CPU hard-decision
+
+baseline (signpack): 82,868 cycles/iter, array 40,197
+nosignpack (CPU):    93,219 cycles/iter, array 39,030
+delta: +10,351 cycles (+12.5%) -> keep signpack

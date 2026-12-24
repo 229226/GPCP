@@ -1523,6 +1523,23 @@ run-wlbench-ldpc-iter:
 	python3 $(ROOT)/tools/checks/check_ldpc_iter.py \
 	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_ldpc_iter_dump.txt
 
+# ---- LDPC 迭代扩展性对照：CPU 硬判决（WL_LDPC_SIGNPACK=0）----
+.PHONY: run-wlbench-ldpc-iter-nosign
+run-wlbench-ldpc-iter-nosign:
+	env -u LD_LIBRARY_PATH $(MAKE) all CGRA_TILED=1 OBJ=$(WCC_TILED_OBJ)
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_ldpc_nosign WCC_TILED=1 cgra-stubs-tiled
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_ldpc_nosign WCC_TILED=1 WL_BSS_CLEAR=0 WL_LDPC_SIGNPACK=0 \
+	    wlbench_ldpc_iter_bm
+	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	    --load $(ROOT)/build/sw_ldpc_nosign/wlbench_ldpc_iter_bm.bin@0x80000000 \
+	    --results 0x81E00000 --nwords 8 \
+	    --max-cycles 30000000 \
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_ldpc_iter_nosign_dump.txt
+	python3 $(ROOT)/tools/checks/check_ldpc_iter.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_ldpc_iter_nosign_dump.txt
+
 # ---- smoke-ops：通信算法 smoke（PSS/SSS）----------------------------------
 # 只保留通信算法门（run-sync=PSS 相关、run-sss=SSS 相关）。非通信基础门
 # （run-overhead / run-ring / run-dma / run-irq / run-cgracc-dot）归
