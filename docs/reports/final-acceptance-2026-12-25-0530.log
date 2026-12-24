@@ -1,0 +1,50 @@
+# 最终验收汇总（2026-12-25 05:35）
+
+## P0
+ID     STATE  CHECK
+P0.1   PASS   coverage ledger
+P0.2   PASS   bench ladder
+P0.3   PASS   contracts
+P0.4   PASS   TRUTH
+P0.5   PASS   E0 summary (cached, use --full to re-run)
+P0.6   PASS   three-track
+P0.7   PASS   baseline tag / clean tree / no RTL diff
+
+P0 RESULT: PASS (7/7)
+
+## P1
+[PASS] LADDER bench ladder
+    
+    P0.2 RESULT: PASS
+
+================================================================
+P1.map  PASS   LDPC kernel map vs emit layout
+P1.1    PASS   LDPC profile evidence
+P1.2    PASS   C1 generator (4 kernels >=0.8x hand)
+P1.0c   PASS   strict same-binary A/B (>=2.5x)
+P1.3v   PASS   LDPC encoder std vectors (8/8)
+P1.3    PASS   bit-domain E2 A/B
+E0      PASS   E0 summary (cached)
+TRUTH   PASS   truth table
+LADDER  PASS   bench ladder
+
+P1 RESULT: PASS (9/9)
+
+## P2
+      空标签=0  空预算=0
+    
+    P0.2 RESULT: PASS
+
+================================================================
+P2.fft     PASS   FFT gate ([2]+[9] vs baseline)
+P2.samebin PASS   strict same-binary A/B intact (>=2.5x)
+P2.status  PASS   P2 status board
+TRUTH      PASS   truth table
+LADDER     PASS   bench ladder
+
+P2 RESULT: PASS (5/5) — 注意：PASS 只表示当前不退化，目标 280k 未达时 P2 仍未完成
+
+## LDPC kernel map
+  big chain start=0 cycles=462 span=490
+
+LDPC KERNEL MAP RESULT: PASS (14 checks)
