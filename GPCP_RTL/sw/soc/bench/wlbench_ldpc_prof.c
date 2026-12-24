@@ -10,11 +10,14 @@
  *   [5] decode 层外 host（LLR 拷贝/硬判决/dcache flush）
  *   [6..7] 保留
  * 结果区（32-bit，dump 里按 64-bit 打包）：
- *   [0] 总拍数 [1] 迭代数 [2..9] 桶 0..7         （max_iter = 1，预热后）
- *   [10] 总拍数 [11] 迭代数 [12..19] 桶 0..7     （max_iter = 2，同上）
+ *   [0] 总拍数 [1] 迭代数 [2..9] 桶 0..7         （max_iter = 2，预热后）
+ *   [10] 总拍数 [11] 迭代数 [12..19] 桶 0..7     （max_iter = 3，同上）
  *   [20] EXIT_MAGIC
  * 两次都先恢复 LLR（解码原地改写 post）；先做一次 1 迭代预热，保证两次都是
  * 稳态（不把 IMEM/常量/序列器程序装载算进哪个桶）。
+ * 取 2/3 而非 1/2 对比：max_iter=1 时 iter0 走 0x0540 序列器快路径，而
+ * 多迭代的 iter0 走慢路径（要写 msg），1→2 的增量会混入这次路径切换；
+ * 2→3 的增量才是纯稳态单次迭代（iter0 固定，iter1 与 iter2 等价）。
  */
 #include <stdint.h>
 #include <stddef.h>
@@ -70,24 +73,24 @@ int main(void)
         llr[i] = llr0[i];
     (void)wl_ldpc_decode_cgra_inplace(llr, 1, cw);
 
-    /* 点 1：max_iter = 1（跳过 msg scatter 的最好工作点） */
+    /* 点 1：max_iter = 2（iter0 慢路径 + iter1 稳态） */
     for (i = 0; i < WL_LDPC_CGRA_N; i++)
         llr[i] = llr0[i];
     wl_ldpc_cgra_prof_reset();
     t0 = rdcycle_();
-    it = wl_ldpc_decode_cgra_inplace(llr, 1, cw);
+    it = wl_ldpc_decode_cgra_inplace(llr, 2, cw);
     t1 = rdcycle_();
     res[0] = t1 - t0;
     res[1] = (uint32_t)it;
     for (i = 0; i < 8; i++)
         res[2 + i] = wl_ldpc_cgra_prof_get((unsigned)i);
 
-    /* 点 2：max_iter = 2（走 msg gather/scatter 的真实多迭代路径） */
+    /* 点 2：max_iter = 3（增量 = 纯稳态 iter2） */
     for (i = 0; i < WL_LDPC_CGRA_N; i++)
         llr[i] = llr0[i];
     wl_ldpc_cgra_prof_reset();
     t0 = rdcycle_();
-    it = wl_ldpc_decode_cgra_inplace(llr, 2, cw);
+    it = wl_ldpc_decode_cgra_inplace(llr, 3, cw);
     t1 = rdcycle_();
     res[10] = t1 - t0;
     res[11] = (uint32_t)it;
