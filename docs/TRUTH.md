@@ -37,9 +37,9 @@
 | P-15 | 性能 | NR 参考加速比 | V1c / 非严格 same-binary | 3.20 | × | E3 | candidate | a86c8df | python3 tools/check_coverage_ledger.py | docs/COVERAGE-LEDGER.md |
 | P-16 | 性能 | FFT 族 [2]+[9] 同算法 A/B（CGRA 侧） | NR 1 PRB / Q12 定点 / single-switch | 351,163 | cycles | E3 | candidate | 22bbe9d | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | docs/reports/P1.0a-fft8-ab.md |
 | P-17 | 性能 | FFT 族 [2]+[9] 同算法 A/B（CPU 侧） | NR 1 PRB / Q12 定点 / FFT8 CPU | 441,673 | cycles | E3 | candidate | 22bbe9d | make -C GPCP_RTL/sim/soc run-wlbench-cgra-cpufft-profile | docs/reports/P1.0a-fft8-ab.md |
-| P-18 | 性能 | 位域子系统 E2（CGRA tiled） | 1 PRB / CRC+LDPC enc+RM+加扰+QAM map/demap+LLR 解扰 | 596,115 | cycles | E2 | active | 22bbe9d | make -C GPCP_RTL/sim/soc run-wlbench-bitdomain | docs/reports/P1.3-bitdomain-ab.md |
-| P-19 | 性能 | 位域子系统 E2（CPU） | 同 P-18 负载 | 1,077,396 | cycles | E2 | active | 22bbe9d | make -C GPCP_RTL/sim/soc run-wlbench-bitdomain-cpu | docs/reports/P1.3-bitdomain-ab.md |
-| P-20 | 性能 | 位域子系统 E2 加速比 | 同 P-18 / P-19 | 1.81 | × | E2 | active | 22bbe9d | python3 tools/bitdomain_ab.py <tiled> <cpu> | docs/reports/P1.3-bitdomain-ab.md |
+| P-18 | 性能 | 位域子系统 E2（CGRA tiled） | 1 PRB / CRC+LDPC enc+RM+加扰+QAM map/demap+LLR 解扰 | 563,888 | cycles | E2 | active | 22bbe9d | make -C GPCP_RTL/sim/soc run-wlbench-bitdomain | docs/reports/P1.3-bitdomain-ab.md |
+| P-19 | 性能 | 位域子系统 E2（CPU） | 同 P-18 负载 | 1,043,082 | cycles | E2 | active | 22bbe9d | make -C GPCP_RTL/sim/soc run-wlbench-bitdomain-cpu | docs/reports/P1.3-bitdomain-ab.md |
+| P-20 | 性能 | 位域子系统 E2 加速比 | 同 P-18 / P-19 | 1.85 | × | E2 | active | 22bbe9d | python3 tools/bitdomain_ab.py <tiled> <cpu> | docs/reports/P1.3-bitdomain-ab.md |
 
 > 注：P-01 的 93.39 µs 由 `51,621 / 552.74 MHz` 计算；P-02 的 8 迭代约 1.18 ms。两者共用同一 LDPC 工作点，不得与 W1 整链混报。
 

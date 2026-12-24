@@ -102,9 +102,9 @@ int main(void)
     for (i = 0; i < N_TX; i++) s_bits[i] = s_cw[i];
     t1 = rdcycle_(); res[2] = t1 - t0;
 
-    /* [3] 加扰（32-bit 打包） */
+    /* [3] 加扰（TX 同款：bits 异或 + 保存 mask，供 RX 解扰复用） */
     t0 = rdcycle_();
-    (void)wl_scr_bits_blk(s_bits, N_TX, wl_scr_c_init(0x4601u, 0u, 1u));
+    (void)wl_scr_bits_mask_blk(s_bits, s_mask, N_TX, wl_scr_c_init(0x4601u, 0u, 1u));
     t1 = rdcycle_(); res[3] = t1 - t0;
 
     /* [4] QAM 映射（QPSK） */
@@ -117,9 +117,9 @@ int main(void)
     wl_phy_demap(s_sym, N_SYM, 2, 0.1, s_llr);
     t1 = rdcycle_(); res[5] = t1 - t0;
 
-    /* [6] LLR 解扰 */
+    /* [6] LLR 解扰（RX 同款：复用 TX 保存的 mask，不再重算 Gold） */
     t0 = rdcycle_();
-    (void)wl_scr_llr_blk(s_llr, N_TX, wl_scr_c_init(0x4601u, 0u, 1u));
+    (void)wl_scr_llr_mask_blk(s_llr, s_mask, N_TX);
     t1 = rdcycle_(); res[6] = t1 - t0;
 
     res[7] = res[0] + res[1] + res[2] + res[3] + res[4] + res[5] + res[6];
