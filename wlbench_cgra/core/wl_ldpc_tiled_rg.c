@@ -19,6 +19,7 @@
 
 #if defined(WL_CGRA_TILED)
 #include "cgracc_target.h"
+#include "gpcp_cgra_rt.h"
 
 extern void cgracc_spad_invalidate_keep_imem(void);
 extern uint32_t cgracc_stub_err;
@@ -136,6 +137,33 @@ void wl_tiled_rg_iter(const wl_tiled_rg_desc_t *d, int32_t *post, int32_t *msg)
     uint32_t g;
     for (g = 0; g < d->ngroups; g++)
         wl_tiled_rg_group(d, g, post, msg);
+}
+
+int wl_tiled_rg_decode(const wl_tiled_rg_desc_t *d, int32_t *llr, int32_t *msg,
+                       int max_iter, uint8_t *cw, uint32_t n,
+                       int (*syndrome_ok)(const uint8_t *cw))
+{
+    int32_t *post = llr;
+    int iter, v, ok = 0;
+
+    if (max_iter < 1)
+        max_iter = 1;
+    for (v = 0; v < (int)d->msg_words; v++)
+        msg[v] = 0;
+    __asm__ __volatile__("fence" ::: "memory");
+
+    for (iter = 0; iter < max_iter; iter++) {
+        wl_tiled_rg_iter(d, post, msg);
+        rt_dcache_flush();
+        for (v = 0; v < (int)n; v++)
+            cw[v] = (uint8_t)(post[v] < 0);
+        if (iter + 1 < max_iter && syndrome_ok(cw)) {
+            ok = 1;
+            iter++;
+            break;
+        }
+    }
+    return ok ? iter : max_iter;
 }
 
 void wl_tiled_rg_preheat(void)

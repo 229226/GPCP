@@ -1311,6 +1311,20 @@ run-wlbench-wifi-ldpc-iter:
 	python3 $(ROOT)/tools/checks/check_wifi_ldpc_iter.py \
 	    $(ROOT)/$(WCC_TILED_OBJ)/wifi_ldpc_iter_dump.txt
 
+# ---- WiFi LDPC N1296_R12（Z=54）第二描述表实例差分门（无专用驱动代码）----
+.PHONY: run-wlbench-wifi-ldpc-1296
+run-wlbench-wifi-ldpc-1296:
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_wifi_tiled WCC_TILED=1 WL_BSS_CLEAR=0 \
+	    wlbench_wifi_ldpc_1296
+	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	    --load $(ROOT)/build/sw_wifi_tiled/wlbench_wifi_ldpc_1296.bin@0x80000000 \
+	    --results 0x81E00000 --nwords 9 \
+	    --max-cycles 30000000 \
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wifi_ldpc_1296_dump.txt
+	python3 $(ROOT)/tools/checks/check_wifi_ldpc_1296.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wifi_ldpc_1296_dump.txt
+
 # ---- 非 LDPC 算子块核 smoke（tiled CGRA）：wl_tslice_fft8 + wl_tslice_fir8 ----
 .PHONY: run-wlbench-tiled-ops
 run-wlbench-tiled-ops:

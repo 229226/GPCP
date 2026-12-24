@@ -28,6 +28,7 @@ typedef struct {
     uint32_t kernel_cycles;       /* 内核链拍数（DEG8 = 353） */
     uint32_t kernel_deg;          /* 内核链 DEG（8；patch 缓存用） */
     uint32_t msg_burst;           /* 1 = msg 转置布局 + AGU burst（lane_base|0x80） */
+    uint32_t msg_words;           /* msg 工作区字数（解码入口清零用） */
 } wl_tiled_rg_desc_t;
 
 /* 一次性预热：常量/IMEM 装载（同步跑一次 DEG10 全链）+ patch DEG8。 */
@@ -39,6 +40,13 @@ void wl_tiled_rg_group(const wl_tiled_rg_desc_t *d, uint32_t g,
 
 /* 一次迭代：顺序跑完描述符的全部 ngroups 组。 */
 void wl_tiled_rg_iter(const wl_tiled_rg_desc_t *d, int32_t *post, int32_t *msg);
+
+/* 通用分层解码主循环（调用前须 preheat 一次）：每迭代跑一轮调度器 →
+ * D$ 失效 → 读 648/1296 个 post 符号成 cw → 非末轮判伴随式（回调由标准
+ * 自带）。新制式只需提供描述符 + 伴随式函数，不使用标准专用驱动代码。 */
+int wl_tiled_rg_decode(const wl_tiled_rg_desc_t *d, int32_t *llr, int32_t *msg,
+                       int max_iter, uint8_t *cw, uint32_t n,
+                       int (*syndrome_ok)(const uint8_t *cw));
 
 #ifdef __cplusplus
 }

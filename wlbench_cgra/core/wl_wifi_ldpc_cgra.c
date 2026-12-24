@@ -38,6 +38,7 @@ static const wl_tiled_rg_desc_t wl_wifi_rg_desc = {
     .kernel_cycles = 353u,      /* LTE 大层 DEG8 五核链 */
     .kernel_deg = 8u,
     .msg_burst = 1u,            /* msg 转置布局 + AGU burst */
+    .msg_words = WL_WIFI_MSG_WORDS,
 };
 
 /* 一次性预热：装 ldpcbig 常量/IMEM 并 patch 到 DEG8 五核链。 */

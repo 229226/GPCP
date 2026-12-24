@@ -1046,9 +1046,12 @@ $(BUILD)/proto_runner_$(PROTO)$(PROTO_SUF).elf: proto_runner.c start.S link.ld \
 		start.S $(BENCH)/proto_runner.c -o $@
 	env -u LD_LIBRARY_PATH $(OBJDUMP) -d $@ > $(BUILD)/proto_runner_$(PROTO)$(PROTO_SUF).dis
 
-# 802.11 N648 R1/2 基图的 C 头文件由 tools/models/wifi_ldpc.py 生成（单一真相）。
+# 802.11 R1/2 基图的 C 头文件由 tools/models/wifi_ldpc.py 生成（单一真相）。
 gen/wifi_ldpc_648_r12.h: ../../tools/models/wifi_ldpc.py
 	python3 ../../tools/models/wifi_ldpc.py dump-h $@
+
+gen/wifi_ldpc_1296_r12.h: ../../tools/models/wifi_ldpc.py
+	python3 ../../tools/models/wifi_ldpc.py dump-h $@ --code 1296
 
 .PHONY: proto
 
@@ -1529,6 +1532,40 @@ $(WWIFI_IT_BIN): $(WWIFI_IT_ELF)
 
 .PHONY: wlbench_wifi_ldpc_iter_bm
 wlbench_wifi_ldpc_iter_bm: $(WWIFI_IT_BIN)
+
+# ---- WiFi N1296_R12（Z=54）第二描述表实例差分门 ----
+# 无 N1296 专用驱动：bench 直接用生成的描述符 wl_wifi1296_desc + 通用 runner
+# （wl_tiled_rg_decode）+ 通用 golden（wl_wifi_ldpc_gen.c）。
+WW1296_OBJ := $(BUILD)/wlbench_wifi_ldpc_1296.o
+WW1296_GOLD := $(BUILD)/wwifi/wl_wifi_ldpc_gen.o
+WW1296_ELF := $(BUILD)/wlbench_wifi_ldpc_1296.elf
+WW1296_BIN := $(BUILD)/wlbench_wifi_ldpc_1296.bin
+
+$(WW1296_OBJ): $(BENCH)/wlbench_wifi_ldpc_1296.c $(WCC_INC_DIR)/wl_wifi_ldpc_gen.h \
+               $(WCC_INC_DIR)/wl_ldpc_tiled_rg.h $(WC_CORE_DIR)/wl_wifi_1296_lanes.h \
+               $(abspath gen)/wifi_ldpc_1296_r12.h $(WCC_FLAGS_STAMP)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) \
+	    -I$(abspath gen) -c $< -o $@
+
+$(WW1296_GOLD): $(WC_CORE_DIR)/wl_wifi_ldpc_gen.c $(WCC_INC_DIR)/wl_wifi_ldpc_gen.h \
+                $(WCC_FLAGS_STAMP)
+	@mkdir -p $(dir $@)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) \
+	    -fno-inline -c $< -o $@
+
+$(WW1296_ELF): start.S link_wlbench.ld $(WW1296_OBJ) $(WW1296_GOLD) \
+               $(WWIFI_RGC) $(WCC_STUB_OBJ) $(WCC_RUNTIME_OBJ) \
+               $(BUILD)/wl_fast_zero.o
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(LDFLAGS_WB) start.S \
+	    $(WW1296_OBJ) $(WW1296_GOLD) $(WWIFI_RGC) $(WCC_STUB_OBJ) \
+	    $(WCC_RUNTIME_OBJ) $(BUILD)/wl_fast_zero.o -o $@
+
+$(WW1296_BIN): $(WW1296_ELF)
+	env -u LD_LIBRARY_PATH $(OBJCOPY) -O binary $< $@
+	@ls -l $@
+
+.PHONY: wlbench_wifi_ldpc_1296
+wlbench_wifi_ldpc_1296: $(WW1296_BIN)
 
 # ---- 非 LDPC 算子块核 smoke（tiled CGRA）：wl_tslice_fft8 / wl_tslice_fir8 ----
 # 只链 bench + 强桩（host_stubs.o）+ tiled 运行时，不链 wlbench 内核弱符号；

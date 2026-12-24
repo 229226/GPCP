@@ -2220,3 +2220,50 @@ RTL 未改，主指标更新为 **51,621 拍 / 552.74 MHz / 93.39 µs**（fmax �
   解码 1/2/3 迭代 post/cw/it 0 diff；stub_err=0。
 - `run-wlbench-wifi-ldpc-iter` PASS：上表四点单调、stub_err=0。
 - LTE 侧文件未动（RTL 未改），主指标沿用 51,621 拍 / 552.74 MHz / 93.39 µs。
+
+## 续 23：WiFi N1296_R12（Z=54）第二张描述表实例——验证“加制式=加描述表”
+
+**基图导入**
+- `GPCP_RTL/tools/models/wifi_ldpc.py` 扩展为 `--code 648|1296`：
+  N1296_R12 为 12×24、Z=54、**87 个非零块**（行 deg 7/8：
+  `[7,8,7,7,7,7,7,8,7,7,7,8]`）、移位 0..53；与原 648 表同源
+  （YairMZ/LDPC `N1296_R12.qc`），并与另一公开 MATLAB 表（P_54_12）前 4 行
+  逐项一致。模型自检（GF(2) 编码 + 伴随式）PASS。
+- `gen/wifi_ldpc_1296_r12.h` 由 `dump-h --code 1296` 生成（单一真相）；
+  648 头输出逐字节不变。
+
+**通用 golden**（`wlbench_cgra/core/wl_wifi_ldpc_gen.c` + `include/wl_wifi_ldpc_gen.h`）
+- 基图表 + Z 驱动的分层 min-sum：与宏版同算子（PASS1 x 钳 ±32000、
+  (a*3)/4 整数截断、post 钳 ±32000、msg 自然序 `[layer][row][k]`、末轮不判
+  伴随式）。
+- 主机对账：648 上 3 seed × max_iter 1..4 与宏版 `wl_wifi_decode_layers`
+  post/cw/迭代数逐位一致、syndrome 一致；1296 seed 1234 在 max_iter≤8
+  不早停（迭代基准同款确定性 LLR）。
+
+**描述表生成**（`gen_wifi_lanes.py --code 648|1296`）
+- Z=54 → 每层 4 行组（16+16+16+6；**48 组/迭代**，第 4 组 6 tile）；
+  msg 转置 64 行/层（4 chunk，尾 chunk 补 10 行 pad），共 5,568 字。
+- 生成 `core/wl_wifi_1296_lanes.h`（前缀 `wl_wifi1296_`），并在头文件里直接
+  给出 `wl_tiled_rg_desc_t wl_wifi1296_desc`（ngroups=48、zc=54、
+  msg_words=5568、burst=1、DEG8 链 353 拍）。
+- 648 表生成输出逐字节不变（复用同一生成器代码）。
+
+**通用 runner 的最小扩展（仍无标准专用代码）**
+- `wl_tiled_rg_desc_t` 加 `msg_words`；`wl_ldpc_tiled_rg.c` 加通用解码主循环
+  `wl_tiled_rg_decode(desc, llr, msg, max_iter, cw, n, syndrome_cb)`：
+  每迭代跑一轮调度器 → `rt_dcache_flush` → 读 post 符号成 cw → 非末轮判伴随式。
+
+**门禁与回归**
+- 新增 `run-wlbench-wifi-ldpc-1296`（`bench/wlbench_wifi_ldpc_1296.c` +
+  `tools/checks/check_wifi_ldpc_1296.py`）：bench **直接 include 生成的
+  描述符头**调用 `wl_tiled_rg_decode`，零 N1296 专用驱动代码；金标准 =
+  通用 golden。PASS：n=1296、stub_err=0；max_iter=1/2/3
+  post_diffs=0 cw_diffs=0 it_hw=it_gold=1/2/3；magic 0x600D。
+- 回归全 PASS：`run-wlbench-wifi-ldpc`（12 层 + 1/2/3 迭代 0 diff）、
+  `run-wlbench-wifi-ldpc-iter`（稳态 40,624 拍/迭代，与 40,631 同）、
+  `run-wlbench-ldpc-layers`（42/42 + 1/2/1）。
+- RTL 未改，主指标沿用 51,621 拍 / 552.74 MHz / 93.39 µs。
+
+**边界**：Z=54 的 48 组、4 chunk 转置 msg、tiles=6 尾组全部只靠数据表生效，
+调度器/内核链零改动；BG1（deg 19/20）仍需新内核链，是矩阵里唯一硬骨头；
+WiFi N1944（Z=81）有基图表即可复用同一路径。
