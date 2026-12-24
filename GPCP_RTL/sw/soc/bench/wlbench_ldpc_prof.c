@@ -9,8 +9,12 @@
  *   [4] scatter 等待
  *   [5] decode 层外 host（LLR 拷贝/硬判决/dcache flush）
  *   [6..7] 保留
- * 结果区：word0 = 总拍数（rdcycle 差），word1 = 迭代数，word2..9 = 桶，
- *         word10 = EXIT_MAGIC。
+ * 结果区（32-bit，dump 里按 64-bit 打包）：
+ *   [0] 总拍数 [1] 迭代数 [2..9] 桶 0..7         （max_iter = 1，预热后）
+ *   [10] 总拍数 [11] 迭代数 [12..19] 桶 0..7     （max_iter = 2，同上）
+ *   [20] EXIT_MAGIC
+ * 两次都先恢复 LLR（解码原地改写 post）；先做一次 1 迭代预热，保证两次都是
+ * 稳态（不把 IMEM/常量/序列器程序装载算进哪个桶）。
  */
 #include <stdint.h>
 #include <stddef.h>
@@ -51,24 +55,45 @@ static uint32_t rdcycle_(void)
 
 int main(void)
 {
-    static int32_t llr[WL_LDPC_CGRA_N];
+    static int32_t llr0[WL_LDPC_CGRA_N];
+    static int32_t llr[WL_LDPC_CGRA_N] __attribute__((aligned(8)));
     static uint8_t cw[WL_LDPC_CGRA_N] __attribute__((aligned(8)));
     uint32_t *res = (uint32_t *)RESULT_BASE;
     uint32_t t0, t1;
     int i, it;
 
     for (i = 0; i < WL_LDPC_CGRA_N; i++)
-        llr[i] = (i < 160) ? 0 : ((i * 37) % 2001) - 1000;
+        llr0[i] = (i < 160) ? 0 : ((i * 37) % 2001) - 1000;
 
+    /* 预热：装 IMEM/常量/序列器程序，不计入任何桶 */
+    for (i = 0; i < WL_LDPC_CGRA_N; i++)
+        llr[i] = llr0[i];
+    (void)wl_ldpc_decode_cgra_inplace(llr, 1, cw);
+
+    /* 点 1：max_iter = 1（跳过 msg scatter 的最好工作点） */
+    for (i = 0; i < WL_LDPC_CGRA_N; i++)
+        llr[i] = llr0[i];
     wl_ldpc_cgra_prof_reset();
     t0 = rdcycle_();
     it = wl_ldpc_decode_cgra_inplace(llr, 1, cw);
     t1 = rdcycle_();
-
     res[0] = t1 - t0;
     res[1] = (uint32_t)it;
     for (i = 0; i < 8; i++)
         res[2 + i] = wl_ldpc_cgra_prof_get((unsigned)i);
-    res[10] = EXIT_MAGIC;
+
+    /* 点 2：max_iter = 2（走 msg gather/scatter 的真实多迭代路径） */
+    for (i = 0; i < WL_LDPC_CGRA_N; i++)
+        llr[i] = llr0[i];
+    wl_ldpc_cgra_prof_reset();
+    t0 = rdcycle_();
+    it = wl_ldpc_decode_cgra_inplace(llr, 2, cw);
+    t1 = rdcycle_();
+    res[10] = t1 - t0;
+    res[11] = (uint32_t)it;
+    for (i = 0; i < 8; i++)
+        res[12 + i] = wl_ldpc_cgra_prof_get((unsigned)i);
+
+    res[20] = EXIT_MAGIC;
     return 0;
 }

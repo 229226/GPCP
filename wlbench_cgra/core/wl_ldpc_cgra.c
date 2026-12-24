@@ -1634,7 +1634,10 @@ int wl_ldpc_decode_cgra_body(const int32_t *llr, int max_iter,
         {
             int L;
             int zero_msg = (iter == 0);
-            int skip_msg_out = (max_iter == 1);
+            /* 最后一次迭代的 msg 不会再被读（硬判决只看 post），跳过它的
+             * scatter：多迭代时省掉一整轮 15,760 字的 msg 写回（~47k 拍）。
+             * max_iter==1 时 iter=0 即最后一次，与原快路径等价。 */
+            int skip_msg_out = (iter == max_iter - 1);
 #if !WL_LDPC_BIG_FIRST || (WL_LDPC_BIG_COUNT + WL_LDPC_SMALL_COUNT != WL_LDPC_CGRA_MB)
 #error "LDPC 层序必须是大层区在前、小层区在后（生成头 wl_ldpc_lanes.h 约束）"
 #endif
