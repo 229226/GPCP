@@ -1,0 +1,162 @@
+/* GPCP SoC — IEEE 802.11be EHT SU 20 MHz（MCS 0）整链 + tiled LDPC 解码
+ *
+ * 第二制式端到端用例：整链复用 proto 场景的算子库 stages/wifi_stages.inc
+ *（7 个 256 点 OFDM 符号：HE-STF + HE-LTF×2 + EHT-SIG + DATA×3，CP=16，
+ *  234 数据子载波），阶段：
+ *    dmrs → ofdm_demodulate（radix-2 CPU FFT）→ estimate → equalise →
+ *    demap → decode（K=7 Viterbi + 802.11 N648_R12 LDPC）
+ *
+ * 解码阶段同 LLR 双跑对比（CPU 标量 vs tiled CGRA 引擎）：
+ *   A) CPU 参考：wifi_decode()（wifi_stages.inc 自带：Viterbi + 标量
+ *      flooding min-sum LDPC，10 迭代早停）；
+ *   B) tiled：同一 Viterbi + DATA LDPC 走 tiled 引擎
+ *      （wl_wifi_decode_cgra_tiled：N648_R12 描述表实例，通用行组调度器
+ *       + LTE 大层 DEG8 五核链 353 拍）。
+ *
+ * 全 CPU 阶段用 PROTO_CPU_ONLY 编（不依赖共享架构的描述符环）；激励为
+ * proto 场景生成的 stimulus.bin（--load ...@0x80400000）。
+ *
+ * 结果区（RESULT_BASE = 0x80070000，32-bit words）：
+ *   [0]  sig_ok          Viterbi 输出 SIG 的尾 6 位为 0（应为 1）
+ *   [1]  data_ok_cpu     CPU 解码伴随式通过（wifi_syn == 0）
+ *   [2]  data_ok_hw      tiled 解码伴随式通过（应为 1）
+ *   [3]  data_diffs      tiled cw[0..323] vs CPU wifi_hard[0..323]
+ *   [4]  cw_diffs        tiled cw[0..647] vs CPU wifi_hard[0..647]
+ *   [5]  it_ref          CPU LDPC 迭代数（wifi_iters）
+ *   [6]  it_hw           tiled LDPC 返回迭代数
+ *   [7]  syn_ref         CPU wifi_syn
+ *   [8]  syn_hw          wl_wifi_syndrome_ok(cw_hw)（1 = 通过）
+ *   [9]  t_chain         dmrs..demap 的 rdcycle
+ *   [10] t_vit           Viterbi（K=7 BCC，42 步 × 64 状态）的 rdcycle
+ *   [11] t_cpu_ldpc      CPU 标量 flooding LDPC（10 迭代早停）的 rdcycle
+ *   [12] t_hw_ldpc       tiled LDPC（N648 描述表实例）的 rdcycle
+ *   [13] t_pre           wl_wifi_preheat() 的 rdcycle（一次性）
+ *   [14] stub_err
+ *   [15] 0x600D
+ */
+#include <stdint.h>
+#include <stddef.h>
+
+#include "wl_compat.h"
+#include "gpcp_cgra.h"
+#include "soc_io.h"
+#include "gpcp_cgra_rt.h"
+#include "cgracc_target.h"
+
+/* 纯 CPU 路径：跳过 ssb_fft.inc 的共享架构描述符环依赖，FFT 走 radix-2 CPU。 */
+#define PROTO_CPU_ONLY 1
+#include "wifi_stages.inc"
+
+#include "wl_wifi_ldpc.h"
+
+extern uint32_t cgracc_stub_err;
+
+#define EXIT_MAGIC   0x600Du
+
+static uint32_t rdcycle_(void)
+{
+    uint32_t x;
+    __asm__ __volatile__("rdcycle %0" : "=r"(x));
+    return x;
+}
+
+static uint32_t count_diff_u8(const uint8_t *a, const uint8_t *b, int n)
+{
+    uint32_t d = 0;
+    for (int i = 0; i < n; i++)
+        if (a[i] != b[i])
+            d++;
+    return d;
+}
+
+int main(void)
+{
+    volatile uint32_t *res = RESULT_BASE;
+    static int32_t sig_llr[2 * WIFI_SIG_TRELLIS];
+    static int32_t data_llr[WIFI_DATA_CODED];
+    static int32_t data_llr_cpu[WIFI_DATA_CODED];
+    static int32_t data_llr_hw[WIFI_DATA_CODED];
+    static uint8_t sig_ref[WIFI_SIG_TRELLIS];
+    static uint8_t cw_hw[WL_WIFI_N];
+    uint32_t t0, t_chain, t_vit, t_cpu_ldpc, t_hw_ldpc, t_pre;
+    uint32_t sig_ok, data_ok_cpu, data_ok_hw, it_ref, it_hw, syn_ref, syn_hw;
+    int i, m;
+
+    wifi_setup((const uint32_t *)0);
+
+    /* ---- 整链阶段（除 decode）---- */
+    t0 = rdcycle_();
+    wifi_dmrs();
+    wifi_ofdm_demodulate_fft();     /* 256 点 radix-2 CPU FFT */
+    wifi_estimate();
+    wifi_equalise();
+    wifi_demap();
+    t_chain = rdcycle_() - t0;
+
+    /* 解调输出的 LLR 打包（与 wifi_stages.inc 的 wifi_decode 完全同序） */
+    for (i = 0; i < WIFI_SIG_TRELLIS; i++) {
+        sig_llr[2 * i] = wifi_llr[WIFI_SIG_SYM][2 * i];
+        sig_llr[2 * i + 1] = wifi_llr[WIFI_SIG_SYM][2 * i + 1];
+    }
+    m = 0;
+    for (int s = WIFI_DATA0; s < WIFI_NSYM; s++)
+        for (int k = 0; k < WIFI_NDATA && m < WIFI_DATA_CODED; k++)
+            data_llr[m++] = wifi_llr[s][k];
+    while (m < WIFI_DATA_CODED)
+        data_llr[m++] = 0;
+    for (i = 0; i < WIFI_DATA_CODED; i++) {
+        data_llr_cpu[i] = data_llr[i];
+        data_llr_hw[i] = data_llr[i];
+    }
+
+    /* ---- SIG：K=7 Viterbi（CPU）；尾 6 位必须为 0 ---- */
+    t0 = rdcycle_();
+    wifi_viterbi(sig_llr, WIFI_SIG_TRELLIS, sig_ref);
+    t_vit = rdcycle_() - t0;
+    sig_ok = 1;
+    for (i = WIFI_SIG_INFO; i < WIFI_SIG_TRELLIS; i++)
+        if (sig_ref[i] != 0)
+            sig_ok = 0;
+
+    /* ---- A) CPU 参考 LDPC：wifi_stages.inc 的标量 min-sum（10 迭代早停）---- */
+    t0 = rdcycle_();
+    wifi_ldpc_init();
+    (void)wifi_ldpc_decode(data_llr_cpu);
+    t_cpu_ldpc = rdcycle_() - t0;
+    it_ref = wifi_iters;
+    syn_ref = wifi_syn;
+    data_ok_cpu = (wifi_syn == 0) ? 1u : 0u;
+
+    /* ---- B) tiled LDPC：同一 LLR 上 tiled 引擎（N648 描述表实例）---- */
+    t0 = rdcycle_();
+    wl_wifi_preheat();              /* 一次性预热，不计入解码拍数 */
+    t_pre = rdcycle_() - t0;
+
+    t0 = rdcycle_();
+    it_hw = (uint32_t)wl_wifi_decode_cgra_tiled(data_llr_hw, 10, cw_hw);
+    t_hw_ldpc = rdcycle_() - t0;
+    syn_hw = (uint32_t)wl_wifi_syndrome_ok(cw_hw);
+    data_ok_hw = syn_hw;
+
+    /* ---- 对比（CPU 的 wifi_hard[0..647] / wifi_data[0..323]）---- */
+    res[0] = sig_ok;
+    res[1] = data_ok_cpu;
+    res[2] = data_ok_hw;
+    res[3] = count_diff_u8(cw_hw, wifi_hard, WIFI_DATA_INFO);
+    res[4] = count_diff_u8(cw_hw, wifi_hard, WIFI_DATA_CODED);
+    res[5] = it_ref;
+    res[6] = it_hw;
+    res[7] = syn_ref;
+    res[8] = syn_hw;
+    res[9] = t_chain;
+    res[10] = t_vit;
+    res[11] = t_cpu_ldpc;
+    res[12] = t_hw_ldpc;
+    res[13] = t_pre;
+    res[14] = cgracc_stub_err;
+    res[15] = EXIT_MAGIC;
+
+    __asm__ __volatile__("fence iorw, iorw" ::: "memory");
+    mmio_w(EXIT_ADDR, EXIT_MAGIC);
+    return 0;
+}

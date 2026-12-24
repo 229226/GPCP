@@ -176,36 +176,88 @@ void (*const wl_wifi_layers[WW_MB])(int32_t *post, int32_t *msg) = {
     wl_wifi_layer_8,  wl_wifi_layer_9,  wl_wifi_layer_10, wl_wifi_layer_11,
 };
 
-int wl_wifi_syndrome_ok(const uint8_t *cw)
+/* 伴随式检查（收敛判定每次迭代都会调用，成本敏感）。
+ *
+ * 两级结构：
+ *   1) 快失败预检：层 0 前 2 行按逐行公式查（紧凑边表 deg/col/sh，无分支
+ *      扫描；未收敛硬判决多数在此返回，~几百拍）；
+ *   2) 位打包全检：每个列块的 27 位打进一个 uint32（bit r = cw[c*27+r]），
+ *      每层 27 个校验位一次算完 —— 各边移位块循环右移后异或：
+ *        acc 的 bit r = XOR_k cw[col_k*27 + (r + sh_k) mod 27]
+ *      87 次移位/异或替代 2365 次逐位异或（全通过 53,030 → ~2-3k 拍）。
+ * 打包块还可由硬判决循环融合生成（wl_wifi_syndrome_ok_blk，省掉 648 次
+ * 位循环）。 */
+static inline uint32_t ww_syn_mask(void)
 {
-    int rb, k, r;
+    return (1u << WW_ZC) - 1u;
+}
+
+static int ww_syn_blocks(const uint32_t *blk)
+{
+    const uint32_t mask = ww_syn_mask();
+    int rb, k;
 
     for (rb = 0; rb < WW_MB; rb++) {
-        int nnz = 0;
-        int base[WW_NB];
-        int sh[WW_NB];
-        for (k = 0; k < WW_NB; k++) {
-            int s = wifi_ldpc_base[rb][k];
-            if (s >= 0) {
-                base[nnz] = k * WW_ZC;
-                sh[nnz] = s % WW_ZC;
-                nnz++;
-            }
+        int deg = wifi_ldpc_base_deg[rb];
+        const uint8_t *col = wifi_ldpc_base_col[rb];
+        const uint8_t *sh = wifi_ldpc_base_sh[rb];
+        uint32_t acc = 0;
+        for (k = 0; k < deg; k++) {
+            int s = sh[k];
+            uint32_t w = blk[col[k]];
+            acc ^= ((w >> s) | (w << (WW_ZC - s))) & mask;
         }
-        for (r = 0; r < WW_ZC; r++) {
-            int par = 0;
-            for (k = 0; k < nnz; k++) {
-                int idx = r + sh[k];
-                if (idx >= WW_ZC)
-                    idx -= WW_ZC;
-                par ^= cw[base[k] + idx];
-            }
-            if (par)
-                return 0;
-        }
+        if (acc)
+            return 0;
     }
     return 1;
 }
+
+static int ww_syn_precheck(const uint8_t *cw)
+{
+    const uint8_t *col = wifi_ldpc_base_col[0];
+    const uint8_t *sh = wifi_ldpc_base_sh[0];
+    int deg = wifi_ldpc_base_deg[0];
+    int r, k;
+
+    for (r = 0; r < 2; r++) {
+        int par = 0;
+        for (k = 0; k < deg; k++) {
+            int idx = r + sh[k];
+            if (idx >= WW_ZC)
+                idx -= WW_ZC;
+            par ^= cw[col[k] * WW_ZC + idx];
+        }
+        if (par)
+            return 0;
+    }
+    return 1;
+}
+
+/* 27 字节 0/1 展开打包（立即数移位，每比特 3 条指令：lbu/slli/or）。 */
+#define WW_PB(i) w |= (uint32_t)p[i] << (i)
+
+int wl_wifi_syndrome_ok(const uint8_t *cw)
+{
+    uint32_t blk[WW_NB];
+    int c;
+
+    if (!ww_syn_precheck(cw))
+        return 0;
+    for (c = 0; c < WW_NB; c++) {
+        const uint8_t *p = cw + c * WW_ZC;
+        uint32_t w = 0;
+        WW_PB(0); WW_PB(1); WW_PB(2); WW_PB(3); WW_PB(4); WW_PB(5);
+        WW_PB(6); WW_PB(7); WW_PB(8); WW_PB(9); WW_PB(10); WW_PB(11);
+        WW_PB(12); WW_PB(13); WW_PB(14); WW_PB(15); WW_PB(16); WW_PB(17);
+        WW_PB(18); WW_PB(19); WW_PB(20); WW_PB(21); WW_PB(22); WW_PB(23);
+        WW_PB(24); WW_PB(25); WW_PB(26);
+        blk[c] = w;
+    }
+    return ww_syn_blocks(blk);
+}
+
+#undef WW_PB
 
 /* 分层归一化 min-sum 解码（金标准）。post 在 llr 基础上就地更新（llr 必须可写，
  * 与 LTE 的 inplace 语义一致）。返回实际迭代次数。

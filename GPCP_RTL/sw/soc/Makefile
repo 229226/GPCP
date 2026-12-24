@@ -1053,6 +1053,9 @@ gen/wifi_ldpc_648_r12.h: ../../tools/models/wifi_ldpc.py
 gen/wifi_ldpc_1296_r12.h: ../../tools/models/wifi_ldpc.py
 	python3 ../../tools/models/wifi_ldpc.py dump-h $@ --code 1296
 
+gen/wifi_ldpc_1944_r12.h: ../../tools/models/wifi_ldpc.py
+	python3 ../../tools/models/wifi_ldpc.py dump-h $@ --code 1944
+
 .PHONY: proto
 
 # ============================================================================
@@ -1566,6 +1569,61 @@ $(WW1296_BIN): $(WW1296_ELF)
 
 .PHONY: wlbench_wifi_ldpc_1296
 wlbench_wifi_ldpc_1296: $(WW1296_BIN)
+
+# ---- WiFi N1944_R12（Z=81）第三描述表实例差分门 ----
+# 同 N1296：零专用驱动（生成的 wl_wifi1944_desc + 通用 runner + 通用 golden）。
+WW1944_OBJ := $(BUILD)/wlbench_wifi_ldpc_1944.o
+WW1944_GOLD := $(BUILD)/wwifi/wl_wifi_ldpc_gen.o
+WW1944_ELF := $(BUILD)/wlbench_wifi_ldpc_1944.elf
+WW1944_BIN := $(BUILD)/wlbench_wifi_ldpc_1944.bin
+
+$(WW1944_OBJ): $(BENCH)/wlbench_wifi_ldpc_1944.c $(WCC_INC_DIR)/wl_wifi_ldpc_gen.h \
+               $(WCC_INC_DIR)/wl_ldpc_tiled_rg.h $(WC_CORE_DIR)/wl_wifi_1944_lanes.h \
+               $(abspath gen)/wifi_ldpc_1944_r12.h $(WCC_FLAGS_STAMP)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) \
+	    -I$(abspath gen) -c $< -o $@
+
+$(WW1944_ELF): start.S link_wlbench.ld $(WW1944_OBJ) $(WW1944_GOLD) \
+               $(WWIFI_RGC) $(WCC_STUB_OBJ) $(WCC_RUNTIME_OBJ) \
+               $(BUILD)/wl_fast_zero.o
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(LDFLAGS_WB) start.S \
+	    $(WW1944_OBJ) $(WW1944_GOLD) $(WWIFI_RGC) $(WCC_STUB_OBJ) \
+	    $(WCC_RUNTIME_OBJ) $(BUILD)/wl_fast_zero.o -o $@
+
+$(WW1944_BIN): $(WW1944_ELF)
+	env -u LD_LIBRARY_PATH $(OBJCOPY) -O binary $< $@
+	@ls -l $@
+
+.PHONY: wlbench_wifi_ldpc_1944
+wlbench_wifi_ldpc_1944: $(WW1944_BIN)
+
+# ---- WiFi 11be（802.11be EHT SU 20MHz, MCS0）整链 + tiled LDPC 解码 ----
+# 复用 proto 场景的算子库 stages/wifi_stages.inc（PROTO_CPU_ONLY：CPU 阶段，
+# 不依赖共享架构描述符环）；DATA LDPC 解码走 tiled 引擎（N648 描述表实例）。
+WW11BE_OBJ := $(BUILD)/wlbench_wifi_11be.o
+WW11BE_ELF := $(BUILD)/wlbench_wifi_11be.elf
+WW11BE_BIN := $(BUILD)/wlbench_wifi_11be.bin
+
+$(WW11BE_OBJ): $(BENCH)/wlbench_wifi_11be.c stages/wifi_stages.inc \
+               $(abspath gen)/wifi_cos256_tab.h $(abspath gen)/wifi_ldpc_648_r12.h \
+               $(WCC_INC_DIR)/wl_wifi_ldpc.h $(WC_CORE_DIR)/wl_wifi_lanes.h \
+               $(WCC_FLAGS_STAMP)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) -Istages \
+	    -I$(abspath gen) -c $< -o $@
+
+$(WW11BE_ELF): start.S link_wlbench.ld $(WW11BE_OBJ) $(WWIFI_CORE1) \
+               $(WWIFI_CORE2) $(WWIFI_RGC) $(WCC_STUB_OBJ) $(WCC_RUNTIME_OBJ) \
+               $(BUILD)/wl_fast_zero.o
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(LDFLAGS_WB) start.S \
+	    $(WW11BE_OBJ) $(WWIFI_CORE1) $(WWIFI_CORE2) $(WWIFI_RGC) \
+	    $(WCC_STUB_OBJ) $(WCC_RUNTIME_OBJ) $(BUILD)/wl_fast_zero.o -o $@
+
+$(WW11BE_BIN): $(WW11BE_ELF)
+	env -u LD_LIBRARY_PATH $(OBJCOPY) -O binary $< $@
+	@ls -l $@
+
+.PHONY: wlbench_wifi_11be
+wlbench_wifi_11be: $(WW11BE_BIN)
 
 # ---- 非 LDPC 算子块核 smoke（tiled CGRA）：wl_tslice_fft8 / wl_tslice_fir8 ----
 # 只链 bench + 强桩（host_stubs.o）+ tiled 运行时，不链 wlbench 内核弱符号；

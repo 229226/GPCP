@@ -4,6 +4,8 @@
   --code 648   (Z=27) -> core/wl_wifi_lanes.h       (prefix wl_wifi_)
   --code 1296  (Z=54) -> core/wl_wifi_1296_lanes.h  (prefix wl_wifi1296_,
                         also emits the ready-to-use wl_tiled_rg_desc_t)
+  --code 1944  (Z=81) -> core/wl_wifi_1944_lanes.h  (prefix wl_wifi1944_,
+                        same descriptor emission; 6 groups/layer)
 
 Everything goes through the shared tiled-LDPC descriptor model
 (tools/ldpc_tiled_desc.py):
@@ -38,6 +40,10 @@ CODES = {
         z=54, src="wifi_ldpc_1296_r12.h", sym="wifi_ldpc_base_1296",
         out="wl_wifi_1296_lanes.h", prefix="wl_wifi1296_",
         guard="WL_WIFI_1296_LANES_H", desc=True),
+    "1944": dict(
+        z=81, src="wifi_ldpc_1944_r12.h", sym="wifi_ldpc_base_1944",
+        out="wl_wifi_1944_lanes.h", prefix="wl_wifi1944_",
+        guard="WL_WIFI_1944_LANES_H", desc=True),
 }
 
 MB = 12

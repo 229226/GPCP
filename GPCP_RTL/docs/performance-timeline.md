@@ -2267,3 +2267,74 @@ RTL 未改，主指标更新为 **51,621 拍 / 552.74 MHz / 93.39 µs**（fmax �
 **边界**：Z=54 的 48 组、4 chunk 转置 msg、tiles=6 尾组全部只靠数据表生效，
 调度器/内核链零改动；BG1（deg 19/20）仍需新内核链，是矩阵里唯一硬骨头；
 WiFi N1944（Z=81）有基图表即可复用同一路径。
+
+## 续 24：WiFi N1944（Z=81）第三描述表 + WiFi 11be 整链接入（tiled 解码）+ 伴随式位打包
+
+**I1 WiFi N1944_R12（Z=81）第三张描述表实例**
+- `tools/models/wifi_ldpc.py` 加 `BASE_1944`（12×24、Z=81、**86 个非零块**、
+  deg `[7,7,7,7,7,7,8,7,7,7,7,8]`；与 YairMZ/LDPC `N1944_R12.qc` 及
+  IEEE 802.11n z=81 base matrix 一致）；selftest（GF(2) 编码+伴随式）PASS；
+  `dump-h` 生成 `gen/wifi_ldpc_1944_r12.h`。**`dump-h` 同时为三种码长发出
+  每层紧凑边表**（`*_deg/*_col/*_sh`，deg≤8），供伴随式快路径使用。
+- `gen_wifi_lanes.py --code 1944` → `core/wl_wifi_1944_lanes.h`：**72 组**
+  （每层 6 组：16×5+1 行，尾组 1 tile）、msg 转置 96 行/层（**8,256 字**）、
+  头内直接给出 `wl_wifi1944_desc`。648/1296 表生成输出逐字节不变。
+- 新门禁 `run-wlbench-wifi-ldpc-1944`（bench 零专用驱动代码：直接 include
+  生成的描述符头；金标准 = 通用 golden）：PASS，`n=1944`、`stub_err=0`、
+  max_iter 1/2/3 `post_diffs=0 cw_diffs=0 it=1/2/3`、magic 0x600D。
+  WiFi R1/2 三码长（648/1296/1944）到此收满。
+
+**I2 WiFi 11be 整链 + tiled LDPC 解码（第二制式端到端）**
+- `bench/wlbench_wifi_11be.c`：复用 proto 场景的 `stages/wifi_stages.inc`
+  （编译加 `PROTO_CPU_ONLY`：只走 CPU 阶段、不依赖共享架构描述符环）：
+  7 符号 256 点 OFDM（STF+LTF×2+EHT-SIG+DATA×3）→ dmrs →
+  ofdm_demodulate（radix-2 CPU FFT）→ estimate → equalise → demap →
+  Viterbi（K=7 BCC）→ LDPC。
+- 解码 A/B 同 LLR 对比：A) CPU 标量（`wifi_stages.inc` 的 flooding
+  min-sum，10 迭代早停）；B) tiled（`wl_wifi_decode_cgra_tiled`，N648
+  描述表实例 + 通用行组调度器 + LTE 大层 DEG8 五核链）。激励 =
+  `proto/compile.py`+`emit.py` 生成的 `build/proto/wifi_11be/stimulus.bin`
+  （`--load ...@0x80400000`）。
+- 门禁 `run-wlbench-wifi-11be` PASS：SIG `sig_ok=1`；CPU `data_ok=1
+  iters=1 syn=0`；tiled `syndrome_ok=1 iters=1 data_diffs=0 cw_diffs=0`；
+  magic 0x600D、`stub_err=0`。
+- 拍数（rdcycle，同一二进制）：
+
+| 段 | 拍数 |
+|---|---:|
+| dmrs..demap（FFT/估计/均衡/解调，CPU） | 593,763 |
+| SIG Viterbi（K=7 BCC，CPU） | 281,606 |
+| CPU 标量 LDPC（10 迭代早停，实际 1 迭代） | 404,238 |
+| **tiled LDPC（N648 描述表实例，1 迭代）** | **56,633** |
+| tiled 一次性预热 preheat | 1,913 |
+| 整链（CPU LDPC） | 1,279,607 |
+| 整链（tiled LDPC，不含预热） | **932,002（1.37×）** |
+
+  LDPC 解码段 404,238 → 56,633 = **7.14×**；整链 1.37×（剩余大头全是 CPU
+  阶段：FFT+解调 594k、Viterbi 282k、CPU LDPC 404k）。
+
+**伴随式检查位打包（链测中发现的隐藏成本）**
+- 发现：**收敛时（伴随式全通过）旧逐行扫描实现要 53,030 拍**（12 层 ×
+  27 行 × deg 的逐位异或 2,365 次，~22 拍/边），比一轮 tiled 译码（~51k）
+  还贵——链测里 tiled LDPC 107,794 有一半是这个检查；非收敛时首行失败就
+  返回（~0.6k），所以迭代基准看不出来。
+- 改法（`wl_wifi_ldpc.c`，纯软件）：
+  1. 快失败预检：层 0 前 2 行按紧凑边表（`wifi_ldpc_base_deg/col/sh`）
+     逐行异或，未收敛硬判决 ~0.2k 即返回；
+  2. 位打包全检：每列块 27 位打进 uint32（展开 27 次 lbu/slli/or），每层
+     27 个校验位一次算完——各边移位块循环右移后异或（87 次 rot-xor 替代
+     2,365 次逐字节异或）。
+- 效果：全通过 53,030 → **~5k 拍**；链测 tiled LDPC 107,794 → 56,633
+  （-47.5%）；WiFi 迭代基准稳态边际 40,631 → 40,356 拍/迭代（8 迭代
+  337,856 → 339,667，+0.5% 在代码布局噪声内，单迭代 51,395→51,452）。
+- 宿主对拍：合法码字 + 648 单/双位翻转 + 2 万组随机稀疏 cw，新旧实现
+  逐例一致（`tmp/syn_check*.c`）。
+- 备注（后续可做）：LTE 的 `wl_ldpc_syndrome_ok` 同构，收敛早停时也会
+  有同样成本（LTE 主指标 max_iter=1 不触达）；下一轮可按同法优化。
+
+**回归**
+- `run-wlbench-wifi-ldpc`（12 层 + 1/2/3 迭代 0 diff）PASS
+- `run-wlbench-wifi-ldpc-1296` PASS、`run-wlbench-wifi-ldpc-1944` PASS
+- `run-wlbench-wifi-ldpc-iter` PASS（见上）
+- `run-wlbench-ldpc-layers` PASS（42/42 + 1/2/1）
+- RTL 未改，主指标沿用 **51,621 拍 / 552.74 MHz / 93.39 µs**。

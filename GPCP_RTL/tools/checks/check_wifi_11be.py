@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""Check WiFi 11be (802.11be EHT SU 20MHz, MCS0) chain + tiled LDPC decode dump.
+
+Result layout (32-bit words at 0x80070000, dump packs 64-bit words low/high):
+  [0]  sig_ok       [1] data_ok_cpu   [2] data_ok_hw
+  [3]  data_diffs   [4] cw_diffs
+  [5]  it_ref       [6] it_hw
+  [7]  syn_ref      [8] syn_hw
+  [9]  t_chain      [10] t_vit   [11] t_cpu_ldpc   [12] t_hw_ldpc   [13] t_pre
+  [14] stub_err     [15] 0x600D
+"""
+import sys
+
+
+def parse_dump(path):
+    words = []
+    exit_code = None
+    timeout = None
+    with open(path, "r", encoding="utf-8") as f:
+        for line in f:
+            parts = line.split()
+            if not parts:
+                continue
+            if parts[0] == "word":
+                words.append(int(parts[2], 16))
+            elif parts[0] == "exit_code":
+                exit_code = int(parts[1], 16)
+            elif parts[0] == "timeout":
+                timeout = int(parts[1])
+    res = []
+    for w in words:
+        res.append(w & 0xFFFFFFFF)
+        res.append((w >> 32) & 0xFFFFFFFF)
+    return res, exit_code, timeout
+
+
+def main() -> int:
+    if len(sys.argv) < 2:
+        print("usage: check_wifi_11be.py <dump>", file=sys.stderr)
+        return 2
+    res, exit_code, timeout = parse_dump(sys.argv[1])
+    fail = 0
+    if timeout != 0:
+        print(f"FAIL: timeout={timeout}")
+        fail += 1
+    if exit_code != 0x600D:
+        print(f"FAIL: exit_code={exit_code}")
+        fail += 1
+    if len(res) < 16:
+        print(f"FAIL: dump 字数不足 ({len(res)})")
+        return 1
+    (sig_ok, data_ok_cpu, data_ok_hw, data_diffs, cw_diffs,
+     it_ref, it_hw, syn_ref, syn_hw, t_chain, t_vit, t_cpu_ldpc, t_hw_ldpc,
+     t_pre, stub_err, magic) = res[:16]
+
+    print("WiFi 11be EHT SU 20MHz (MCS0) 整链 + tiled LDPC 解码：")
+    print(f"  SIG Viterbi: sig_ok={sig_ok}")
+    print(f"  CPU 参考 LDPC: data_ok={data_ok_cpu} iters={it_ref} syn={syn_ref}")
+    print(f"  tiled 解码: syndrome_ok={data_ok_hw} iters={it_hw} "
+          f"data_diffs={data_diffs} cw_diffs={cw_diffs}")
+    print(f"  magic=0x{magic:x} stub_err={stub_err}")
+    print("  拍数（rdcycle）：")
+    print(f"    dmrs..demap（FFT/估计/均衡/解调）: {t_chain}")
+    print(f"    Viterbi（K=7 BCC）               : {t_vit}")
+    print(f"    CPU 标量 LDPC（10 迭代早停）      : {t_cpu_ldpc}")
+    print(f"    tiled LDPC（N648 描述表实例）     : {t_hw_ldpc}")
+    print(f"    tiled 一次性预热 preheat          : {t_pre}")
+    t_ref = t_chain + t_vit + t_cpu_ldpc
+    t_hw = t_chain + t_vit + t_hw_ldpc
+    print(f"    整链（CPU LDPC）                  : {t_ref}")
+    print(f"    整链（tiled LDPC，不含预热）       : {t_hw}")
+    if t_hw_ldpc:
+        print(f"    LDPC 解码加速比 CPU/tiled         : "
+              f"{t_cpu_ldpc / t_hw_ldpc:.2f}x")
+    if t_hw:
+        print(f"    整链加速比 CPU/tiled               : {t_ref / t_hw:.2f}x")
+
+    def need(cond, msg):
+        nonlocal fail
+        if not cond:
+            print(f"FAIL: {msg}")
+            fail += 1
+
+    need(magic == 0x600D, f"magic=0x{magic:x} (expect 0x600d)")
+    need(stub_err == 0, f"stub_err={stub_err}")
+    need(sig_ok == 1, f"SIG sig_ok={sig_ok}")
+    need(data_ok_cpu == 1, f"CPU data_ok={data_ok_cpu}")
+    need(data_ok_hw == 1, f"tiled syndrome_ok={data_ok_hw}")
+    need(syn_ref == 0, f"CPU syn={syn_ref}")
+    need(syn_hw == 1, f"tiled wl_wifi_syndrome_ok={syn_hw}")
+    need(data_diffs == 0, f"data_diffs={data_diffs} (324 bits)")
+    need(cw_diffs == 0, f"cw_diffs={cw_diffs} (648 bits)")
+    need(it_hw >= 1, f"tiled iters={it_hw}")
+    print("[PASS]" if fail == 0 else "[FAIL]")
+    return 0 if fail == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
