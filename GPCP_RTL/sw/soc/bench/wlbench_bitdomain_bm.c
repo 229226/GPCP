@@ -21,8 +21,10 @@
 #include "wl_phy.h"
 #include "wl_bitops.h"
 #include "wl_ldpc.h"
+#ifndef WL_CPU_ONLY
 #include "cgracc_target.h"
 #include "gpcp_cgra.h"
+#endif
 
 #define RESULT_BASE 0x81E00000u
 #define EXIT_ADDR   0x40010000u
@@ -34,7 +36,9 @@
 #define N_TX     4000
 #define N_SYM    2000
 
+#ifndef WL_CPU_ONLY
 extern uint32_t cgracc_stub_err;
+#endif
 
 void *memcpy(void *dst, const void *src, size_t n)
 {
@@ -119,7 +123,11 @@ int main(void)
     t1 = rdcycle_(); res[6] = t1 - t0;
 
     res[7] = res[0] + res[1] + res[2] + res[3] + res[4] + res[5] + res[6];
+#ifndef WL_CPU_ONLY
     res[8] = cgracc_stub_err;
+#else
+    res[8] = 0;
+#endif
     res[9] = EXIT_MAGIC;
 
     __asm__ __volatile__("fence iorw, iorw" ::: "memory");

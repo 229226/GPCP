@@ -1576,6 +1576,21 @@ run-wlbench-bitdomain:
 	python3 $(ROOT)/tools/checks/parse_bitdomain.py \
 	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_bitdomain_dump.txt
 
+# ---- 位域子系统 E2 CPU-only 对照 ----
+.PHONY: run-wlbench-bitdomain-cpu
+run-wlbench-bitdomain-cpu:
+	env -u LD_LIBRARY_PATH $(MAKE) all CGRA_TILED=1 OBJ=$(WCC_TILED_OBJ)
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_bitdomain_cpu WCC_TILED=0 WL_BSS_CLEAR=0 \
+	    wlbench_bitdomain_cpu_bm
+	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	    --load $(ROOT)/build/sw_bitdomain_cpu/wlbench_bitdomain_cpu_bm.bin@0x80000000 \
+	    --results 0x81E00000 --nwords 8 \
+	    --max-cycles 30000000 \
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_bitdomain_cpu_dump.txt
+	python3 $(ROOT)/tools/checks/parse_bitdomain.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_bitdomain_cpu_dump.txt
+
 # ---- smoke-ops：通信算法 smoke（PSS/SSS）----------------------------------
 # 只保留通信算法门（run-sync=PSS 相关、run-sss=SSS 相关）。非通信基础门
 # （run-overhead / run-ring / run-dma / run-irq / run-cgracc-dot）归

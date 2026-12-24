@@ -349,6 +349,10 @@
         {
           "name": "run-wlbench-bitdomain",
           "runtime_budget_s": 180
+        },
+        {
+          "name": "run-wlbench-bitdomain-cpu",
+          "runtime_budget_s": 180
         }
       ],
       "gate": true
@@ -716,6 +720,7 @@
     "run-new-kernels": "known_red (README: stale gen vs new ISA; not daily)",
     "run-wlbench-ldpc-iter-nosign": "ablation (CPU hard-decision control; slower, keep signpack)",
     "run-wlbench-cgra-cpufft-profile": "ablation (FFT8 CPU vs CGRA, same Q12 algorithm)",
-    "run-wlbench-bitdomain": "active (P1.3 bit-domain E2)"
+    "run-wlbench-bitdomain": "active (P1.3 bit-domain E2)",
+    "run-wlbench-bitdomain-cpu": "active (P1.3 bit-domain E2 CPU baseline)"
   }
 }

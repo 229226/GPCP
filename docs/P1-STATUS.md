@@ -13,7 +13,7 @@
 | P1.1-L1 | msg 16-bit 压缩设计与原型 | ⬜ | — | 预计 -25k，风险高 |
 | P1.1-L3 | 层内 host 优化 | ⬜ | — | 预计 -3~5k |
 | P1.2 | C1 生成器最小闭环（3 核 ≥0.8× 手写） | 🟡 原型 PASS | `tools/gen_slice_kernel.py` / `tools/check_c1_generator.py` / `docs/P1.2-C1-GENERATOR.md` / `docs/reports/P1.2-c1-generator.log` | 4 核：scrllr16 246（1.07× 手写）、QPSK 28、16QAM 64、64QAM 174（均 1.00×）；待接入产品构建与 E0 对拍 |
-| P1.3 | 位域子系统 E2 + 标准向量 | 🟡 E2 基线完成 | `docs/P1.3-BITDOMAIN.md` / `docs/reports/P1.3-bitdomain.log` / `run-wlbench-bitdomain` | 7 段合计 596,115 拍，PASS；demap 357k + LLR 解扰 114k 占 79%，为 P3 位域小批排序 |
+| P1.3 | 位域子系统 E2 + 标准向量 | 🟡 E2 A/B 完成 | `docs/P1.3-BITDOMAIN.md` / `docs/reports/P1.3-bitdomain{,-ab}.md` / `run-wlbench-bitdomain{,-cpu}` | **1.81×**（596,115 vs 1,077,396）；CRC 4.31×、QAM map 3.88×、demap 1.89×；LDPC encode/RM/加扰/LLR 解扰仍 1.00× → P3 清单 |
 | P1.4 | 多制式/可编程性后续 | ⬜ | — | P2 后 |
 
 ## 当前阻塞

@@ -184,6 +184,7 @@
 | `run-ring` | 180 | active |
 | `run-rxchain` | 180 | active |
 | `run-wlbench-bitdomain` | 180 | active (P1.3 bit-domain E2) |
+| `run-wlbench-bitdomain-cpu` | 180 | active (P1.3 bit-domain E2 CPU baseline) |
 | `run-tiled-dma` | 180 | active |
 | `run-tiled-e2e` | 180 | active |
 | `soc-run-dma` | 180 | active |

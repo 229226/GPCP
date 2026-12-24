@@ -1535,6 +1535,25 @@ $(BD_BIN): $(BD_ELF)
 .PHONY: wlbench_bitdomain_bm
 wlbench_bitdomain_bm: $(BD_BIN)
 
+# 位域 E2 CPU-only 版本（同负载，不链 CGRA 桩）
+BD_CPU_OBJ := $(BUILD)/wlbench_bitdomain_cpu_bm.o
+BD_CPU_ELF := $(BUILD)/wlbench_bitdomain_cpu_bm.elf
+BD_CPU_BIN := $(BUILD)/wlbench_bitdomain_cpu_bm.bin
+
+$(BD_CPU_OBJ): $(BENCH)/wlbench_bitdomain_bm.c $(WCC_FLAGS_STAMP) | $(BUILD)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CPU_CFLAGS) -DWL_CPU_ONLY=1 -c $< -o $@
+
+$(BD_CPU_ELF): start.S link_wlbench.ld $(BD_CPU_OBJ) $(WCC_CPU_OBJS)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CPU_CFLAGS) $(LDFLAGS_WB) start.S \
+	    $(BD_CPU_OBJ) $(WCC_CPU_OBJS) -o $@
+
+$(BD_CPU_BIN): $(BD_CPU_ELF)
+	env -u LD_LIBRARY_PATH $(OBJCOPY) -O binary $< $@
+	@ls -l $@
+
+.PHONY: wlbench_bitdomain_cpu_bm
+wlbench_bitdomain_cpu_bm: $(BD_CPU_BIN)
+
 # ---- LDPC CPU-only 性能基准（与 tiled CGRA 版同负载，用于同平台加速比）----
 LDPC_CPU_OBJ := $(BUILD)/wlbench_ldpc_cpu.o
 LDPC_CPU_ELF := $(BUILD)/wlbench_ldpc_cpu.elf
