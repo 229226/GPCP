@@ -9,6 +9,8 @@
 > `GPCP_RTL/docs/rework-session-log.md`（重构与发现复盘）。
 >
 > 归档区：`archive/2026-12-24-stale/README.md`（旧文档/脚本/诊断已移出活跃路径；不要引用归档内容作当前结论）。
+>
+> **文档索引（先看这份）**：`docs/INDEX.md`；当前指标以 `docs/TRUTH.md` 为准。
 
 ## 0. 一句话总纲
 **用 benchmark 探索体系结构优劣；SoC 用自己的测试集保证基本功能正确；`wlbench_cgra` 变体的编译产物正确性由 VP 功能对账保证；性能结论只从 RTL 同二进制 A/B + PPA 出，VP 只做趋势与参数扫描。**

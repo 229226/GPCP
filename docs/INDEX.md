@@ -1,0 +1,57 @@
+# GPCP 文档索引（2026-12-25）
+
+> 项目文档已经很多，这个索引只回答一个问题：**要查某类信息，先看哪一份。**
+
+## 1. 计划与进度
+
+| 想了解 | 文件 |
+|---|---|
+| 开发路线（v3.1 骨架 + v3.3 执行状态） | `docs/development-plan-2027.md` |
+| P0 验收合同 / 进度 / 证据索引 | `docs/P0-PLAN.md` / `docs/P0-STATUS.md` / `docs/P0-ACCEPTANCE.md` |
+| P1 阶段总结（目标 vs 实际） | `docs/P1-FINAL-REPORT.md` |
+| P1 任务看板 / 验收包 | `docs/P1-STATUS.md` / `docs/P1-ACCEPTANCE.md` |
+| P2 任务看板 / FFT 预研 / 微优化结论 / P2.1 设计 | `docs/P2-STATUS.md` / `docs/P2-FFT-PRECHECK.md` / `docs/P2.0-FFT-GLUE.md` / `docs/P2.1-DESIGN.md` |
+
+## 2. 指标与真相
+
+| 想了解 | 文件 |
+|---|---|
+| **所有主指标的唯一真相源** | `docs/TRUTH.md` |
+| 算子覆盖账本（NR/WiFi/LTE） | `docs/COVERAGE-LEDGER.md` / `docs/coverage_ledger.json` |
+| 评估阶梯（E0–E4 标签） | `docs/BENCH-LADDER.md` / `docs/bench_ladder.yaml` |
+| 三轨成熟度 | `docs/THREE-TRACK.md`（P0 快照）/ `docs/THREE-TRACK-P1.md`（P1 更新） |
+| 覆盖矩阵 | `GPCP_RTL/docs/generality-matrix.md` / `docs/COVERAGE-MATRIX-P1.md` |
+
+## 3. 架构与契约
+
+| 想了解 | 文件 |
+|---|---|
+| tiled 架构契约（几何/ISA/微任务/描述符） | `docs/contracts/arch.yaml` / `docs/contracts/README.md` |
+| 主机 ↔ 内核 ABI | `docs/contracts/abi.md` |
+| benchmark/结果字契约 | `docs/contracts/bench.md` |
+| 编译器（cgracc）契约与 blocker | `docs/contracts/compiler.md` |
+| 设计/验证细节 | `GPCP_RTL/docs/`（soc-ldpc-cgra-sink.md、tiled 相关） |
+
+## 4. 关键结果（2026-12-25）
+
+| 指标 | 当前值 | 证据 |
+|---|---:|---|
+| 严格同二进制 A/B（tiled CGRA vs CPU） | **2.959×**（1,102,257 vs 3,261,592） | `docs/P1.0c-SAMEBIN-AB.md` |
+| 位域子系统 E2 | **1.85×**（563,888 vs 1,043,082） | `docs/P1.3-BITDOMAIN.md` |
+| LDPC 编码标准向量 | **8/8**（BG1/BG2 × Zc20/64） | `docs/reports/P1.3-ldpc-stdvectors.log` |
+| FFT 族 [2]+[9] | 347,069 拍（P2.0 后） | `docs/P2.0-FFT-GLUE.md` |
+| LDPC 稳态 | 82,868 拍/iter（目标 ≤60k） | `docs/P1.1-LDPC-BACKLOG.md` |
+| PPA | 217,940 cells / 331,033 µm² / 552.74 MHz | `docs/TRUTH.md` |
+
+## 5. 验收命令
+
+```bash
+bash tools/p0_accept.sh        # P0 7/7
+bash tools/p1_accept.sh        # P1 8/8
+```
+
+## 6. 历史与归档
+
+- `archive/2026-12-24-stale/`：过期文档/脚本/旧日志（100 条，只移动不删除，含恢复说明）。
+- `GPCP_RTL/docs/performance-timeline.md`：性能演进时间线（历史，当前主指标用 TRUTH）。
+- `docs/reports/`：所有门禁/实验日志。
