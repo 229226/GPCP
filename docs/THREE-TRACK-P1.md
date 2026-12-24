@@ -7,9 +7,9 @@
 
 | 轨道 | P0.6 快照 | 当前 | 关键证据 |
 |---|---|---|---|
-| H（RTL） | H2 子系统 | **H2** | E0 7/7 PASS（318.1s）；整链 smoke 1,100,998 拍；LDPC 42/42 层 PASS |
+| H（RTL） | H2 子系统 | **H2** | E0 7/7 PASS（389.9s --full）；整链 smoke 1,100,998~1,102,257 拍；LDPC 42/42 层 PASS；严格同二进制 A/B 2.959× |
 | C（编译器） | C0 手写切片核 | **C1 模板生成器** | `tools/gen_slice_kernel.py` + 4 个核（scrllr16/QPSK/16QAM/64QAM）已接入产品构建；`tiled-ops` PASS；cycles ≥1.00× 手写 |
-| B（Benchmark） | B1–B2（B2 部分） | **B2 子系统** | 位域 E2 1.85×（563,888 vs 1,043,082）；E1 37 个微基准；E2 目标 26 个 |
+| B（Benchmark） | B1–B2（B2 部分） | **B2 子系统** | 位域 E2 1.85×；**同二进制 A/B 2.959×（P1.0c）**；LDPC 编码 8/8 标准向量；E1 38 / E2 26 个目标 |
 
 **差距**：H2 − C1 = **1 级**，满足“三轨最多领先一级”。
 
@@ -19,9 +19,15 @@
 - B2：`docs/P1.3-BITDOMAIN.md`、`docs/reports/P1.3-bitdomain-ab.md`、`run-wlbench-bitdomain{,-cpu}`
 - H2：`docs/reports/E0-summary.md`（7/7 PASS）、`docs/TRUTH.md`（P-10 1,100,998）
 
-## 3. P1 下一步
+## 3. P1 收尾状态（2026-12-25 03:00）
 
-1. P1.0a 补 LDPC6 CPU 回退（当前只有 FFT8）；
-2. P1.1 L1 msg 压缩（gather+scatter 61.5%，是 LDPC ≤60k 的唯一路径）；
-3. P1.0c strict same-binary（路径 A）留到 P1 末；
-4. P2 预研见 `docs/P2-FFT-PRECHECK.md`（FFT 胶水占 76%，150k 目标需重估）。
+1. **P1.0c strict same-binary 已达成**：同 ELF，CGRA 1,102,257 vs CPU 3,261,592 = **2.959×**；
+   309 结果字指纹一致（`docs/P1.0c-SAMEBIN-AB.md`）。
+2. **P1.3 标准向量**：LDPC 编码 BG1/BG2 × Zc=20/64，CVA6+CGRA 8/8 逐位一致
+   （`docs/reports/P1.3-ldpc-stdvectors.log`）。
+3. **P2.0 FFT 微优化**：倒数表 −6.7k（−0.60%，逐位一致）；maxabs 合并 / O3 /
+   `-finline-functions` 均负收益（`docs/P2.0-FFT-GLUE.md`）。
+4. **未完成**：P1.1 L1 msg 压缩（唯一达标路径，设计见 `docs/P1.1-LDPC-BACKLOG.md` §6）；
+   P1.1 目标 ≤60k 未达（当前 82,868）。
+5. P2 正式启动条件：FFT 结构改动（4 符号批 / 整数输入路径），预期收益见
+   `docs/P2-FFT-PRECHECK.md`。
