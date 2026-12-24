@@ -1,0 +1,15 @@
+# run-soc-suite 复跑（2026-12-25 04:20，共享架构当前树）
+PASS relu8 2935ms rc=0
+FAIL sum16 3182ms rc=1
+FAIL bitop 5419ms rc=1
+FAIL clamp8 5270ms rc=1
+FAIL maxmin8 5014ms rc=1
+PASS div4 4875ms rc=0
+PASS loop_scale8 3056ms rc=0
+FAIL dot256 23589ms rc=1
+PASS multi 3883ms rc=0
+FAIL matvec4 5067ms rc=1
+FAIL crc24b_rep 25301ms rc=1
+total: 115.384s
+RESULT: FAIL
+# 注：完整 14 case 列表见 suite/runner.sh；本文件保留可见尾部（tail -15）。
