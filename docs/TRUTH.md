@@ -1,6 +1,6 @@
 # GPCP 真相表（TRUTH）
 
-> 更新时间：2026-12-25 01:00
+> 更新时间：2026-12-25 05:30
 > **本文件是主指标的唯一真相源**。`README.md §7.0`、`GPCP_RTL/docs/master-roadmap.md`、`GPCP_RTL/docs/performance-timeline.md` 与本文件冲突时，一律以本文件为准；旧数字必须标 `stale`。
 >
 > 状态定义：`active` = 可直接引用；`candidate` = 已测量但还需 strict same-binary/A-B 定稿；`derived` = 由其他记录计算得出；`pending` = 待补；`stale` = 旧口径，不得引用。
