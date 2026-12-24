@@ -637,7 +637,7 @@ P0.1 的 V1c 基线（`docs/COVERAGE-LEDGER.md`）推翻了 v3 的三条隐含�
 
 | 轨道 | v3.1 起点 | 当前 | 证据 |
 |---|---|---|---|
-| H | H2 | **H2**（保持） | E0 7/7 PASS（318.1 s）；整链 smoke 1,100,998 拍；LDPC 42/42 层 |
+| H | H2 | **H2**（保持） | E0 7/7 PASS（320.3 s）；整链 smoke 1,100,998 拍；LDPC 42/42 层 |
 | C | C0 | **C1（4 核）** | `tools/gen_slice_kernel.py`；scrllr16 + QPSK/16QAM/64QAM 已接入产品构建；`tiled-ops` PASS；cycles ≥1.00× 手写 |
 | B | B1–B2 | **B2** | 位域 E2 **1.85×**（563,888 vs 1,043,082）；E1 37 个微基准 |
 

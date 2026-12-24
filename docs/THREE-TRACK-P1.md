@@ -7,7 +7,7 @@
 
 | 轨道 | P0.6 快照 | 当前 | 关键证据 |
 |---|---|---|---|
-| H（RTL） | H2 子系统 | **H2** | E0 7/7 PASS（314.5s --full）；整链 smoke 1,100,998~1,102,257 拍；LDPC 42/42 层 PASS；严格同二进制 A/B 2.959× |
+| H（RTL） | H2 子系统 | **H2** | E0 7/7 PASS（320.3s --full）；整链 smoke 1,100,998~1,102,257 拍；LDPC 42/42 层 PASS；严格同二进制 A/B 2.959× |
 | C（编译器） | C0 手写切片核 | **C1 模板生成器** | `tools/gen_slice_kernel.py` + 4 个核（scrllr16/QPSK/16QAM/64QAM）已接入产品构建；`tiled-ops` PASS；cycles ≥1.00× 手写 |
 | B（Benchmark） | B1–B2（B2 部分） | **B2 子系统** | 位域 E2 1.85×；**同二进制 A/B 2.959×（P1.0c）**；LDPC 编码 8/8 标准向量；E1 38 / E2 26 个目标 |
 

@@ -67,7 +67,7 @@
 
 | 轨道 | 级别 | 证据 |
 |---|---|---|
-| H（RTL） | H2 | E0 7/7 PASS（314.5 s）；tiled smoke 1,102,257；ldpc-layers 42/42；samebin 2.959× |
+| H（RTL） | H2 | E0 7/7 PASS（320.3 s）；tiled smoke 1,102,257；ldpc-layers 42/42；samebin 2.959× |
 | C（编译器） | C1 | 4 生成核接入产品；`check_c1_generator.py` PASS |
 | B（benchmark） | B2 | 位域 E2 1.85×；同二进制 A/B；编码 8/8 标准向量；E1 38 / E2 26 目标 |
 
