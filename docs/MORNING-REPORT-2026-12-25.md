@@ -121,3 +121,15 @@ ba67a39 docs: update morning report commit list
 ### 7.4 最新提交
 
 见 `git log --oneline -8`；工作区干净，master 为唯一开发分支。
+
+### 7.5 重 emit 后全量回归（05:15–05:25）
+
+| 门禁 | 结果 |
+|---|---|
+| `run-wlbench-tiled-ops` | **PASS**（FFT8/FIR8/Viterbi/QAM/复乘逐字） |
+| `run-wlbench-ldpc-layers` | **PASS 42/42 + 1/2/1 迭代 0 diff** |
+| `run-wlbench-cgra-tiled-smoke` | **PASS**（1,102,257 拍，296/296） |
+| `run-wlbench-ldpc-iter` | **PASS**（稳态 82,803/82,890 拍/iter） |
+| `run-wlbench-wifi-ldpc` | **PASS**（12 层 0 diff） |
+
+日志：`docs/reports/regression-2026-12-25-0515.log`。

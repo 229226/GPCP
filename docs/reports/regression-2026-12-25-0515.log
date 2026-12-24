@@ -1,0 +1,38 @@
+# 2026-12-25 05:15 重 emit 后回归（master）
+
+===== run-wlbench-tiled-ops =====
+rc=0
+  wl_tslice_ldpcbig_spad 链桩：8 核 462 拍（首行 0）
+PASS: 调用序列满足硬件契约（31 个内核）
+stub_err=0 stub_sat=0 cycles=770887
+[PASS] tiled 算子块核：FFT8 256/256 + 锚点、FIR8 128/128、Viterbi ACS 24 步 × 64 状态、QAM 映射 96 电平、复乘 32 字逐字一致
+===== run-wlbench-ldpc-layers =====
+rc=0
+单层差分: 42/42 层一致（失败 0 层），stub_err=0
+  PASS: 42 层单层 post/msg 与 host 金版逐字一致
+解码 case0（1 iter）: post_diffs=0 cw_diffs=0 it_hw=1 it_gold=1 neg_hw=2082 neg_gold=2082 -> PASS
+解码 case1（2 iter）: post_diffs=0 cw_diffs=0 it_hw=2 it_gold=2 neg_hw=2070 neg_gold=2070 -> PASS
+解码 case2（1 iter 再跑）: post_diffs=0 cw_diffs=0 it_hw=1 it_gold=1 neg_hw=2082 neg_gold=2082 -> PASS
+[PASS]
+===== run-wlbench-cgra-tiled-smoke =====
+rc=0
+解码 case2（1 iter 再跑）: post_diffs=0 cw_diffs=0 it_hw=1 it_gold=1 neg_hw=2082 neg_gold=2082 -> PASS
+[PASS]
+  wl_tslice_ldpcbig_spad 链桩：8 核 462 拍（首行 0）
+PASS: 调用序列满足硬件契约（31 个内核）
+  cycles=1102257  minstret=585101  CPI=1.88
+wlbench_cgra chain smoke (B0@1): PASS
+每拍平均发射                    : 16.0 / 16 PE
+平均每次阵列运行                : 137.0 拍
+===== run-wlbench-ldpc-iter =====
+rc=0
+  wl_tslice_ldpcbig_spad 链桩：8 核 462 拍（首行 0）
+PASS: 调用序列满足硬件契约（31 个内核）
+  max_iter   rdcycle   array_busy   实际迭代   边际拍/迭代
+  第 2 次迭代 101399 拍（切换 msg 搬运算起），其后稳态边际 82803/82890 拍/迭代
+  其中阵列 40197 拍/迭代，其余 42692 拍/迭代 = msg gather+scatter（AGU 吞吐）
+[PASS] LDPC 迭代扩展性：四点单调、stub_err=0、边际成本可分离
+===== run-wlbench-wifi-ldpc =====
+rc=0
+  整层差分: 12 层, 失败 0 层, stub_err=0
+[PASS]
