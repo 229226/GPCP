@@ -1,0 +1,42 @@
+# 技术债与已知红区（2026-12-25）
+
+> 本文件是"诚实账本"：所有已知失败、口径差异、未实现项集中在这里，避免散落在文档里被误读。
+> 任何对外报告引用前必须检查本表状态。
+
+## 1. 当前红区（RTL / 测试）
+
+| 项 | 现象 | 影响 | 处置 |
+|---|---|---|---|
+| **E4 `run-soc-suite`** | 2026-12-25 重跑 FAIL：至少 sum16/bitop/clamp8/maxmin8/dot256/matvec4/crc24b_rep 失败（115.4s） | 不能引用 2026-12-12 的 PASS | P4 前逐 case 修复或移出验收集；证据 `docs/reports/E4-soc-suite-2026-12-25.log` |
+| 共享架构旧门 `run-wlbench-cgra-smoke` | 超时 | 共享 4×4 对照冻结，不日常跑 | 保持 `gate=false`（E1 legacy） |
+| `run-wl-ldpc-cgra` / `run-wl-crc-probe` / `run-wl-crc-errata` | FAIL（2026-12-24 首跑） | 旧共享通道 | 同上，已归档失败日志 |
+| `run-new-kernels` | 已知 red（stale gen vs 新 ISA） | 共享阵列 | 不在 E0；P4 重新生成 |
+
+## 2. 口径差异（容易误引）
+
+| 项 | 差异 | 当前处理 |
+|---|---|---|
+| `target_tiled.yaml isa.op_bits` | 配置 5 vs RTL 实际 4 | 合同 `arch.yaml` 按 4；配置注释已标 |
+| `model.yaml max_run_cycles` | 2048 vs tiled IMEM 512 行 | 配置注释已标；单 run >512 需分段 |
+| V1c 3.20× vs P1.0c 2.959× | V1c 是 same-source proxy（CPU FFT 走 double） | **对外用 2.959× strict**；V1c 仅作 CPU 参考构建 |
+| `run-wlbench-ldpc-cpu` 4.07M | 含首次 build、非全链口径 | 不作 coverage 分母 |
+| E0 时间 | 314.5s（2026-12-25 全量）vs 318.1/389.9 历史 | 以最新 `docs/reports/E0-summary.md` 为准 |
+
+## 3. 未实现 / 技术债
+
+| 编号 | 项 | 现状 | 计划 |
+|---|---|---|---|
+| D1 | LDPC 稳态 ≤60k | 82,868 拍/iter；L1 msg 压缩是唯一路径，首次尝试因 IMEM base 耦合回退 | 0.5–1 天专项，见 `docs/P1.1-LDPC-BACKLOG.md` |
+| D2 | FFT 结构优化 | 微优化 −0.6% 已尽；方案 A/B 见 `docs/P2.1-DESIGN.md` | P2.1/P2.2 |
+| D3 | 3GPP/802.11be 官方外部向量 | 只有独立 Python 模型 8/8 | 引入官方文件 |
+| D4 | BG1 译码 / 多 PRB | 只有 BG2 Zc=80 1 PRB 的 tiled 译码 | P4 |
+| D5 | held-out 可编程性 | 0/9 位域函数可直接编译（存储模型/ABI blocker） | P1.4/P4 |
+| D6 | 功耗 / pJ/bit | 完全空白 | P5 前补功耗流程 |
+| D7 | `tmp/` 2GB 临时区 | 部分仍被 Makefile 引用 | 逐步清理，需先查引用 |
+| D8 | 共享架构 vs tiled 双份代码 | 维护成本高；shared 已冻结 | P5 前决定是否下线 |
+
+## 4. 维护规则
+
+1. 任何人修复表中的项，更新本文件与 `docs/TRUTH.md` 对应条目；
+2. 任何对外报告不得引用本表"红区/未实现"项作为已完成；
+3. 新增红区必须先登记再修复，不允许"静默转绿"。

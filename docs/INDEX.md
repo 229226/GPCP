@@ -21,6 +21,7 @@
 | 评估阶梯（E0–E4 标签） | `docs/BENCH-LADDER.md` / `docs/bench_ladder.yaml` |
 | 三轨成熟度 | `docs/THREE-TRACK.md`（P0 快照）/ `docs/THREE-TRACK-P1.md`（P1 更新） |
 | 覆盖矩阵 | `GPCP_RTL/docs/generality-matrix.md` / `docs/COVERAGE-MATRIX-P1.md` |
+| **技术债与已知红区** | `docs/TECH-DEBT.md` |
 
 ## 3. 架构与契约
 
