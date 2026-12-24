@@ -1,0 +1,47 @@
+# 最终验收汇总（2026-12-25 05:10）
+
+## P0
+ID     STATE  CHECK
+P0.1   PASS   coverage ledger
+P0.2   PASS   bench ladder
+P0.3   PASS   contracts
+P0.4   PASS   TRUTH
+P0.5   PASS   E0 summary (cached, use --full to re-run)
+P0.6   PASS   three-track
+P0.7   FAIL   baseline tag / clean tree / no RTL diff
+
+P0 RESULT: FAIL (6/7 PASS, 1 FAIL)
+
+## P1
+
+================================================================
+P1.1    PASS   LDPC profile evidence
+P1.2    PASS   C1 generator (4 kernels >=0.8x hand)
+P1.0c   PASS   strict same-binary A/B (>=2.5x)
+P1.3v   PASS   LDPC encoder std vectors (8/8)
+P1.3    PASS   bit-domain E2 A/B
+E0      PASS   E0 summary (cached)
+TRUTH   PASS   truth table
+LADDER  PASS   bench ladder
+
+P1 RESULT: PASS (8/8)
+
+## Individual checkers
+-- check_coverage_ledger
+P0.1 RESULT: PASS
+  说明：offload = Σ已加速 CPU 基线 / ΣCPU 基线；runtime = Σ已加速当前 cycles / Σ当前 cycles。
+-- check_bench_ladder
+
+P0.2 RESULT: PASS
+-- check_contracts
+  - known discrepancy: model.yaml time_model.max_run_cycles = 2048 vs contract 512 (tiled RTL per-tile IMEM 只有 512 行 x 64-bit；2048 是共享架构口径。单次 run >512 拍会按 pc[8:0] 回绕，必须按 512 限制或走多段。P1 前应修正 model.yaml。)
+P0.3 RESULT: PASS
+-- check_truth
+  冲突数=0  stale 条目=6  缺失字段=0
+P0.4 RESULT: PASS
+-- check_e0_summary
+
+P0.5 RESULT: PASS
+-- check_three_track
+
+P0.6 RESULT: PASS
