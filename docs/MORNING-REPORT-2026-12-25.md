@@ -69,7 +69,7 @@
 | P1.1 L1 msg 16-bit 压缩 | ❌ 未完成 | 5 内核改写 + emit 已做通，但改内核尺寸导致大层链 IMEM 入口偏移、层差分 0/42；已回退。设计见 `docs/P1.1-LDPC-BACKLOG.md` §6/§7，需 0.5–1 天专门排期 |
 | P1.1 目标 ≤60k/iter | ❌ 未达 | 当前 82,868；只有 L1 能达标 |
 | 3GPP/802.11be 官方外部向量 | ⬜ | 已有独立模型 8/8，仍缺官方文件 |
-| P2 结构级 FFT 优化 | ⬜ | P2.1/P2.2 待排期 |
+| P2 结构级 FFT 优化 | ❌ 两条路线均否决 | P2.2a/b 中间级下沉实测 +83.7k / +44.4k；见 `docs/P2-DECISION.md` |
 | E4 SoC 套件（共享架构） | ❌ 当前树 FAIL | 2026-12-25 重跑至少 6 个 case 失败；旧 PASS 已标 stale，见 `docs/TECH-DEBT.md` §1 |
 
 ## 5. 醒来后建议先做
@@ -77,7 +77,7 @@
 1. `bash tools/p0_accept.sh` 和 `bash tools/p1_accept.sh` 各跑一遍（一条命令看全貌）；
 2. 看 `docs/P1-ACCEPTANCE.md` §3「未完成清单」——没有美化；
 3. 决定 L1 msg 压缩是否投入（0.5–1 天，收益约 −23k 拍/iter，直接决定 P1 能否达标）；
-4. P2 从 `docs/P2.0-FFT-GLUE.md` 的结论出发，先做 TX 输入 Q12 直存（预计 −20~40k）。
+4. **先看 `docs/P2-DECISION.md` 并拍板**：继续攻 FFT（2–3 周，300–320k）还是 P2 以 347k 收口转 P3（推荐）。
 
 ## 6. 本次夜间提交（最新在前，完整见 `git log`）
 
@@ -91,3 +91,33 @@ ee967ef feat(p1.3): LDPC encoder standard vectors BG1/BG2 x Zc20/64 — 8/8 bit-
 df90505 feat(p1.0c): strict same-binary A/B — 2.952x (single ELF, runtime switch)
 ba67a39 docs: update morning report commit list
 ```
+
+
+## 7. 05:00 追加进展（第二轮夜间）
+
+### 7.1 新增验收工具
+
+- `tools/check_ldpc_kernel_map.py`：把 `wl_ldpc_cgra.c` 的 14 个硬编码内核行/周期常量
+  与 cgracc emit 布局自动比对；`p1_accept.sh` 已接入，**P1 RESULT: PASS 9/9**。
+- `tools/check_fft_gate.py` + `tools/p2_accept.sh`：解析 `[2]+[9]` 与 f[0..4]，
+  自动报告相对基线/目标的差距；当前 **347,069 / 280,000（差 67,069）**。
+
+### 7.2 P2.2 两轮下沉实验（均否决）
+
+| 方案 | 实现 | 结果 |
+|---|---|---|
+| P2.2a 逐 16 点 cmul16 | `WL_FFT_MID_ARR` | 整链 **1,184,000（+7.6%）**，f[2] 107k→189k |
+| P2.2b cmul16x8 单次搬运 | `WL_FFT_MID_ARR2`，新内核 129 行 | 整链 **1,144,678（+4.0%）**，功能布局未对齐 |
+
+结论：在"主机准备 → AGU → 阵列 → AGU → 主机 BFP"结构下，中间级下沉无正收益。
+详见 `docs/P2.0-FFT-GLUE.md` §2.6/§2.7 与 `docs/P2-DECISION.md`。
+
+### 7.3 P2 决策备忘
+
+`docs/P2-DECISION.md` 给出 A/B/C 三个选项与建议：
+- **B（推荐）**：P2 以 347k 收口、280k 降为 stretch，转 P3（EQ/demap + 位域，
+  已有 1.85× 子系统证据）。
+
+### 7.4 最新提交
+
+见 `git log --oneline -8`；工作区干净，master 为唯一开发分支。
