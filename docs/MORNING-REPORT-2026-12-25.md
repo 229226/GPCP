@@ -63,7 +63,7 @@
 - `docs/bench_ladder.yaml`：146 个目标 100% 分类，E0 11（gate 7 + 诊断 4）。
 - `docs/contracts/`：arch/abi/bench/compiler v0.1.0；2 条 known discrepancy 已在配置中注释。
 - `archive/2026-12-24-stale/`：100 条归档记录，只移动不删除。
-- E0 最新：**7/7 PASS，318.1 s < 600 s**。
+- E0 最新（`--full` 重跑）：**7/7 PASS，389.9 s < 600 s**（此前缓存摘要 318.1 s）。
 - P0 tag：`baseline-2026-12-24`（commit `200c514`）。
 
 ## 4. 提交记录（夜间新增）
