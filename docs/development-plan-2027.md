@@ -663,3 +663,34 @@ P0.1 的 V1c 基线（`docs/COVERAGE-LEDGER.md`）推翻了 v3 的三条隐含�
 - E2 实测：CRC 4.31×、QAM map 3.88×、demap 1.89×，但 LDPC encode/RM/加扰/LLR 解扰仍 1.00×。
 - 因此 P3 位域小批优先攻 **LLR 解扰（114k）与 rate matching（24.5k）**，不再优化已 4× 的 CRC。
 
+
+---
+
+## 10. v3.3 执行状态（2026-12-25 凌晨快照）
+
+> 本节只记录已发生的执行结果，不改变 v3.1 的阶段骨架。
+
+### 10.1 P1 出口（已达成）
+
+| 出口项 | 目标 | 实际 | 证据 |
+|---|---|---|---|
+| 三轨 | H2/C1/B2 | **H2/C1/B2** | `docs/THREE-TRACK-P1.md` |
+| strict same-binary A/B | 前置门 | **2.959×**（CGRA 1,102,257 vs CPU 3,261,592） | `docs/P1.0c-SAMEBIN-AB.md` |
+| C1 生成器 | ≥5 核 | 4 核（scrllr16/QPSK/16QAM/64QAM），≥1.00× 手写 | `docs/P1.2-C1-GENERATOR.md` |
+| 位域 E2 | A/B 表 | **1.85×**（563,888 vs 1,043,082） | `docs/P1.3-BITDOMAIN.md` |
+| 标准向量 | 至少 LDPC 编码 | **BG1/BG2 × Zc20/64，8/8 逐位一致** | `docs/reports/P1.3-ldpc-stdvectors.log` |
+| LDPC 稳态 | ≤60k/iter | ❌ 82,868（L1 未完成） | `docs/P1.1-LDPC-BACKLOG.md` |
+
+### 10.2 P2 预研（P2.0 已执行）
+
+- FFT 胶水微优化：倒数表 **−6,659 拍（−0.60%）**，逐位一致；
+- maxabs 合并、core `O3`、全局 `-finline-functions` 均为负收益；
+- 结论：P2 必须做结构改动（整数输入路径 / 4 符号批量 / 中间级下沉）；目标维持
+  `[2]+[9] ≤280k` 基线、`≤200k` 冲刺。详见 `docs/P2.0-FFT-GLUE.md`。
+
+### 10.3 下一步（按优先级）
+
+1. **P2.1** FFT 输入整数化（TX 映射后直接 Q12；预计 −20~40k）；
+2. **P1.1-L1** msg 压缩（需全 kernel base 重排，专门排期 0.5–1 天）；
+3. **P2.2** 中间级 BFP/旋转下沉（新 kernel + lane 表）；
+4. P1.4 / P3：BG1 译码、LTE Turbo 全链、EQ/demap 已有定点路径的覆盖率证据。
