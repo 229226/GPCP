@@ -10,6 +10,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+from ldpc_tiled_desc import pack  # noqa: E402
+
 SRC = ROOT / "core" / "wl_ldpc_cgra.c"
 OUT = ROOT / "core" / "wl_ldpc_lanes.h"
 
@@ -26,10 +29,6 @@ for m in pat.finditer(text[m0:m1]):
     assert len(cols) == deg and len(sh) == deg, (deg, cols, sh)
     layers.append((deg, lbase, cols + [0] * (10 - deg), sh + [0] * (10 - deg)))
 assert len(layers) == 42, len(layers)
-
-
-def pack(e0, e1):
-    return (e0 & 0xFFFFFFFF) | ((e1 & 0xFFFFFFFF) << 32)
 
 
 def burstable(lanes):
@@ -91,9 +90,9 @@ for (deg, lbase, cols, sh) in layers:
     pe = []
     for k in range(6):
         if deg <= 6 and k < deg:
-            pe.append(pack(cols[k] * 80, (sh[k] % 80) | (k << 16)))
+            pe.append(pack(cols[k] * 80, dst_off=k, shift=sh[k] % 80))
         elif deg <= 6:
-            pe.append(pack(0x80000000 | (32000 << 16), k << 16))
+            pe.append(pack(0, dst_off=k, const=True, cval=32000))
         else:
             pe.append(0)
     small_post0.append(pe)
@@ -103,9 +102,9 @@ for (deg, lbase, cols, sh) in layers:
     mc = []
     for k in range(6):
         if deg <= 6 and k < deg:
-            mc.append(pack(k * 16, (6 + k) << 16))
+            mc.append(pack(k * 16, dst_off=6 + k))
         elif deg <= 6:
-            mc.append(pack(0x80000000, (6 + k) << 16))
+            mc.append(pack(0, dst_off=6 + k, const=True))
         else:
             mc.append(0)
     small_msg.append(mc)
@@ -115,7 +114,7 @@ emit_arr("g_small_msg", small_msg, [len(layers), 6])
 print()
 print("/* 首迭代 msg 全 0：6 条 const 0 lane，dst=6..11。 */")
 print("static const uint64_t g_small_msgz[6] = {")
-print("    " + ", ".join(f"0x{pack(0x80000000, (6 + k) << 16):016x}ULL" for k in range(6)) + ",")
+print("    " + ", ".join(f"0x{pack(0, dst_off=6 + k, const=True):016x}ULL" for k in range(6)) + ",")
 print("};")
 print()
 
@@ -139,22 +138,22 @@ for (deg, lbase, cols, sh) in layers[:n_big]:
     for k in range(10):
         dst = big_post_dst(k)
         if k < deg:
-            pe.append(pack(cols[k] * 80, (sh[k] % 80) | (dst << 16)))
+            pe.append(pack(cols[k] * 80, dst_off=dst, shift=sh[k] % 80))
         elif deg == 8 and k < 10:
             # DEG8 的 C 块不用：填（post=32000, msg=0）让 st2_c 算出
             # （min1=32000, min2=32000, sign=0）——merge_abc 的恒等元。
-            pe.append(pack(0x80000000 | (32000 << 16), dst << 16))
+            pe.append(pack(0, dst_off=dst, const=True, cval=32000))
         else:
             pe.append(0)
     me, ze = [], []
     for k in range(10):
         dst = big_msg_dst(k)
         if k < deg:
-            me.append(pack(k * 16, dst << 16))
-            ze.append(pack(0x80000000, dst << 16))
+            me.append(pack(k * 16, dst_off=dst))
+            ze.append(pack(0, dst_off=dst, const=True))
         elif deg == 8 and k < 10:
-            me.append(pack(0x80000000, dst << 16))
-            ze.append(pack(0x80000000, dst << 16))
+            me.append(pack(0, dst_off=dst, const=True))
+            ze.append(pack(0, dst_off=dst, const=True))
         else:
             me.append(0); ze.append(0)
     big_post0.append(pe)

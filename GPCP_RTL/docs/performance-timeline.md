@@ -2119,3 +2119,54 @@ RTL 未改，主指标更新为 **51,621 拍 / 552.74 MHz / 93.39 µs**（fmax �
 
 **验证**：LTE layers 回归 PASS（42/42 + 1/2/1 0 diff）；RTL 未改，主指标
 51,621 拍 / 552.74 MHz / 93.39 µs 沿用。
+
+## 续 21：WiFi LDPC 迭代性能表 + tiled LDPC 描述表/通用行组调度器（框架 v1）
+
+**A1 WiFi 迭代扩展性（`run-wlbench-wifi-ldpc-iter`，N648_R12 / Z=27）**
+
+新增 `bench/wlbench_wifi_ldpc_iter_bm.c` + `tools/checks/check_wifi_ldpc_iter.py`：
+`wl_wifi_test_llr(1234)`（实测 max_iter<=8 不早停），预热（preheat + 1 迭代）
+后测 max_iter=1/2/4/8，口径与 LTE `run-wlbench-ldpc-iter` 相同。
+`wl_wifi_decode_cgra_tiled` 的 preheat 从函数内移到调用方（基准测纯迭代）。
+
+| max_iter | rdcycle | array_busy | 实际迭代 | 边际拍/迭代 |
+|---:|---:|---:|---:|---:|
+| 1 | 66,244 | 8,496 | 1 | — |
+| 2 | 124,363 | 16,992 | 2 | 58,119 |
+| 4 | 240,077 | 33,984 | 4 | 57,857 |
+| 8 | 469,061 | 67,968 | 8 | **57,246** |
+
+- 稳态边际 **57,246 拍/迭代**（8 迭代 469k ≈ 0.85 ms @552.74 MHz，648 码字
+  8 迭代 ≈ 0.85 ms；同口径 LTE 1 PRB BG2 8 迭代 649,804 拍）。
+- 阵列 8,496 拍/迭代 = 24 组 × 353（14.8%）；**其余 48,750 拍/迭代（85.2%）
+  是 AGU 搬运 + 主机段** —— 与 LTE 续18 前的形态一致：元素模式 AGU（无 burst）、
+  每组 4 次独立 setup+poll、msg 自然序未转置。下一步通用 runner 内做 msg
+  转置 burst + 0x0520/0x0530 成对下发，预期 2x 量级迭代提速。
+
+**A2 框架 v1：描述表 + 通用行组调度器（纯软件，RTL 未改）**
+
+- `wlbench_cgra/tools/ldpc_tiled_desc.py`：tiled LDPC 共享描述模型。
+  基图解析 → 层表（deg / lbase / cols / shifts）→ 行分组（≤16 行/组）→
+  规范 64-bit AGU lane 打包（`[15:0] src_off、[30:16] cval、[31] const、
+  [47:32] shift、[63:48] dst_off`）。两个生成器改用它：
+  - `gen_ldpc_lanes.py`（LTE BG2 Zc=80）改用共享 `pack` 后输出**逐字节一致**；
+  - `gen_wifi_lanes.py` 重写为“描述表→表”，lane 表逐字节一致，且头文件新增
+    `wl_wifi_layer_deg/lbase`（驱动与差分台不再手抄层表）。
+- `wlbench_cgra/include/wl_ldpc_tiled_rg.h` + `core/wl_ldpc_tiled_rg.c`：
+  通用行组调度器。描述符 `wl_tiled_rg_desc_t{grp_layer,grp_row0,grp_tiles,
+  layer_deg,post_tabs,msg_tabs,ngroups,zc,lanes,tdst,kernel_row,kernel_cycles}`；
+  接口 `wl_tiled_rg_preheat/group/iter`，走官方 AGU HAL + LTE DEG8 五核链
+  （353 拍）。标准差异全部在表里，调度器无任何标准专用代码。
+- `wl_wifi_ldpc_cgra.c` 缩成描述符实例（desc 表 + preheat 包装 + 差分台入口 +
+  解码主循环），删除 bespoke 的 ww_xfer/ww_group/层元数据副本。
+- 验证：
+  - `run-wlbench-wifi-ldpc` PASS：12/12 层 0 diff；解码 1/2/3 迭代
+    post/cw/it 全 0 diff；stub_err=0。
+  - `run-wlbench-wifi-ldpc-iter` PASS：上表（通用 runner 相对旧专写驱动
+    +209 拍/迭代 ≈ 0.4%，可接受；array_busy 不变）。
+  - `run-wlbench-ldpc-layers` PASS：LTE 42/42 层 + 1/2/1 迭代 0 diff；
+    LTE lane 头未变（`3b89ed82…`）。
+- 范围：v1 的**运行时**通用化覆盖“行组 + DEG8 链”族（WiFi = 实例 1）；
+  LTE 保留两条调优快路径（保护主指标 51,621 拍），但生成器/lane 打包同源。
+  下一步把 WiFi 的 AGU 优化做进通用 runner（同时惠及后续制式），再把
+  LTE/新 Zc 作为描述表实例并入。

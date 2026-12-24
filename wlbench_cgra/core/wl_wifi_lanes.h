@@ -7,6 +7,14 @@
 #define WL_WIFI_LANES_MB 12
 #define WL_WIFI_LANES_GROUPS 24
 
+/* 层元数据（由基图生成，驱动/差分台共用）。 */
+static const uint8_t wl_wifi_layer_deg[12] = {
+    7, 8, 7, 7, 7, 8, 7, 7, 8, 7, 8, 7
+};
+static const uint16_t wl_wifi_layer_lbase[12] = {
+    0, 189, 405, 594, 783, 972, 1188, 1377, 1566, 1782, 1971, 2187
+};
+
 /* 每组的 (layer, row0, tiles)。 */
 static const uint8_t wl_wifi_grp_layer[24] = {
     0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11
@@ -18,7 +26,7 @@ static const uint8_t wl_wifi_grp_tiles[24] = {
     16, 11, 16, 11, 16, 11, 16, 11, 16, 11, 16, 11, 16, 11, 16, 11, 16, 11, 16, 11, 16, 11, 16, 11
 };
 
-/* post lane 表（8 条/组）：低 32=RAM src_off、高 [15:0]=SPAD dst_off。 */
+/* post lane 表（8 条/组）：标准 AGU 64-bit 布局（pack 于 ldpc_tiled_desc）。 */
 static const uint64_t wl_wifi_post0[24][8] = {
     {0x0000000000000000ULL, 0x000100000000006cULL, 0x0002000000000087ULL, 0x00030000000000d8ULL, 0x000b000000000129ULL, 0x000c000100000144ULL, 0x000d00000000015fULL, 0x000e0000fd000000ULL},
     {0x0000001000000000ULL, 0x000100100000006cULL, 0x0002001000000087ULL, 0x00030010000000d8ULL, 0x000b001000000129ULL, 0x000c001100000144ULL, 0x000d00100000015fULL, 0x000e0000fd000000ULL},

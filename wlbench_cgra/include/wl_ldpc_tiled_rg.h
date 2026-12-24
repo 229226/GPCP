@@ -1,0 +1,45 @@
+#ifndef WL_LDPC_TILED_RG_H
+#define WL_LDPC_TILED_RG_H
+
+/* wl_ldpc_tiled_rg.h —— tiled LDPC 通用“行组”调度器（row-group runner）
+ *
+ * 适用族：分层 min-sum 的校验行组（每层 Z 行按 <=16 行一组），每组 <=8 条边，
+ * 复用 DEG8 五核链（LTE 大层 A/B 块布局，SPAD 0..18）。标准差异全部在描述符
+ * 表里（层表、行分组、lane 表、Zc），调度器本身不含任何标准专用代码。
+ */
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct {
+    const uint8_t  *grp_layer;    /* [ngroups] 组所属层 */
+    const uint8_t  *grp_row0;     /* [ngroups] 起始校验行 */
+    const uint8_t  *grp_tiles;    /* [ngroups] 有效 tile 数（=行数, <=16） */
+    const uint8_t  *layer_deg;    /* [mb] 每层边数（msg tstep） */
+    const uint64_t (*post_tabs)[8];  /* [ngroups][8] post lane 表 */
+    const uint64_t (*msg_tabs)[8];   /* [ngroups][8] msg lane 表 */
+    uint32_t ngroups;
+    uint32_t zc;                  /* post 行回绕 mod（=Z） */
+    uint32_t lanes;               /* 每组 lane 数（8） */
+    uint32_t tdst;                /* 每 tile 步距（128 字） */
+    uint32_t kernel_row;          /* 内核链起始 IMEM 行 */
+    uint32_t kernel_cycles;       /* 内核链拍数（DEG8 = 353） */
+} wl_tiled_rg_desc_t;
+
+/* 一次性预热：常量/IMEM 装载（同步跑一次 DEG10 全链）+ patch DEG8。 */
+void wl_tiled_rg_preheat(void);
+
+/* 单组：gather post/msg → 内核（DEG8 链）→ scatter msg/post。 */
+void wl_tiled_rg_group(const wl_tiled_rg_desc_t *d, uint32_t g,
+                       int32_t *post, int32_t *msg);
+
+/* 一次迭代：顺序跑完描述符的全部 ngroups 组。 */
+void wl_tiled_rg_iter(const wl_tiled_rg_desc_t *d, int32_t *post, int32_t *msg);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* WL_LDPC_TILED_RG_H */

@@ -25,9 +25,10 @@ int wl_wifi_syndrome_ok(const uint8_t *cw);
 /* 分层解码（金标准）。llr 就地作 post 工作区，返回实际迭代次数。 */
 int wl_wifi_decode_layers(int32_t *llr, int max_iter, uint8_t *cw);
 
-/* tiled 路径（wl_wifi_ldpc_cgra.c）：语义与金标准逐位一致。 */
+/* tiled 路径（wl_wifi_ldpc_cgra.c）：语义与金标准逐位一致。
+ * 调用前必须已执行一次 wl_wifi_preheat()（常量/IMEM 常驻，不随调用重装）。 */
 int wl_wifi_decode_cgra_tiled(int32_t *llr, int max_iter, uint8_t *cw);
-/* tiled 一次性预热（常量/IMEM 装载 + DEG8 链 patch）；差分台用。 */
+/* tiled 一次性预热（常量/IMEM 装载 + DEG8 链 patch）；差分台/基准用。 */
 void wl_wifi_preheat(void);
 /* tiled 单层差分入口与组元数据访问器（bench 用）。 */
 void wl_wifi_test_group(int g, int32_t *post, int32_t *msg);

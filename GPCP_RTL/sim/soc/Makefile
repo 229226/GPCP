@@ -1297,6 +1297,20 @@ run-wlbench-wifi-ldpc:
 	python3 $(ROOT)/tools/checks/check_wifi_ldpc.py \
 	    $(ROOT)/$(WCC_TILED_OBJ)/wifi_ldpc_dump.txt
 
+# ---- WiFi LDPC 迭代扩展性（max_iter = 1/2/4/8，与 LTE 同口径）----
+.PHONY: run-wlbench-wifi-ldpc-iter
+run-wlbench-wifi-ldpc-iter:
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_wifi_tiled WCC_TILED=1 WL_BSS_CLEAR=0 \
+	    wlbench_wifi_ldpc_iter_bm
+	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	    --load $(ROOT)/build/sw_wifi_tiled/wlbench_wifi_ldpc_iter_bm.bin@0x80000000 \
+	    --results 0x81E00000 --nwords 7 \
+	    --max-cycles 30000000 \
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wifi_ldpc_iter_dump.txt
+	python3 $(ROOT)/tools/checks/check_wifi_ldpc_iter.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wifi_ldpc_iter_dump.txt
+
 # ---- 非 LDPC 算子块核 smoke（tiled CGRA）：wl_tslice_fft8 + wl_tslice_fir8 ----
 .PHONY: run-wlbench-tiled-ops
 run-wlbench-tiled-ops:

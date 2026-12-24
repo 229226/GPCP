@@ -1471,6 +1471,7 @@ WWIFI_CORE1 := $(BUILD)/wwifi/wl_wifi_ldpc.o
 WWIFI_CORE2 := $(BUILD)/wwifi/wl_wifi_ldpc_cgra.o
 WWIFI_ELF := $(BUILD)/wlbench_wifi_ldpc.elf
 WWIFI_BIN := $(BUILD)/wlbench_wifi_ldpc.bin
+WWIFI_RGC := $(BUILD)/wwifi/wl_ldpc_tiled_rg.o
 
 $(WWIFI_OBJ): $(BENCH)/wlbench_wifi_ldpc.c $(WCC_INC_DIR)/wl_wifi_ldpc.h \
               $(WCC_FLAGS_STAMP)
@@ -1486,11 +1487,17 @@ $(WWIFI_CORE2): $(WC_CORE_DIR)/wl_wifi_ldpc_cgra.c $(WCC_FLAGS_STAMP)
 	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) \
 	    -I$(abspath gen) -DWL_CGRA_LEAF=1 -fno-inline -c $< -o $@
 
+$(WWIFI_RGC): $(WC_CORE_DIR)/wl_ldpc_tiled_rg.c $(WCC_INC_DIR)/wl_ldpc_tiled_rg.h \
+              $(WCC_FLAGS_STAMP)
+	@mkdir -p $(dir $@)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) \
+	    -fno-inline -c $< -o $@
+
 $(WWIFI_ELF): start.S link_wlbench.ld $(WWIFI_OBJ) $(WWIFI_CORE1) \
-              $(WWIFI_CORE2) $(WCC_STUB_OBJ) $(WCC_RUNTIME_OBJ) \
+              $(WWIFI_CORE2) $(WWIFI_RGC) $(WCC_STUB_OBJ) $(WCC_RUNTIME_OBJ) \
               $(BUILD)/wl_fast_zero.o
 	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(LDFLAGS_WB) start.S \
-	    $(WWIFI_OBJ) $(WWIFI_CORE1) $(WWIFI_CORE2) $(WCC_STUB_OBJ) \
+	    $(WWIFI_OBJ) $(WWIFI_CORE1) $(WWIFI_CORE2) $(WWIFI_RGC) $(WCC_STUB_OBJ) \
 	    $(WCC_RUNTIME_OBJ) $(BUILD)/wl_fast_zero.o -o $@
 
 $(WWIFI_BIN): $(WWIFI_ELF)
@@ -1499,6 +1506,29 @@ $(WWIFI_BIN): $(WWIFI_ELF)
 
 .PHONY: wlbench_wifi_ldpc
 wlbench_wifi_ldpc: $(WWIFI_BIN)
+
+# WiFi LDPC 迭代扩展性基准（max_iter = 1/2/4/8，复用 WiFi 驱动/金标准对象）
+WWIFI_IT_OBJ := $(BUILD)/wlbench_wifi_ldpc_iter_bm.o
+WWIFI_IT_ELF := $(BUILD)/wlbench_wifi_ldpc_iter_bm.elf
+WWIFI_IT_BIN := $(BUILD)/wlbench_wifi_ldpc_iter_bm.bin
+
+$(WWIFI_IT_OBJ): $(BENCH)/wlbench_wifi_ldpc_iter_bm.c $(WCC_INC_DIR)/wl_wifi_ldpc.h \
+                 $(CGRACC_WB_KB)/cgracc_target.h $(WCC_FLAGS_STAMP)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) -c $< -o $@
+
+$(WWIFI_IT_ELF): start.S link_wlbench.ld $(WWIFI_IT_OBJ) $(WWIFI_CORE1) \
+                 $(WWIFI_CORE2) $(WWIFI_RGC) $(WCC_STUB_OBJ) $(WCC_RUNTIME_OBJ) \
+                 $(BUILD)/wl_fast_zero.o
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(LDFLAGS_WB) start.S \
+	    $(WWIFI_IT_OBJ) $(WWIFI_CORE1) $(WWIFI_CORE2) $(WWIFI_RGC) $(WCC_STUB_OBJ) \
+	    $(WCC_RUNTIME_OBJ) $(BUILD)/wl_fast_zero.o -o $@
+
+$(WWIFI_IT_BIN): $(WWIFI_IT_ELF)
+	env -u LD_LIBRARY_PATH $(OBJCOPY) -O binary $< $@
+	@ls -l $@
+
+.PHONY: wlbench_wifi_ldpc_iter_bm
+wlbench_wifi_ldpc_iter_bm: $(WWIFI_IT_BIN)
 
 # ---- 非 LDPC 算子块核 smoke（tiled CGRA）：wl_tslice_fft8 / wl_tslice_fir8 ----
 # 只链 bench + 强桩（host_stubs.o）+ tiled 运行时，不链 wlbench 内核弱符号；

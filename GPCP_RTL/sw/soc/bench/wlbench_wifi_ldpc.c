@@ -50,11 +50,8 @@ static int32_t g_llr_ref[WW_N] __attribute__((aligned(8)));
 static uint8_t g_cw_hw[WW_N];
 static uint8_t g_cw_ref[WW_N];
 
-/* 组 g 的行区间 [row0, row0+tiles)；返回该组更新的 (层, row0, tiles)。 */
-/* lane 表生成器的层元数据（在 wl_wifi_lanes.h 中声明为 static —— bench
- * 通过驱动侧访问器读取，避免两份表）。 */
-extern const uint8_t wl_wifi_layer_deg_pub[WL_WIFI_MB];
-extern const uint16_t wl_wifi_layer_lbase_pub[WL_WIFI_MB];
+/* 层元数据与 lane 表同在生成的 wl_wifi_lanes.h（static 数组，bench 直接
+ * 包含同一份头，不再依赖驱动侧转出的 pub 别名）。 */
 
 static uint32_t rs = 77u;
 static uint32_t rnd(void)
@@ -109,7 +106,7 @@ int main(void)
         wl_wifi_layers[L](g_post_ref, g_msg_ref);
 
         /* 对比整层 post（648）+ 层 msg 区 [lbase, lbase+27*deg)。 */
-        uint32_t lbase = (uint32_t)wl_wifi_layer_lbase_pub[L];
+        uint32_t lbase = (uint32_t)wl_wifi_layer_lbase[L];
         for (int i = 0; i < WW_N; i++) {
             if (g_post_hw[i] != g_post_ref[i]) {
                 bad = 1; bad_kind = 0; bad_idx = (uint32_t)i;
@@ -118,7 +115,7 @@ int main(void)
             }
         }
         if (!bad) {
-            for (int i = 0; i < 27 * wl_wifi_layer_deg_pub[L]; i++) {
+            for (int i = 0; i < 27 * wl_wifi_layer_deg[L]; i++) {
                 if (g_msg_hw[lbase + i] != g_msg_ref[lbase + i]) {
                     bad = 1; bad_kind = 1; bad_idx = lbase + (uint32_t)i;
                     bad_hw = g_msg_hw[lbase + i];
