@@ -44,7 +44,7 @@ P0 RESULT: PASS (7/7)
 
 ### P0.4 真相表
 
-- P0.4 时为 33 条记录、33 个唯一 id、0 缺失字段、0 冲突、5 条 stale；P1 追加后当前 **39 条**（0 冲突）。
+- P0.4 时为 33 条记录、33 个唯一 id、0 缺失字段、0 冲突、5 条 stale；P1/P2 追加后当前 **44 条**（0 冲突、6 条 stale）。
 - `README.md §7.0` 与 `GPCP_RTL/docs/master-roadmap.md` 文件头已加 STALE 指针。
 
 ### P0.5 E0 复现
