@@ -23,6 +23,7 @@
 | 覆盖矩阵 | `GPCP_RTL/docs/generality-matrix.md` / `docs/COVERAGE-MATRIX-P1.md` |
 | **技术债与已知红区** | `docs/TECH-DEBT.md` |
 | P2 进度/验收入口 | `docs/P2-STATUS.md` / `tools/p2_accept.sh` |
+| **P2 决策备忘** | `docs/P2-DECISION.md` |
 | LDPC 内核布局校验 | `tools/check_ldpc_kernel_map.py` |
 
 ## 3. 架构与契约
