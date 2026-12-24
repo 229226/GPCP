@@ -1,7 +1,7 @@
 # P0 进度表（实时更新）
 
 > 状态只有三种：⬜ 未开始 / 🟡 进行中 / ✅ 完成 / ❌ 阻塞（必须写原因）。
-> 最后更新：2026-12-24 23:40（P0.6 完成；P0.7 验收包与 tag 进行中）
+> 最后更新：2026-12-24 23:46（P0 全部完成：`bash tools/p0_accept.sh` → PASS 7/7）
 
 | 工作包 | 状态 | 开始 | 完成 | 证据 | 备注 |
 |---|---|---|---|---|---|
@@ -11,7 +11,7 @@
 | P0.4 真相表 | ✅ 完成 | 2026-12-24 22:38 | 2026-12-24 22:45 | `docs/TRUTH.md` / `tools/check_truth.py` / `docs/reports/P0.4-truth.log` | PASS：33 条记录、33 个唯一 id、0 缺失、0 冲突、5 条 stale；README §7.0 与 master-roadmap 已加 STALE 标记 |
 | P0.5 E0 复现入口 | ✅ 完成 | 2026-12-24 22:48 | 2026-12-24 23:31 | `tools/reproduce_level.py` / `docs/reports/E0-summary.md` / `docs/reports/E0-summary.json` / `docs/reports/E0-logs/` | PASS：7/7 E0 gate 全绿，实际 **314.3 s < 600 s**；4 个诊断目标 gate=false 不参与；旧共享/已知红门（cgra-smoke、ldpc-cgra、crc-probe、crc-errata、new-kernels）已降为 E1 legacy/known-red |
 | P0.6 三轨看板 | ✅ 完成 | 2026-12-24 23:33 | 2026-12-24 23:37 | `docs/THREE-TRACK.md` / `docs/three_track.json` / `tools/check_three_track.py` / `docs/reports/P0.6-three-track.log` | PASS：H2/C0/B1–B2，差距 2 级（VIOLATED），P1 目标 H2/C1/B2 |
-| P0.7 验收包与 tag | 🟡 进行中 | 2026-12-24 23:38 | | `tools/p0_accept.sh` / `docs/P0-ACCEPTANCE.md` / tag `baseline-2026-12-24` | 6/7 已 PASS，待提交与打 tag 后复验 |
+| P0.7 验收包与 tag | ✅ 完成 | 2026-12-24 23:38 | 2026-12-24 23:46 | `tools/p0_accept.sh` / `docs/P0-ACCEPTANCE.md` / tag `baseline-2026-12-24`（commit 5d3b30b） | **P0 RESULT: PASS (7/7)**；tag/干净树/无 RTL diff 全通过 |
 
 ## 总验收
 
@@ -23,4 +23,4 @@ bash tools/p0_accept.sh
 
 ## 当前阻塞
 
-- 无。P0.1–P0.6 已完成；P0.7 待提交与打 tag。P1.0 strict same-binary A/B 已写入计划 v3.1。
+- 无。**P0 已完成（7/7 PASS）**；下一步 P1.0 strict same-binary A/B。
