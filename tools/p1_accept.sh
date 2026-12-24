@@ -29,6 +29,15 @@ run() {
     fi
 }
 
+# LDPC 内核行常量 vs cgracc emit 布局（构建产物存在时才检查）
+check_ldpc_map() {
+    [ -f cgracc/build/wb_cgra_tiled/manifest.json ] &&
+    [ -f cgracc/build/wb_cgra_tiled/host_stubs.c ] &&
+    [ -f cgracc/build/wb_cgra_tiled/kernels.h ] &&
+    python3 tools/check_ldpc_kernel_map.py
+}
+run "P1.map" "LDPC kernel map vs emit layout" check_ldpc_map
+
 # P1.1 profile evidence
 check_p11() {
     grep -q "gather" docs/reports/P1.1-ldpc-profile.log &&

@@ -15,3 +15,13 @@
 - `[2]+[9]` 基线（P1.0a）：351,163 拍；
 - P2.0 后：**347,069 拍**；
 - 目标：280k（基线）/ 200k（冲刺）；150k 降为 stretch。
+
+## 验收入口（2026-12-25）
+
+```bash
+bash tools/p2_accept.sh            # 已有 profile 日志：FFT gate + same-bin + TRUTH/LADDER
+python3 tools/check_fft_gate.py docs/reports/P2.0-final-profile.log --target 280000
+```
+
+- `check_fft_gate.py` 解析 `[2]+[9]` 与 f[0..4] 子阶段，输出相对 351,163 基线的 Δ 与目标判定；
+- 当前 **347,069 / 目标 280,000（还差 67,069 拍）**；`p2_accept.sh` 的 PASS 只代表"未退化"，不代表 P2 完成。

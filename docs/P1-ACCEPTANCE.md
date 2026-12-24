@@ -2,13 +2,14 @@
 
 > 阶段总结报告：`docs/P1-FINAL-REPORT.md`（目标 vs 实际、证据索引、未完成清单）。
 
-> 验收命令：`bash tools/p1_accept.sh`（当前 PASS 8/8）。
+> 验收命令：`bash tools/p1_accept.sh`（当前 PASS 9/9，新增 LDPC kernel map 检查）。
 > 这不是 P1 全部完成的声明，而是对已交付 P1 工作的证据索引；未完成项在 §3 明列。
 
 ## 1. 总结果
 
 | 检查项 | 结果 | 证据 | 命令 |
 |---|---|---|---|
+| **P1 kernel map** | **PASS（14 项一致）** | `tools/check_ldpc_kernel_map.py` | `python3 tools/check_ldpc_kernel_map.py` |
 | **P1.0c strict same-binary A/B** | **PASS（2.959×）** | `docs/P1.0c-SAMEBIN-AB.md` / `docs/reports/P1.0c-samebin-ab.md` | `make -C GPCP_RTL/sim/soc run-wlbench-cgra-samebin-ab` |
 | **P1.3 LDPC 编码标准向量** | **PASS（8/8）** | `docs/reports/P1.3-ldpc-stdvectors.log` | `make -C GPCP_RTL/sim/soc run-ldpc-enc` / `run-ldpc-enc-cgra` |
 | P1.1 LDPC profile | PASS | `docs/reports/P1.1-ldpc-profile.log` / `docs/P1.1-LDPC-BACKLOG.md` | `make -C GPCP_RTL/sim/soc run-wlbench-ldpc-prof` |
