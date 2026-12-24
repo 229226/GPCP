@@ -1982,3 +1982,41 @@ msg 不会再被读（硬判决只看 post），省掉一整轮 15,760 字 msg s
 验证：layers 42/42 单层 + 1/2/1 迭代 `post_diffs=0 cw_diffs=0` PASS；
 smoke 296/296 PASS（1,183,636 拍）；LDPC perf rdcycle 51,979 / perf_cycles
 52,333、stub_err=0。RTL 未改，主指标仍 51,738 拍 / 552.74 MHz / 93.60 µs。
+
+## 续 18（2026-12-24）—— LDPC 多迭代 AGU：msg 布局转置 + burst 搬运（8 迭代 -34.3%）
+
+**背景**：续 17 定位出多迭代边际成本 100% 是 AGU（msg gather+scatter，
+3.26 拍/字），根因是元素模式每字一笔 AXI 事务（写 3 拍/字、读 2 拍/字）。
+burst 模式实测可达 gather ~0.7 拍/字、scatter ~2 拍/字，但要求每条 lane 的
+16 个源字在 RAM 中连续。
+
+**改动（纯软件，RTL 未改）**
+- **msg 布局转置**：tiled 切片核路径把边消息按 16 行 chunk 转置为
+  `[chunk][边 k][行 i]`，下标 `lbase + (r/16)*16*deg + k*16 + (r%16)`。
+  每条边 lane 的 16 个字连续，`wl_agu_run_tm(..., lane_base|0x80, ..., tstep=1, mod=0)`
+  即可一次 burst 搬完 16 个字。层区间仍各占 `80*deg` 字、互不重叠。
+  - `gen_ldpc_lanes.py`：小层 `g_small_msg` / 大层 `g_big_msg` 的源偏移
+    `k` → `k*16`（msg 表仍为 6/10 条 lane，dst 不变）。
+  - `wl_ldpc_cgra.c`：小层 4 处、大层 6 处 msg 搬运改 `0x80u` burst +
+    `lanes=1, tstep=1, mod=0`；`g_msg_cgra` 加 8 字节对齐。
+  - `wlbench_ldpc_layers.c`：单层差分台按 `tiled_msg_idx()` 填/比转置布局。
+- 生成器重生成 `wl_ldpc_lanes.h`（42 行 msg 表 diff，其余不变）。
+
+**效果（`run-wlbench-ldpc-iter`，预热后稳态）**
+
+| max_iter | 改前 | 改后 | 差 |
+|---:|---:|---:|---:|
+| 1 | 50,791 | 50,484 | 持平 |
+| 2 | 209,383 | **157,302** | **-24.9%** |
+| 4 | 495,651 | **338,640** | **-31.7%** |
+| 8 | 1,068,308 | **701,422** | **-34.3%** |
+
+稳态边际 **143,164 → 90,695 拍/迭代（-36.6%）**；其中 msg 搬运
+**103k → 50.5k 拍/迭代**（31,520 字，1.60 拍/字，原 3.26 拍/字），
+阵列仍 40,197 拍/迭代。多迭代下阵列占比从 28% 升到 44%。
+
+**验证**：layers 42/42 + 1/2/1 迭代 `post_diffs=0 cw_diffs=0` PASS；
+smoke 296/296 PASS（1,183,373 拍）；LDPC perf rdcycle 51,739 /
+perf_cycles 52,092、stub_err=0；tiled-ops 764,800 PASS（QAM 96 电平 0 diff）；
+tiled-phy-ops rx_ok=1、FFT 1202 ppm、FIR 66 ppm、10,574,635 拍 PASS。
+RTL 未改，主指标仍 51,738 拍 / 552.74 MHz / 93.60 µs。

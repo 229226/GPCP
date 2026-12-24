@@ -97,10 +97,13 @@ for (deg, lbase, cols, sh) in layers:
         else:
             pe.append(0)
     small_post0.append(pe)
+    # tiled 边消息布局按 chunk 转置：msg[lbase + (c*deg + k)*16 + i]，
+    # 使每条 lane 的 16 行在 RAM 里连续（i = 行 r 在 chunk 内的序号），
+    # AGU 可用 burst 一次搬 16 个字（tstep=1、mod=0，chunk 基址由主机给）。
     mc = []
     for k in range(6):
         if deg <= 6 and k < deg:
-            mc.append(pack(k, (6 + k) << 16))
+            mc.append(pack(k * 16, (6 + k) << 16))
         elif deg <= 6:
             mc.append(pack(0x80000000, (6 + k) << 16))
         else:
@@ -147,7 +150,7 @@ for (deg, lbase, cols, sh) in layers[:n_big]:
     for k in range(10):
         dst = big_msg_dst(k)
         if k < deg:
-            me.append(pack(k, dst << 16))
+            me.append(pack(k * 16, dst << 16))
             ze.append(pack(0x80000000, dst << 16))
         elif deg == 8 and k < 10:
             me.append(pack(0x80000000, dst << 16))

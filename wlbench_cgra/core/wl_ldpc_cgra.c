@@ -6,9 +6,12 @@
  * 不定长循环。主机侧 wl_ldpc_decode_cgra 按 rb=0..41 顺序调用，等价于
  * wl_ldpc_decode(zc=80, layered=1) 的 c=0..3359 扫描顺序，逐位一致（R4）。
  *
- * 边消息 msg[15760] 布局：第 rb 层占据 [LBASE, LBASE + 80*DEG)，层内下标
- * = LBASE + r*DEG + k（k 为该行非零块按列升序的序号），与 wl_ldpc_build
- * 的边枚举顺序一致。
+ * 边消息 msg[15760] 布局：
+ *   - host 宏版（wl_ldpc_layer_*_cgra）：层内下标 = LBASE + r*DEG + k；
+ *   - tiled 切片核路径：按 16 行 chunk 转置为 [chunk][边 k][行 i]，
+ *     下标 = LBASE + (r/16)*16*DEG + k*16 + (r%16)，使每条 AGU lane 的
+ *     16 个字在 RAM 中连续，可直接走 burst gather/scatter（CTRL[13]）。
+ *     两侧层区间仍互不重叠（同为 80*DEG 字），数值等价。
  */
 #include "wl_ldpc_cgra.h"
 #include "wl_ldpc.h"
@@ -1133,7 +1136,8 @@ static inline WL_AI void wl_tiled_layer(int li, int deg_i, int lbase_i,
     wl_agu_set_bank(0);
     if (!zero_msg) {
         wl_small_msg_tab(li, 0, (int)deg);
-        wl_agu_run_tm(0, 0u, msg_src + mb, deg, 0u);
+        /* 转置 msg 布局：每条 lane 的 16 行在 RAM 连续 → burst gather */
+        wl_agu_run_tm(0, 0x80u, msg_src + mb, 1u, 0u);
     }
     wl_agu_run_tm(0, gbase | 0x80u | 0x100u, post_src, 1u, 80u);
     WL_PROF_ADD(_t_gath);
@@ -1180,8 +1184,8 @@ static inline WL_AI void wl_tiled_layer(int li, int deg_i, int lbase_i,
             wl_agu_run_tm(1, sbase | 0x80u | 0x100u, post_src, 1u, 80u);
             if (need_msg_out) {
                 wl_small_msg_tab(li, 0, (int)deg);
-                wl_agu_run_tm(1, 0u, msg_src + mb + (uint32_t)pc * mc,
-                              deg, 0u);
+                wl_agu_run_tm(1, 0x80u, msg_src + mb + (uint32_t)pc * mc,
+                              1u, 0u);
             }
             WL_PROF_ADD(_t_scat);
         }
@@ -1191,8 +1195,8 @@ static inline WL_AI void wl_tiled_layer(int li, int deg_i, int lbase_i,
             wl_agu_set_bank(oth);
             if (!zero_msg) {
                 wl_small_msg_tab(li, 0, (int)deg);
-                wl_agu_run_tm(0, 0u, msg_src + mb + (uint32_t)nc * mc,
-                              deg, 0u);
+                wl_agu_run_tm(0, 0x80u, msg_src + mb + (uint32_t)nc * mc,
+                              1u, 0u);
             }
             wl_agu_run_tm(0, gbase | 0x80u | 0x100u, post_src, 1u, 80u);
             WL_PROF_ADD(_t_gath);
@@ -1228,7 +1232,7 @@ static inline WL_AI void wl_tiled_layer(int li, int deg_i, int lbase_i,
     wl_agu_run_tm(1, sbase | 0x80u | 0x100u, post_src, 1u, 80u);
     if (need_msg_out) {
         wl_small_msg_tab(li, 0, (int)deg);
-        wl_agu_run_tm(1, 0u, msg_src + mb + 4u * mc, deg, 0u);
+        wl_agu_run_tm(1, 0x80u, msg_src + mb + 4u * mc, 1u, 0u);
     }
     WL_PROF_ADD(_t_scat);
     WL_PROF_END();
@@ -1300,7 +1304,7 @@ static inline WL_AI void wl_tiled_layer_big(int li, int deg_i, int lbase_i,
         if (zero_msg)
             wl_agu_run_tm_same(0, msg_lb | 0x40u, msrc, (uint32_t)deg, 0u);
         else
-            wl_agu_run_tm_same(0, msg_lb, msrc, (uint32_t)deg, 0u);
+            wl_agu_run_tm_same(0, msg_lb | 0x80u, msrc, 1u, 0u);
         wl_agu_run_tm(0, 0u | 0x80u | 0x100u, post_src, 1u, 80u);
     }
     WL_PROF_ADD(_t_gath);
@@ -1323,7 +1327,7 @@ static inline WL_AI void wl_tiled_layer_big(int li, int deg_i, int lbase_i,
             if (zero_msg)
                 wl_agu_run_tm_same(0, msg_lb | 0x40u, msrc, (uint32_t)deg, 0u);
             else
-                wl_agu_run_tm_same(0, msg_lb, msrc, (uint32_t)deg, 0u);
+                wl_agu_run_tm_same(0, msg_lb | 0x80u, msrc, 1u, 0u);
             wl_agu_run_tm(0, 0u | 0x80u | 0x100u, post_src, 1u, 80u);
         }
         WL_PROF_ADD(_t_gath);
@@ -1354,7 +1358,7 @@ static inline WL_AI void wl_tiled_layer_big(int li, int deg_i, int lbase_i,
                     wl_agu_load(msg_lb, g_big_msg[li], big_lanes);
                     wl_agu_fence();
                 }
-                wl_agu_run_tm_same(1, msg_lb, mscat, (uint32_t)deg, 0u);
+                wl_agu_run_tm_same(1, msg_lb | 0x80u, mscat, 1u, 0u);
                 if (zero_msg) {
                     wl_agu_load(msg_lb, g_big_msgz[li], big_lanes);
                     wl_agu_fence();
@@ -1373,7 +1377,7 @@ static inline WL_AI void wl_tiled_layer_big(int li, int deg_i, int lbase_i,
                     wl_agu_run_tm_same(0, msg_lb | 0x40u, msrc,
                                        (uint32_t)deg, 0u);
                 else
-                    wl_agu_run_tm_same(0, msg_lb, msrc, (uint32_t)deg, 0u);
+                    wl_agu_run_tm_same(0, msg_lb | 0x80u, msrc, 1u, 0u);
                 wl_agu_run_tm(0, 0u | 0x80u | 0x100u, post_src, 1u, 80u);
             }
             WL_PROF_ADD(_t_gath);
@@ -1396,7 +1400,7 @@ static inline WL_AI void wl_tiled_layer_big(int li, int deg_i, int lbase_i,
             wl_agu_load(msg_lb, g_big_msg[li], big_lanes);
             wl_agu_fence();
         }
-        wl_agu_run_tm_same(1, msg_lb, mscat, (uint32_t)deg, 0u);
+        wl_agu_run_tm_same(1, msg_lb | 0x80u, mscat, 1u, 0u);
         if (zero_msg) {
             wl_agu_load(msg_lb, g_big_msgz[li], big_lanes);
             wl_agu_fence();
@@ -1562,7 +1566,7 @@ static int wl_signpack_cgra(const int32_t *post, uint8_t *cw)
 
 static int32_t g_post_cgra_buf[WL_LDPC_CGRA_N] __attribute__((aligned(8)));
 static int32_t *g_post_cgra = g_post_cgra_buf;
-static int32_t g_msg_cgra[WL_LDPC_CGRA_E];
+static int32_t g_msg_cgra[WL_LDPC_CGRA_E] __attribute__((aligned(8)));
 
 static __attribute__((optimize("O3")))
 int wl_ldpc_decode_cgra_body(const int32_t *llr, int max_iter,

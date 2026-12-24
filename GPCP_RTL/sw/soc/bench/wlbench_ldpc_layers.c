@@ -188,6 +188,16 @@ static int32_t pat_msg(int L, int j)
  *   deg 列（≤800 字）。这样 42 层只需 ~2 万次存储而不是 84 万次（CVA6 是
  *   WT 写穿，每次 CPU store 都是一次 AXI 写，全表逐层重填会把仿真拖到
  *   1600 万拍）。未触及的 post 列保持初值，硬件若错写到别的列也会被发现。 */
+/* tiled 切片核路径的边消息布局：按 16 行 chunk 转置为 [chunk][边 k][行 i]，
+ * 使每条 AGU lane 的 16 个字在 RAM 中连续（burst gather/scatter）。
+ * 下标 = lbase + (r/16)*16*deg + k*16 + (r%16)，其中 j = r*deg + k 为
+ * host 金版的自然顺序下标。 */
+static int tiled_msg_idx(int lbase, int deg, int j)
+{
+    int r = j / deg, k = j % deg;
+    return lbase + (r / 16) * 16 * deg + k * 16 + (r % 16);
+}
+
 static void fill_msg_all(int32_t *msg, int hw)
 {
     int L, j;
@@ -195,7 +205,8 @@ static void fill_msg_all(int32_t *msg, int hw)
         int deg = 0, lbase = 0, cols[10], shs[10];
         (void)wl_tiled_layer_desc(L, &deg, &lbase, cols, shs);
         for (j = 0; j < 80 * deg; j++)
-            msg[lbase + j] = pat_msg(L, j);
+            msg[hw ? tiled_msg_idx(lbase, deg, j) : (lbase + j)] =
+                pat_msg(L, j);
     }
     (void)hw;
 }
@@ -259,13 +270,14 @@ int main(void)
         }
         for (j = 0; j < msg_n; j++) {
             int idx = lbase + j;
-            if (g_msg_hw[idx] != g_msg_ref[idx]) {
+            int idx_hw = tiled_msg_idx(lbase, deg, j);
+            if (g_msg_hw[idx_hw] != g_msg_ref[idx]) {
                 msg_bad++;
                 if (first_bad_layer == NONE_U32) {
                     first_bad_layer = (uint32_t)L;
                     first_bad_kind = 1u;
                     first_bad_index = (uint32_t)idx;
-                    first_bad_hw = (uint32_t)g_msg_hw[idx];
+                    first_bad_hw = (uint32_t)g_msg_hw[idx_hw];
                     first_bad_gold = (uint32_t)g_msg_ref[idx];
                 }
             }
