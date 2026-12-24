@@ -1,0 +1,50 @@
+# P3 进度表（EQ / demap / 位域收尾）
+
+> 来源：`docs/development-plan-2027.md` v3.3 §10.3；前置 P2 决策见 `docs/P2-DECISION.md`。
+> 基线：NR 1 PRB W1 净基带 **641,195 拍**（`docs/reports/P2.0-final-profile.log`）。
+
+## 1. 当前候选清单（按 W1 墙钟占比）
+
+| 段 | 内容 | 当前拍 | 占比 | P3 候选 | 预期 |
+|---|---|---:|---:|---|---|
+| [2] | TX IFFT+CP+卷积 | 212,797 | 33.2% | 不在 P3（P2 天花板） | — |
+| [9] | RX FFT | 134,272 | 20.9% | 不在 P3 | — |
+| [5] | 均衡 + 解调（LLR） | 69,752 | 10.9% | EQ MRC/MMSE、demap QPSK/16/64 上阵列或块核批量 | −25~35k |
+| [6] | 解扰/解速率匹配 + LDPC | 89,081 | 13.9% | LLR 解扰（约 38.5k）+ rate matching | −15~25k |
+| [1] | 信道构建 + h_fft | 60,785 | 9.5% | CE LS/LMMSE + h_fft 批量化 | −15~25k |
+| [0] | TX 载荷/CRC/LDPC 编码/速率匹配/加扰 | 40,863 | 6.4% | 位域小批（C1 生成器扩展） | −10~15k |
+| [8] | QAM 映射/资源置换 | 20,650 | 3.2% | 整 slot 批量 map（已有 3 核） | −8~10k |
+| [4]/[7]/[10] | 其他 | 7,504 | 1.2% | 低优先级 | — |
+
+> 注：P3 的收益按"单段下降"粗估；实际整链受 Amdahl 与段间依赖约束，需逐项 E1/E2 验证。
+
+## 2. 优先级（建议）
+
+1. **P3.1 QAM demap 批量**：`wl_demap_*_sym_cgra` 叶核已有（QPSK/16QAM/64QAM），
+   当前 `ph_cgra_demap` 走 `wl_demap_run_blk` CPU 块核（E2 已 1.87× 于通用 CPU）。
+   下一步用 tiled AGU 批量喂叶核、按符号/整 slot 调度，目标 [5] −25k。
+2. **P3.2 LLR 解扰 + rate matching**：E2 实测 LLR 解扰 74.3k（tiled 与 CPU 均 1.00×，
+   因为目前都是标量），先做 32-bit 打包位核；目标 −20k。
+3. **P3.3 CE / h_fft**：`h_fft` 已在 FFT 段内，先拆 [1] 的 channel build vs h_fft
+   子计时，再决定是否上阵列。
+4. **P3.4 位域小批**：QAM map 整 slot 批量（已有 3 核，C1 生成器）→ [8]；
+   CRC/LDPC encode 已 4×+，不再优先。
+5. **P3.5 E3 整链门**：coverage 已 70.3%（V1c 基线），P3 完成后目标 ≥85%；
+   同二进制 A/B 主表沿用 `run-wlbench-cgra-samebin-ab`（2.959×）。
+
+## 3. 入口与证据
+
+- 基线 profile：`docs/reports/P2.0-final-profile.log`；
+- E2 位域 A/B：`docs/P1.3-BITDOMAIN.md`（1.85×）；
+- 同二进制 A/B：`docs/P1.0c-SAMEBIN-AB.md`（2.959×）；
+- 检查：`python3 tools/check_truth.py` / `bash tools/p1_accept.sh`。
+
+## 4. 状态
+
+| 项 | 状态 |
+|---|---|
+| P3.1 demap 批量 | ⬜ 未开始（设计待写） |
+| P3.2 LLR 解扰/rate matching | ⬜ 未开始 |
+| P3.3 CE/h_fft | ⬜ 未开始 |
+| P3.4 位域小批 | ⬜ 未开始 |
+| P3.5 E3 整链门 | ⬜ 等 P3.1–P3.4 |
