@@ -1049,9 +1049,12 @@ static inline WL_AI void wl_small_msg_tab(int li, int zero_msg, int deg)
  * spill 33..58 也固定在 bank0，不会与数据 0..11 或常量冲突。
  * 常量由各核 _spad 桩按自己的 const_base 上传，只在该段开始前一次。 */
 
-static inline WL_AI void wl_tiled_layer(int li, int deg_i, int lbase_i,
-                                        int32_t *post, int32_t *msg,
-                                        int zero_msg, int skip_msg_out)
+/* 慢路径（多迭代 / iter0 需写回 msg）：主机逐 c 下发 S(c-1)+G(c+1)
+ * 成对命令并轮询。拆成 noinline 函数，避免慢路径代码膨胀改变单迭代
+ * 快路径的代码布局（实测内联时单迭代 perf 慢 ~380 拍）。 */
+static __attribute__((noinline)) void wl_tiled_layer_slow(
+    int li, int deg_i, int lbase_i, int32_t *post, int32_t *msg,
+    int zero_msg, int skip_msg_out)
 {
     const uint32_t post_src = (uint32_t)(uintptr_t)post;
     const uint32_t msg_src = (uint32_t)(uintptr_t)msg;
@@ -1059,6 +1062,129 @@ static inline WL_AI void wl_tiled_layer(int li, int deg_i, int lbase_i,
     const int need_msg_out = (!skip_msg_out);
     const uint32_t mb = 4u * (uint32_t)lbase_i;
     const uint32_t mc = 64u * deg;      /* 每 c 的 msg 源偏移增量（字节） */
+    uint32_t krow, kcyc;
+    const uint32_t gbase = g_small_tab_buf ? 18u : 6u;
+    const uint32_t sbase = g_small_tab_buf ? 24u : 12u;
+    int c;
+
+    if (!zero_msg) {
+        krow = WL_TSLICE_LDPC6_ROW;
+        kcyc = WL_TSLICE_LDPC6_CYCLES;
+    } else if (deg == 3u) {
+        krow = WL_TSLICE_LDPC3_I0_ROW;
+        kcyc = WL_TSLICE_LDPC3_I0_CYCLES;
+    } else if (deg == 4u) {
+        krow = WL_TSLICE_LDPC4_I0_ROW;
+        kcyc = WL_TSLICE_LDPC4_I0_CYCLES;
+    } else if (deg == 5u) {
+        krow = WL_TSLICE_LDPC5_I0_ROW;
+        kcyc = WL_TSLICE_LDPC5_I0_CYCLES;
+    } else {
+        krow = WL_TSLICE_LDPC6_I0_ROW;
+        kcyc = WL_TSLICE_LDPC6_I0_CYCLES;
+    }
+
+    WL_PROF_START();
+    /* iter0（zero_msg）：i0 核直接取 post（不读 msg 输入），免去每 chunk 的
+     * const-0 msg gather；iter>=1 仍需先 gather 真 msg。 */
+    /* ---- G(0) → bank0，启动 K(0) ---- */
+    WL_PROF_BEG();
+    wl_agu_set_bank(0);
+    if (!zero_msg) {
+        wl_small_msg_tab(li, 0, (int)deg);
+        /* 转置 msg 布局：每条 lane 的 16 行在 RAM 连续 → burst gather；
+         * msg gather 与 post gather 同 bank 成对下发，只轮询一次。 */
+        wl_agu_post_tm(0, 0x80u, msg_src + mb, 1u, 0u);
+        wl_agu_post_next_tm(0, gbase | 0x80u | 0x100u, post_src, 1u, 80u);
+        wl_agu_wait_next();
+    } else {
+        wl_agu_run_tm(0, gbase | 0x80u | 0x100u, post_src, 1u, 80u);
+    }
+    WL_PROF_ADD(_t_gath);
+
+    wl_row_start(krow, kcyc, 0u, 1u);
+
+    for (c = 0; c < 5; c++) {
+        const uint32_t oth = ((uint32_t)c & 1u) ^ 1u;
+        if (c > 0) {
+            const int pc = c - 1;
+            WL_PROF_BEG();
+            wl_agu_set_bank(oth);
+            if (need_msg_out) {
+                /* 同 bank 两条 scatter（post + msg）成对下发，一次轮询。 */
+                wl_small_msg_tab(li, 0, (int)deg);
+                wl_agu_post_tm(1, sbase | 0x80u | 0x100u, post_src, 1u, 80u);
+                wl_agu_post_next_tm(1, 0x80u,
+                                    msg_src + mb + (uint32_t)pc * mc, 1u, 0u);
+                wl_agu_wait_next();
+            } else {
+                wl_agu_run_tm(1, sbase | 0x80u | 0x100u, post_src, 1u, 80u);
+            }
+            WL_PROF_ADD(_t_scat);
+        }
+        if (c + 1 < 5) {
+            const int nc = c + 1;
+            WL_PROF_BEG();
+            wl_agu_set_bank(oth);
+            if (!zero_msg) {
+                /* 同 bank 两条 gather（msg + post）成对下发，一次轮询。 */
+                wl_small_msg_tab(li, 0, (int)deg);
+                wl_agu_post_tm(0, 0x80u, msg_src + mb + (uint32_t)nc * mc,
+                               1u, 0u);
+                wl_agu_post_next_tm(0, gbase | 0x80u | 0x100u,
+                                    post_src, 1u, 80u);
+                wl_agu_wait_next();
+            } else {
+                wl_agu_run_tm(0, gbase | 0x80u | 0x100u, post_src, 1u, 80u);
+            }
+            WL_PROF_ADD(_t_gath);
+        }
+        if (c == 4) {
+            /* S3 已完成、AGU 空闲，K4 还在跑：把下一小层的 post 表预装到
+             * 另一缓冲槽（lanes 18..29 或 6..17），与 K4 重叠。 */
+            const int nli = li + 1;
+            if (nli < WL_LDPC_CGRA_MB &&
+                g_layer_deg[nli] <= 6) {
+                const int nbuf = g_small_tab_buf ^ 1;
+                const uint32_t ng = nbuf ? 18u : 6u;
+                const uint32_t ns = nbuf ? 24u : 12u;
+                wl_agu_load(ng, g_small_post0[nli], 6u);
+                wl_agu_load(ns, g_small_post0[nli], 6u);
+                wl_agu_fence();
+                g_small_tab_buf = nbuf;
+                g_small_tab_li = nli;
+            }
+        }
+        WL_PROF_BEG();
+        wl_row_wait();
+        WL_PROF_ADD(_t_kern);
+        if (c + 1 < 5) {
+            wl_row_start(krow, kcyc, oth, 1u);
+        }
+    }
+
+    /* ---- S(4)（bank0）---- */
+    WL_PROF_BEG();
+    wl_agu_set_bank(0);
+    if (need_msg_out) {
+        wl_small_msg_tab(li, 0, (int)deg);
+        wl_agu_post_tm(1, sbase | 0x80u | 0x100u, post_src, 1u, 80u);
+        wl_agu_post_next_tm(1, 0x80u, msg_src + mb + 4u * mc, 1u, 0u);
+        wl_agu_wait_next();
+    } else {
+        wl_agu_run_tm(1, sbase | 0x80u | 0x100u, post_src, 1u, 80u);
+    }
+    WL_PROF_ADD(_t_scat);
+    WL_PROF_END();
+}
+
+static inline WL_AI void wl_tiled_layer(int li, int deg_i, int lbase_i,
+                                        int32_t *post, int32_t *msg,
+                                        int zero_msg, int skip_msg_out)
+{
+    const uint32_t post_src = (uint32_t)(uintptr_t)post;
+    const uint32_t deg = (uint32_t)deg_i;
+    const int need_msg_out = (!skip_msg_out);
     uint32_t krow, kcyc;
     if (!zero_msg) {
         krow = WL_TSLICE_LDPC6_ROW;
@@ -1080,7 +1206,6 @@ static inline WL_AI void wl_tiled_layer(int li, int deg_i, int lbase_i,
     /* gather/scatter 必须各用一张表：CTRL[14] 会对 run 用到的 lane 做
      * shift+16 mod80 自动步进，共用表会让两条方向互相叠加步进。 */
     const uint32_t sbase = g_small_tab_buf ? 24u : 12u;
-    int c;
 
     WL_PROF_START();
     WL_PROF_BEG();
@@ -1129,113 +1254,11 @@ static inline WL_AI void wl_tiled_layer(int li, int deg_i, int lbase_i,
         return;
     }
 
-    /* iter0（zero_msg）：i0 核直接取 post（不读 msg 输入），免去每 chunk 的
-     * const-0 msg gather；iter>=1 仍需先 gather 真 msg。 */
-    /* ---- G(0) → bank0，启动 K(0) ---- */
-    WL_PROF_BEG();
-    wl_agu_set_bank(0);
-    if (!zero_msg) {
-        wl_small_msg_tab(li, 0, (int)deg);
-        /* 转置 msg 布局：每条 lane 的 16 行在 RAM 连续 → burst gather */
-        wl_agu_run_tm(0, 0x80u, msg_src + mb, 1u, 0u);
-    }
-    wl_agu_run_tm(0, gbase | 0x80u | 0x100u, post_src, 1u, 80u);
-    WL_PROF_ADD(_t_gath);
-
-    wl_row_start(krow, kcyc, 0u, 1u);
-
-    for (c = 0; c < 5; c++) {
-        const uint32_t oth = ((uint32_t)c & 1u) ^ 1u;
-        if (zero_msg && !need_msg_out) {
-            /* 快路径（perf 口径）：c=1..3 的 S(c-1)+G(c+1) 连续下发到
-             * 0x0520/0x0530，两笔由 AGU 自动接续，主机只轮询一次。 */
-            int ncmd = 0;
-            WL_PROF_BEG();
-            if (c > 0) {
-                wl_agu_set_bank(oth);
-                wl_agu_post_tm(1, sbase | 0x80u | 0x100u, post_src, 1u, 80u);
-                ncmd = 1;
-            }
-            if (c + 1 < 5) {
-                wl_agu_set_bank(oth);
-                if (ncmd)
-                    wl_agu_post_next_tm(0, gbase | 0x80u | 0x100u,
-                                        post_src, 1u, 80u);
-                else
-                    wl_agu_post_tm(0, gbase | 0x80u | 0x100u,
-                                   post_src, 1u, 80u);
-                ncmd = ncmd ? 2 : 1;
-            }
-            if (ncmd == 2)
-                wl_agu_wait_next();
-            else if (ncmd == 1)
-                wl_agu_wait_cur();
-            if (c > 0)
-                WL_PROF_ADD(_t_scat);
-            if (c + 1 < 5) {
-                WL_PROF_BEG();
-                WL_PROF_ADD(_t_gath);
-            }
-        } else {
-        if (c > 0) {
-            const int pc = c - 1;
-            WL_PROF_BEG();
-            wl_agu_set_bank(oth);
-            wl_agu_run_tm(1, sbase | 0x80u | 0x100u, post_src, 1u, 80u);
-            if (need_msg_out) {
-                wl_small_msg_tab(li, 0, (int)deg);
-                wl_agu_run_tm(1, 0x80u, msg_src + mb + (uint32_t)pc * mc,
-                              1u, 0u);
-            }
-            WL_PROF_ADD(_t_scat);
-        }
-        if (c + 1 < 5) {
-            const int nc = c + 1;
-            WL_PROF_BEG();
-            wl_agu_set_bank(oth);
-            if (!zero_msg) {
-                wl_small_msg_tab(li, 0, (int)deg);
-                wl_agu_run_tm(0, 0x80u, msg_src + mb + (uint32_t)nc * mc,
-                              1u, 0u);
-            }
-            wl_agu_run_tm(0, gbase | 0x80u | 0x100u, post_src, 1u, 80u);
-            WL_PROF_ADD(_t_gath);
-        }
-        }
-        if (c == 4) {
-            /* S3 已完成、AGU 空闲，K4 还在跑：把下一小层的 post 表预装到
-             * 另一缓冲槽（lanes 18..29 或 6..17），与 K4 重叠。 */
-            const int nli = li + 1;
-            if (nli < WL_LDPC_CGRA_MB &&
-                g_layer_deg[nli] <= 6) {
-                const int nbuf = g_small_tab_buf ^ 1;
-                const uint32_t ng = nbuf ? 18u : 6u;
-                const uint32_t ns = nbuf ? 24u : 12u;
-                wl_agu_load(ng, g_small_post0[nli], 6u);
-                wl_agu_load(ns, g_small_post0[nli], 6u);
-                wl_agu_fence();
-                g_small_tab_buf = nbuf;
-                g_small_tab_li = nli;
-            }
-        }
-        WL_PROF_BEG();
-        wl_row_wait();
-        WL_PROF_ADD(_t_kern);
-        if (c + 1 < 5) {
-            wl_row_start(krow, kcyc, oth, 1u);
-        }
-    }
-
-    /* ---- S(4)（bank0）---- */
-    WL_PROF_BEG();
-    wl_agu_set_bank(0);
-    wl_agu_run_tm(1, sbase | 0x80u | 0x100u, post_src, 1u, 80u);
-    if (need_msg_out) {
-        wl_small_msg_tab(li, 0, (int)deg);
-        wl_agu_run_tm(1, 0x80u, msg_src + mb + 4u * mc, 1u, 0u);
-    }
-    WL_PROF_ADD(_t_scat);
-    WL_PROF_END();
+#ifdef WL_LDPC_PROFILE
+    wl_prof[1] += _t_load;   /* slow 函数内部自行打点，这里只记表装载 */
+#endif
+    wl_tiled_layer_slow(li, deg_i, lbase_i, post, msg, zero_msg,
+                        skip_msg_out);
 }
 
 /* 大层 8 核合并微码链（hostgen 生成：一次装载/一次 run 连续跑完 8 个核；
@@ -1263,10 +1286,9 @@ extern void wl_tslice_ldpcbig_patch(int deg);
  * 首个大层 c=0 仍走同步桩（首次装常量/IMEM 兼当次计算），其余 c/层全异步。
  * 最后 post 一次 scatter。
  */
-static inline WL_AI void wl_tiled_layer_big(int li, int deg_i, int lbase_i,
-                                            int32_t *post, int32_t *msg,
-                                            int zero_msg, int skip_msg_out,
-                                            int run_stub)
+static __attribute__((noinline)) void wl_tiled_layer_big(
+    int li, int deg_i, int lbase_i, int32_t *post, int32_t *msg,
+    int zero_msg, int skip_msg_out, int run_stub)
 {
     const int deg = deg_i;
     const uint32_t post_src = (uint32_t)(uintptr_t)post;
@@ -1301,11 +1323,13 @@ static inline WL_AI void wl_tiled_layer_big(int li, int deg_i, int lbase_i,
     wl_agu_set_bank(0);
     {
         const uint32_t msrc = msg_src + 4u * (uint32_t)lbase_i;
+        /* msg gather 与 post gather 同 bank 成对下发，只轮询一次。 */
         if (zero_msg)
-            wl_agu_run_tm_same(0, msg_lb | 0x40u, msrc, (uint32_t)deg, 0u);
+            wl_agu_post_tm(0, msg_lb | 0x40u, msrc, (uint32_t)deg, 0u);
         else
-            wl_agu_run_tm_same(0, msg_lb | 0x80u, msrc, 1u, 0u);
-        wl_agu_run_tm(0, 0u | 0x80u | 0x100u, post_src, 1u, 80u);
+            wl_agu_post_tm(0, msg_lb | 0x80u, msrc, 1u, 0u);
+        wl_agu_post_next_tm(0, 0u | 0x80u | 0x100u, post_src, 1u, 80u);
+        wl_agu_wait_next();
     }
     WL_PROF_ADD(_t_gath);
 
@@ -1325,10 +1349,11 @@ static inline WL_AI void wl_tiled_layer_big(int li, int deg_i, int lbase_i,
             const uint32_t msrc = msg_src +
                 4u * (uint32_t)(lbase_i + 16 * deg);
             if (zero_msg)
-                wl_agu_run_tm_same(0, msg_lb | 0x40u, msrc, (uint32_t)deg, 0u);
+                wl_agu_post_tm(0, msg_lb | 0x40u, msrc, (uint32_t)deg, 0u);
             else
-                wl_agu_run_tm_same(0, msg_lb | 0x80u, msrc, 1u, 0u);
-            wl_agu_run_tm(0, 0u | 0x80u | 0x100u, post_src, 1u, 80u);
+                wl_agu_post_tm(0, msg_lb | 0x80u, msrc, 1u, 0u);
+            wl_agu_post_next_tm(0, 0u | 0x80u | 0x100u, post_src, 1u, 80u);
+            wl_agu_wait_next();
         }
         WL_PROF_ADD(_t_gath);
         wl_row_start(krow, kcyc, 1u, 1u);
@@ -1348,21 +1373,25 @@ static inline WL_AI void wl_tiled_layer_big(int li, int deg_i, int lbase_i,
             const int pc = c - 1;
             WL_PROF_BEG();
             wl_agu_set_bank(oth);
-            wl_agu_run_tm(1, 20u | 0x80u | 0x100u, post_src, 1u, 80u);
             if (need_msg_out) {
                 const uint32_t mscat = msg_src +
                     4u * (uint32_t)(lbase_i + pc * 16 * deg);
                 /* zero_msg 迭代里 msg 表是 const-0 广播表，scatter 必须换回
-                 * 真 msg 表才能从 SPAD 读回 0 写进 RAM；写完再换回。 */
+                 * 真 msg 表才能从 SPAD 读回 0 写进 RAM；成对下发前先装表
+                 * 并 fence，两笔完成后再换回。 */
                 if (zero_msg) {
                     wl_agu_load(msg_lb, g_big_msg[li], big_lanes);
                     wl_agu_fence();
                 }
-                wl_agu_run_tm_same(1, msg_lb | 0x80u, mscat, 1u, 0u);
+                wl_agu_post_tm(1, 20u | 0x80u | 0x100u, post_src, 1u, 80u);
+                wl_agu_post_next_tm(1, msg_lb | 0x80u, mscat, 1u, 0u);
+                wl_agu_wait_next();
                 if (zero_msg) {
                     wl_agu_load(msg_lb, g_big_msgz[li], big_lanes);
                     wl_agu_fence();
                 }
+            } else {
+                wl_agu_run_tm(1, 20u | 0x80u | 0x100u, post_src, 1u, 80u);
             }
             WL_PROF_ADD(_t_scat);
         }
@@ -1374,11 +1403,13 @@ static inline WL_AI void wl_tiled_layer_big(int li, int deg_i, int lbase_i,
                 const uint32_t msrc = msg_src +
                     4u * (uint32_t)(lbase_i + nc * 16 * deg);
                 if (zero_msg)
-                    wl_agu_run_tm_same(0, msg_lb | 0x40u, msrc,
-                                       (uint32_t)deg, 0u);
+                    wl_agu_post_tm(0, msg_lb | 0x40u, msrc,
+                                   (uint32_t)deg, 0u);
                 else
-                    wl_agu_run_tm_same(0, msg_lb | 0x80u, msrc, 1u, 0u);
-                wl_agu_run_tm(0, 0u | 0x80u | 0x100u, post_src, 1u, 80u);
+                    wl_agu_post_tm(0, msg_lb | 0x80u, msrc, 1u, 0u);
+                wl_agu_post_next_tm(0, 0u | 0x80u | 0x100u,
+                                    post_src, 1u, 80u);
+                wl_agu_wait_next();
             }
             WL_PROF_ADD(_t_gath);
         }
@@ -1393,18 +1424,21 @@ static inline WL_AI void wl_tiled_layer_big(int li, int deg_i, int lbase_i,
     /* ---- S(4)（bank0）---- */
     WL_PROF_BEG();
     wl_agu_set_bank(0);
-    wl_agu_run_tm(1, 20u | 0x80u | 0x100u, post_src, 1u, 80u);
     if (need_msg_out) {
         const uint32_t mscat = msg_src + 4u * (uint32_t)(lbase_i + 4 * 16 * deg);
         if (zero_msg) {
             wl_agu_load(msg_lb, g_big_msg[li], big_lanes);
             wl_agu_fence();
         }
-        wl_agu_run_tm_same(1, msg_lb | 0x80u, mscat, 1u, 0u);
+        wl_agu_post_tm(1, 20u | 0x80u | 0x100u, post_src, 1u, 80u);
+        wl_agu_post_next_tm(1, msg_lb | 0x80u, mscat, 1u, 0u);
+        wl_agu_wait_next();
         if (zero_msg) {
             wl_agu_load(msg_lb, g_big_msgz[li], big_lanes);
             wl_agu_fence();
         }
+    } else {
+        wl_agu_run_tm(1, 20u | 0x80u | 0x100u, post_src, 1u, 80u);
     }
     WL_PROF_ADD(_t_scat);
     WL_PROF_END();

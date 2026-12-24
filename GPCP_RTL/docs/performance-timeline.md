@@ -2020,3 +2020,43 @@ smoke 296/296 PASS（1,183,373 拍）；LDPC perf rdcycle 51,739 /
 perf_cycles 52,092、stub_err=0；tiled-ops 764,800 PASS（QAM 96 电平 0 diff）；
 tiled-phy-ops rx_ok=1、FFT 1202 ppm、FIR 66 ppm、10,574,635 拍 PASS。
 RTL 未改，主指标仍 51,738 拍 / 552.74 MHz / 93.60 µs。
+
+## 续 19：AGU 命令成对下发（0x0520+0x0530 单轮询）+ 慢路径函数拆分
+
+**动机**：续18 稳态 profile（2/3 迭代增量 98,755 拍）里 gather 34.4% +
+scatter 33.8%，每对 AGU 命令（msg→post 同 bank）各写 0x0520 并各轮询一次；
+0x0530 预挂队列（深度 1，run 完成当拍自动接续）已存在但只在快路径用。
+
+**改动（纯软件，RTL 未改）**
+- `wl_ldpc_cgra.c`：小层慢路径 3 处 + 大层慢路径 5 处，把相邻同 bank 的
+  两条 AGU 命令改成 `wl_agu_post_tm`（0x0520）+ `wl_agu_post_next_tm`
+  （0x0530）+ `wl_agu_wait_next()`，每对只轮询一次：
+  - 小层 G(0)（msg gather + post gather）、c 循环 S(c-1)（post+msg
+    scatter）、G(c+1)（msg+post gather）、S(4)（post+msg scatter）；
+  - 大层 G(0)、桩后 G(1)、c 循环 S(c-1)/G(c+1)、S(4) 同样成对。
+  - zero_msg 大层的 msg 表换回（scatter 读回 0）保持"先装表+fence、
+    成对下发、完成后再换回"的顺序不变。
+- **慢路径拆 noinline 函数** `wl_tiled_layer_slow(...)`：慢路径代码从
+  `wl_tiled_layer` 内联体中拆出，避免代码膨胀改变单迭代快路径的代码
+  布局（实测整段内联时单迭代 perf 51,739→52,125，+386 拍回退；拆分后
+  恢复并反超）。`wl_tiled_layer_big` 同步改 noinline。
+- 纯内联版多迭代更好（8 迭代 643k、边际 82.3k）但主指标回退，按
+  "净改善"规则弃用；最终版以 7 参数慢路径函数为准。
+
+**效果**
+
+| 口径 | 续18 基线 | 本版 | 差 |
+|---|---:|---:|---:|
+| 1 迭代（perf rdcycle，主指标口径） | 51,739 | **51,621** | **-118** |
+| 8 迭代 | 701,422 | **649,804** | **-51,618（-7.4%）** |
+| 稳态边际/迭代（2→3 增量） | 90,695 | **82,968** | **-7,727（-8.5%）** |
+| msg AGU 拍/迭代 | 50.5k（1.60 拍/字） | **42.8k（1.36 拍/字）** | -15.4% |
+| 阵列拍/迭代 | 40,197 | 40,197 | 不变 |
+
+**验证**：layers 42/42 + 1/2/1 迭代 0 diff PASS；smoke 296/296 逐字 +
+`--fx-phy` 容差 + stub_err=0/sat=0 + 0x600D PASS（perf_cycles 1,181,566，
+阵列利用率 2.865%）；LDPC perf rdcycle 51,621 / perf_cycles 51,936；
+tiled-ops 764,800（QAM 96 电平 0 diff）、tiled-phy-ops 10,569,737 PASS；
+cgracc pytest 11 failed / 221 passed / 98 subtests（基线持平）。
+RTL 未改，主指标更新为 **51,621 拍 / 552.74 MHz / 93.39 µs**（fmax 沿用
+续前综合结果，本次无 RTL 变更）。
