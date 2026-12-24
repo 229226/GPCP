@@ -2060,3 +2060,62 @@ tiled-ops 764,800（QAM 96 电平 0 diff）、tiled-phy-ops 10,569,737 PASS；
 cgracc pytest 11 failed / 221 passed / 98 subtests（基线持平）。
 RTL 未改，主指标更新为 **51,621 拍 / 552.74 MHz / 93.39 µs**（fmax 沿用
 续前综合结果，本次无 RTL 变更）。
+
+## 续 20：WiFi LDPC（N648_R12, Z=27）上 tiled 引擎——第二制式打通
+
+**动机**：通用性矩阵 P2 要求第二制式上 RTL 阵列。WiFi 802.11-2020 N648_R12
+（12 层 × 24 列块、Z=27、rate 1/2、88 非零块 × 27 = 2,376 边）此前只有共享
+阵列单步微码（wifi_vn/wifi_cn8_wb，`run-wifi-kernels` 0 diff），未进 tiled。
+本轮不改 RTL、不新增切片核（复用 LTE 大层 DEG8 五核链），用全套 tiled 基础
+设施（lane 表生成器 + AGU 官方 HAL）把它接到 `cgrapp_4x4_tiled` 上。
+
+**改动（纯软件，RTL/微码零改动）**
+- `wlbench_cgra/core/wl_wifi_ldpc.c` + `include/wl_wifi_ldpc.h`：金标准宏版。
+  12 层 `WW_DEFINE_LAYER` 宏（逐层字面量展开，与 LTE 宏版同构），Z=27、
+  msg[2376] 自然序（`LBASE + r*deg + k`）；归一化 min-sum `(a*3)/4` 整数
+  截断（与 `wl_ldpc.c` 的 layered 参考一致）；post 钳 ±32000；`msg` 入口清零
+  （否则跨调用残留会让首迭代发散——自检实测）。`wl_wifi_syndrome_ok` 按
+  `wifi_ldpc_base` 移位表求异或。
+- `wlbench_cgra/tools/gen_wifi_lanes.py` → `core/wl_wifi_lanes.h`：24 组
+  lane 表（12 层 × 2 组：[0..15] 16 tile、[16..26] 11 tile）。**每 tile =
+  1 个校验行、8 条 lane = 8 条边**（deg=7 的层第 8 条填 const 恒等元
+  post=+32000/msg=0，A/B 块布局与 LTE 大层一致：post dst A0..3/B11..14、
+  msg dst A4..7/B15..18）。
+  post lane：`src_off=col*27`、`shift=(row0+s)%27`、`tstep=1、mod=27`
+  （AGU 对 `ti*tstep+shift` 回绕——踩过坑：把行偏移放进 src_off 会让 27 行
+  越过列边界写进下一列，前 12 列对、parity 列全错）；msg lane：
+  `src_off=LBASE+row0*deg+k`、`tstep=deg、mod=0`（行不跨层）。
+- `wlbench_cgra/core/wl_wifi_ldpc_cgra.c`：tiled 驱动。全走官方 HAL
+  `cgracc_target_gather_setup_tab` + `cgracc_target_gather_run`（不再自定义
+  0x0520 字）；`wl_wifi_preheat()` = 清常量位图 + `wl_tslice_ldpcbig_spad()`
+  （同步跑 462 拍 DEG10 全链装 IMEM/常量）+ `wl_tslice_ldpcbig_patch(8)`
+  （后续每次内核 353 拍）；`ww_group` = gather post/msg → 内核 → scatter
+  msg/post。24 组/迭代，组间串行（正确性优先）。
+- `GPCP_RTL/sw/soc/bench/wlbench_wifi_ldpc.c` + `tools/checks/check_wifi_ldpc.py`
+  + `sim/soc/Makefile` 目标 `run-wlbench-wifi-ldpc`：A) 12 层整层差分
+  （确定性 post/msg，|post|<=10000/|msg|<=4000，hw 跑 2 组连续 vs 金标准整层，
+  逐字比 post[648] + 层 msg 区）；B) 整解码差分 max_iter=1/2/3（`wl_wifi_test_llr`
+  确定性 LLR，比 post/msg/cw/迭代数）。
+- `GPCP_RTL/sw/soc/Makefile`：`wlbench_wifi_ldpc` 目标（核心源
+  wl_wifi_ldpc.c + wl_wifi_ldpc_cgra.c，`-I gen` 引 `wifi_ldpc_648_r12.h`）。
+
+**结果**
+- 门禁 PASS：`整层差分 12 层，失败 0 层，stub_err=0`；解码 case0/1/2
+  （max_iter=1/2/3）`post_diffs=0 cw_diffs=0 it_hw=it_gold=1/2/3`，magic 0x600D。
+- 仿真 2,974,226 拍（含预热桩 + 12 层差分 + 3 次完整解码）。
+
+**踩坑记录（后续接制式复用）**
+1. `g_lanes_q` 与 `g_tiles_q` 同在 TILES 寄存器 `{lanes<<32|tiles}`（`wl_agu_shape`
+   只写 lanes 是因为 tiles 恒 16）；写错顺序会把 lanes/tiles 搞反。
+2. lane 表项 64 位布局：`[15:0] src_off、[30:16] cval、[31] const、
+   [47:32] shift、[63:48] dst_off`。LTE 的 `pack(a,b)` 把 `shift|dst<<16`
+   放在高 32 位，不是直接放 dst。
+3. AGU 回绕作用在 `ti*tstep+shift` 上（不作用于 src_off）——列内 27 行回绕
+   必须把起始行放 shift。
+4. 大层 DEG8 链 353 拍必须精确给 353；跑了 462 拍会在链尾继续执行 DEG10
+   残留段，ap4 再跑一次导致 post 多减一次 m。
+5. 任何走 ww_group 的路径都必须先 `wl_wifi_preheat()`（否则 IMEM 空跑 NOP）。
+6. 金标准 msg 跨调用必须清零（LTE tiled 靠首迭代 const-0 掩盖，宏版自洽）。
+
+**验证**：LTE layers 回归 PASS（42/42 + 1/2/1 0 diff）；RTL 未改，主指标
+51,621 拍 / 552.74 MHz / 93.39 µs 沿用。

@@ -40,7 +40,7 @@
 | 制式/子系统 | 状态 | RTL 证据 | 缺口/下一步 |
 |---|---|---|---|
 | LTE Turbo | 🟡 | `run-new-kernels` `case_turbo`（单步 ACS，共享阵列）；`GPCP_RTL/sw/soc/gen/turbo_*_prog.h` | 全 Turbo 译码接链（fwd/bwd/交织） |
-| WiFi LDPC | 🟡 | `run-new-kernels` `case_wifi_vn` / `case_wifi_cn`（共享阵列）；`run-wifi-kernels`：`wifi_vn`（16 PE ×24 消息）+ `wifi_cn8_wb`（8 边 CN + m' 回写）逐值自检 0 diff（2026-12-24） | 单码字 648/1296/1944 接链；整链仍 CPU，CGRA 全解码因主机逐组 DMA 开销暂无净收益，下一步需 AGU/批处理 |
+| WiFi LDPC | 🟡→🟢 | `run-wifi-kernels`（共享阵列 0 diff）；**`run-wlbench-wifi-ldpc`：N648_R12 完整分层解码上 tiled（复用 LTE 大层 DEG8 五核链，12 层整层 + 整解码 1/2/3 迭代 0 diff，2026-12-24 续20）** | 1296/1944 码长与整链接链；性能优化（组间流水） |
 | Polar | ❌ | 无 | catalog 明确标 ❌（逐位串行） |
 | PRACH/同步 | ❌ | wlbench 有 CPU 参考，无 CGRA 用例 | 相关 MAC 核可后续评估 |
 | CRC16/11/6/32/8 | ❌ | 只有 24A/24B | 表驱动小核，工作量低但优先级低于位域链 |

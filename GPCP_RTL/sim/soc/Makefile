@@ -1281,6 +1281,22 @@ run-wlbench-ldpc-layers:
 	python3 $(ROOT)/tools/checks/check_ldpc_layers.py \
 	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_ldpc_layers_dump.txt
 
+# ---- WiFi LDPC（N648_R12, Z=27）tiled 差分门：12 层整层 + 整解码 1/2/3 迭代 ----
+# 复用 LTE 大层 DEG8 五核链（353 拍），无 RTL/微码改动；金标准 = wl_wifi_ldpc.c
+# 宏版（host），逐字对比 648 post + 层 msg 区 + 码字与迭代数。
+.PHONY: run-wlbench-wifi-ldpc
+run-wlbench-wifi-ldpc:
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_wifi_tiled WCC_TILED=1 WL_BSS_CLEAR=0 \
+	    wlbench_wifi_ldpc
+	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	    --load $(ROOT)/build/sw_wifi_tiled/wlbench_wifi_ldpc.bin@0x80000000 \
+	    --results 0x81E00000 --nwords 21 \
+	    --max-cycles 30000000 \
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wifi_ldpc_dump.txt
+	python3 $(ROOT)/tools/checks/check_wifi_ldpc.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wifi_ldpc_dump.txt
+
 # ---- 非 LDPC 算子块核 smoke（tiled CGRA）：wl_tslice_fft8 + wl_tslice_fir8 ----
 .PHONY: run-wlbench-tiled-ops
 run-wlbench-tiled-ops:

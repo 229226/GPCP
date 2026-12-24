@@ -1463,6 +1463,43 @@ $(LDPC_LAY_BIN): $(LDPC_LAY_ELF)
 .PHONY: wlbench_ldpc_layers
 wlbench_ldpc_layers: $(LDPC_LAY_BIN)
 
+# ---- WiFi LDPC（N648_R12, Z=27）tiled 差分门（wlbench_wifi_ldpc.c）----
+# 复用 LTE 大层 DEG8 五核链；核心源 wl_wifi_ldpc.c（金标准宏版）+
+# wl_wifi_ldpc_cgra.c（tiled 驱动）编进 WCC_CHAIN_OBJ 同款 core 对象。
+WWIFI_OBJ := $(BUILD)/wlbench_wifi_ldpc.o
+WWIFI_CORE1 := $(BUILD)/wwifi/wl_wifi_ldpc.o
+WWIFI_CORE2 := $(BUILD)/wwifi/wl_wifi_ldpc_cgra.o
+WWIFI_ELF := $(BUILD)/wlbench_wifi_ldpc.elf
+WWIFI_BIN := $(BUILD)/wlbench_wifi_ldpc.bin
+
+$(WWIFI_OBJ): $(BENCH)/wlbench_wifi_ldpc.c $(WCC_INC_DIR)/wl_wifi_ldpc.h \
+              $(WCC_FLAGS_STAMP)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) -c $< -o $@
+
+$(WWIFI_CORE1): $(WC_CORE_DIR)/wl_wifi_ldpc.c $(WCC_FLAGS_STAMP)
+	@mkdir -p $(dir $@)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) \
+	    -I$(abspath gen) -DWL_CGRA_LEAF=1 -fno-inline -c $< -o $@
+
+$(WWIFI_CORE2): $(WC_CORE_DIR)/wl_wifi_ldpc_cgra.c $(WCC_FLAGS_STAMP)
+	@mkdir -p $(dir $@)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) \
+	    -I$(abspath gen) -DWL_CGRA_LEAF=1 -fno-inline -c $< -o $@
+
+$(WWIFI_ELF): start.S link_wlbench.ld $(WWIFI_OBJ) $(WWIFI_CORE1) \
+              $(WWIFI_CORE2) $(WCC_STUB_OBJ) $(WCC_RUNTIME_OBJ) \
+              $(BUILD)/wl_fast_zero.o
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(LDFLAGS_WB) start.S \
+	    $(WWIFI_OBJ) $(WWIFI_CORE1) $(WWIFI_CORE2) $(WCC_STUB_OBJ) \
+	    $(WCC_RUNTIME_OBJ) $(BUILD)/wl_fast_zero.o -o $@
+
+$(WWIFI_BIN): $(WWIFI_ELF)
+	env -u LD_LIBRARY_PATH $(OBJCOPY) -O binary $< $@
+	@ls -l $@
+
+.PHONY: wlbench_wifi_ldpc
+wlbench_wifi_ldpc: $(WWIFI_BIN)
+
 # ---- 非 LDPC 算子块核 smoke（tiled CGRA）：wl_tslice_fft8 / wl_tslice_fir8 ----
 # 只链 bench + 强桩（host_stubs.o）+ tiled 运行时，不链 wlbench 内核弱符号；
 # 这样 .bss 只有 bench 自己的几 KB 缓冲，门禁只判"算子结果逐字一致 + 桩无错"。
