@@ -37,13 +37,15 @@
    - 现有 0x0420 lane 表 32 项已够（stage1 16 + mid 32 + stage2 16 + scale 16，分槽重载）；
    - 新增 `lane_table_base` 选择位和 `auto_reload`，让定序器在阶段间切换表而不写 MMIO；
    - 新增 `src_ram` / `dst_ram` 两个基址寄存器，阶段间只改基址，不重写整表。
-3. **新增 `FFT_BFP` 微操作（tile ALU）**
-   - 输入 16 个 int32（8 复点），计算 `mb=max|re|,|im|`、`sh=13-bitlen(mb)`，
-     输出 16 个左移结果；
-   - 替代主机 f[2] 的 BFP 循环；与现有 `ph_fx_lshift` 逐位一致（同一舍入规则）。
-4. **新增 `FFT_SCALE` 微操作（tile ALU，可选但推荐）**
-   - 输入 8 个 int32、每 tile 一个 Q16 比例 `g`（由描述符/常量表给），输出 8 个 int32；
-   - 替代 f[4] 的 per-bin double 乘；TX 侧再统一 `q*2^-12` 转 double（或保留 Q12 到 CP/卷积，
+3. **BFP（先软件 kernel，RTL 可选）**
+   - 先新增 `wl_tslice_bfp16`：输入 16 个 int32（8 复点），计算
+     `mb=max|re|,|im|`、`sh=13-bitlen(mb)`，输出 16 个左移结果；
+   - 用 cgracc 生成；若 kernel 行数 ≤512 且 E1 达标，**不新增 tile ALU 微操作**；
+     只有 kernel 开销超过 5k/符号时才加 `FFT_BFP` 硬件微操作。
+4. **输出缩放（先软件 kernel，RTL 可选）**
+   - 先新增 `wl_tslice_scale16`：输入 8 个 int32 + 每 tile 一个 Q16 比例 `g`，
+     输出 8 个 int32；替代 f[4] 的 per-bin double 乘；
+   - 同样由 cgracc 生成；TX 侧统一 `q*2^-12` 转 double（或保留 Q12 到 CP/卷积，
      见 P2.R1 验收）。
 
 > 说明：R1 **不改变 64 点 FFT 的分解方式**，只把现有 stage1/mid/stage2 三段的
@@ -71,7 +73,7 @@
 | 编号 | 内容 | 产出 | 预计 |
 |---|---|---|---|
 | **P2.R0** | 架构/微架构定义、周期模型、契约 v0.2.0 | `docs/P2-RTL-SPEC.md`、`docs/contracts/arch.yaml` 更新、周期预算表 | 3–5 天 |
-| **P2.R1** | FFT 描述符 + 定序器 + AGU 多槽 + BFP 微操作 | RTL diff + `wlbench_fft_bm` E2 基准 | 2–3 周 |
+| **P2.R1** | FFT 描述符 + 定序器 + AGU 多槽；BFP/SCALE 先软件 kernel | RTL diff + `wlbench_fft_bm` E2 基准 | 2–3 周 |
 | **P2.R2** | FFT64 内核（先软件；超 512 行再扩 IMEM/引擎） | `wl_tslice_fft64` + E1 微基准 | 2–3 周（可选） |
 | **P2.R3** | 集成、功能回归、综合/OpenSTA | E2 A/B 表 + PPA 报告 | 1–2 周 |
 | **P2.R4** | E3 整链 A/B、文档、决策 | W1/W2 主表 + `P2-RTL-REPORT.md` | 1 周 |
