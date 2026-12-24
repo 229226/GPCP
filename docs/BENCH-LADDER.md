@@ -245,6 +245,7 @@
 | `run-wlbench-cgra-tiled-smoke` | 600 | active |
 | `run-wlbench-cgra-v1c-cpu-profile` | 600 | active |
 | `run-wlbench-cgra-cpufft-profile` | 600 | ablation (FFT8 CPU vs CGRA, same Q12 algorithm) |
+| `run-wlbench-cgra-samebin-ab` | 900 | active (P1.0c strict same-binary A/B) |
 | `run-wlbench-heavy` | 1800 | active |
 | `run-wlbench-lite` | 600 | active |
 | `run-wlbench-perf` | 600 | active |

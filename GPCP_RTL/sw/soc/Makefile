@@ -1244,7 +1244,7 @@ endif
 # tiled 构建的算子路径开关：wl_bitops.c 在 WL_CGRA_TILED 下把整向量算子切成
 # 64 元素块核调 tiled stub（共享构建不定义该宏，原实现不变）。
 ifeq ($(WCC_TILED),1)
-WCC_CFLAGS += -DWL_CGRA_TILED=1
+WCC_CFLAGS += -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1
 # 1 PRB（n_fft=64）的 TX IFFT / RX FFT 走 tiled FFT8 两级定点路径（新契约：见
 # wlbench_cgra_tiled_fx 门禁；旧 double golden 不再逐字匹配，由容差门禁核验）。
 WCC_CFLAGS += -DWL_PHY_FX_FFT=1

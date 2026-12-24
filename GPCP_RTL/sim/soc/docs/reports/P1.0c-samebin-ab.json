@@ -1,0 +1,19 @@
+{
+  "schema": "gpcp.p1.samebin-ab/1",
+  "strict_same_binary": true,
+  "comparison_mode": "strict",
+  "a": {
+    "label": "same ELF: CGRA (FFT8+LDPC)",
+    "cycles": 1104808,
+    "result_fingerprint": "33b5de11a8deb786"
+  },
+  "b": {
+    "label": "same ELF: CPU (FFT8+LDPC)",
+    "cycles": 3261816,
+    "result_fingerprint": "33b5de11a8deb786"
+  },
+  "same_results": true,
+  "ratio_b_over_a": 2.952,
+  "speedup_a_over_b": 0.339,
+  "delta_cycles": 2157008
+}

@@ -1266,6 +1266,43 @@ run-wlbench-cgra-tiled-smoke: run-wlbench-ldpc-layers
 	python3 $(ROOT)/tools/checks/cgra_util_chain.py \
 	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_tiled_dump.txt
 
+# ---- P1.0c 严格同二进制 A/B：同一 ELF，运行期开关字 @0x81F00000 ----
+# bit0=1 FFT8 走 CPU；bit1=1 LDPC 走 CPU；未加载开关字 = 全 CGRA。
+.PHONY: run-wlbench-cgra-samebin-ab
+run-wlbench-cgra-samebin-ab:
+	env -u LD_LIBRARY_PATH $(MAKE) all CGRA_TILED=1 OBJ=$(WCC_TILED_OBJ)
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 cgra-stubs-tiled
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 WL_BSS_CLEAR=0 \
+	    WL_BM_SLOTS=1 WL_BM_SEED=1 wlbench_cgra_bm
+	python3 -c "import struct,pathlib; pathlib.Path(r'$(ROOT)/build/rt_switch_off.bin').write_bytes(struct.pack('<I', 0x0FF1C6A3))"
+	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	    --load $(WCC_TILED_BUILD)/wlbench_cgra_bm.bin@0x80000000 \
+	    --results 0x81E00000 --nwords 191 \
+	    --max-cycles $(WCC_CHAIN_MAX_CYCLES) \
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_samebin_cgra_dump.txt
+	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	    --load $(WCC_TILED_BUILD)/wlbench_cgra_bm.bin@0x80000000 \
+	    --load $(ROOT)/build/rt_switch_off.bin@0x81E00800 \
+	    --results 0x81E00000 --nwords 191 \
+	    --max-cycles $(WCC_CHAIN_MAX_CYCLES) \
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_samebin_cpu_dump.txt
+	python3 $(ROOT)/tools/checks/check_wlbench_cgra_chain.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_samebin_cgra_dump.txt \
+	    --golden $(WCC_CHAIN_GOLDEN) --fx-phy --max-cycles $(WCC_CHAIN_MAX_CYCLES)
+	python3 $(ROOT)/tools/checks/check_wlbench_cgra_chain.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_samebin_cpu_dump.txt \
+	    --golden $(WCC_CHAIN_GOLDEN) --fx-phy --cpu-reference \
+	    --max-cycles $(WCC_CHAIN_MAX_CYCLES)
+	python3 $(ROOT)/../tools/samebin_ab.py \
+	    --a GPCP_RTL/$(WCC_TILED_OBJ)/wlbench_cgra_samebin_cgra_dump.txt \
+	    --b GPCP_RTL/$(WCC_TILED_OBJ)/wlbench_cgra_samebin_cpu_dump.txt \
+	    --label-a "same ELF: CGRA (FFT8+LDPC)" \
+	    --label-b "same ELF: CPU (FFT8+LDPC)" \
+	    --out docs/reports/P1.0c-samebin-ab.md \
+	    --json docs/reports/P1.0c-samebin-ab.json
+
 # ---- LDPC 分层差分门（42 层单层 + 整解码 2 迭代）：改 LDPC/流水/常量前先跑 ----
 .PHONY: run-wlbench-ldpc-layers
 run-wlbench-ldpc-layers:

@@ -95,6 +95,8 @@ def main() -> int:
     ap.add_argument("--golden", default="",
                     help="变体 golden；默认 wlbench_cgra/testbench/golden/smoke_s1_seed1.txt")
     ap.add_argument("--max-cycles", type=int, default=30_000_000)
+    ap.add_argument("--cpu-reference", action="store_true",
+                    help="CPU 参考运行（同 ELF 运行期开关关闭 CGRA）：跳过 array_busy/array_runs/inst_issued 的反向证据检查")
     ap.add_argument("--allow-derived-stats", action="store_true",
                     help="允许 phy_post_ber_ppm / phy_evm_mdb 两个派生浮点统计字"
                          "有界偏差（tiled RISC-V CPU 与 host x86 舍入差）；"
@@ -245,9 +247,11 @@ def main() -> int:
     perf = w[T + PERF_OFF: T + PERF_OFF + PERF_N]
     busy, runs = perf[PERF_ARRAY_BUSY], perf[PERF_ARRAY_RUNS]
     inst = perf[PERF_INST_ISSUED]
-    ok &= check("array_busy > 0（阵列真的算过）", busy > 0, str(busy))
-    ok &= check("array_runs > 0（CRC 桩真的下发过 run）", runs > 0, str(runs))
-    ok &= check("inst_issued > 0（阵列真的取到指令）", inst > 0, str(inst))
+    if not getattr(args, "cpu_reference", False):
+        ok &= check("array_busy > 0（阵列真的算过）", busy > 0, str(busy))
+    if not getattr(args, "cpu_reference", False):
+        ok &= check("array_runs > 0（CRC 桩真的下发过 run）", runs > 0, str(runs))
+        ok &= check("inst_issued > 0（阵列真的取到指令）", inst > 0, str(inst))
 
     # ---- 7) 预算 ----
     cycles = int(st.get("cycles", 0))

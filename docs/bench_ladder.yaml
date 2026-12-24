@@ -483,6 +483,10 @@
         {
           "name": "run-wlbench-cgra-cpufft-profile",
           "runtime_budget_s": 600
+        },
+        {
+          "name": "run-wlbench-cgra-samebin-ab",
+          "runtime_budget_s": 900
         }
       ],
       "gate": true
@@ -721,6 +725,7 @@
     "run-wlbench-ldpc-iter-nosign": "ablation (CPU hard-decision control; slower, keep signpack)",
     "run-wlbench-cgra-cpufft-profile": "ablation (FFT8 CPU vs CGRA, same Q12 algorithm)",
     "run-wlbench-bitdomain": "active (P1.3 bit-domain E2)",
-    "run-wlbench-bitdomain-cpu": "active (P1.3 bit-domain E2 CPU baseline)"
+    "run-wlbench-bitdomain-cpu": "active (P1.3 bit-domain E2 CPU baseline)",
+    "run-wlbench-cgra-samebin-ab": "active (P1.0c strict same-binary A/B)"
   }
 }

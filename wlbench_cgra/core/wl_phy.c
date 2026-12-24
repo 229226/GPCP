@@ -182,6 +182,10 @@ static void ph_cgra_fft(wl_ph_c *x, int inverse)
  * （见 run-wlbench-tiled-ops）。 */
 extern void wl_tslice_fft8(int32_t *data);
 extern void wl_tslice_fft8_spad(void);
+/* P1.0c 严格同二进制 A/B：运行期开关（由 bench 从 0x81F00000 读入）。
+ * bit0 = FFT8 走 CPU；bit1 = LDPC 走 CPU。0 = 全 CGRA（默认）。 */
+uint32_t g_wl_rt_cgra_off;
+
 static int32_t s_fx_fft_blk[256] __attribute__((aligned(8)));
 static int32_t s_fx_fft_blk2[256] __attribute__((aligned(8))); /* stage2 独立输入/输出区 */
 static wl_ph_c s_fx_tx_pair[2][64];
@@ -215,12 +219,16 @@ static void ph_fx_agu_burst(int dir, int32_t *buf)
 }
 static void ph_fx_fft8_run(int32_t *buf)
 {
+#if defined(WL_TSLICE_CPU_FFT8) || defined(WL_CGRA_TILED)
+    int use_cpu = (g_wl_rt_cgra_off & 1u) != 0u;
 #ifdef WL_TSLICE_CPU_FFT8
-    /* P1.0a 同算法对照：Q12 定点算法不变，只把 FFT8 计算换到 CPU 核。
-     * buf 是 [local word][tile] 转置布局（AGU 的输入格式），CPU 核按
-     * [tile][16 word] 连续布局工作，这里做一次 16×16 转置包装。 */
-    extern void wl_tslice_fft8_cpu(int32_t *data);
-    {
+    use_cpu = 1;
+#endif
+    if (use_cpu) {
+        /* 同算法对照（编译宏或运行期开关）：Q12 定点算法不变，只把 FFT8
+         * 计算换到 CPU 核。buf 是 [local word][tile] 转置布局（AGU 的输入
+         * 格式），CPU 核按 [tile][16 word] 连续布局工作，做一次 16×16 转置。 */
+        extern void wl_tslice_fft8_cpu(int32_t *data);
         int32_t tmp[16];
         int t, l;
         for (t = 0; t < 16; t++) {
@@ -228,50 +236,54 @@ static void ph_fx_fft8_run(int32_t *buf)
             wl_tslice_fft8_cpu(tmp);
             for (l = 0; l < 16; l++) buf[l * 16 + t] = tmp[l];
         }
+        return;
     }
-#else
-    int l;
-    uint32_t base = (uint32_t)(uintptr_t)buf;
-    if (s_fx_lane_e01[15] == 0u) {
-        for (l = 0; l < 16; l++) {
-            uint32_t e0 = (uint32_t)(l * 16);          /* src_off=l*16, 非常量 */
-            uint32_t e1 = (uint32_t)l << 16;           /* shift=0, dst_off=l */
-            s_fx_lane_e01[l] = ((uint64_t)e1 << 32) | (uint64_t)e0;
-        }
-    }
-    if (!s_fx_fft_agu_valid || s_fx_agu_base != base) {
-        cgracc_target_gather_setup(CGRA_TARGET_BASE, base, 16u, 16u,
-                                   1u, 0u, 128u, 0u, s_fx_lane_e01);
-        s_fx_agu_base = base;
-        s_fx_fft_agu_valid = 1;
-    }
-    #ifdef WL_PROFILE
-    { uint32_t _t = ph_fx_now(); ph_fx_agu_burst(0, buf);
-      g_wl_prof_fx[5] += (uint64_t)(ph_fx_now() - _t); }
-#else
-    ph_fx_agu_burst(0, buf);
 #endif
-#ifdef WL_PROFILE
-    { uint32_t _t = ph_fx_now(); wl_tslice_fft8_spad();
-      g_wl_prof_fx[6] += (uint64_t)(ph_fx_now() - _t); }
-    { uint32_t _t = ph_fx_now(); ph_fx_agu_burst(1, buf);
-      g_wl_prof_fx[7] += (uint64_t)(ph_fx_now() - _t); }
-#else
-    wl_tslice_fft8_spad();
-    ph_fx_agu_burst(1, buf);
-#endif
-#ifdef WL_PROFILE
+#if !defined(WL_TSLICE_CPU_FFT8)
     {
-        uint32_t _t = ph_fx_now();
-        (void)cgracc_target_dcache_sync(CGRA_TARGET_BASE);
-        g_wl_prof[11] += (uint64_t)(ph_fx_now() - _t);
-        g_wl_prof_tx[7] += 1u;
-        g_wl_prof_fx[7] += (uint64_t)(ph_fx_now() - _t);
-    }
+        int l;
+        uint32_t base = (uint32_t)(uintptr_t)buf;
+        if (s_fx_lane_e01[15] == 0u) {
+            for (l = 0; l < 16; l++) {
+                uint32_t e0 = (uint32_t)(l * 16);      /* src_off=l*16, 非常量 */
+                uint32_t e1 = (uint32_t)l << 16;       /* shift=0, dst_off=l */
+                s_fx_lane_e01[l] = ((uint64_t)e1 << 32) | (uint64_t)e0;
+            }
+        }
+        if (!s_fx_fft_agu_valid || s_fx_agu_base != base) {
+            cgracc_target_gather_setup(CGRA_TARGET_BASE, base, 16u, 16u,
+                                       1u, 0u, 128u, 0u, s_fx_lane_e01);
+            s_fx_agu_base = base;
+            s_fx_fft_agu_valid = 1;
+        }
+#ifdef WL_PROFILE
+        { uint32_t _t = ph_fx_now(); ph_fx_agu_burst(0, buf);
+          g_wl_prof_fx[5] += (uint64_t)(ph_fx_now() - _t); }
 #else
-    (void)cgracc_target_dcache_sync(CGRA_TARGET_BASE);
+        ph_fx_agu_burst(0, buf);
 #endif
-#endif /* WL_TSLICE_CPU_FFT8 */
+#ifdef WL_PROFILE
+        { uint32_t _t = ph_fx_now(); wl_tslice_fft8_spad();
+          g_wl_prof_fx[6] += (uint64_t)(ph_fx_now() - _t); }
+        { uint32_t _t = ph_fx_now(); ph_fx_agu_burst(1, buf);
+          g_wl_prof_fx[7] += (uint64_t)(ph_fx_now() - _t); }
+#else
+        wl_tslice_fft8_spad();
+        ph_fx_agu_burst(1, buf);
+#endif
+#ifdef WL_PROFILE
+        {
+            uint32_t _t = ph_fx_now();
+            (void)cgracc_target_dcache_sync(CGRA_TARGET_BASE);
+            g_wl_prof[11] += (uint64_t)(ph_fx_now() - _t);
+            g_wl_prof_tx[7] += 1u;
+            g_wl_prof_fx[7] += (uint64_t)(ph_fx_now() - _t);
+        }
+#else
+        (void)cgracc_target_dcache_sync(CGRA_TARGET_BASE);
+#endif
+    }
+#endif
 }
 
 /* 两级之间的旋转因子用 Q15 整数表（cos/sin*32768），中间级不再经过 double：
@@ -1754,8 +1766,17 @@ static void ph_cb_rx_pair(wl_phy_ctx *p, const wl_phy_cfg *c, wl_cb_meta *m0,
 
     ph_cb_prepare(p, m0, p->llr_cb);
     ph_cb_prepare(p, m1, s_llr_b);
-    wl_ldpc_decode_cgra_mixed_pair(p->llr_cb, s_llr_b, iter,
-                                   p->cw_cb, s_cw_b, s_use42, s_use42, &itA, &itB);
+    if (g_wl_rt_cgra_off & 2u) {
+        /* P1.0c：同 ELF 的 CPU 参考译码（与 V1c 同一路径）。 */
+        itA = wl_ldpc_decode(WL_LDPC_CGRA_ZC, (int32_t *)(uintptr_t)p->llr_cb,
+                             iter, 1, p->cw_cb);
+        itB = wl_ldpc_decode(WL_LDPC_CGRA_ZC, (int32_t *)(uintptr_t)s_llr_b,
+                             iter, 1, s_cw_b);
+    } else {
+        wl_ldpc_decode_cgra_mixed_pair(p->llr_cb, s_llr_b, iter,
+                                       p->cw_cb, s_cw_b, s_use42, s_use42,
+                                       &itA, &itB);
+    }
     ph_cb_finalize(p, m0, p->cw_cb, itA, info0);
     ph_cb_finalize(p, m1, s_cw_b, itB, info1);
 }

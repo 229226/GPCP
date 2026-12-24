@@ -88,11 +88,22 @@ extern uint32_t cgracc_stub_sat;
 /* ~12.2 MiB：放 .bss（link_wlbench.ld 安排在结果区之前，构建期有 ASSERT）。 */
 static wl_state g_state;
 
+/* P1.0c：严格同二进制 A/B 运行期开关。TB 用 --load 在 0x81F00000 放一个
+ * 32-bit 字（bit0=FFT8 走 CPU、bit1=LDPC 走 CPU）；未加载时为 0 = 全 CGRA。 */
+#define RT_SWITCH_ADDR 0x81E00800u
+
+extern uint32_t g_wl_rt_cgra_off;
+
 int main(void)
 {
     wl_config cfg;
     uint32_t *res = (uint32_t *)RESULT_BASE;
     int i;
+
+    {
+        uint32_t sw = *(volatile uint32_t *)(uintptr_t)RT_SWITCH_ADDR;
+        g_wl_rt_cgra_off = (sw >> 16) == 0x0FF1u ? (sw & 0xFFFFu) : 0u;
+    }
 
     /* 清 CGRA 性能计数器（PERF_CTRL @ 0x68），让统计只覆盖本次运行 */
 #ifndef WL_CPU_ONLY
@@ -191,6 +202,7 @@ int main(void)
 #ifndef WL_CPU_ONLY
     res[WL_RESULT_WORDS + 70] = cgracc_stub_err;
     res[WL_RESULT_WORDS + 71] = cgracc_stub_sat;
+    res[WL_RESULT_WORDS + 72] = g_wl_rt_cgra_off;
 #else
     res[WL_RESULT_WORDS + 70] = 0;
     res[WL_RESULT_WORDS + 71] = 0;
