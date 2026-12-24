@@ -20,6 +20,9 @@
 #define wl_tslice_fft8 wl_tslice_fft8_cpu
 #endif
 
+/* P1.2 C1：scrllr16 由 tools/gen_slice_kernel.py 生成（保持原文件位置）。 */
+#include "wl_tslice_scrllr.inc"
+
 /* 16 元素/片的解扰（与 wl_scr_llr_mask_blk 逐位一致）：
  *   data[0..15]   = LLR（int16 符号扩展成 int32）
  *   data[16]      = 16 位掩码（bit i = 元素 i 的掩码）
@@ -29,21 +32,6 @@
  * -v 在 int16 值域内唯一可能溢出 32767 的只有 v=-32768）。
  * 16 元素/片 → 16 tile × 16 = 256 元素/调用；单 PE 串行约 263 行，
  * 在每 tile IMEM 512 行以内（32 元素/片会到 804 行装不下）。 */
-void wl_tslice_scrllr16(int32_t *data)
-{
-    int i;
-    for (i = 0; i < 16; i++) {
-        int32_t v = data[i];
-        int32_t nv = -v;
-        if (nv > 32767)
-            nv = 32767;
-        if ((data[16] >> i) & 1)
-            v = nv;
-        data[i] = v;
-    }
-    data[17] = 0;
-}
-
 /* wl_tslice_ldpc6 —— tiled 切片核：DEG<=6 的单列 min-sum（每 tile 1 列）。
  * data[0..5]=post（已按 (r+sh)%80 重排），data[6..11]=msg；与宏版
  * wl_ldpc_layer_*_cgra 的 pass1/pass2 逐位一致：
@@ -719,28 +707,6 @@ void wl_tslice_viterbi_acs(int32_t *data)
  *   16QAM (2k-3)/√10 → -31086,-10362,31086,10362
  *   64QAM (2k-7)/√42 → -35393,-25286,-5057,-15171,25286,35393,15171,5057
  * 全部 qN-exact：host 侧 `(double)q15 * 2^-15` 是精确缩放。 */
-void wl_tslice_map_qpsk(int32_t *data)
-{
-    static const int32_t ax[2] = { -23170, 23170 };
-    data[2] = ax[data[0] & 1];
-    data[3] = ax[data[1] & 1];
-}
-
-void wl_tslice_map_qam16(int32_t *data)
-{
-    static const int32_t ax[4] = { -31086, -10362, 31086, 10362 };
-    data[2] = ax[data[0] & 3];
-    data[3] = ax[data[1] & 3];
-}
-
-void wl_tslice_map_qam64(int32_t *data)
-{
-    static const int32_t ax[8] = { -35393, -25286, -5057, -15171,
-                                    25286, 35393, 15171, 5057 };
-    data[2] = ax[data[0] & 7];
-    data[3] = ax[data[1] & 7];
-}
-
 /* wl_tslice_cmul16 —— Q15 复乘（FFT64 中间级旋转），每 tile 1 个复点：
  *   data[0] = zr, data[1] = zi   （stage1 输出，|z| <= 8192）
  *   data[2] = wr, data[3] = wi   （Q15 旋转因子，|w| <= 32767）
@@ -755,3 +721,9 @@ void wl_tslice_cmul16(int32_t *data)
     data[4] = (zr * wr - zi * wi + 16384) >> 15;
     data[5] = (zr * wi + zi * wr + 16384) >> 15;
 }
+
+/* ============================================================================
+ * P1.2 C1：3 个 QAM 映射核由 tools/gen_slice_kernel.py 生成（放在文件末尾，
+ * 保持 LDPC 大层链的 hostgen 固定基址布局不变）。
+ */
+#include "wl_tslice_map.inc"

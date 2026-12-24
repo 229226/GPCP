@@ -597,7 +597,9 @@ WLKB_EMIT_CC_SRCS := ../../../cgracc/cgracc/hostgen.py \
 # wl_tiled_kern.c 是 #include 合并源（wl_crc.c + wl_tslice.c）：改被 include
 # 的 .c 不会改合并源本身——必须单独进依赖和签名，否则改了核源码不重 emit。
 WLKB_EMIT_INCLUDED_SRCS := $(WC_CORE_DIR)/wl_crc.c \
-    $(if $(filter 1,$(WCC_TILED)),$(WC_CORE_DIR)/wl_tslice.c)
+    $(if $(filter 1,$(WCC_TILED)),$(WC_CORE_DIR)/wl_tslice.c) \
+    $(WC_CORE_DIR)/wl_tslice_scrllr.inc \
+    $(WC_CORE_DIR)/wl_tslice_map.inc
 
 $(CGRACC_WB_KB)/.emit_stamp: $(WLKB_CORE_SRCS) $(WLKB_EMIT_INCLUDED_SRCS) $(WC_HDR) \
                              $(WLKB_TARGET_DIR)/model.yaml \
@@ -1211,7 +1213,9 @@ wl_cgra_word_probe: $(BUILD)/wl_cgra_word_probe.bin
 WCC_DIR        ?= ../../../wlbench_cgra
 WCC_CORE_DIR   := $(WCC_DIR)/core
 WCC_INC_DIR    := $(WCC_DIR)/include
-WCC_HDR        := $(wildcard $(WCC_INC_DIR)/*.h) $(wildcard $(WCC_CORE_DIR)/*.h)
+WCC_HDR        := $(wildcard $(WCC_INC_DIR)/*.h) $(wildcard $(WCC_CORE_DIR)/*.h) \
+                  $(WC_CORE_DIR)/wl_tslice_scrllr.inc \
+                  $(WC_CORE_DIR)/wl_tslice_map.inc
 # 与 wlbench_cgra/Makefile 的 CORE_SRC 同一清单（17 个，不含 wl_heavy /
 # wl_phy_fixed —— 它们不在变体 default 主链路内）。
 WCC_CORE_SRCS  := $(WCC_CORE_DIR)/wl_config.c $(WCC_CORE_DIR)/wl_rng.c \
