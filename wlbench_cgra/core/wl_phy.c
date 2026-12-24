@@ -291,13 +291,14 @@ static void ph_fx_fft8_run(int32_t *buf)
  * 每 k0 组按最高位做 2 的幂 BFP 平移（目标幅值 ~4096..8191）后送第二级。 */
 static int32_t s_fx_w64r[64], s_fx_w64i[64];
 static int32_t s_fx_shift[8];
-/* 2^sh 精确表（sh = -13..13，全部为 2 的整数次幂，double 精确）。原实现每组
- * 现算一次 1.0/(double)(1<<k) 除法；查表值与之一位不差。 */
-static const double ph_fx_p2[27] = {
-    1.0 / 8192.0, 1.0 / 4096.0, 1.0 / 2048.0, 1.0 / 1024.0, 1.0 / 512.0,
-    1.0 / 256.0, 1.0 / 128.0, 1.0 / 64.0, 1.0 / 32.0, 1.0 / 16.0,
-    1.0 / 8.0, 1.0 / 4.0, 1.0 / 2.0, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0,
-    128.0, 256.0, 512.0, 1024.0, 2048.0, 4096.0, 8192.0
+/* 1/p2：全部为 2 的整数次幂，double 精确。把每 group 的除法
+ * K/(sc*p2) 改成 (K/sc)*inv_p2：浮点乘除 2 的幂都是精确指数运算，
+ * 结果逐位不变，但每符号省 14 次 double 除法。 */
+static const double ph_fx_invp2[27] = {
+    8192.0, 4096.0, 2048.0, 1024.0, 512.0, 256.0, 128.0, 64.0, 32.0, 16.0,
+    8.0, 4.0, 2.0, 1.0, 1.0 / 2.0, 1.0 / 4.0, 1.0 / 8.0, 1.0 / 16.0,
+    1.0 / 32.0, 1.0 / 64.0, 1.0 / 128.0, 1.0 / 256.0, 1.0 / 512.0,
+    1.0 / 1024.0, 1.0 / 2048.0, 1.0 / 4096.0, 1.0 / 8192.0
 };
 static int     s_fx_w64_ready;
 
@@ -422,8 +423,7 @@ static void ph_fft64_fx_core(wl_ph_c *x, int inverse, int win_off, int win_sc,
 
     for (k0 = 0; k0 < 8; k0++) {
         int sh = s_fx_shift[k0];
-        double p2 = (sh >= 0) ? (double)(1 << sh) : 1.0 / (double)(1 << (-sh));
-        double g = (inverse ? 1.0 : 64.0) / (sc * p2);
+        double g = ((inverse ? 1.0 : 64.0) / sc) * ph_fx_invp2[sh + 13];
         if (qre != 0) {
             /* 每 bin 一次 int64 乘（Q12 输出），替代 double 乘 + fcvt。
              * gq = g*2^28（Q16 of Q12），vr*gq >> 16 = round(vr*g*4096)。 */
@@ -580,12 +580,12 @@ static void ph_fft64_fx_core2(wl_ph_c *x0, wl_ph_c *x1, int inverse,
         for (s = 0; s < 2; s++) {
             const int tb = s ? 8 : 0;
             const double sc = s ? sc1 : sc0;
+            const double gbase = (inverse ? 1.0 : 64.0) / sc;
             int32_t *qp = s ? qre1 : qre0;
             int32_t *ip = s ? qim1 : qim0;
             for (k0 = 0; k0 < 8; k0++) {
                 const int sh = shv[s][k0];
-                const double g = (inverse ? 1.0 : 64.0) /
-                                 (sc * ph_fx_p2[sh + 13]);
+                const double g = gbase * ph_fx_invp2[sh + 13];
                 const int32_t gq = (int32_t)(g * 268435456.0 + 0.5);
                 const int32_t *src = s_fx_fft_blk2 + tb + k0;
                 int32_t *dr = qp + k0;
@@ -600,11 +600,11 @@ static void ph_fft64_fx_core2(wl_ph_c *x0, wl_ph_c *x1, int inverse,
         for (s = 0; s < 2; s++) {
             const int tb = s ? 8 : 0;
             const double sc = s ? sc1 : sc0;
+            const double gbase = (inverse ? 1.0 : 64.0) / sc;
             wl_ph_c *xp = s ? x1 : x0;
             for (k0 = 0; k0 < 8; k0++) {
                 const int sh = shv[s][k0];
-                const double g = (inverse ? 1.0 : 64.0) /
-                                 (sc * ph_fx_p2[sh + 13]);
+                const double g = gbase * ph_fx_invp2[sh + 13];
                 const int32_t *src = s_fx_fft_blk2 + tb + k0;
                 wl_ph_c *dp = xp + k0;
                 for (k1 = 0; k1 < 8; k1++) {

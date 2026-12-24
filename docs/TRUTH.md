@@ -43,6 +43,7 @@
 | P-21 | 性能 | 严格同二进制 A/B（CGRA 模式） | NR 1 PRB / 同 ELF / 运行期开关 bit0+bit1=0 | 1,104,808 | cycles | E3 | active | ba67a39 | make -C GPCP_RTL/sim/soc run-wlbench-cgra-samebin-ab | docs/reports/P1.0c-samebin-ab.md |
 | P-22 | 性能 | 严格同二进制 A/B（CPU 模式） | 同 P-21 ELF / 开关字 bit0+bit1=1 | 3,261,816 | cycles | E3 | active | ba67a39 | make -C GPCP_RTL/sim/soc run-wlbench-cgra-samebin-ab | docs/reports/P1.0c-samebin-ab.md |
 | P-23 | 性能 | 严格同二进制加速比（CGRA/CPU） | 同 P-21 / P-22；309 结果字指纹一致 | 2.952 | × | E3 | active | ba67a39 | make -C GPCP_RTL/sim/soc run-wlbench-cgra-samebin-ab | docs/reports/P1.0c-samebin-ab.md |
+| P-24 | 性能 | FFT 族 [2]+[9]（P2.0 倒数表优化后） | NR 1 PRB / Q12 / 1 slot | 347,069 | cycles | E3 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | docs/P2.0-FFT-GLUE.md |
 
 > 注：P-01 的 93.39 µs 由 `51,621 / 552.74 MHz` 计算；P-02 的 8 迭代约 1.18 ms。两者共用同一 LDPC 工作点，不得与 W1 整链混报。
 

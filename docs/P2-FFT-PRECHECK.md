@@ -2,6 +2,7 @@
 
 > 目的：在 P2 正式启动前，用同算法 A/B 数据校准 FFT 的目标与优先级。
 > 证据：`docs/reports/P1.0a-fft8-ab.md`、`docs/reports/P1.0a-tiled-baseline.log`、`docs/reports/P1.0a-cpufft.log`。
+> **后续：P2.0 微优化结论见 `docs/P2.0-FFT-GLUE.md`（倒数表 −6.7k；maxabs 合并/O3 已否决）。**
 
 ## 1. 当前 FFT 段构成（W1，tiled profile）
 
