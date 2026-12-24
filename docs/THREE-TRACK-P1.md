@@ -17,7 +17,7 @@
 
 - C1：`docs/P1.2-C1-GENERATOR.md`、`docs/reports/P1.2-c1-generator.log`、`run-wlbench-tiled-ops`、`run-wlbench-ldpc-layers`
 - B2：`docs/P1.3-BITDOMAIN.md`、`docs/reports/P1.3-bitdomain-ab.md`、`run-wlbench-bitdomain{,-cpu}`
-- H2：`docs/reports/E0-summary.md`（7/7 PASS）、`docs/TRUTH.md`（P-10 1,100,998）
+- H2：`docs/reports/E0-summary.md`（7/7 PASS）、`docs/TRUTH.md`（P-10 1,102,257，历史 1,100,998）
 
 ## 3. P1 收尾状态（2026-12-25 03:00）
 

@@ -192,7 +192,7 @@ P0.1 的 V1c 基线（`docs/COVERAGE-LEDGER.md`）推翻了 v3 的三条隐含�
 | 同上 | 8 迭代稳态 | **649,804 拍 ≈ 1.18 ms**；稳态边际 **82,968 拍/迭代** | `run-wlbench-ldpc-iter` |
 | WiFi LDPC N648 | 8 迭代 | **339,667 拍**；稳态 **40,356 拍/迭代** | `run-wlbench-wifi-ldpc-iter` |
 | WiFi 11be 整链 | 7 符号 256 点 OFDM | CPU 1,279,607 → tiled **932,002 拍（1.37×）** | `run-wlbench-wifi-11be` |
-| LTE 整链 smoke | 1 PRB / 1 slot / 1 迭代 | **1,100,998 拍**（init ~104k / run ~994k / pack 8.9k） | `run-wlbench-cgra-tiled-smoke` |
+| LTE 整链 smoke | 1 PRB / 1 slot / 1 迭代 | **1,102,257 拍**（历史 1,100,998；init ~104k / run ~987k / pack 8.8k） | `run-wlbench-cgra-tiled-smoke` |
 | **NR 1 PRB — W1（当前）** | 1 iter / 净基带 | **641,195 拍**（tiled 当前） | `run-wlbench-cgra-tiled-profile` |
 | **NR 1 PRB — W2（估算）** | 8 iter / 净基带 | **≈1,239,378 拍**（LDPC 占 52.4%） | 1-iter + 8-iter 合成，P1.0 转实测 |
 | **NR 1 PRB — CPU 参考（V1c）** | tiled 软件结构、CGRA off | **3,548,350 拍**（net baseband 3,083,830） | `run-wlbench-cgra-v1c-cpu-profile` |
@@ -637,7 +637,7 @@ P0.1 的 V1c 基线（`docs/COVERAGE-LEDGER.md`）推翻了 v3 的三条隐含�
 
 | 轨道 | v3.1 起点 | 当前 | 证据 |
 |---|---|---|---|
-| H | H2 | **H2**（保持） | E0 7/7 PASS（320.3 s）；整链 smoke 1,100,998 拍；LDPC 42/42 层 |
+| H | H2 | **H2**（保持） | E0 7/7 PASS（320.3 s）；整链 smoke 1,102,257 拍；LDPC 42/42 层 |
 | C | C0 | **C1（4 核）** | `tools/gen_slice_kernel.py`；scrllr16 + QPSK/16QAM/64QAM 已接入产品构建；`tiled-ops` PASS；cycles ≥1.00× 手写 |
 | B | B1–B2 | **B2** | 位域 E2 **1.85×**（563,888 vs 1,043,082）；E1 37 个微基准 |
 
