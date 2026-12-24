@@ -11,6 +11,7 @@
 | 共享架构旧门 `run-wlbench-cgra-smoke` | 超时 | 共享 4×4 对照冻结，不日常跑 | 保持 `gate=false`（E1 legacy） |
 | `run-wl-ldpc-cgra` / `run-wl-crc-probe` / `run-wl-crc-errata` | FAIL（2026-12-24 首跑） | 旧共享通道 | 同上，已归档失败日志 |
 | `run-new-kernels` | 已知 red（stale gen vs 新 ISA） | 共享阵列 | 不在 E0；P4 重新生成 |
+| **`verify.sh smart`** | 2026-12-25 复跑在 `wifi_vn` 独立黄金处失败（392/48 值不一致），随后 `unsupported op 'mac'` 中止 | 87 门 smart 验收不绿 | 先修 wifi_vn 黄金/支持 mac op；在修复前不得引用 verify smart PASS |
 
 ## 2. 口径差异（容易误引）
 
