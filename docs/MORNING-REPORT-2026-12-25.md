@@ -2,7 +2,8 @@
 
 > 你睡觉期间按计划连续推进：P0 全部完成 → P1.0c 严格同二进制 A/B → P1.3 标准向量
 > → P2.0 FFT 诊断/微优化；L1 msg 压缩做过一次原型但触到 IMEM 布局耦合，已回退并留下设计。
-> 所有改动已提交 `master`，工作区干净；P0 tag `baseline-2026-12-24`。
+> 所有改动已提交 `master`，工作区干净；P0 tag `baseline-2026-12-24`；P1 检查点 tag `p1-checkpoint-2026-12-25`。
+> 最终验收日志：`docs/reports/final-acceptance-2026-12-25.log`（P0 7/7、P1 8/8）。
 
 ## 1. 一页结论
 
