@@ -12,7 +12,7 @@
 | P1.1 LDPC profile | PASS | `docs/reports/P1.1-ldpc-profile.log` / `docs/P1.1-LDPC-BACKLOG.md` | `make -C GPCP_RTL/sim/soc run-wlbench-ldpc-prof` |
 | P1.2 C1 生成器 | PASS | `docs/reports/P1.2-c1-generator.log` / `docs/P1.2-C1-GENERATOR.md` | `python3 tools/check_c1_generator.py` |
 | P1.3 位域 E2 A/B | PASS | `docs/reports/P1.3-bitdomain-ab.md` / `docs/P1.3-BITDOMAIN.md` | `python3 tools/bitdomain_ab.py <tiled> <cpu>` |
-| E0 摘要 | PASS | `docs/reports/E0-summary.md`（7/7，318.1 s） | `python3 tools/check_e0_summary.py` |
+| E0 摘要 | PASS | `docs/reports/E0-summary.md`（7/7，314.5 s） | `python3 tools/check_e0_summary.py` |
 | TRUTH | PASS | `docs/TRUTH.md`（44 条、0 冲突） | `python3 tools/check_truth.py` |
 | Bench ladder | PASS | `docs/bench_ladder.yaml`（150 目标 100% 分类） | `python3 tools/check_bench_ladder.py` |
 

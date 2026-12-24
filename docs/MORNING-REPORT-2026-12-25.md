@@ -59,7 +59,7 @@
 - `docs/bench_ladder.yaml`：**150 个目标** 100% 分类，E0 11（gate 7 + 诊断 4）；
 - `docs/contracts/`：arch/abi/bench/compiler v0.1.0；
 - `archive/2026-12-24-stale/`：100 条归档记录，只移动不删除；
-- E0 最新 `--full`：**7/7 PASS，389.9 s < 600 s**；P0 tag `baseline-2026-12-24`。
+- E0 最新 `--full`：**7/7 PASS，314.5 s < 600 s**；P0 tag `baseline-2026-12-24`。
 
 ## 4. 未完成（诚实清单）
 
