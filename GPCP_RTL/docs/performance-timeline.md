@@ -2338,3 +2338,54 @@ WiFi N1944（Z=81）有基图表即可复用同一路径。
 - `run-wlbench-wifi-ldpc-iter` PASS（见上）
 - `run-wlbench-ldpc-layers` PASS（42/42 + 1/2/1）
 - RTL 未改，主指标沿用 **51,621 拍 / 552.74 MHz / 93.39 µs**。
+
+## 续 25：整链热点归因 + 数学库除法消除（1,188,057 → 1,100,998，-7.3%）
+
+**背景**：阶段 II（主整链算子下沉）先做整链热点归因。最新 profile（1 PRB /
+14 符号 / QAM64 / LDPC 1 迭代）：[2] TX IFFT+CP+信道卷积 216,653、[3] RX 噪声
+190,535、[9] RX FFT 136,257、[6] 解扰/解速率匹配 91,135、[5] 均衡+解调 69,450、
+[1] 信道构建+h_fft 61,773、[0] TX 载荷/编码 41,111、[8] QAM 映射 20,345。
+其中 [3] 的 190,535 拍几乎全是 `ph_gauss`（Box-Muller）里的 double 除法：
+每样本 `ph_log_fast` 16 次 `term/(double)i` + `ph_sqrt_fast` 10 次 Newton
+除法；CVA6 的 double 除法是软件实现，单次 ~40 拍。
+
+**改动（`wlbench_cgra/core/wl_phy.c`，纯软件、RTL 未动）**
+1. `ph_log_fast`：1/i（i=1,3..31）改编译期常量表，16 次 double 除法 → 16 次
+   乘法。20 万点对比：57 个 bit 末位不同、最大相对误差 1.1e-15；整链结果
+   296 字仍逐字一致。
+2. `ph_sqrt_fast`：Newton 迭代 10 → 5。位技巧初值误差 ~3%，每步平方收敛，
+   5 步已 <1e-20；1e-30..1e15 20 万点实测与 10 步**逐位 0 差异**。
+
+**效果（run-wlbench-cgra-tiled-smoke，1 PRB/slot，seed=1）**
+- `[3] RX 噪声 + 写 grid`：190,535 → **114,325（-40.0%）**
+- 整链 **1,188,057 → 1,100,998（-7.3%）**；`wl_phy` 11 段总和 834,667 →
+  755,520；run_to_end 1,072,888 → 993,845。
+- 296/296 逐字一致、`stub_err=0/stub_sat=0`、exit 0x600D；layers 42/42 +
+  1/2/1 迭代 0 diff。
+
+**新增算子：`wl_tslice_cmul16`（Q15 复乘切片核）**
+- `wl_tslice.c`：每 tile 1 复点，`data[0..3]=zr,zi,wr,wi` →
+  `data[4..5]=(zr*wr-zi*wi+16384)>>15, (zr*wi+zi*wr+16384)>>15`；17 节点 /
+  18 拍 / 1 段 / 288 字微码，IMEM 基址 174（与 fft8 0..172 不重叠，可共存）。
+- `wl_tiled_ops_bm` 加 16 tile × 1 复点全量程（zr ±8192、w ±32767）对拍，
+  `check_tiled_ops.py` 扩展判定：32 字 diff=0。
+- 定位：作为 FFT64 中间级（8 个 k0 × 8 点的 Q15 旋转）的候选下沉算子；
+  本次先验证核正确性，AGU 批量编排（16 tile 双符号 + BFP）尚未接入主链。
+
+**试过并回退（均无净收益或破坏逐字契约）**
+- cmul16 直接替换 `ph_fft64_fx_core2` 中间级（AGU 4 lane）：能跑但主机 BFP
+  循环仍占大头，整体 +4.7k；且 AGU 双符号 tile 映射需额外转置。
+- 整 slot QAM 批量映射（`wl_tslice_map_qam64` 常规桩，9 次/符号 slot）：
+  每次桩上传/下载 + D$ 失效开销 ~8k，整链 +75k，回退；批量映射要等 AGU
+  常驻路径。
+- `ph_conv_channel` L=7 展开、FFT BFP 移位分支外提、`llr_clip` 标量直算、
+  `rm_combine` 无 NULL 快路径：单测逐字一致但整链 +1.5k~+2.4k（代码布局/
+  I-cache 噪声），全部回退。
+- `ph_gauss` 剩余除法压缩空间：5 次 sqrt 除法 ≈ 30k、2 次 log 内除法 ≈ 12k，
+  继续压会破坏派生统计容差，暂缓。
+
+**回归**
+- `run-wlbench-cgra-tiled-smoke` PASS（296/296、0x600D、stub 0）
+- `run-wlbench-ldpc-layers` PASS（42/42 + 1/2/1）
+- `run-wlbench-tiled-ops` PASS（FFT8/FIR8/Viterbi/QAM/复乘 全 0 diff）
+- RTL 未改，LDPC 主指标沿用 **51,621 拍 / 552.74 MHz / 93.39 µs**。

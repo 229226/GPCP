@@ -734,3 +734,18 @@ void wl_tslice_map_qam64(int32_t *data)
     data[2] = ax[data[0] & 7];
     data[3] = ax[data[1] & 7];
 }
+
+/* wl_tslice_cmul16 —— Q15 复乘（FFT64 中间级旋转），每 tile 1 个复点：
+ *   data[0] = zr, data[1] = zi   （stage1 输出，|z| <= 8192）
+ *   data[2] = wr, data[3] = wi   （Q15 旋转因子，|w| <= 32767）
+ *   data[4] = (zr*wr - zi*wi + 16384) >> 15
+ *   data[5] = (zr*wi + zi*wr + 16384) >> 15
+ * 算术与 wl_phy.c 中间级 PH_FXM_EL 逐位一致（含 +0.5LSB 舍入与算术右移）。
+ * 积 ≤ 8192*32768 ≈ 2^28，两积之差 ≤ 2^29，int32 安全。 */
+void wl_tslice_cmul16(int32_t *data)
+{
+    int32_t zr = data[0], zi = data[1];
+    int32_t wr = data[2], wi = data[3];
+    data[4] = (zr * wr - zi * wi + 16384) >> 15;
+    data[5] = (zr * wi + zi * wr + 16384) >> 15;
+}

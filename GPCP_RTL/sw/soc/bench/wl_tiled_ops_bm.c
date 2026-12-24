@@ -40,6 +40,7 @@ extern void wl_tslice_viterbi_acs(int32_t *data);
 extern void wl_tslice_map_qpsk(int32_t *data);
 extern void wl_tslice_map_qam16(int32_t *data);
 extern void wl_tslice_map_qam64(int32_t *data);
+extern void wl_tslice_cmul16(int32_t *data);
 
 #ifdef WL_TOPS_STUBS
 extern uint32_t cgracc_stub_err;
@@ -189,6 +190,7 @@ static void wtops_run(uint32_t *out)
     uint32_t vit_first_step = 0xFFFFFFFFu, vit_first_state = 0xFFFFFFFFu;
     uint32_t vit_exp = 0, vit_got = 0;
     uint32_t map_diff = 0, map_first = 0xFFFFFFFFu, map_exp = 0, map_got = 0;
+    uint32_t cmul_diff = 0, cmul_first = 0, cmul_exp = 0, cmul_got = 0;
     uint32_t stub_err = 0, stub_sat = 0;
     int i, j, t, k, step;
 
@@ -291,6 +293,38 @@ static void wtops_run(uint32_t *out)
                     }
                     map_diff++;
                 }
+            }
+        }
+    }
+
+    /* ---- 复乘切片核：16 tile × 1 复点，Q15 旋转 + 舍入 >>15 ---- */
+    {
+        int32_t zbuf[16 * 6];
+        for (i = 0; i < 16 * 6; i++) zbuf[i] = 0;
+        for (t = 0; t < 16; t++) {
+            int32_t zr = (int32_t)(wtops_prbs() & 0x3FFFu) - 8192;
+            int32_t zi = (int32_t)(wtops_prbs() & 0x3FFFu) - 8192;
+            int32_t wr = (int32_t)(wtops_prbs() & 0xFFFEu) - 32767;
+            int32_t wi = (int32_t)(wtops_prbs() & 0xFFFEu) - 32767;
+            zbuf[t * 6 + 0] = zr; zbuf[t * 6 + 1] = zi;
+            zbuf[t * 6 + 2] = wr; zbuf[t * 6 + 3] = wi;
+            zbuf[t * 6 + 4] = 0x5A5A5A5Au;
+            zbuf[t * 6 + 5] = 0xA5A5A5A5u;
+        }
+        wl_tslice_cmul16(zbuf);
+        for (t = 0; t < 16; t++) {
+            int32_t zr = zbuf[t * 6 + 0], zi = zbuf[t * 6 + 1];
+            int32_t wr = zbuf[t * 6 + 2], wi = zbuf[t * 6 + 3];
+            int32_t er = (zr * wr - zi * wi + 16384) >> 15;
+            int32_t ei = (zr * wi + zi * wr + 16384) >> 15;
+            if (zbuf[t * 6 + 4] != er || zbuf[t * 6 + 5] != ei) {
+                if (cmul_diff == 0) {
+                    cmul_first = (uint32_t)(t * 2 + (zbuf[t * 6 + 4] != er ? 0 : 1));
+                    cmul_exp = (uint32_t)(zbuf[t * 6 + 4] != er ? er : ei);
+                    cmul_got = (uint32_t)(zbuf[t * 6 + 4] != er ? zbuf[t * 6 + 4]
+                                                                : zbuf[t * 6 + 5]);
+                }
+                cmul_diff++;
             }
         }
     }
@@ -399,6 +433,11 @@ static void wtops_run(uint32_t *out)
     out[27] = map_got;
     out[28] = 48u;      /* 3 modes × 16 RE */
     out[29] = 96u;      /* 3 modes × 16 RE × 2 (I/Q) */
+    out[30] = cmul_diff;
+    out[31] = cmul_first;
+    out[32] = cmul_exp;
+    out[33] = cmul_got;
+    out[34] = 32u;      /* 16 RE × 2 (R/I) */
     out[35] = WLTOPS_EPI;
 }
 

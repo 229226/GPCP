@@ -546,6 +546,7 @@ WLKB_EMIT_ARGS := compile-c --auto \
        --outline-bound "wl_tslice_ldpcmerge:%0=-40000:40000" \
        --outline-bound "wl_tslice_signpack:%0=-40000:40000" \
        --outline-bound "wl_tslice_fft8:%0=-8192:8192" \
+       --outline-bound "wl_tslice_cmul16:%0=-8192:8192" \
        --outline-bound "wl_tslice_fir8:%0=-8192:8192" \
        --outline-bound "wl_tslice_viterbi_acs:%0=-1000000000:1000000000") \
     --max-prog-words 16384 \

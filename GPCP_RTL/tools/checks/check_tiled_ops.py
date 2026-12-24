@@ -12,7 +12,9 @@
   [19] vit_first_step [20] vit_first_state [21] vit_exp [22] vit_got
   [23] vit_pm_checks=1536
   [24] map_diff [25] map_first_idx [26] map_exp [27] map_got
-  [28] map_cases=48 [29] map_checks=96 [35] 0x600D
+  [28] map_cases=48 [29] map_checks=96
+  [30] cmul_diff [31] cmul_first_idx [32] cmul_exp [33] cmul_got
+  [34] cmul_checks=32 [35] 0x600D
 
 判据（缺一不可）：
   1. exit_code == 0x600D、timeout == 0、结果区尾字 0x600D；
@@ -21,7 +23,8 @@
   4. Viterbi ACS：24 步 × 64 状态新路径度量与 64 位判决逐字一致
      （vit_pm_diff==0 且 vit_dec_diff==0）；
   5. QAM 映射：QPSK/16QAM/64QAM 各 16 RE，I/Q 共 96 个电平逐字一致（map_diff==0）；
-  6. stub_err == 0、stub_sat == 0。
+  6. 复乘核：16 tile × 1 复点，R/I 共 32 个结果逐字一致（cmul_diff==0）；
+  7. stub_err == 0、stub_sat == 0。
 """
 from __future__ import annotations
 
@@ -111,6 +114,15 @@ def main() -> int:
         ok = False
         if map_first != NONE_U32:
             print(f"  QAM 首个差异 idx={map_first} hw={s32(map_got)} ref={s32(map_exp)}")
+    cmul_diff, cmul_first = w[30], w[31]
+    print(f"复乘核: 16 tile × 1 复点 = {w[34]} 个字，diff={cmul_diff}")
+    if w[34] != 32:
+        ok = False
+        print("[FAIL] 复乘检查计数不对")
+    if cmul_diff != 0:
+        ok = False
+        if cmul_first != NONE_U32:
+            print(f"  CMUL 首个差异 idx={cmul_first} hw={s32(w[33])} ref={s32(w[32])}")
     if stub_err != 0:
         print("[FAIL] stub_err != 0")
         ok = False
@@ -123,7 +135,7 @@ def main() -> int:
 
     if ok:
         print("[PASS] tiled 算子块核：FFT8 256/256 + 锚点、FIR8 128/128、"
-              "Viterbi ACS 24 步 × 64 状态、QAM 映射 96 电平逐字一致")
+              "Viterbi ACS 24 步 × 64 状态、QAM 映射 96 电平、复乘 32 字逐字一致")
         return 0
     print("[FAIL] tiled 算子块核门禁未过")
     return 1
