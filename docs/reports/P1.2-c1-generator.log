@@ -1,0 +1,15 @@
+generated 4 kernels -> /mnt/d/Data/GPCP/tmp/c1_gen/kernels_gen.c
+compile-c --auto: /mnt/d/Data/GPCP/tmp/c1_gen/kernels_gen.c
+  扫描   内核 4 个，主机函数 0 个
+  内核 wl_tslice_scrllr16()  246 节点   246 拍  微码  3936 字  Q0…Q30  输入 18 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_map_qpsk()   27 节点    28 拍  微码   448 字  Q0…Q0  输入 4 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_map_qam16()   63 节点    64 拍  微码  1024 字  Q0…Q0  输入 4 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_map_qam64()  135 节点   174 拍  微码  2784 字（2 段 [94, 80]）  Q0…Q0  输入 4 字 @0，输出 0 字 @0，标量 0
+  主机桩 -> /mnt/d/Data/GPCP/tmp/c1_gen/out/host_stubs.c（4 个内核，同名同签名）
+  微码   -> /mnt/d/Data/GPCP/tmp/c1_gen/out/kernels.h
+[PASS] wl_tslice_scrllr16: generated=246 cycles, hand=264, limit=330 (1.07× hand speed)
+[PASS] wl_tslice_map_qpsk: generated=28 cycles, hand=28, limit=35 (1.00× hand speed)
+[PASS] wl_tslice_map_qam16: generated=64 cycles, hand=64, limit=80 (1.00× hand speed)
+[PASS] wl_tslice_map_qam64: generated=174 cycles, hand=174, limit=218 (1.00× hand speed)
+
+P1.2 RESULT: PASS

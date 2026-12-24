@@ -345,6 +345,10 @@
         },
         {
           "name": "soc-run-rxchain"
+        },
+        {
+          "name": "run-wlbench-bitdomain",
+          "runtime_budget_s": 180
         }
       ],
       "gate": true
@@ -470,6 +474,10 @@
         },
         {
           "name": "run-wlbench-cgra-v1c-cpu-profile",
+          "runtime_budget_s": 600
+        },
+        {
+          "name": "run-wlbench-cgra-cpufft-profile",
           "runtime_budget_s": 600
         }
       ],
@@ -706,6 +714,8 @@
     "run-wl-crc-probe": "frozen (shared CRC diagnostic; FAIL in P0.5)",
     "run-wl-crc-errata": "frozen (shared errata gate; FAIL in P0.5)",
     "run-new-kernels": "known_red (README: stale gen vs new ISA; not daily)",
-    "run-wlbench-ldpc-iter-nosign": "ablation (CPU hard-decision control; slower, keep signpack)"
+    "run-wlbench-ldpc-iter-nosign": "ablation (CPU hard-decision control; slower, keep signpack)",
+    "run-wlbench-cgra-cpufft-profile": "ablation (FFT8 CPU vs CGRA, same Q12 algorithm)",
+    "run-wlbench-bitdomain": "active (P1.3 bit-domain E2)"
   }
 }

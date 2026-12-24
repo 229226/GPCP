@@ -1,0 +1,122 @@
+{
+  "schema": "gpcp.ab-baseline/1",
+  "generated_at": "2026-12-24",
+  "label_a": "CGRA FFT8 (Q12)",
+  "label_b": "CPU FFT8 (Q12, same switch)",
+  "dump_a": "<repo>\\GPCP_RTL\\sim\\soc\\build_tiled\\wlbench_cgra_tiled_prof_dump.txt",
+  "dump_b": "<repo>\\GPCP_RTL\\sim\\soc\\build_tiled\\wlbench_cgra_cpufft_prof_dump.txt",
+  "strict_same_binary": false,
+  "comparison_mode": "single_switch",
+  "stage_rows": [
+    {
+      "stage": 0,
+      "label": "[0] TX 载荷/CRC/LDPC编码/速率匹配/加扰",
+      "a_cycles": 41180,
+      "b_cycles": 41229,
+      "ratio_b_over_a": 1.001,
+      "a_share": 6.42,
+      "b_share": 5.58
+    },
+    {
+      "stage": 1,
+      "label": "[1] 信道构建 + h_fft",
+      "a_cycles": 60982,
+      "b_cycles": 68687,
+      "ratio_b_over_a": 1.126,
+      "a_share": 9.51,
+      "b_share": 9.3
+    },
+    {
+      "stage": 2,
+      "label": "[2] 每符号 TX IFFT+CP+信道卷积",
+      "a_cycles": 214637,
+      "b_cycles": 257021,
+      "ratio_b_over_a": 1.197,
+      "a_share": 33.47,
+      "b_share": 34.8
+    },
+    {
+      "stage": 3,
+      "label": "[3] 每符号 RX 噪声 + 写 grid（仿真侧，不计净基带）",
+      "a_cycles": 114325,
+      "b_cycles": 113855,
+      "ratio_b_over_a": 0.996,
+      "a_share": 17.83,
+      "b_share": 15.42
+    },
+    {
+      "stage": 4,
+      "label": "[4] DMRS LS/CE/平滑/噪声估计",
+      "a_cycles": 3522,
+      "b_cycles": 3479,
+      "ratio_b_over_a": 0.988,
+      "a_share": 0.55,
+      "b_share": 0.47
+    },
+    {
+      "stage": 5,
+      "label": "[5] 均衡 + 解调(LLR)",
+      "a_cycles": 69696,
+      "b_cycles": 69305,
+      "ratio_b_over_a": 0.994,
+      "a_share": 10.87,
+      "b_share": 9.38
+    },
+    {
+      "stage": 6,
+      "label": "[6] 解扰/解速率匹配/LDPC 译码/CB CRC",
+      "a_cycles": 90146,
+      "b_cycles": 91315,
+      "ratio_b_over_a": 1.013,
+      "a_share": 14.06,
+      "b_share": 12.36
+    },
+    {
+      "stage": 8,
+      "label": "[8] 每符号 QAM 映射/资源置换",
+      "a_cycles": 20538,
+      "b_cycles": 18874,
+      "ratio_b_over_a": 0.919,
+      "a_share": 3.2,
+      "b_share": 2.56
+    },
+    {
+      "stage": 9,
+      "label": "[9] 每符号 RX FFT",
+      "a_cycles": 136526,
+      "b_cycles": 184652,
+      "ratio_b_over_a": 1.353,
+      "a_share": 21.29,
+      "b_share": 25.0
+    },
+    {
+      "stage": 10,
+      "label": "[10] CRC 校验 + 统计收尾",
+      "a_cycles": 63,
+      "b_cycles": 74,
+      "ratio_b_over_a": 1.175,
+      "a_share": 0.01,
+      "b_share": 0.01
+    }
+  ],
+  "totals": {
+    "a_total": 1106941,
+    "b_total": 1203989,
+    "ratio_total": 1.088,
+    "a_net_baseband": 641195,
+    "b_net_baseband": 738572,
+    "ratio_net_baseband": 1.152,
+    "a_init": 104248,
+    "b_init": 104332,
+    "a_run": 993845,
+    "b_run": 1090806,
+    "a_pack": 8848,
+    "b_pack": 8851
+  },
+  "coverage": {
+    "offload_coverage": 70.3,
+    "runtime_share": 8.1,
+    "coverage_status": "same_source_tiled_cgra_off",
+    "profile_cycles": 1106941
+  }
+}

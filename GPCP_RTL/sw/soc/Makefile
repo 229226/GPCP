@@ -1257,6 +1257,10 @@ endif
 ifeq ($(WL_LDPC_SIGNPACK),0)
 WCC_CFLAGS += -DWL_LDPC_NO_SIGNPACK=1
 endif
+# P1.0a FFT8 同算法对照：保留 Q12 定点路径，仅把 fft8 计算换成 CPU 核。
+ifeq ($(WL_TSLICE_CPU_FFT8),1)
+WCC_CFLAGS += -DWL_TSLICE_CPU_FFT8=1 -DWL_TSLICE_CPU_ALIAS=1
+endif
 # LDPC post gather burst 开关：WL_LDPC_BURST=0 编普通 per-element gather 对照。
 ifeq ($(WL_LDPC_BURST),0)
 WCC_CFLAGS += -DWL_LDPC_POST_BURST=0
@@ -1507,6 +1511,29 @@ $(LDPC_IT_BIN): $(LDPC_IT_ELF)
 
 .PHONY: wlbench_ldpc_iter_bm
 wlbench_ldpc_iter_bm: $(LDPC_IT_BIN)
+
+# ---- 位域子系统 E2 基准（CRC/LDPC encode/加扰/QAM map/demap/LLR 解扰）----
+BD_OBJ := $(BUILD)/wlbench_bitdomain_bm.o
+BD_ELF := $(BUILD)/wlbench_bitdomain_bm.elf
+BD_BIN := $(BUILD)/wlbench_bitdomain_bm.bin
+
+$(BD_OBJ): $(BENCH)/wlbench_bitdomain_bm.c $(WCC_FLAGS_STAMP) | $(BUILD)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) \
+	    -DCGRACC_TILED_STATS=1 -c $< -o $@
+
+$(BD_ELF): start.S link_wlbench.ld $(BD_OBJ) $(WCC_CHAIN_OBJ) \
+           $(BUILD)/wlbench_cgra_stubs_stats.o $(BUILD)/cgracc_target_tiled_stats.o \
+           $(BUILD)/wl_fast_zero.o
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(LDFLAGS_WB) start.S \
+	    $(BD_OBJ) $(WCC_CHAIN_OBJ) $(BUILD)/wlbench_cgra_stubs_stats.o \
+	    $(BUILD)/cgracc_target_tiled_stats.o $(BUILD)/wl_fast_zero.o -o $@
+
+$(BD_BIN): $(BD_ELF)
+	env -u LD_LIBRARY_PATH $(OBJCOPY) -O binary $< $@
+	@ls -l $@
+
+.PHONY: wlbench_bitdomain_bm
+wlbench_bitdomain_bm: $(BD_BIN)
 
 # ---- LDPC CPU-only 性能基准（与 tiled CGRA 版同负载，用于同平台加速比）----
 LDPC_CPU_OBJ := $(BUILD)/wlbench_ldpc_cpu.o

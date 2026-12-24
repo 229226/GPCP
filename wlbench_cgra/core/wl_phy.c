@@ -215,6 +215,21 @@ static void ph_fx_agu_burst(int dir, int32_t *buf)
 }
 static void ph_fx_fft8_run(int32_t *buf)
 {
+#ifdef WL_TSLICE_CPU_FFT8
+    /* P1.0a 同算法对照：Q12 定点算法不变，只把 FFT8 计算换到 CPU 核。
+     * buf 是 [local word][tile] 转置布局（AGU 的输入格式），CPU 核按
+     * [tile][16 word] 连续布局工作，这里做一次 16×16 转置包装。 */
+    extern void wl_tslice_fft8_cpu(int32_t *data);
+    {
+        int32_t tmp[16];
+        int t, l;
+        for (t = 0; t < 16; t++) {
+            for (l = 0; l < 16; l++) tmp[l] = buf[l * 16 + t];
+            wl_tslice_fft8_cpu(tmp);
+            for (l = 0; l < 16; l++) buf[l * 16 + t] = tmp[l];
+        }
+    }
+#else
     int l;
     uint32_t base = (uint32_t)(uintptr_t)buf;
     if (s_fx_lane_e01[15] == 0u) {
@@ -256,6 +271,7 @@ static void ph_fx_fft8_run(int32_t *buf)
 #else
     (void)cgracc_target_dcache_sync(CGRA_TARGET_BASE);
 #endif
+#endif /* WL_TSLICE_CPU_FFT8 */
 }
 
 /* 两级之间的旋转因子用 Q15 整数表（cos/sin*32768），中间级不再经过 double：

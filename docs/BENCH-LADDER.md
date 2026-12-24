@@ -183,6 +183,7 @@
 | `run-parallel` | 180 | active |
 | `run-ring` | 180 | active |
 | `run-rxchain` | 180 | active |
+| `run-wlbench-bitdomain` | 180 | active (P1.3 bit-domain E2) |
 | `run-tiled-dma` | 180 | active |
 | `run-tiled-e2e` | 180 | active |
 | `soc-run-dma` | 180 | active |
@@ -242,6 +243,7 @@
 | `run-wlbench-cgra-tiled-profile` | 600 | active |
 | `run-wlbench-cgra-tiled-smoke` | 600 | active |
 | `run-wlbench-cgra-v1c-cpu-profile` | 600 | active |
+| `run-wlbench-cgra-cpufft-profile` | 600 | ablation (FFT8 CPU vs CGRA, same Q12 algorithm) |
 | `run-wlbench-heavy` | 1800 | active |
 | `run-wlbench-lite` | 600 | active |
 | `run-wlbench-perf` | 600 | active |

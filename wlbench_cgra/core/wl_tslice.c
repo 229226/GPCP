@@ -14,6 +14,12 @@
  */
 #include <stdint.h>
 
+/* P1.0a CPU 对照构建专用：把 fft8 的 CPU 实现改名为 *_cpu，避免被同名
+ * host 桩强符号遮蔽（其余核仍由桩接管）。默认构建不定义该宏，符号不变。 */
+#ifdef WL_TSLICE_CPU_ALIAS
+#define wl_tslice_fft8 wl_tslice_fft8_cpu
+#endif
+
 /* 16 元素/片的解扰（与 wl_scr_llr_mask_blk 逐位一致）：
  *   data[0..15]   = LLR（int16 符号扩展成 int32）
  *   data[16]      = 16 位掩码（bit i = 元素 i 的掩码）

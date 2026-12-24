@@ -1,0 +1,12 @@
+位域子系统 E2（1 PRB 规模）:
+  [0] CRC24A (776 bit)                  9586 cycles
+  [1] LDPC encode (BG2 Zc=80)          25846 cycles
+  [2] 速率匹配（简化 select）                  24524 cycles
+  [3] 加扰 (4000 bit)                    18242 cycles
+  [4] QAM map QPSK (2000 sym)          46200 cycles
+  [5] QAM demap QPSK                  357476 cycles
+  [6] LLR 解扰 (4000)                   114241 cycles
+  合计（7 段）                        596115 cycles
+  stub_err=0  magic=0x600D
+
+P1.3 BITDOMAIN RESULT: PASS

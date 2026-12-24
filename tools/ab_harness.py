@@ -74,6 +74,8 @@ def main() -> int:
     ap.add_argument("--label-b", default="CGRA-off (CPU)")
     ap.add_argument("--out", default="docs/reports/P1.0-ab-baseline.md")
     ap.add_argument("--json", default="docs/reports/P1.0-ab-baseline.json")
+    ap.add_argument("--mode", choices=["proxy", "single_switch", "strict"], default="proxy",
+                    help="对比强度：proxy=编译宏不同(默认)；single_switch=单宏切换同算法；strict=同一 ELF")
     ap.add_argument("--same-binary", action="store_true",
                     help="声明 A/B 两份 ELF 是 strict same-binary（仅运行期开关不同）")
     ap.add_argument("--strict", action="store_true", help="要求 strict_same_binary，否则非零退出")
@@ -134,7 +136,7 @@ def main() -> int:
             "profile_cycles": w.get("profile_cycles"),
         }
 
-    same_binary = bool(args.same_binary)
+    same_binary = bool(args.same_binary) or args.mode == "strict"
     report = {
         "schema": "gpcp.ab-baseline/1",
         "generated_at": "2026-12-24",
@@ -143,6 +145,7 @@ def main() -> int:
         "dump_a": str(a_path),
         "dump_b": str(b_path),
         "strict_same_binary": same_binary,
+        "comparison_mode": args.mode,
         "stage_rows": rows,
         "totals": {
             "a_total": A["total"], "b_total": B["total"], "ratio_total": total_ratio,
@@ -177,9 +180,11 @@ def fmt_markdown(r: dict) -> str:
         "# P1.0 A/B 基线（Stage 级）",
         "",
         f"> 生成：{r['generated_at']}。A = `{r['label_a']}`，B = `{r['label_b']}`。",
-        f"> strict_same_binary = **{str(r['strict_same_binary']).lower()}**。"
+        f"> comparison_mode = **{r.get('comparison_mode', 'proxy')}**；"
+        f"strict_same_binary = **{str(r['strict_same_binary']).lower()}**。"
         + (" **可作为对外主表。**" if r["strict_same_binary"] else
-           " 当前是 `same_source_only`（编译宏不同）→ **proxy，不可用于论文主表**。"),
+           (" 单宏切换、同算法（不是同一 ELF）→ 可用于内部分析，论文主表仍需 strict。" if r.get("comparison_mode") == "single_switch"
+            else " 当前是 `same_source_only`（编译宏不同）→ **proxy，不可用于论文主表**。")),
         "",
         "## 1. 总账",
         "",
@@ -211,9 +216,10 @@ def fmt_markdown(r: dict) -> str:
         "",
         "## 4. 口径与限制",
         "",
-        "1. 本表 B 侧为 V1c（tiled 软件结构 + `WL_PHY_FX_FFT` 关闭 + `WL_LDPC_CPU_ONLY`），"
-        "**不是 strict same-binary**：B 侧 FFT/RX 走 double 参考路径，A 侧走 Q12 定点路径，算法不同。",
-        "2. 因此 `B/A` 只能说明\"两种实现的工作量差异\"，不能拆成纯 CGRA 加速比。",
+        "1. 本表对比强度以 `comparison_mode` 为准：proxy 表示编译宏不同、算法不同；"
+        "single_switch 表示同算法、只切一个实现开关；strict 表示同一 ELF。",
+        "2. 当前 B 侧为 V1c（`WL_PHY_FX_FFT` 关闭 + `WL_LDPC_CPU_ONLY`）时，"
+        "FFT/RX 走 double 参考路径、A 侧走 Q12 定点路径，`B/A` 不能拆成纯 CGRA 加速比。",
         "3. strict same-binary 的可行路径：在 tiled 构建内用运行期开关只替换 `_spad` 内核实现，"
         "保留 Q12 定点算法与 SPAD 数据布局；需新增 CPU 版 host stubs 与测试，见 `docs/P1.0-AB-PLAN.md`。",
         "4. 本报告只用于 P1 排期参考；对外主表必须等 strict A/B 通过。",

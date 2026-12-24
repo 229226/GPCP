@@ -1396,6 +1396,25 @@ run-wlbench-cgra-tiled-profile:
 	python3 $(ROOT)/tools/checks/parse_chain_prof.py \
 	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_tiled_prof_dump.txt
 
+# ---- P1.0a FFT8 同算法对照 profile（Q12 定点路径不变，仅 FFT8 计算换 CPU）----
+WCC_CPUFFT_PROF_BUILD := $(ROOT)/build/sw_cgra_cpufft_prof
+.PHONY: run-wlbench-cgra-cpufft-profile
+run-wlbench-cgra-cpufft-profile:
+	env -u LD_LIBRARY_PATH $(MAKE) all CGRA_TILED=1 OBJ=$(WCC_TILED_OBJ)
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_cpufft_prof WCC_TILED=1 WL_PROFILE=1 \
+	    WL_TSLICE_CPU_FFT8=1 cgra-stubs-tiled
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_cpufft_prof WCC_TILED=1 WL_PROFILE=1 \
+	    WL_TSLICE_CPU_FFT8=1 WL_BSS_CLEAR=0 WL_BM_SLOTS=1 WL_BM_SEED=1 wlbench_cgra_bm
+	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	    --load $(WCC_CPUFFT_PROF_BUILD)/wlbench_cgra_bm.bin@0x80000000 \
+	    --results 0x81E00000 --nwords 240 \
+	    --max-cycles 30000000 \
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_cpufft_prof_dump.txt
+	python3 $(ROOT)/tools/checks/parse_chain_prof.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_cpufft_prof_dump.txt
+
 # ---- 纯 CPU 整链 profile（P0.1-V1：同负载/同 seed，不链接任何 CGRA 桩）----
 WCC_CPU_PROF_BUILD := $(ROOT)/build/sw_cgra_cpu_prof
 .PHONY: run-wlbench-cgra-cpu-profile
@@ -1539,6 +1558,23 @@ run-wlbench-ldpc-iter-nosign:
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_ldpc_iter_nosign_dump.txt
 	python3 $(ROOT)/tools/checks/check_ldpc_iter.py \
 	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_ldpc_iter_nosign_dump.txt
+
+# ---- 位域子系统 E2 基准（P1.3）----
+.PHONY: run-wlbench-bitdomain
+run-wlbench-bitdomain:
+	env -u LD_LIBRARY_PATH $(MAKE) all CGRA_TILED=1 OBJ=$(WCC_TILED_OBJ)
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 cgra-stubs-tiled
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 WL_BSS_CLEAR=0 \
+	    wlbench_bitdomain_bm
+	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	    --load $(ROOT)/build/sw_cgra_tiled_smoke/wlbench_bitdomain_bm.bin@0x80000000 \
+	    --results 0x81E00000 --nwords 8 \
+	    --max-cycles 30000000 \
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_bitdomain_dump.txt
+	python3 $(ROOT)/tools/checks/parse_bitdomain.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_bitdomain_dump.txt
 
 # ---- smoke-ops：通信算法 smoke（PSS/SSS）----------------------------------
 # 只保留通信算法门（run-sync=PSS 相关、run-sss=SSS 相关）。非通信基础门
