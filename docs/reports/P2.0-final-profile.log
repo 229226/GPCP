@@ -1,46 +1,46 @@
 tiled 整链 profile（1 PRB/slot, simplified, slots=1）
-  cycles(total sim) = 1110253
-  三段: init=104158  run_to_end=995252  pack=8719  total=1108129
-  占整链: init=9.40%  run=89.81%  pack=0.79%
-  wl_phy 分段（PROF_MARK 11 段，sum=756404，占 run 76.00%）:
-    [ 0] TX 载荷/CRC/LDPC编码/速率匹配/加扰         40790  run  4.10%  total  3.68%
-    [ 1] 信道构建 + h_fft                     61167  run  6.15%  total  5.52%
-    [ 2] 每符号 TX IFFT+CP+信道卷积             216343  run 21.74%  total 19.52%
-    [ 3] 每符号 RX 噪声 + 写 grid              114779  run 11.53%  total 10.36%
-    [ 4] DMRS LS/CE/平滑/噪声估计                3511  run  0.35%  total  0.32%
-    [ 5] 均衡 + 解调(LLR)                     69349  run  6.97%  total  6.26%
-    [ 6] 解扰/解速率匹配片段                       91219  run  9.17%  total  8.23%
-    [ 7] LDPC 译码 + 逐CB CRC                 3825  run  0.38%  total  0.35%
-    [ 8] 每符号 QAM 映射/资源置换                  20645  run  2.07%  total  1.86%
-    [ 9] 每符号 RX FFT                      134710  run 13.54%  total 12.16%
-    [10] CRC 校验 + 统计收尾                       66  run  0.01%  total  0.01%
-    未入 11 段（MARK 之外 / 段间）          238848  run 24.00%
-    其中 FFT D$ 全失效（[2]+[9] 内）           872  run  0.09%  calls=30
+  cycles(total sim) = 1102426
+  三段: init=104050  run_to_end=987463  pack=8769  total=1100282
+  占整链: init=9.46%  run=89.75%  pack=0.80%
+  wl_phy 分段（PROF_MARK 11 段，sum=748814，占 run 75.83%）:
+    [ 0] TX 载荷/CRC/LDPC编码/速率匹配/加扰         40863  run  4.14%  total  3.71%
+    [ 1] 信道构建 + h_fft                     60785  run  6.16%  total  5.52%
+    [ 2] 每符号 TX IFFT+CP+信道卷积             212797  run 21.55%  total 19.34%
+    [ 3] 每符号 RX 噪声 + 写 grid              113159  run 11.46%  total 10.28%
+    [ 4] DMRS LS/CE/平滑/噪声估计                3482  run  0.35%  total  0.32%
+    [ 5] 均衡 + 解调(LLR)                     69752  run  7.06%  total  6.34%
+    [ 6] 解扰/解速率匹配片段                       89081  run  9.02%  total  8.10%
+    [ 7] LDPC 译码 + 逐CB CRC                 3914  run  0.40%  total  0.36%
+    [ 8] 每符号 QAM 映射/资源置换                  20650  run  2.09%  total  1.88%
+    [ 9] 每符号 RX FFT                      134272  run 13.60%  total 12.20%
+    [10] CRC 校验 + 统计收尾                       59  run  0.01%  total  0.01%
+    未入 11 段（MARK 之外 / 段间）          238649  run 24.17%
+    其中 FFT D$ 全失效（[2]+[9] 内）           874  run  0.09%  calls=30
   bucket0 细分（TX 载荷/编码/匹配/加扰）:
-    t[0] info 生成+CRC24A          5368  run  0.54%
-    t[1] CB 循环总计                23948  run  2.41%
-    t[2] TX 加扰(Gold)             4851  run  0.49%
-    t[3] CB info+CRC24B          5716  run  0.57%
-    t[4] LDPC 编码                14103  run  1.42%
-    t[5] 速率匹配 select             3204  run  0.32%
+    t[0] info 生成+CRC24A          5406  run  0.55%
+    t[1] CB 循环总计                23967  run  2.43%
+    t[2] TX 加扰(Gold)             4874  run  0.49%
+    t[3] CB info+CRC24B          5735  run  0.58%
+    t[4] LDPC 编码                14123  run  1.43%
+    t[5] 速率匹配 select             3187  run  0.32%
     t[6] p->enc 拷贝                  0  run  0.00%
   MAC/控制层分账（slot_step，单位 cycle）:
-    m[0] 信道推进（仿真）                   13337  run  1.34%
-    m[1] 到达/业务生成（仿真）                  270  run  0.03%
-    m[2] wants+wifi_tick             1471  run  0.15%
-    m[3] broadcast                     50  run  0.01%
-    m[4] schedule_dl（含 PHY TX/RX）    804606  run 80.84%
-    m[5] schedule_ul                  402  run  0.04%
-    m[6] prach                        171  run  0.02%
-    m[7] lte_tick                  174533  run 17.54%
+    m[0] 信道推进（仿真）                   13326  run  1.35%
+    m[1] 到达/业务生成（仿真）                  266  run  0.03%
+    m[2] wants+wifi_tick             1485  run  0.15%
+    m[3] broadcast                     51  run  0.01%
+    m[4] schedule_dl（含 PHY TX/RX）    796998  run 80.71%
+    m[5] schedule_ul                  394  run  0.04%
+    m[6] prach                        191  run  0.02%
+    m[7] lte_tick                  174330  run 17.65%
     m[8] （未归）                         0
-  ldpc_encode 内部：calls=1 pack=3997 core+rows=6699 unpack=3205
+  ldpc_encode 内部：calls=1 pack=4004 core+rows=6707 unpack=3207
   64 点定点 FFT 子阶段（core2，TX+RX 合计）:
-    f[0] maxabs+输入转置              59126  run  5.94%
-    f[1] stage1 run 总计            17872  run  1.80%
-    f[2] 中间旋转+BFP                108814  run 10.93%
-    f[3] stage2 run 总计            18218  run  1.83%
-    f[4] 输出缩放                     38423  run  3.86%
-    f[5]   └ gather burst          5033  run  0.51%
-    f[6]   └ 阵列 kernel             8909  run  0.90%
-    f[7]   └ scatter burst+sync     14171  run  1.42%
+    f[0] maxabs+输入转置              59074  run  5.98%
+    f[1] stage1 run 总计            18060  run  1.83%
+    f[2] 中间旋转+BFP                107276  run 10.86%
+    f[3] stage2 run 总计            18532  run  1.88%
+    f[4] 输出缩放                     38389  run  3.89%
+    f[5]   └ gather burst          5144  run  0.52%
+    f[6]   └ 阵列 kernel             8587  run  0.87%
+    f[7]   └ scatter burst+sync     14277  run  1.45%
