@@ -18,7 +18,7 @@ branch: true                     # jmp/jtgt 分支循环（无 LOOP_CTRL）
 
 time_model:
   kind: synchronous_static
-  max_run_cycles: 2048
+  max_run_cycles: 2048          # 共享架构口径；tiled RTL 每 tile IMEM 512 行，单次 run 超过 512 拍会按 pc[8:0] 回绕（见 docs/contracts/arch.yaml 已知差异）
   run_overhead_cycles: 32
 
 compute:
