@@ -8,7 +8,7 @@
 |---|---|---|
 | **P0 口径/账本/阶梯/契约** | ✅ 完成 | `bash tools/p0_accept.sh` → PASS 7/7；tag `baseline-2026-12-24` |
 | **P1 基线 + LDPC + C1 + B2** | ✅ 完成（9/9） | `bash tools/p1_accept.sh` → PASS 9/9 |
-| **P2 FFT 族** | 🟡 进行中（RTL 方案已立项） | `bash tools/p2_accept.sh` → PASS 5/5；当前 347k；P2.R0–R4 见 `docs/P2-RTL-PLAN.md` |
+| **P2 FFT 族** | 🟡 进行中（R1d-0 完成，R1d-1 待启动） | `bash tools/p2_accept.sh` → PASS 5/5；当前 347k；P2.R0/R1/R1d/R2–R4 见 `docs/P2-RTL-PLAN.md` |
 | **P3 EQ/demap/位域** | ⬜ 待启动 | 候选见 `docs/P3-STATUS.md` |
 
 ## 2. 当前主指标（口径：NR 1 PRB / 1 slot / seed=1）
@@ -28,11 +28,13 @@
 
 1. **P1 已达成**：严格同二进制 2.959×、C1 生成器 4 核、位域 E2 1.85×、LDPC 编码
    BG1/BG2×Zc20/64 8/8 逐位一致。
-2. **P2 转 RTL 结构改造**：纯软件两次下沉均负收益（+83.7k/+44.4k）；
-   2026-12-25 用户决定允许改 RTL，按 `docs/P2-RTL-PLAN.md` **v2** 执行
-   （R1 描述符/定序器 + BFP/SCALE 必做，目标 ≤250k；R2 FFT64 全流水 8 tile/符号，
-   目标 ≤160k）。v2 依据 `docs/CGRA-FFT-SURVEY.md`：修正"单 tile 放 64 点"的
-   工程可行性（总容量够但占满全部 SPAD），并确认 IMEM 每 tile 512 行的约束。
+2. **P2 转 RTL 结构改造**：纯软件两次下沉均负收益（+83.7k/+44.4k）；R1c 中间级
+   下沉再次否决（+11.4k）；2026-12-25 用户选择**纯 CGRA** 路线，R1d-0 完成
+   **AGU `addr_mode=2` SPAD shuffle**（tile→tile，不经 RAM）：8×8 复转置 67 拍，
+   R2 双符号乒乓 **158.4k**（160k 可守住但无余量）；R2-alt 专用引擎降为备选。
+   v2 依据 `docs/CGRA-FFT-SURVEY.md`：修正"单 tile 放 64 点"的工程可行性
+   （总容量够但占满全部 SPAD），并确认 IMEM 每 tile 512 行的约束。
+   下一步 R1d-1：RTL 实现 + `run-fft-shuffle`（≤80 拍门）。
 3. **P3 机会明确**：[5] EQ/demap 69.8k、[6b] LLR 解扰 38.5k、[0] 位域 40.9k、
    [8] QAM map 20.7k，合计约 170k 的 CPU 段可逐步下沉（`docs/P3-STATUS.md`）。
 
