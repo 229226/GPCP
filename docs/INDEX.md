@@ -26,6 +26,8 @@
 | P2 进度/验收入口 | `docs/P2-STATUS.md` / `tools/p2_accept.sh` |
 | **P2 决策备忘** | `docs/P2-DECISION.md` |
 | **P2-RTL 专项计划** | `docs/P2-RTL-PLAN.md` |
+| **P2.R0 微架构规格（FFT 描述符/AGU/BFP/SCALE）** | `docs/P2-RTL-SPEC.md` |
+| **P2.R0 周期模型 / tile 映射原型** | `docs/reports/P2.R0-fft-cycle-model.md` / `docs/reports/P2.R0-tile-map.json` |
 | P3 进度/候选清单 | `docs/P3-STATUS.md` |
 | LDPC 内核布局校验 | `tools/check_ldpc_kernel_map.py` |
 

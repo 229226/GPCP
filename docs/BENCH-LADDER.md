@@ -2,7 +2,7 @@
 
 > 机器可读源：`docs/bench_ladder.yaml`（JSON 语法，合法 YAML 1.2）。校验：`python3 tools/check_bench_ladder.py`
 
-> 生成日期：2026-12-24。范围：`GPCP_RTL/sim/soc/Makefile` + `GPCP_RTL/Makefile` 的全部 `run-*` / `soc-run-*` 目标，以及 `proto/scenarios/*.py` 对应的 `run-proto-*` 场景名。
+> 生成日期：2026-12-24（2026-12-25 v0.2.0 增补 `run-fft64` / `run-wlbench-fft`）。范围：`GPCP_RTL/sim/soc/Makefile` + `GPCP_RTL/Makefile` 的全部 `run-*` / `soc-run-*` 目标，以及 `proto/scenarios/*.py` 对应的 `run-proto-*` 场景名。
 
 > 预算为**首版上限估计**（历史经验 + 目标 max-cycles），P0.5 实测后回填；预算只用于门禁，不作为性能结论。**gate=false 为诊断/legacy，不进入 E0 验收。**
 
@@ -19,17 +19,17 @@
 
 ## 2. 总览
 
-- 目标总数：**145**（`run-*` 111 + `soc-run-*` 34）
-- 已分类：**145 / 145 = 100%**，无 unknown。
+- 目标总数：**152**（`run-*` 118 + `soc-run-*` 34）
+- 已分类：**152 / 152 = 100%**，无 unknown。
 - E0 总预算：**590 s < 600 s**（P0 验收门槛通过）。
 - E0 gate=true：**7 个**；diagnostic/legacy：4 个。
 
 | 级别 | 目标数 | 总预算 (s) |
 |---|---:|---:|
 | E0 | 11 | 590 |
-| E1 | 37 | 4500 |
-| E2 | 24 | 5040 |
-| E3 | 72 | 44700 |
+| E1 | 39 | 4800 |
+| E2 | 27 | 5700 |
+| E3 | 74 | 46200 |
 | E4 | 1 | 3600 |
 
 ## 3. 分组清单
@@ -85,6 +85,7 @@
 | 目标 | 预算 (s) | 状态 |
 |---|---:|---|
 | `run-fft` | 180 | active |
+| `run-fft64` | 180 | planned (P2.R2, R0 登记) |
 | `run-fft-cosim` | 180 | active |
 | `run-fft-diff` | 180 | active |
 | `run-fft-rfdiff` | 180 | active |
@@ -191,6 +192,15 @@
 | `soc-run-irq` | 180 | active |
 | `soc-run-ring` | 180 | active |
 | `soc-run-rxchain` | 180 | active |
+
+### e2_fft_subsys — E2 / soc-subsystem
+
+- 默认预算：**300 s/目标**；确定性：CPU/tiled/RTL 三模式逐位对比 + [2]+[9]/f[0..4]/AGU 分项；固定工作点
+- gate：**false**（R0 登记，P2.R3 实现后启用）
+
+| 目标 | 预算 (s) | 状态 |
+|---|---:|---|
+| `run-wlbench-fft` | 300 | planned (P2.R3, R0 登记) |
 
 ### e2_scheduler — E2 / soc-subsystem
 

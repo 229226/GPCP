@@ -1,0 +1,143 @@
+{
+  "params": {
+    "fft8_cycles": 172,
+    "cmul8_cycles": 144,
+    "bfp8_cycles": 40,
+    "scale8_cycles": 40,
+    "gather_beats": 64,
+    "scatter_beats": 64,
+    "beat_cycles": 1,
+    "sched_cycles": 20,
+    "symbols": 29,
+    "non_fft_cycles": 78000,
+    "r1_host_in_per_sym": 1000,
+    "r1_host_out_per_sym": 1000,
+    "r1_stage_launch": 128,
+    "r1_factor": 1.6,
+    "r2_factor": 1.75,
+    "r1_target": 250000,
+    "r2_target": 160000,
+    "baseline_fft": 347069,
+    "w1_baseline": 1102257
+  },
+  "r1": {
+    "mode": "r1",
+    "rows": [
+      {
+        "name": "输入转置 gather",
+        "cycles_per_symbol": 64,
+        "note": "128 字 = 64 beat"
+      },
+      {
+        "name": "stage1 FFT8",
+        "cycles_per_symbol": 86,
+        "note": "172/2（16 tile=2 符号）"
+      },
+      {
+        "name": "中间级 CMUL8",
+        "cycles_per_symbol": 72,
+        "note": "144/2"
+      },
+      {
+        "name": "BFP8",
+        "cycles_per_symbol": 20,
+        "note": "40/2"
+      },
+      {
+        "name": "stage2 FFT8",
+        "cycles_per_symbol": 86,
+        "note": "172/2"
+      },
+      {
+        "name": "SCALE8",
+        "cycles_per_symbol": 20,
+        "note": "40/2"
+      },
+      {
+        "name": "输出 scatter",
+        "cycles_per_symbol": 64,
+        "note": "128 字 = 64 beat"
+      },
+      {
+        "name": "调度/同步",
+        "cycles_per_symbol": 20,
+        "note": "FFT 描述符内部"
+      }
+    ],
+    "fft_core_per_symbol": 432,
+    "host_extra_per_symbol": 2128,
+    "per_symbol_total": 2560,
+    "fft_core_total": 74240,
+    "non_fft_cycles": 78000,
+    "ideal_total": 152240,
+    "factor": 1.6,
+    "conservative_total": 243584,
+    "target": 250000,
+    "target_met_ideal": true,
+    "target_met_conservative": true,
+    "margin_ideal_pct": 39.1,
+    "margin_conservative_pct": 2.6,
+    "reduction_vs_baseline_pct": 29.8,
+    "w1_predicted": 998772
+  },
+  "r2": {
+    "mode": "r2",
+    "rows": [
+      {
+        "name": "输入转置 gather",
+        "cycles_per_symbol": 64,
+        "note": "128 字 = 64 beat"
+      },
+      {
+        "name": "stage1 FFT8",
+        "cycles_per_symbol": 86,
+        "note": "172/2（16 tile=2 符号）"
+      },
+      {
+        "name": "中间级 CMUL8",
+        "cycles_per_symbol": 72,
+        "note": "144/2"
+      },
+      {
+        "name": "BFP8",
+        "cycles_per_symbol": 20,
+        "note": "40/2"
+      },
+      {
+        "name": "stage2 FFT8",
+        "cycles_per_symbol": 86,
+        "note": "172/2"
+      },
+      {
+        "name": "SCALE8",
+        "cycles_per_symbol": 20,
+        "note": "40/2"
+      },
+      {
+        "name": "输出 scatter",
+        "cycles_per_symbol": 64,
+        "note": "128 字 = 64 beat"
+      },
+      {
+        "name": "调度/同步",
+        "cycles_per_symbol": 20,
+        "note": "FFT 描述符内部"
+      }
+    ],
+    "fft_core_per_symbol": 432,
+    "host_extra_per_symbol": 0,
+    "per_symbol_total": 432,
+    "fft_core_total": 12528,
+    "non_fft_cycles": 78000,
+    "ideal_total": 90528,
+    "factor": 1.75,
+    "conservative_total": 158424,
+    "target": 160000,
+    "target_met_ideal": true,
+    "target_met_conservative": true,
+    "margin_ideal_pct": 43.4,
+    "margin_conservative_pct": 1.0,
+    "reduction_vs_baseline_pct": 54.4,
+    "w1_predicted": 913612
+  }
+}

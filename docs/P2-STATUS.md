@@ -9,8 +9,8 @@
 | P2.0 | FFT 胶水诊断 + 微优化 | ✅ 完成 | `docs/P2.0-FFT-GLUE.md` / `docs/reports/P2.0a-fft-glue-profile.log` | 倒数表 −6,659 拍（−0.60%），逐位一致；maxabs 合并 / O3 / inline 均否决 |
 | P2.1 | TX 输入整数化（Q12 直存） | ❌ 原型否决 | `docs/P2.0-FFT-GLUE.md` §2.8 | 功能 PASS，但整链 +2.9k（噪声内）；f[0] −3.3k 被段间波动抵消 |
 | P2.2 | 4 符号批量 / 中间级下沉 | ❌ P2.2a/b 均否决 | `docs/P2.0-FFT-GLUE.md` §2.6/§2.7 | P2.2a（逐 16 点）+83.7k；P2.2b（cmul16x8 单次搬运）+44.4k；结论：需零拷贝+BFP 下沉的架构级改造，不在本轮 |
-| **P2.R0** | RTL 微架构定义 + 软件原型（含 **W64 常量账本 + 数据顺序图 + SPAD 容量核算**） | ⬜ 待启动 | `docs/P2-RTL-PLAN.md` v2 | 第一步；产出 `docs/P2-RTL-SPEC.md`、契约 v0.2.0 |
-| **P2.R1** | FFT 描述符/定序器 + AGU 多槽/bitrev + **BFP/SCALE 硬件微操作（必做）** | ⬜ | — | 主方案；目标 `[2]+[9] ≤250k`（冲刺 220k） |
+| **P2.R0** | RTL 微架构定义 + 软件原型（含 **W64 常量账本 + 数据顺序图 + SPAD 容量核算**） | ✅ 完成（2026-12-25） | `docs/P2-RTL-SPEC.md` v1.0、`docs/reports/P2.R0-fft-cycle-model.md`、`docs/reports/P2.R0-tile-map.json`、`docs/contracts/arch.yaml` v0.2.0 | 周期模型 R1 保守 243.6k / R2 158.4k；tile 映射 SNR 62.6–68.8 dB PASS；arch/bench 契约同步 |
+| **P2.R1** | FFT 描述符/定序器 + AGU 多槽/bitrev + **BFP/SCALE 硬件微操作（必做）** | ⬜ 待启动（R0 决策通过） | — | 主方案；目标 `[2]+[9] ≤250k`（冲刺 220k） |
 | **P2.R2** | **FFT64 全流水模式（8 tile/符号 × 2 符号，IMEM 常驻微码链）** | ⬜ | — | 冲刺；目标 ≤160k，stretch 120k；原"单 tile"方案已作废 |
 | **P2.R2-alt** | 专用 FFT 引擎（仅 R2 达不到 200k 时评估） | ⬜ | — | 需单独面积预算（+10–20%） |
 | **P2.R3** | 集成 + E0/E1/E2 + 综合/STA | ⬜ | — | PPA 门：R1 ≤+3%，R2 ≤+5%，R2-alt ≤+15% |
@@ -22,12 +22,14 @@
 
 - `[2]+[9]` 基线（P1.0a）：351,163 拍；
 - P2.0 后：**347,069 拍**；
-- v2 目标：R1 250k（冲刺 220k）/ R2 160k（stretch 120k）。
+- v2 目标：R1 250k（冲刺 220k）/ R2 160k（stretch 120k）；
+- **R0 周期模型（2026-12-25）**：R1 理想 152.2k / 保守 243.6k；R2 理想 90.5k / 保守 158.4k
+  → 与目标吻合（余量 2.6%/1.0%）。见 `docs/reports/P2.R0-fft-cycle-model.md`。
 
 ## 决策备忘（2026-12-25）
 
 - P2.2a/b 均否决；当前架构 FFT 天花板约 347k；
-- **08:45 外部调研后**：R1 方向（描述符/定序器）有工业先例；BFP 升级为必做；R2 的"单 tile"假设被推翻（每 PE 每页仅 32 字数据 bank），改为 8 tile/符号全流水；IMEM 2048 行/周期，扩容担忧删除。详见 `docs/CGRA-FFT-SURVEY.md` §0/§5。
+- **08:45 外部调研后（08:58 依 RTL 复核纠正）**：R1 方向（描述符/定序器）有工业先例；BFP 升级为必做；R2 的"单 tile"假设被推翻（每 tile 128 字 SPAD，数据区 64 字/页，64 点复数占满全部 SPAD 无 W/双缓冲空间），改为 8 tile/符号全流水；**IMEM 每 tile 512 行（9 位 PC），R2 前必须检查微码链行数**。详见 `docs/CGRA-FFT-SURVEY.md` §0/§5。
 
 ## 验收入口（2026-12-25）
 

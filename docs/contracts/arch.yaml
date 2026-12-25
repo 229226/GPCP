@@ -1,8 +1,8 @@
 {
   "_format": "JSON syntax (valid YAML 1.2). Human-readable summary: docs/contracts/README.md",
   "schema": "gpcp.contract.arch/1",
-  "contract_version": "0.1.0",
-  "generated_at": "2026-12-24",
+  "contract_version": "0.2.0",
+  "generated_at": "2026-12-25",
   "target": "gpcp_4x4_tiled",
   "status": "mainline",
   "source_of_truth": [
@@ -91,6 +91,39 @@
     },
     "readback": "{62'b0, done, busy}"
   },
+  "agu": {
+    "base": "0x0400",
+    "lane_base": "0x0420",
+    "lane_entries": 64,
+    "lane_entry_bytes": 8,
+    "note": "v0.2.0: lane 表从 32 项扩到 64 项（FFT 4 槽 x 16 lane：输入/中间/输出/预留）；0x0400 既有语义不变（LDPC 路径）",
+    "addr_modes": {
+      "0": "linear (existing): dst = t*G_TDST + G_DSTB + dst_off[l]",
+      "1": "stride8 transpose (FFT): tile = i & 7, word = i >> 3",
+      "2": "reserved (no implementation)"
+    },
+    "ctrl_bits": {
+      "start": 0,
+      "dir": 1,
+      "lane_base": [11, 6],
+      "step": 14,
+      "addr_mode": [16, 15],
+      "auto_reload": 17,
+      "dual_bank": 18
+    }
+  },
+  "fft_descriptor": {
+    "base": "0x0700",
+    "uop_ram_base": "0x0720",
+    "uop_count": 32,
+    "uop_bits": 32,
+    "max_symbols": 29,
+    "ctrl_bits": {"start": 0, "abort": 1, "irq_en": 2, "dir": 3, "auto_reload": 4, "dual_bank": 5},
+    "status_bits": {"busy": 0, "done": 1, "error": 2, "state": [7, 4], "err_code": [15, 8]},
+    "uop_format": {"op": [3, 0], "tile_base": [8, 4], "lanes": [14, 9], "arg": [30, 15], "reserved": 31},
+    "ops": {"END": 0, "FFT8": 1, "CMUL8": 2, "BFP8": 3, "SCALE8": 4, "GATHER": 5, "SCATTER": 6, "SYNC": 7, "ROW": 8},
+    "spec": "docs/P2-RTL-SPEC.md"
+  },
   "descriptor": {
     "source_of_truth": "GPCP_RTL/rtl/cgra/cgra_desc64.yml",
     "bytes": 64,
@@ -136,7 +169,7 @@
       "item": "model.yaml time_model.max_run_cycles",
       "contract_value": 512,
       "config_value": 2048,
-      "impact": "tiled RTL per-tile IMEM 只有 512 行 x 64-bit；2048 是共享架构口径。单次 run >512 拍会按 pc[8:0] 回绕，必须按 512 限制或走多段。P1 前应修正 model.yaml。"
+      "impact": "tiled RTL 每 tile IMEM 是 512 行 x 64-bit（imem[0:511]、9 位 PC）；2048 是共享架构 cgra_pkg 口径，不适用于 tiled top。P1 前应修正 model.yaml（v0.2.0 已确认，保留）。"
     }
   ]
 }

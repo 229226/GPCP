@@ -31,8 +31,8 @@
 2. **P2 转 RTL 结构改造**：纯软件两次下沉均负收益（+83.7k/+44.4k）；
    2026-12-25 用户决定允许改 RTL，按 `docs/P2-RTL-PLAN.md` **v2** 执行
    （R1 描述符/定序器 + BFP/SCALE 必做，目标 ≤250k；R2 FFT64 全流水 8 tile/符号，
-   目标 ≤160k）。v2 依据 `docs/CGRA-FFT-SURVEY.md`：修正"单 tile 放 64 点"与
-   "IMEM 512 行"两条错误假设，并把专用 FFT 的 BFP 经验引入。
+   目标 ≤160k）。v2 依据 `docs/CGRA-FFT-SURVEY.md`：修正"单 tile 放 64 点"的
+   工程可行性（总容量够但占满全部 SPAD），并确认 IMEM 每 tile 512 行的约束。
 3. **P3 机会明确**：[5] EQ/demap 69.8k、[6b] LLR 解扰 38.5k、[0] 位域 40.9k、
    [8] QAM map 20.7k，合计约 170k 的 CPU 段可逐步下沉（`docs/P3-STATUS.md`）。
 

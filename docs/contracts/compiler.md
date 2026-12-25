@@ -1,8 +1,9 @@
 # 编译器契约（Compiler Contract）
 
-> **Contract version: 0.1.0**
+> **Contract version: 0.2.0**
 > 实现：`cgracc`（CLI `python -m cgracc`，target `gpcp_4x4_tiled`）
 > 事实源：`cgracc/cgracc/frontend/irscan.py`、`cgracc/cgracc/clic.py`、`cgracc/cgracc/hostgen.py`、`cgracc/README.md`
+> v0.2.0：arch 新增 FFT uop（32-bit，0x0720），编译器契约不变；FFT 内核（fft8/cmul8/bfp8/scale8）按现有 C 子集生成。
 
 ## 1. 输入到产物
 

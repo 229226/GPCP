@@ -1,8 +1,9 @@
 # Benchmark 与结果字契约（Bench & Result Contract）
 
-> **Contract version: 0.1.0**
+> **Contract version: 0.2.0**
 > 适用：`wlbench_cgra` / `wlbench` / SoC benchmark 的结果区、golden、workload schema 与 E0–E4 标注。
 > 唯一权威结果字定义：`wlbench_cgra/include/wlbench.h`（生成物 `wlbench_cgra/docs/result-contract.md` 自动生成，禁止手改）。
+> v0.2.0：新增 `run-fft64`（E1）/ `run-wlbench-fft`（E2）两个 FFT 目标；结果字协议不变。
 
 ## 1. 评估级别（E0–E4）
 

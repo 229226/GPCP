@@ -1,0 +1,20 @@
+{
+  "results": [
+    {
+      "vector": "mix",
+      "snr_db": 68.82,
+      "tile_map_ok": true
+    },
+    {
+      "vector": "impulse",
+      "snr_db": 999.0,
+      "tile_map_ok": true
+    },
+    {
+      "vector": "random",
+      "snr_db": 62.6,
+      "tile_map_ok": true
+    }
+  ],
+  "pass": true
+}

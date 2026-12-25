@@ -138,6 +138,10 @@
           "name": "run-fftprobe"
         },
         {
+          "name": "run-fft64",
+          "runtime_budget_s": 180
+        },
+        {
           "name": "run-fft-cosim"
         },
         {
@@ -356,6 +360,20 @@
         }
       ],
       "gate": true
+    },
+    {
+      "id": "e2_fft_subsys",
+      "level": "E2",
+      "family": "soc-subsystem",
+      "runtime_budget_s": 300,
+      "determinism": "CPU/tiled/RTL 三模式逐位对比 + [2]+[9]/f[0..4]/AGU 分项；固定工作点",
+      "targets": [
+        {
+          "name": "run-wlbench-fft",
+          "runtime_budget_s": 300
+        }
+      ],
+      "gate": false
     },
     {
       "id": "e2_scheduler",
