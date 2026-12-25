@@ -44,8 +44,9 @@
 | P-22 | 性能 | 严格同二进制 A/B（CPU 模式） | 同 P-21 ELF / 开关字 bit0+bit1=1 | 3,261,592 | cycles | E3 | active | 44e10aa | make -C GPCP_RTL/sim/soc run-wlbench-cgra-samebin-ab | docs/reports/P1.0c-samebin-ab.md |
 | P-23 | 性能 | 严格同二进制加速比（CGRA/CPU） | 同 P-21 / P-22；309 结果字指纹一致 | 2.959 | × | E3 | active | 44e10aa | make -C GPCP_RTL/sim/soc run-wlbench-cgra-samebin-ab | docs/reports/P1.0c-samebin-ab.md |
 | P-24 | 性能 | FFT 族 [2]+[9]（P2.0 倒数表优化后） | NR 1 PRB / Q12 / 1 slot | 347,069 | cycles | E3 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | docs/P2.0-FFT-GLUE.md |
+| P-25 | 性能 | AGU SPAD shuffle 8×8 复转置 | dual_bank=1 / 8 tile × 8 复点 | 66 | cycles | E1 | active | 8fa3bbd | make -C GPCP_RTL/sim/soc run-fft-shuffle | GPCP_RTL/sim/soc/build_tiled/wl_fft_shuffle_dump.txt |
 
-> 注：P-01 的 93.39 µs 由 `51,621 / 552.74 MHz` 计算；P-02 的 8 迭代约 1.18 ms。两者共用同一 LDPC 工作点，不得与 W1 整链混报。
+> 注：P-01 的 T 按当前 PPA fmax `51,621 / 507.62 MHz = 101.7 µs`；历史 93.39 µs 对应旧 PPA 552.74MHz，不再用于当前主表。P-02 的 8 迭代约 1.18 ms。两者共用同一 LDPC 工作点，不得与 W1 整链混报。
 
 ## 3. 覆盖与正确性（Coverage / Correctness）
 
@@ -59,15 +60,16 @@
 | C-08 | 覆盖 | SoC 基本功能套件（当前树） | 6 gates + 14 cases | FAIL（≥6 case 失败） | 套件 | E4 | candidate | n/a | make -C GPCP_RTL/sim/soc run-soc-suite | docs/reports/E4-soc-suite-2026-12-25.log（2026-12-25，115.4s） |
 | C-06 | 覆盖 | C1 生成器核 cycles 对比 | scrllr16/QPSK/16QAM/64QAM vs 手写 | 4/4 ≤0.8× 手写 | 核 | E1 | active | 22bbe9d | python3 tools/check_c1_generator.py | docs/reports/P1.2-c1-generator.log |
 | C-07 | 覆盖 | LDPC 编码标准算法向量 | BG1/BG2 × Zc=20/64，CVA6+CGRA 各 4 组 | 8/8 逐位一致、syndrome=0 | 组 | E1 | active | n/a | make -C GPCP_RTL/sim/soc run-ldpc-enc ; run-ldpc-enc-cgra | docs/reports/P1.3-ldpc-stdvectors.log |
+| C-09 | 覆盖 | AGU SPAD shuffle 功能 | 4×4 / 8×8 / 乒乓 A→B→A | 全部逐字一致（diff=0） | 组 | E1 | active | 8fa3bbd | make -C GPCP_RTL/sim/soc run-fft-shuffle | docs/reports/P2.R1d-1-RTL.md |
 
 ## 4. PPA
 
 | id | 类别 | 指标 | 工作点 | 值 | 单位 | 评估级别 | 状态 | commit | 命令 | 日志/证据 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| PPA-01 | PPA | cells | cgra_top_tiled / nangate45 / 2 ns / PERF_DISABLE | 217,940 | cells | PPA | active | aa25008b3778a76ae1975c839d4cc459f7f7b3b7 | make -C GPCP_RTL/syn syn DESIGN=cgra_top_tiled CLK_FREQ_MHZ=500 | GPCP_RTL/build/syn/cgra_top_tiled-500MHz/synth_stat.txt |
-| PPA-02 | PPA | 面积 | cgra_top_tiled / nangate45 / 2 ns / PERF_DISABLE | 331,033.0 | µm² | PPA | active | aa25008b3778a76ae1975c839d4cc459f7f7b3b7 | make -C GPCP_RTL/syn syn DESIGN=cgra_top_tiled CLK_FREQ_MHZ=500 | GPCP_RTL/build/syn/cgra_top_tiled-500MHz/synth_stat.txt |
-| PPA-03 | PPA | fmax | cgra_top_tiled / nangate45 / 2 ns / OpenSTA 3.2 | 552.74 | MHz | PPA | active | aa25008b3778a76ae1975c839d4cc459f7f7b3b7 | OpenSTA（见 performance-timeline §0） | GPCP_RTL/docs/performance-timeline.md |
-| PPA-04 | PPA | WNS | cgra_top_tiled / nangate45 / 2 ns / OpenSTA 3.2 | +0.1908 | ns | PPA | active | aa25008b3778a76ae1975c839d4cc459f7f7b3b7 | OpenSTA（见 performance-timeline §0） | GPCP_RTL/docs/performance-timeline.md |
+| PPA-01 | PPA | cells | cgra_top_tiled / nangate45 / 2 ns / PERF_DISABLE | 220,609 | cells | PPA | active | 8fa3bbd | make -C GPCP_RTL/syn syn DESIGN=cgra_top_tiled CLK_FREQ_MHZ=500 | GPCP_RTL/build/syn/cgra_top_tiled-500MHz/synth_stat.txt |
+| PPA-02 | PPA | 面积 | cgra_top_tiled / nangate45 / 2 ns / PERF_DISABLE | 337,090.0 | µm² | PPA | active | 8fa3bbd | make -C GPCP_RTL/syn syn DESIGN=cgra_top_tiled CLK_FREQ_MHZ=500 | GPCP_RTL/build/syn/cgra_top_tiled-500MHz/synth_stat.txt |
+| PPA-03 | PPA | fmax | cgra_top_tiled / nangate45 / 2 ns / OpenSTA 3.2 | 507.62 | MHz | PPA | active | 8fa3bbd | make -C GPCP_RTL/syn sta DESIGN=cgra_top_tiled CLK_FREQ_MHZ=500 | GPCP_RTL/build/syn/cgra_top_tiled-500MHz/sta_opensta.log |
+| PPA-04 | PPA | WNS | cgra_top_tiled / nangate45 / 2 ns / OpenSTA 3.2 | +0.0300 | ns | PPA | active | 8fa3bbd | make -C GPCP_RTL/syn sta DESIGN=cgra_top_tiled CLK_FREQ_MHZ=500 | GPCP_RTL/build/syn/cgra_top_tiled-500MHz/sta_opensta.log |
 
 ## 5. 历史 / 过期（STALE）
 
