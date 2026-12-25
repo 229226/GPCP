@@ -10,6 +10,15 @@
 3. **双基线记账**：通用基线（默认配置）与专用扩展（`G_BFP` 等）分开报数，论文主表只用通用基线。
 4. **可回归**：每个新 op 必须有 E0/E1 向量、cgracc 支持、全量回归；任何一项缺失不得进基线。
 
+## 0.1 G0 审计结果（2026-12-25，已执行）
+
+> 报告：`docs/reports/P2.G0-GENERALITY-AUDIT.md` / `.csv` / `.json`；工具：`tools/p2g0_generality_audit.py`。
+> 冻结集：**48 函数**（17 个既有库函数 + 31 个新增能力探针）；当前 **22/48 = 45.8%** 可直接编译为 kernel。
+> 按来源：existing **4/17 (24%)**，new **18/31 (58%)**；按类别：matrix 4/4、control 4/5、dsp 6/10、comm 5/14、bitfield 3/15。
+> **主要 blocker 排序：MEMORY-* 10 个 > CONTROL-* 4 个 > ANALYSIS-* 3 个 > ISA-* 7 个**（ISA 只占约 27% 的失败）。
+> 结论：G1 必须先修**存储/ABI 模型**（i16/u8 数组、全局表动态索引、指针索引、运行期 shape），再补 ISA；否则加变量移位/CLZ 也只能解锁少数核。
+> 因基线已 45.8%，G4 出口目标由原 ≥40% 上调为 **≥60%**（P4 仍 ≥70%）。
+
 ## 1. 现有 RTL 资产分类
 
 | 资产 | 性质 | 处置 |
@@ -40,12 +49,20 @@
 - 产出 `docs/reports/P2.G0-GENERALITY-AUDIT.md` + CSV（每个 blocker 带最小复现）。
 - **门**：每个 blocker 有复现；给出基线编译成功率与 Top-10 blocker 排序。
 
-### G1 ISA v2 定义（1 周）
+### G1 通用能力定义（1–2 周，按 G0 排序分两条线）
 
-- 按 blocker 频次×影响排序候选 op：优先 `SHR/SHL 变量移位`、`CLZ`、`ABS`、`SAT`、`SELECT`，再评估 byte permute / MULH。
+**G1a 存储/ABI 模型（优先，约占失败 50%）**：
+- i16/u8 数组的 load/store 与扩展（`load i16`、`ptrtoint i8*`、`trunc i32→i8`）；
+- 全局常量表的动态索引（`s_ax_*` 表，需范围分析/`--cases` 或表复制到 SPAD）；
+- 指针/索引模型（结构体字段、参数数组外的 GEP）；
+- 运行期 shape 的静态特化（`--cases`/shape 参数，或明确拒绝并给诊断）。
+
+**G1b ISA v2（约占失败 27%）**：
+- 按 G0 频次：`ABS`（3 例）、`变量移位`（1）、`CLZ`（1）、`POPCNT`（1）、`BSWAP`（1）；再评估 `SAT`/`SELECT`/byte permute/MULH。
 - 编码方案二选一：**op 4→5 bit**（`target_tiled.yaml` 已写 `op_bits: 5`，RTL 4-bit 是已知口径差）或 **escape 前缀**；给出面积/时序估算。
-- 定义每个 op 的语义（含负数舍入/饱和）与 cgracc 映射规则；起草 `arch.yaml` v0.4.0。
-- **门**：候选 op 集覆盖 ≥70% 的 ISA 类 blocker；预估面积 ≤+5%、fmax ≥500MHz；无语义歧义。
+- 定义语义（含负数舍入/饱和）与 cgracc 映射；起草 `arch.yaml` v0.4.0。
+
+- **门**：G1a 方案覆盖 ≥70% 的 MEMORY/ABI 类 blocker；G1b 覆盖 ≥70% 的 ISA 类 blocker；预估面积 ≤+5%、fmax ≥500MHz；无语义歧义。
 
 ### G2 RTL + cgracc 实现（2–3 周）
 
@@ -61,14 +78,14 @@
 ### G4 通用性验收（1 周）
 
 - 重跑 held-out 全集；更新 `COVERAGE-MATRIX-P1.md`、`generality-matrix.md`、TRUTH。
-- 目标：P2.G 出口 held-out 编译成功率 **≥40%**（P4 前 ≥70%）；blocker 分类清零或登记技术债。
+- 目标：P2.G 出口 held-out 编译成功率 **≥60%**（G0 基线 45.8%；P4 前 ≥70%）；blocker 分类清零或登记技术债。
 - **门**：报告 + 数据 + 无新增 one-off RTL。
 
 ## 4. 度量（唯一口径）
 
 | 指标 | 含义 | P2.G 出口 |
 |---|---|---|
-| held-out compile rate | 冻结函数集一次编译通过率 | ≥40%（P4 ≥70%） |
+| held-out compile rate | 冻结函数集一次编译通过率 | **≥60%**（基线 45.8%；P4 ≥70%） |
 | blocker count by class | ISA/ABI/控制/宽度/工具 | 每类有清单与复现 |
 | op reuse | 每个新 op 被 ≥2 个算子族使用 | 100% |
 | area/fmax | nangate45 / 2 ns | ≤+5% / ≥500MHz |

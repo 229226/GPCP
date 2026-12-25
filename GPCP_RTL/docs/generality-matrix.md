@@ -110,6 +110,14 @@
 而是按 `wl_tslice_*` 的切片核约定写**32-bit 打包位核**（P1）。
 
 
+## 3.1 P2.G0 扩展审计（2026-12-25）
+
+冻结 **48 函数**（17 既有库函数 + 31 新增能力探针）跑 `cgracc compile-c --auto`：
+**22/48 = 45.8%** 可直接编译；existing 4/17（24%）、new 18/31（58%）。
+主要 blocker：`MEMORY-*` 10 个（i16/u8 访存、全局表动态索引、指针索引）、
+`CONTROL-*` 4、`ANALYSIS-*` 3、`ISA-*` 7（ABS 3、变量移位/CLZ/POPCNT/BSWAP 各 1）。
+结论：先补存储/ABI 与前端，再补 ISA；详见 `docs/reports/P2.G0-GENERALITY-AUDIT.md`。
+
 ## 4. PPA / 能效
 
 | 指标 | 当前值 | 证据 |

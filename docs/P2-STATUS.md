@@ -20,11 +20,11 @@
 | **P2.R2-alt** | 专用 FFT 引擎（仅 R2 达不到 200k 时评估） | ⬜ | — | 需单独面积预算（+10–20%） |
 | **P2.R3** | 集成 + E0/E1/E2 + 综合/STA | 🟡 证据随 R2.2 具备 | `docs/reports/P2.R2.2-PIPELINE.md` | E0 7/7、PPA/STA 已完成；报告可归档，不再单独跑 R2.3 |
 | **P2.R4** | E3 + W1/W2 主表 + 收口 | ⏸ 暂停 | — | 转 P2.G 通用性专项；专用配置不入主表 |
-| **P2.G0** | 通用性审计（held-out 30–50 函数 + blocker 分类） | ⬜ 待启动 | `docs/P2-GENERALITY-PLAN.md` | 3–5 天；冻结用例集 |
-| **P2.G1** | ISA v2 定义（变量移位/CLZ/ABS/SAT/SELECT 等） | ⬜ 待启动 | 同上 | 1 周；编码方案 + 面积预算 |
+| **P2.G0** | 通用性审计（held-out 48 函数 + blocker 分类） | ✅ **完成（2026-12-25）** | `docs/reports/P2.G0-GENERALITY-AUDIT.md` / `.csv` / `.json` | **22/48 = 45.8%**；existing 4/17 (24%)，new 18/31 (58%)；主要 blocker：MEMORY-* 10 > CONTROL-* 4 > ANALYSIS-* 3 > ISA-* 7 |
+| **P2.G1** | 通用能力定义（存储/ABI 优先 + ISA v2） | ⬜ 待启动 | `docs/P2-GENERALITY-PLAN.md` §G1 | 1–2 周；G1a 存储/ABI（i16/u8/全局表/指针索引）优先，G1b ISA（ABS/变量移位/CLZ 等） |
 | **P2.G2** | RTL + cgracc 实现与回归 | ⬜ 待启动 | 同上 | 2–3 周；每 op E0 |
 | **P2.G3** | 通用核迁移（BFP 纯 kernel / LDPC 或 FIR 交叉验证） | ⬜ 待启动 | 同上 | 1–2 周；目标 ≤1.15× G_BFP |
-| **P2.G4** | 通用性验收（held-out ≥40%） | ⬜ 待启动 | 同上 | 1 周 |
+| **P2.G4** | 通用性验收（held-out ≥60%） | ⬜ 待启动 | 同上 | 1 周；G0 基线 45.8% |
 | P2.3 | FFT E2 子系统 A/B | ⬜ | — | 独立 `wlbench_fft` 载体待建 |
 | P2 出口 | `[2]+[9] ≤250k`（R1）/ `≤160k`（R2）；冲刺 120k | ✅ R2.2 专用配置 151,126（参考）；通用基线待 P2.G3 | `docs/TRUTH.md` P-28 | 基线 351,163；冲刺 120k 未达；专用配置不入通用主表 |
 

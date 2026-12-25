@@ -452,13 +452,13 @@ P0.1 的 V1c 基线（`docs/COVERAGE-LEDGER.md`）推翻了 v3 的三条隐含�
 
 **阶段**：
 1. **G0 通用性审计（3–5 天）**：30–50 个 held-out 函数（位域/DSP/矩阵/通信/控制），cgracc 逐个编译，blocker 分类（ISA-缺失 / 存储-ABI / 控制流 / 位宽 / 编译器 bug），产出基线编译成功率与 Top-10 blocker。
-2. **G1 ISA v2 定义（1 周）**：按 blocker 排序选通用 op（变量移位、CLZ、ABS、SAT、SELECT 等）；编码方案（op 4→5 bit 或 escape 前缀）；面积/时序预算；`arch.yaml` v0.4 草案。
+2. **G1 通用能力定义（1–2 周）**：**G1a 存储/ABI（优先：i16/u8、全局表、指针索引、运行期 shape）** + G1b ISA v2（ABS/变量移位/CLZ/POPCNT/BSWAP 等）；编码方案（op 4→5 bit 或 escape 前缀）；面积/时序预算；`arch.yaml` v0.4 草案。
 3. **G2 RTL + cgracc（2–3 周）**：PE/译码实现 + 编译器支持 + 每 op E0；E0 7/7 与全量回归。
 4. **G3 通用核迁移验证（1–2 周）**：用通用指令重写 BFP 纯 CGRA kernel（目标 ≤1.15× `G_BFP` 拍数）；另选 1 个 LDPC/FIR 核交叉验证。
-5. **G4 通用性验收（1 周）**：held-out 编译成功率 ≥40%（P4 前 ≥70%）；覆盖矩阵与 TRUTH 更新；专用扩展去留决策备忘。
+5. **G4 通用性验收（1 周）**：held-out 编译成功率 ≥60%（G0 基线 45.8%；P4 前 ≥70%）；覆盖矩阵与 TRUTH 更新；专用扩展去留决策备忘。
 
 **出口（四道门）**：
-- 通用性门：held-out ≥40%，blocker 每类有复现与处置；
+- 通用性门：held-out ≥60%（G0 基线 45.8%），blocker 每类有复现与处置；
 - ISA 门：新 op 覆盖 ≥70% ISA 类 blocker，且被 ≥2 个算子族使用；
 - 回归门：E0 7/7、既有核 bit-exact、PPA 面积 ≤+5% / fmax ≥500MHz；
 - 文档门：`P2.G0-GENERALITY-AUDIT.md` + `P2-GENERALITY-PLAN.md` + TRUTH/矩阵同步。

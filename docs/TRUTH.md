@@ -71,6 +71,7 @@
 | C-10 | 覆盖 | FFT64 R2.0 全流水 bit-exact | 4 批 × 2 符号 / 512 输出字 | diff=0 | 字 | E2 | active | n/a | make -C GPCP_RTL/sim/soc run-fft-pipeline | docs/reports/P2.R2.0-PIPELINE.md |
 | C-11 | 覆盖 | FFT64 R2.1 硬件串链 bit-exact | 4 批 × 2 符号 / 512 复点 | diff=0（分段自检亦 0） | 复点 | E2 | active | n/a | make -C GPCP_RTL/sim/soc run-fft-chain | docs/reports/P2.R2.1-CHAIN.md |
 | C-12 | 覆盖 | FFT64 R2.2 硬件串链 bit-exact（含 BFP） | 4 批 × 2 符号 / 512 复点 / BFP 移位回读 | diff=0，sh_diff=0 | 复点 | E2 | active | n/a | make -C GPCP_RTL/sim/soc run-fft-chain | docs/reports/P2.R2.2-PIPELINE.md |
+| C-13 | 覆盖 | P2.G0 held-out 通用集编译成功率 | 48 函数（17 既有 + 31 新增）/ gpcp_4x4_tiled | 22/48 = 45.8 | % | E0 | active | n/a | python3 tools/p2g0_generality_audit.py | docs/reports/P2.G0-GENERALITY-AUDIT.md |
 
 ## 4. PPA
 

@@ -33,6 +33,7 @@
 | **P2.R2 全流水计划 / R2.0 原型** | `docs/P2-R2-PLAN.md` / `docs/reports/P2.R2.0-PIPELINE.md` |
 | **P2.R2.1 硬件串链（0x0540 阶段表）** | `docs/reports/P2.R2.1-CHAIN.md` |
 | **P2.G 通用性优先专项计划（v1.0）** | `docs/P2-GENERALITY-PLAN.md` |
+| **P2.G0 通用性审计（48 函数 / 45.8%）** | `docs/reports/P2.G0-GENERALITY-AUDIT.md` / `.csv` / `.json` |
 | P3 进度/候选清单 | `docs/P3-STATUS.md` |
 | LDPC 内核布局校验 | `tools/check_ldpc_kernel_map.py` |
 
