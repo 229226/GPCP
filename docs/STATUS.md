@@ -1,4 +1,4 @@
-# GPCP 项目状态总览（2026-12-25 18:45）
+# GPCP 项目状态总览（2026-12-25 19:40）
 
 > 一页纸看全项目。所有数字以 `docs/TRUTH.md` 为准；本文只做索引与状态汇总。
 
@@ -8,7 +8,7 @@
 |---|---|---|
 | **P0 口径/账本/阶梯/契约** | ✅ 完成 | `bash tools/p0_accept.sh` → PASS 7/7；tag `baseline-2026-12-24` |
 | **P1 基线 + LDPC + C1 + B2** | ✅ 完成（9/9） | `bash tools/p1_accept.sh` → PASS 9/9 |
-| **P2 FFT 族** | ✅ **完成（R2.2：`[2]+[9]`=151,126 ≤160k）** | `bash tools/p2_accept.sh` → PASS 5/5（FFT gate 强判 160k）；`run-fft-chain` PASS；见 `docs/reports/P2.R2.2-PIPELINE.md` |
+| **P2 FFT 族** | ✅ R2.2 完成（**专用参考，封存**）；**P2.G 通用性专项待启动** | `bash tools/p2_accept.sh` → PASS 5/5；R2.2 的 151,126 为 `G_BFP` 专用配置，不计入通用基线；见 `docs/P2-GENERALITY-PLAN.md` |
 | **P3 EQ/demap/位域** | ⬜ 待启动 | 候选见 `docs/P3-STATUS.md` |
 
 ## 2. 当前主指标（口径：NR 1 PRB / 1 slot / seed=1）
@@ -39,6 +39,9 @@
    **R2.2 已完成（2026-12-25）**：BFP 硬件 + 主机胶水压缩整链接入，`[2]+[9]`
    151,126 拍（−56.96%，≤160k），整链 906,518、samebin 3.502×，smoke 296/296，
    E0 7/7（419.8s），PPA 346,133µm²（+4.56%）/531.84MHz。
+   **19:34 用户决策（v3.9）**：不做算子专用 RTL 深化；R2.2 的 `G_BFP` 封存为
+   "专用扩展参考"（默认关闭），先执行 **P2.G 通用性专项**（held-out 审计 → 通用
+   ISA v2 → 编译器/RTL → 通用核迁移），专用化以后再讨论。见 `docs/P2-GENERALITY-PLAN.md`。
 3. **P3 机会明确**：[5] EQ/demap 69.8k、[6b] LLR 解扰 38.5k、[0] 位域 40.9k、
    [8] QAM map 20.7k，合计约 170k 的 CPU 段可逐步下沉（`docs/P3-STATUS.md`）。
 

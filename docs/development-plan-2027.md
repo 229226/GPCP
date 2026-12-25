@@ -1,4 +1,4 @@
-# GPCP 开发计划 v3.7（2026-12-25 P2-RTL 修订）
+# GPCP 开发计划 v3.9（2026-12-25 通用性优先修订）
 
 > **v3.1 修订核心**：在 v3 的**算子覆盖账本（Coverage Ledger）**之上，新增 **双工作点 W1/W2 + 双榜（墙钟占比 / CPU 基线占比）** 优先级。P0.1 实测把覆盖率从假设的约 6% 修正到 **70.3%**，因此 v3.1 的主线不再是"补覆盖率"，而是：**先钉死 strict same-binary A/B，再打两个真实瓶颈——W2 的 LDPC 稳态效率、W1/W2 的 FFT 族**；位域批降为服务性小批。
 
@@ -19,6 +19,7 @@
 | **v3.6** | **用户确认纯 CGRA 路线；RTL 复核发现现行 AGU 只缺 SPAD→SPAD 方向，跨 tile 必过 RAM 是实现限制** | **R1d 新增 `addr_mode=2` SPAD shuffle：8×8 复转置 66 拍（vs 经 RAM ~456）；R2 串行 165.1k、双符号乒乓 158.4k；R2-alt 降为备选；详见 `docs/reports/P2.R1d-AGU-SHUFFLE.md` / `P2.R1d-1-RTL.md`** |
 | **v3.7** | **R2 分解模型修正：64 点 FFT 只需 stage1→mid 一次转置；R2.0 软件全流水 bit-exact PASS** | **数据面 995 拍/2 符号；R2 串行预算 159.7k、双符号 156.4k；R2.1 用 0x0540 阶段表+shuffle uop 硬件串链；详见 `docs/P2-R2-PLAN.md` / `docs/reports/P2.R2.0-PIPELINE.md`** |
 | **v3.8** | **R2.2 实测：BFP 硬件 + 主机胶水压缩落地，`[2]+[9]` 151,126 拍 ≤160k 达成；W64 32768 sx16 符号翻转修复** | **R2 出口达标（−56.96% vs P1.0a）；整链 906,518、samebin 3.502×、PPA 346,133µm²（+4.56%）/531.84MHz；剩余主机 conv/f0/f4 各 ~35k，host/DMA 重叠收益 <5% 留 P3；详见 `docs/reports/P2.R2.2-PIPELINE.md`** |
+| **v3.9** | **用户决策：不做算子专用 RTL 深化，先补 CGRA 通用性；P2.R2.2 的 G_BFP 封存为专用参考（默认关闭）** | **插入 P2.G 通用性专项（G0 审计→G1 ISA v2→G2 RTL/编译器→G3 通用核迁移→G4 验收）；P2.R3/R4 暂停；专用化以后再讨论；详见 `docs/P2-GENERALITY-PLAN.md`** |
 
 ### 0.2 对用户判断的确认
 
@@ -421,6 +422,11 @@ P0.1 的 V1c 基线（`docs/COVERAGE-LEDGER.md`）推翻了 v3 的三条隐含�
 > **v3.4 关键变化**：P2.2a/b 已证明"主机准备 → AGU → 阵列 → AGU → 主机 BFP"结构下，
 > 任何中间级下沉都没有正收益（+83.7k / +44.4k）。因此 P2 改为
 > **RTL 结构改造专项**，详见 **`docs/P2-RTL-PLAN.md`**。
+>
+> **v3.9 关键变化（2026-12-25 19:34）**：R2.2 的 `G_BFP` 属算子专用数值单元，封存为
+> "专用扩展参考"（`CGRA_DSP_EXT`，默认关闭），不进入通用基线；P2 收口后插入
+> **P2.G 通用性专项**（`docs/P2-GENERALITY-PLAN.md`），先补变量移位/CLZ 等通用 ISA
+> 与编译器/ABI 能力；P2.R3 的 E0/PPA 证据已随 R2.2 具备，P2.R4 暂停。
 
 **P2 子阶段（以 P2-RTL-PLAN v2 为准）**：
 1. **P2.R0 微架构定义（3–5 天）**：FFT 描述符字段、AGU 新语义、BFP/SCALE 时序、契约 v0.2.0；**W64 常量账本 + 数据顺序图 + SPAD 容量核算**（每 PE 每页 32 字数据 + 32 字常量）。
@@ -436,7 +442,31 @@ P0.1 的 V1c 基线（`docs/COVERAGE-LEDGER.md`）推翻了 v3 的三条隐含�
 - Benchmark 门：E2 A/B 表、E3 W1/W2 双列、strict same-binary 可用；
 - PPA 门：R1 面积 +≤3% / R2 +≤5%，fmax ≥500MHz（R2-alt 若启用另行 ≤15%）。
 **允许结论**：FFT 族子系统性能、W1/W2 更新。
-**禁止结论**：多制式、论文主表最终加速比（P3 才允许）。---
+**禁止结论**：多制式、论文主表最终加速比（P3 才允许）。
+
+---
+
+### P2.G｜通用性优先专项（5–6 周，2026-12-25 插入）
+
+**目标**：把"能加速一个算子"变成"能编译一类算子"。RTL 只加跨算子共性机制；算子专用技巧留在 kernel/库/可选扩展。详见 `docs/P2-GENERALITY-PLAN.md`。
+
+**阶段**：
+1. **G0 通用性审计（3–5 天）**：30–50 个 held-out 函数（位域/DSP/矩阵/通信/控制），cgracc 逐个编译，blocker 分类（ISA-缺失 / 存储-ABI / 控制流 / 位宽 / 编译器 bug），产出基线编译成功率与 Top-10 blocker。
+2. **G1 ISA v2 定义（1 周）**：按 blocker 排序选通用 op（变量移位、CLZ、ABS、SAT、SELECT 等）；编码方案（op 4→5 bit 或 escape 前缀）；面积/时序预算；`arch.yaml` v0.4 草案。
+3. **G2 RTL + cgracc（2–3 周）**：PE/译码实现 + 编译器支持 + 每 op E0；E0 7/7 与全量回归。
+4. **G3 通用核迁移验证（1–2 周）**：用通用指令重写 BFP 纯 CGRA kernel（目标 ≤1.15× `G_BFP` 拍数）；另选 1 个 LDPC/FIR 核交叉验证。
+5. **G4 通用性验收（1 周）**：held-out 编译成功率 ≥40%（P4 前 ≥70%）；覆盖矩阵与 TRUTH 更新；专用扩展去留决策备忘。
+
+**出口（四道门）**：
+- 通用性门：held-out ≥40%，blocker 每类有复现与处置；
+- ISA 门：新 op 覆盖 ≥70% ISA 类 blocker，且被 ≥2 个算子族使用；
+- 回归门：E0 7/7、既有核 bit-exact、PPA 面积 ≤+5% / fmax ≥500MHz；
+- 文档门：`P2.G0-GENERALITY-AUDIT.md` + `P2-GENERALITY-PLAN.md` + TRUTH/矩阵同步。
+
+**允许结论**：通用性指标、通用基线性能。
+**禁止结论**：把 `G_BFP` 专用配置的 151,126 当作通用架构主结果。
+
+---
 
 ### P3｜EQ/demap + 位域小批 + E3 正式（8–10 周）
 

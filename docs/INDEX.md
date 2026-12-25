@@ -32,6 +32,7 @@
 | **P2.R1d AGU SPAD shuffle（纯 CGRA 跨 tile 重排）** | `docs/reports/P2.R1d-AGU-SHUFFLE.md` / `docs/reports/P2.R1d-0-shuffle-model.md` / `docs/reports/P2.R1d-1-RTL.md` |
 | **P2.R2 全流水计划 / R2.0 原型** | `docs/P2-R2-PLAN.md` / `docs/reports/P2.R2.0-PIPELINE.md` |
 | **P2.R2.1 硬件串链（0x0540 阶段表）** | `docs/reports/P2.R2.1-CHAIN.md` |
+| **P2.G 通用性优先专项计划（v1.0）** | `docs/P2-GENERALITY-PLAN.md` |
 | P3 进度/候选清单 | `docs/P3-STATUS.md` |
 | LDPC 内核布局校验 | `tools/check_ldpc_kernel_map.py` |
 
@@ -49,12 +50,12 @@
 
 | 指标 | 当前值 | 证据 |
 |---|---:|---|
-| 严格同二进制 A/B（tiled CGRA vs CPU） | **2.959×**（1,102,257 vs 3,261,592） | `docs/P1.0c-SAMEBIN-AB.md` |
+| 严格同二进制 A/B（tiled CGRA vs CPU） | **3.502×**（906,518 vs 3,174,816，R2.2 专用扩展配置） | `docs/reports/P1.0c-samebin-ab.md` |
 | 位域子系统 E2 | **1.85×**（563,888 vs 1,043,082） | `docs/P1.3-BITDOMAIN.md` |
 | LDPC 编码标准向量 | **8/8**（BG1/BG2 × Zc20/64） | `docs/reports/P1.3-ldpc-stdvectors.log` |
-| FFT 族 [2]+[9] | 347,069 拍（P2.0 后） | `docs/P2.0-FFT-GLUE.md` |
+| FFT 族 [2]+[9] | **151,126 拍**（R2.2 专用参考；通用基线待 P2.G3） | `docs/reports/P2.R2.2-profile.log` |
 | LDPC 稳态 | 82,868 拍/iter（目标 ≤60k） | `docs/P1.1-LDPC-BACKLOG.md` |
-| PPA | 217,940 cells / 331,033 µm² / 552.74 MHz | `docs/TRUTH.md` |
+| PPA | 226,839 cells / 346,133 µm² / 531.84 MHz | `docs/TRUTH.md` |
 
 ## 5. 验收命令
 

@@ -4,6 +4,7 @@
 > **2026-12-25 08:00 用户决策：继续 FFT 正收益下沉，允许修改 RTL。**
 > **2026-12-25 08:45 调研后修订：R2 改为"FFT64 全流水（8 tile/符号）"（原"单 tile"事实错误）；BFP/SCALE 升级为 R1 必做；R1 目标 250k、R2 目标 160k。**
 > **2026-12-25 10:36 用户确认纯 CGRA 路线；R1d-0 完成：AGU 新增 addr_mode=2 SPAD shuffle，跨 tile 转置不再经 RAM。**
+> **2026-12-25 19:34 用户决策（v3.9）：不做算子专用 RTL 深化，先补 CGRA 通用性；P2.R2.2 的 G_BFP 封存为“专用扩展参考”（默认关闭），转入 `docs/P2-GENERALITY-PLAN.md` P2.G 专项。**
 
 | 编号 | 任务 | 状态 | 证据 | 备注 |
 |---|---|---|---|---|
@@ -15,12 +16,17 @@
 | **P2.R1d** | **AGU SPAD shuffle（tile→tile，纯 CGRA 跨 tile 重排）** | ✅ **R1d-0/R1d-1 完成**（2026-12-25） | `docs/reports/P2.R1d-AGU-SHUFFLE.md`、`P2.R1d-0-shuffle-model.md`、`P2.R1d-1-RTL.md`、`docs/P2-RTL-SPEC.md` v1.1、`docs/contracts/arch.yaml` v0.3.0 | 8×8 复转置 **66 拍**（4×4 18 拍）；乒乓链式逐字 PASS；PPA 337,090µm²（+1.83%）/ fmax 507.62MHz；`run-fft-shuffle` PASS |
 | **P2.R2.0** | **FFT64 全流水软件原型（stage1→copy→shuffle→cmul→stage2）** | ✅ **完成（2026-12-25）** | `docs/reports/P2.R2.0-PIPELINE.md`、`GPCP_RTL/sw/soc/bench/wl_fft_pipeline_bm.c` | **8 符号 512 复点（1024 字）bit-exact diff=0**；数据面 995 拍/2 符号；`run-fft-pipeline` PASS；host 串链 53.7k/批 |
 | **P2.R2.1** | **0x0540 阶段表 + shuffle uop + 12 条微程序（一笔描述符/批）** | ✅ **完成（2026-12-25）** | `docs/reports/P2.R2.1-CHAIN.md`、`GPCP_RTL/sw/soc/bench/wl_fft_chain_bm.c`、`docs/P2-RTL-SPEC.md` §5.5 | **8 符号 512 复点 bit-exact diff=0**；分段自检全 0；链核心 **1047 拍/2 符号**；PPA 336,502µm²（+1.65%）/ 507.62MHz；`run-fft-chain` PASS |
-| **P2.R2.2** | **29 符号整链接入 + BFP 硬件 + 主机胶水压缩** | ✅ **完成（2026-12-25）** | `docs/reports/P2.R2.2-PIPELINE.md`、`docs/reports/P2.R2.2-profile.log`、`GPCP_RTL/sw/soc/bench/wl_fft_chain_bm.c` | **[2]+[9] 151,126 拍 ≤160k（−56.96%）**；smoke 296/296、整链 906,518；BFP 移位回读 diff=0；tiled-phy-ops 833ppm；PPA 346,133µm²（+4.56%）/ 531.84MHz；samebin 3.502× |
+| **P2.R2.2** | **29 符号整链接入 + BFP 硬件 + 主机胶水压缩** | ✅ **完成（2026-12-25）** | `docs/reports/P2.R2.2-PIPELINE.md`、`docs/reports/P2.R2.2-profile.log`、`GPCP_RTL/sw/soc/bench/wl_fft_chain_bm.c` | **[2]+[9] 151,126 拍 ≤160k（−56.96%）**；smoke 296/296、整链 906,518；BFP 移位回读 diff=0；tiled-phy-ops 833ppm；PPA 346,133µm²（+4.56%）/ 531.84MHz；samebin 3.502×。**专用参考，已封存；G_BFP 将收进 `CGRA_DSP_EXT`（默认关闭，G2 实施）** |
 | **P2.R2-alt** | 专用 FFT 引擎（仅 R2 达不到 200k 时评估） | ⬜ | — | 需单独面积预算（+10–20%） |
-| **P2.R3** | 集成 + E0/E1/E2 + 综合/STA | ⬜ | — | PPA 门：R1 ≤+3%，R2 ≤+5%，R2-alt ≤+15% |
-| **P2.R4** | E3 + W1/W2 主表 + 收口 | ⬜ | — | 同二进制开关 bit2/bit3 |
+| **P2.R3** | 集成 + E0/E1/E2 + 综合/STA | 🟡 证据随 R2.2 具备 | `docs/reports/P2.R2.2-PIPELINE.md` | E0 7/7、PPA/STA 已完成；报告可归档，不再单独跑 R2.3 |
+| **P2.R4** | E3 + W1/W2 主表 + 收口 | ⏸ 暂停 | — | 转 P2.G 通用性专项；专用配置不入主表 |
+| **P2.G0** | 通用性审计（held-out 30–50 函数 + blocker 分类） | ⬜ 待启动 | `docs/P2-GENERALITY-PLAN.md` | 3–5 天；冻结用例集 |
+| **P2.G1** | ISA v2 定义（变量移位/CLZ/ABS/SAT/SELECT 等） | ⬜ 待启动 | 同上 | 1 周；编码方案 + 面积预算 |
+| **P2.G2** | RTL + cgracc 实现与回归 | ⬜ 待启动 | 同上 | 2–3 周；每 op E0 |
+| **P2.G3** | 通用核迁移（BFP 纯 kernel / LDPC 或 FIR 交叉验证） | ⬜ 待启动 | 同上 | 1–2 周；目标 ≤1.15× G_BFP |
+| **P2.G4** | 通用性验收（held-out ≥40%） | ⬜ 待启动 | 同上 | 1 周 |
 | P2.3 | FFT E2 子系统 A/B | ⬜ | — | 独立 `wlbench_fft` 载体待建 |
-| P2 出口 | `[2]+[9] ≤250k`（R1）/ `≤160k`（R2）；冲刺 120k | ✅ **当前 151,126（R2 目标达成）** | `docs/TRUTH.md` P-28 | 基线 351,163；冲刺 120k 未达 |
+| P2 出口 | `[2]+[9] ≤250k`（R1）/ `≤160k`（R2）；冲刺 120k | ✅ R2.2 专用配置 151,126（参考）；通用基线待 P2.G3 | `docs/TRUTH.md` P-28 | 基线 351,163；冲刺 120k 未达；专用配置不入通用主表 |
 
 ## 当前口径
 

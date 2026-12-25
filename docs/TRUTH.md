@@ -47,9 +47,13 @@
 | P-25 | 性能 | AGU SPAD shuffle 8×8 复转置 | dual_bank=1 / 8 tile × 8 复点 | 66 | cycles | E1 | active | 8fa3bbd | make -C GPCP_RTL/sim/soc run-fft-shuffle | GPCP_RTL/sim/soc/build_tiled/wl_fft_shuffle_dump.txt |
 | P-26 | 性能 | FFT64 R2.0 全流水数据面 | 2 符号/批 / stage1→copy→shuffle→cmul→stage2 | 995 | cycles/2sym | E2 | active | n/a | make -C GPCP_RTL/sim/soc run-fft-pipeline | docs/reports/P2.R2.0-PIPELINE.md |
 | P-27 | 性能 | FFT64 R2.1 硬件串链核心（0x0540，一笔描述符/批） | 2 符号/批 / 12 条 uop | 1047 | cycles/2sym | E2 | active | n/a | make -C GPCP_RTL/sim/soc run-fft-chain | docs/reports/P2.R2.1-CHAIN.md |
-| P-28 | 性能 | FFT 族 [2]+[9]（R2.2 硬件串链 + BFP） | NR 1 PRB / Q12 / 1 slot / 29 符号 | 151,126 | cycles | E2 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | docs/reports/P2.R2.2-profile.log |
+| P-28 | 性能 | FFT 族 [2]+[9]（R2.2 硬件串链 + BFP） | NR 1 PRB / Q12 / 29 符号 / **R2.2 专用扩展配置（G_BFP）** | 151,126 | cycles | E2 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | docs/reports/P2.R2.2-profile.log |
 
 > 注：P-01 的 T 按当前 PPA fmax `51,621 / 531.84 MHz = 97.1 µs`；历史 101.7 µs 对应 507.62MHz、93.39 µs 对应 552.74MHz，不再用于当前主表。P-02 的 8 迭代约 1.18 ms。两者共用同一 LDPC 工作点，不得与 W1 整链混报。
+
+> **v3.9 口径注（2026-12-25 19:34）**：P-10 / P-21..23 / P-28 的当前构建启用 R2.2 `G_BFP`
+> 专用扩展。按 v3.9 决策，该配置封存为“专用扩展参考”，不作为通用基线；通用基线
+> （`G_BFP` 默认关闭）待 P2.G3 重测后另行登记，论文/main 表不得混用两者。
 
 ## 3. 覆盖与正确性（Coverage / Correctness）
 
