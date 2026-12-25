@@ -34,7 +34,7 @@
 | **P2.R2.1 硬件串链（0x0540 阶段表）** | `docs/reports/P2.R2.1-CHAIN.md` |
 | **P2.G 通用性优先专项计划（v1.0）** | `docs/P2-GENERALITY-PLAN.md` |
 | **P2.G0 通用性审计（48 函数 / 45.8%）** | `docs/reports/P2.G0-GENERALITY-AUDIT.md` / `.csv` / `.json` |
-| **P2.G1a 存储/ABI 设计与原型（52.1%）** | `docs/P2.G1a-MEMORY-ABI.md` / `docs/reports/P2.G1a-PROTOTYPE.md` |
+| **P2.G1a 存储/ABI 设计与原型（T5 后 58.3%）** | `docs/P2.G1a-MEMORY-ABI.md` / `docs/reports/P2.G1a-PROTOTYPE.md` / `docs/reports/P2.G1a-T5.md` |
 | P3 进度/候选清单 | `docs/P3-STATUS.md` |
 | LDPC 内核布局校验 | `tools/check_ldpc_kernel_map.py` |
 

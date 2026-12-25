@@ -44,8 +44,9 @@
    48 个 held-out 函数 **22/48 = 45.8%** 可直接编译；existing 4/17 (24%)、new 18/31 (58%)；
    主要 blocker 是 **存储/ABI（10）> 控制流（4）> 分析（3）> ISA（7）**，G1 先修
    i16/u8/全局表/指针索引，再补 ABS/变量移位/CLZ。见 `docs/reports/P2.G0-GENERALITY-AUDIT.md`。
-   **G1a 原型（T1–T4）已完成**：i8/i16 GEP、`load i16`、`trunc i32→i8`、hostgen i8*
-   落地，复测 **25/48 = 52.1%**（bitfield 6/15）；见 `docs/reports/P2.G1a-PROTOTYPE.md`。
+   **G1a 原型（T1–T5）已完成**：i8/i16 GEP、`load i16`、`trunc i32→i8`、hostgen i8*、
+   `__builtin_assume` 区间 + `wl_map_*` 位下标契约落地，复测 **28/48 = 58.3%**
+   （bitfield 6/15、comm 8/14）；见 `docs/reports/P2.G1a-PROTOTYPE.md` / `P2.G1a-T5.md`。
 3. **P3 机会明确**：[5] EQ/demap 69.8k、[6b] LLR 解扰 38.5k、[0] 位域 40.9k、
    [8] QAM map 20.7k，合计约 170k 的 CPU 段可逐步下沉（`docs/P3-STATUS.md`）。
 

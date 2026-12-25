@@ -42,6 +42,9 @@ void wl_map_table_init(void)
 
 __attribute__((noipa)) void wl_map_qpsk_blk(int b0, int b1, double *out)
 {
+    /* P2.G1a：位域调用方保证 b0/b1 ∈ [0,1]，给表下标一个可证明的区间。 */
+    __builtin_assume(b0 >= 0 && b0 < 2);
+    __builtin_assume(b1 >= 0 && b1 < 2);
     out[0] = (double)s_ax_qpsk_q15[b0] * WL_MAP_Q15_SCALE;
     out[1] = (double)s_ax_qpsk_q15[b1] * WL_MAP_Q15_SCALE;
 }
@@ -49,8 +52,15 @@ __attribute__((noipa)) void wl_map_qpsk_blk(int b0, int b1, double *out)
 __attribute__((noipa)) void wl_map_qam16_blk(int b0, int b1, int b2, int b3,
                                              double *out)
 {
+    /* P2.G1a：b0..b3 ∈ [0,1] → k1/k2 ∈ [0,3]。 */
+    __builtin_assume(b0 >= 0 && b0 < 2);
+    __builtin_assume(b1 >= 0 && b1 < 2);
+    __builtin_assume(b2 >= 0 && b2 < 2);
+    __builtin_assume(b3 >= 0 && b3 < 2);
     int k1 = (b0 << 1) | b1;
     int k2 = (b2 << 1) | b3;
+    __builtin_assume(k1 >= 0 && k1 < 4);
+    __builtin_assume(k2 >= 0 && k2 < 4);
 
     out[0] = (double)s_ax_qam16_q15[k1] * WL_MAP_Q15_SCALE;
     out[1] = (double)s_ax_qam16_q15[k2] * WL_MAP_Q15_SCALE;
@@ -59,8 +69,17 @@ __attribute__((noipa)) void wl_map_qam16_blk(int b0, int b1, int b2, int b3,
 __attribute__((noipa)) void wl_map_qam64_blk(int b0, int b1, int b2,
                                              int b3, int b4, int b5, double *out)
 {
+    /* P2.G1a：b0..b5 ∈ [0,1] → k1/k2 ∈ [0,7]。 */
+    __builtin_assume(b0 >= 0 && b0 < 2);
+    __builtin_assume(b1 >= 0 && b1 < 2);
+    __builtin_assume(b2 >= 0 && b2 < 2);
+    __builtin_assume(b3 >= 0 && b3 < 2);
+    __builtin_assume(b4 >= 0 && b4 < 2);
+    __builtin_assume(b5 >= 0 && b5 < 2);
     int k1 = (b0 << 2) | (b1 << 1) | b2;
     int k2 = (b3 << 2) | (b4 << 1) | b5;
+    __builtin_assume(k1 >= 0 && k1 < 8);
+    __builtin_assume(k2 >= 0 && k2 < 8);
 
     out[0] = (double)s_ax_qam64_q15[k1] * WL_MAP_Q15_SCALE;
     out[1] = (double)s_ax_qam64_q15[k2] * WL_MAP_Q15_SCALE;

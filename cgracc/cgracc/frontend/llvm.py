@@ -152,6 +152,40 @@ def lower_function(sig: str, body: list[str], name: str,
     # 否则运行期下标读会被当成 [-1,1] 的浮点量（见 P2.G1a §2.2）。
     ptr_elem = {"%" + str(idx): ty[:-1] for ty, idx in ptr_params}
 
+    # __builtin_assume 的区间（P2.G1a T5）：只认简单的 icmp + llvm.assume，
+    # 支持 ult/ule/slt/sle/sgt/sge 与同一变量的多条约束交集。assume 行本身
+    # 不生成硬件节点；只用于给动态下标/标量定范围。
+    _cond = {}
+    for _ln in body:
+        _m = re.match(r"\s*(%\w+) = icmp (u|s)(lt|le|gt|ge) i\d+ (%\w+), (-?\d+)$", _ln)
+        if _m:
+            _cond[_m.group(1)] = (_m.group(2) + _m.group(3), _m.group(4), int(_m.group(5)))
+    assume_ranges = {}
+    for _ln in body:
+        if "@llvm.assume" not in _ln:
+            continue
+        _cm = re.search(r"i1 (%\w+)", _ln)
+        _c = _cond.get(_cm.group(1)) if _cm else None
+        if not _c:
+            continue
+        _pred, _var, _k = _c
+        _lo, _hi = assume_ranges.get(_var, (-10**18, 10**18))
+        if _pred == "ult":
+            _lo, _hi = max(_lo, 0), min(_hi, _k - 1)
+        elif _pred == "ule":
+            _lo, _hi = max(_lo, 0), min(_hi, _k)
+        elif _pred == "slt":
+            _hi = min(_hi, _k - 1)
+        elif _pred == "sle":
+            _hi = min(_hi, _k)
+        elif _pred == "sgt":
+            _lo = max(_lo, _k + 1)
+        elif _pred == "sge":
+            _lo = max(_lo, _k)
+        assume_ranges[_var] = (_lo, _hi)
+    # 去掉 assume 调用行，避免 lower 把 llvm.assume 当未知 IR
+    body = [ln for ln in body if "@llvm.assume" not in ln]
+
     def elem_range(key: str):
         e = ptr_elem.get(key)
         if e == "i16":
@@ -161,9 +195,12 @@ def lower_function(sig: str, body: list[str], name: str,
         return -1.0, 1.0
 
     def rng(key: str, k: int = 0):
-        """参数 %N 第 k 个元素的实值区间；没有 profile 时按类型/±1 处理。"""
+        """参数 %N 第 k 个元素的实值区间；没有 profile 时按 assume/类型/±1。"""
         r = (ranges or {}).get(key)
         if r is None:
+            if key in assume_ranges:
+                lo, hi = assume_ranges[key]
+                return float(lo), float(hi)
             return elem_range(key)
         if r and isinstance(r[0], (list, tuple)):
             return tuple(r[min(k, len(r) - 1)])
@@ -1270,6 +1307,9 @@ def lower_function(sig: str, body: list[str], name: str,
             r = (ranges or {}).get(key)
             if r and not isinstance(r[0], (list, tuple)):
                 vals[key] = em.ld_int(addr, math.floor(r[0]), math.ceil(r[1]))
+            elif key in assume_ranges:
+                lo, hi = assume_ranges[key]
+                vals[key] = em.ld_int(addr, lo, hi)
             else:
                 vals[key] = em.ld_int(addr)
         else:
@@ -1290,14 +1330,19 @@ def lower_function(sig: str, body: list[str], name: str,
         """参数整体的区间（动态下标读到的可能是数组里任意一个元素）。"""
         r = (ranges or {}).get(key)
         if r is None:
+            if key in assume_ranges:
+                lo, hi = assume_ranges[key]
+                return float(lo), float(hi)
             return elem_range(key)
         if r and isinstance(r[0], (list, tuple)):
             return min(x[0] for x in r), max(x[1] for x in r)
         return tuple(r)
 
     def _term_bounds(tok: str):
-        """单个索引项的整数区间：测试向量实测区间，否则归纳变量的展开区间。"""
+        """单个索引项的整数区间：测试向量/assume 区间，否则归纳变量展开区间。"""
         key = _base_name(tok)
+        if key in assume_ranges:
+            return assume_ranges[key]
         r = (ranges or {}).get(key)
         if r and not isinstance(r[0], (list, tuple)):
             return int(math.floor(r[0])), int(math.ceil(r[1]))
