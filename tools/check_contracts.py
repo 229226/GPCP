@@ -124,7 +124,7 @@ def check_arch() -> None:
         "imem 512x64": r"logic\s*\[63:0\]\s+imem\s*\[0:511\]\s*;",
         "jmp bit34": r"assign\s+jmp_q\s*=\s*inst_q\[34\]",
         "jtgt [45:35]": r"assign\s+jtgt_q\s*=\s*inst_q\[45:35\]",
-        "op [33:30]": r"assign\s+op\s*=\s*inst_q\[33:30\]",
+        "op [33:30]+bit46": r"assign\s+op\s*=\s*\{inst_q\[46\],\s*inst_q\[33:30\]\}",
         "src_a [29:25]": r"assign\s+src_a\s*=\s*inst_q\[29:25\]",
         "src_b [24:20]": r"assign\s+src_b\s*=\s*inst_q\[24:20\]",
         "dst [19:16]": r"assign\s+dst\s*=\s*inst_q\[19:16\]",

@@ -19,6 +19,7 @@
 > 结论：G1 必须先修**存储/ABI 模型**（i16/u8 数组、全局表动态索引、指针索引、运行期 shape），再补 ISA；否则加变量移位/CLZ 也只能解锁少数核。
 > 因基线已 45.8%，G4 出口目标由原 ≥40% 上调为 **≥60%**（P4 仍 ≥70%）。
 > **G1a 原型（T1–T6，2026-12-25）**：i8/i16 GEP、`load i16`、`trunc i32→i8`、hostgen i8* 已落地；`__builtin_assume` 区间识别 + `wl_map_*` 位下标契约；`--shape` 静态特化完成。复测 **29/48 = 60.4%**（+14.6pp），bitfield 6/15、comm 8/14、dsp 7/10；证据 `docs/reports/P2.G1a-PROTOTYPE.md` / `P2.G1a-T5.md` / `P2.G1a-T6.md`。
+> **G1b ISA v2（2026-12-25）**：5-bit op（bit46）+ 7 条通用指令（ABS/SHLV/SHRV/CLZ/POPC/BSWAP/OR）已落地；E0 `run-isa-v2` **208/208**；held-out **35/48 = 72.9%**（G1a 60.4%，+12.5pp），6 个 ISA blocker 函数全部转绿；证据 `docs/P2.G1b-ISA-V2.md`、`docs/reports/P2.G1b-REGRESSION.md`。
 
 ## 1. 现有 RTL 资产分类
 
@@ -64,6 +65,11 @@
 - 定义语义（含负数舍入/饱和）与 cgracc 映射；起草 `arch.yaml` v0.4.0。
 
 - **门**：G1a 方案覆盖 ≥70% 的 MEMORY/ABI 类 blocker；G1b 覆盖 ≥70% 的 ISA 类 blocker；预估面积 ≤+5%、fmax ≥500MHz；无语义歧义。
+
+**G1b 结果（2026-12-25，已完成）**：7 条通用指令全部落地；E0 208/208；
+held-out **35/48 = 72.9%**（+12.5pp vs G1a），6 个 ISA blocker 函数全部转绿；
+面积 vs R2.2 **+4.57%**（≤+5%），fmax **543.61MHz**（≥500MHz）。证据
+`docs/P2.G1b-ISA-V2.md`、`docs/reports/P2.G1b-REGRESSION.md`。
 
 ### G2 RTL + cgracc 实现（2–3 周）
 

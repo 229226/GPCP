@@ -12,6 +12,8 @@ from __future__ import annotations
 OP_NOP, OP_MOV, OP_ADD, OP_SUB, OP_MUL, OP_MAC, OP_LACC = 0, 1, 2, 3, 4, 5, 6
 OP_SHR, OP_SHL, OP_AND, OP_XOR, OP_MAX, OP_MIN, OP_MACL = 7, 8, 9, 10, 11, 12, 13
 OP_LD, OP_ST = 14, 15
+# ISA v2（5-bit op 扩展半区；bit46 = op[4]）
+OP_ABS, OP_SHLV, OP_SHRV, OP_CLZ, OP_POPC, OP_BSWAP, OP_OR = 16, 17, 18, 19, 20, 21, 22
 
 M32 = (1 << 32) - 1
 IND_IMM_FLAG = 0x2000          # imm[13]：间接寻址
@@ -29,8 +31,9 @@ def _sx16(x: int) -> int:
 
 
 def _decode(w: int) -> tuple[int, int, int, int, int]:
-    """C-ISA40@1：op=[33:30] src_a=[29:25] src_b=[24:20] dst=[19:16] imm=[15:0]。"""
-    return (w >> 30) & 0xF, (w >> 25) & 0x1F, (w >> 20) & 0x1F, (w >> 16) & 0xF, w & 0xFFFF
+    """C-ISA40@1 + ISA v2：op=[46]|[33:30]（5-bit）其余字段不变。"""
+    op = ((w >> 30) & 0xF) | (((w >> 46) & 1) << 4)
+    return op, (w >> 25) & 0x1F, (w >> 20) & 0x1F, (w >> 16) & 0xF, w & 0xFFFF
 
 
 def run_prog(grid: list[list[int]], spad: dict[int, int], sonam: int = 0,
@@ -105,6 +108,22 @@ def run_prog(grid: list[list[int]], spad: dict[int, int], sonam: int = 0,
             elif op == OP_ST:
                 ea = (b & 0x7FF) if imm & IND_IMM_FLAG else imm
                 spad[ea] = a
+            elif op == OP_ABS:
+                v = abs(_s32(a))
+            elif op == OP_SHLV:
+                v = a << (b & 0x1F)
+            elif op == OP_SHRV:
+                v = _s32(a) >> (b & 0x1F)
+            elif op == OP_CLZ:
+                u = a & 0xFFFFFFFF
+                v = 32 - u.bit_length()
+            elif op == OP_POPC:
+                v = bin(a & 0xFFFFFFFF).count("1")
+            elif op == OP_OR:
+                v = a | b
+            elif op == OP_BSWAP:
+                u = a & 0xFFFFFFFF
+                v = int.from_bytes(u.to_bytes(4, "little"), "big")
             if v is not None:
                 v = _s32(v)
                 nregs[u][dst] = v

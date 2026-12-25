@@ -35,11 +35,12 @@ spad:
   bank_hash: [14, 25, 1, 20, 11]
 
 isa:
-  op_bits: 5                     # 旧字段口径；RTL cgra_top_tiled.sv 的 op=inst_q[33:30] 为 4-bit，cgracc emitter 实际按 4-bit 发射（见 docs/contracts/arch.yaml 已知差异）
+  op_bits: 5                     # ISA v2：op[4:0]={inst_q[46], inst_q[33:30]}；旧 4-bit 微码 bit46=0 完全兼容
   imm_bits: 16
   ops: {nop: 0, mov: 1, add: 2, sub: 3, mul: 4, mac: 5, lacc: 6,
         shr: 7, shl: 8, and: 9, xor: 10, max: 11, min: 12, macl: 13,
-        ld: 14, st: 15}
+        ld: 14, st: 15,
+        abs: 16, shlv: 17, shrv: 18, clz: 19, popc: 20, bswap: 21, or: 22}
   src: {r0: 0, r1: 1, r2: 2, r3: 3, r4: 4, r5: 5, r6: 6, r7: 7,
         r8: 8, r9: 9, r10: 10, r11: 11, r12: 12, r13: 13, r14: 14, r15: 15,
         n: 16, e: 17, s: 18, w: 19, zero: 20, imm: 21, acc: 22, link: 23}

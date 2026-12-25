@@ -70,7 +70,7 @@ python3 ../../tools/checks/check_sync.py ../../sim/soc/build/sync_dump.txt
 [info] PSS: metrics (282647, 36947768, 447186) -> N_ID2=1 (true 1), 3 array runs, 3283 cycles
 [ OK ] NR PSS detection: 3 candidates correlated on the CGRA, partials bit-exact, argmax = true N_ID2
 make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
-[smoke-ops] run-sync rc=0 dt=4s
+[smoke-ops] run-sync rc=0 dt=2s
 [smoke-ops] run-sss ...
 make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
 env -u LD_LIBRARY_PATH make -C ../../sw/soc ../../build/sw/sss_bm.bin
@@ -130,6 +130,6 @@ python3 ../../tools/checks/check_sss.py ../../sim/soc/build/sss_dump.txt
 [info] SSS: 336 hypotheses, 337 array runs, 253765 cycles, best metric 36501158 (true candidate 36501158)
 [ OK ] NR SSS search: N_ID1=200 (true 200), partials bit-exact for the detected and the true candidate
 make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
-[smoke-ops] run-sss rc=0 dt=76s
+[smoke-ops] run-sss rc=0 dt=54s
 [smoke-ops] PASS (ops: run-sync run-sss)
 make: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'

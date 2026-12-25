@@ -10,10 +10,10 @@ make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
 == 内核概览 ==
   wl_tslice_ldpcbig_spad 链桩：8 核 462 拍（首行 0）
   crc24_parity       段=1 行=37 run=1 装载=1
-  crc24_step         段=1 行=112 run=1 装载=1
-  crc24_tail         段=1 行=78 run=1 装载=1
-  crc24b_step        段=1 行=109 run=1 装载=1
-  crc24b_tail        段=1 行=80 run=1 装载=1
+  crc24_step         段=1 行=111 run=1 装载=1
+  crc24_tail         段=1 行=97 run=1 装载=1
+  crc24b_step        段=1 行=118 run=1 装载=1
+  crc24b_tail        段=1 行=95 run=1 装载=1
   wl_llr_clip_64_blk 段=1 行=107 run=1 装载=1
   wl_scr_llr_64_blk  段=1 行=113 run=1 装载=1
   wl_scr_xor_64_blk  段=1 行=70 run=1 装载=1
@@ -34,7 +34,7 @@ make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
   wl_tslice_ldpc5_i0 段=2 行=121 run=1 装载=2
   wl_tslice_fft8     段=2 行=172 run=1 装载=2
   wl_tslice_fir8     段=2 行=182 run=1 装载=2
-  wl_tslice_viterbi_acs 段=2 行=349 run=1 装载=2
+  wl_tslice_viterbi_acs 段=1 行=334 run=1 装载=1
   wl_tslice_cmul16   段=1 行=18 run=1 装载=1
   wl_tslice_map_qpsk 段=1 行=28 run=1 装载=1
   wl_tslice_map_qam16 段=1 行=64 run=1 装载=1
@@ -52,26 +52,18 @@ env -u LD_LIBRARY_PATH make -C ../../sw/soc \
     BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 WL_BSS_CLEAR=0 \
     wlbench_cgra_tiled_phy_ops
 make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
-env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -I../../../cgracc/build/wb_cgra_tiled \
-    -DWL_TOPS_STUBS=1 -c bench/wlbench_cgra_tiled_phy_ops_bm.c -o ../../build/sw_cgra_tiled_smoke/wlbench_cgra_tiled_phy_ops.o
 [wlkb] emit stamp 未变，跳过 emit
 [wlkb] emit 落位 OK：../../../cgracc/build/wb_cgra_tiled 下 5 个产物齐全且不比 stamp 旧
-env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -march=rv64gc -mabi=lp64d -mcmodel=medany -no-pie -nostdlib -nostartfiles -Wl,-T,link_wlbench.ld -Wl,--build-id=none start.S \
-    ../../build/sw_cgra_tiled_smoke/wlbench_cgra_tiled_phy_ops.o ../../build/sw_cgra_tiled_smoke/wlbench_cgra_chain.o ../../build/sw_cgra_tiled_smoke/wlbench_cgra_stubs.o ../../build/sw_cgra_tiled_smoke/cgracc_target_tiled.o \
-    ../../build/sw_cgra_tiled_smoke/wl_fast_zero.o -o ../../build/sw_cgra_tiled_smoke/wlbench_cgra_tiled_phy_ops.elf
-env -u LD_LIBRARY_PATH riscv64-linux-gnu-objdump -d ../../build/sw_cgra_tiled_smoke/wlbench_cgra_tiled_phy_ops.elf > ../../build/sw_cgra_tiled_smoke/wlbench_cgra_tiled_phy_ops.dis
-env -u LD_LIBRARY_PATH riscv64-linux-gnu-objcopy -O binary ../../build/sw_cgra_tiled_smoke/wlbench_cgra_tiled_phy_ops.elf ../../build/sw_cgra_tiled_smoke/wlbench_cgra_tiled_phy_ops.bin
--rwxrwxrwx 1 root root 358212 Dec 25  2026 ../../build/sw_cgra_tiled_smoke/wlbench_cgra_tiled_phy_ops.bin
 make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
 env -u LD_LIBRARY_PATH ../../sim/soc/build_tiled/Vgpcp_soc \
     --load ../../build/sw_cgra_tiled_smoke/wlbench_cgra_tiled_phy_ops.bin@0x80000000 \
-    --results 0x81E00000 --nwords 16 \
+    --results 0x81E00000 --nwords 32 \
     --max-cycles 30000000 \
     --dump ../../sim/soc/build_tiled/wl_tiled_phy_ops_dump.txt
-[tb] loaded ../../build/sw_cgra_tiled_smoke/wlbench_cgra_tiled_phy_ops.bin   358216 bytes @ 0x80000000
+[tb] loaded ../../build/sw_cgra_tiled_smoke/wlbench_cgra_tiled_phy_ops.bin   363424 bytes @ 0x80000000
 [tb] 10000000 cycles...
 
-[tb] exit after 10648526 cycles
+[tb] exit after 10594241 cycles
 word 0 0x0000000157545048
 word 1 0x0000000000000018
 word 2 0x0000004000000001
@@ -88,11 +80,27 @@ word 12 0x0000000000000000
 word 13 0x0000000000000000
 word 14 0x0000000000000000
 word 15 0x0000000000000000
+word 16 0x0000000000000000
+word 17 0x0000000000000000
+word 18 0x0000000000000000
+word 19 0x0000000000000000
+word 20 0x0000000000000000
+word 21 0x0000000000000000
+word 22 0x0000000000000000
+word 23 0x0000000000000000
+word 24 0x0000000000000000
+word 25 0x0000000000000000
+word 26 0x0000000000000000
+word 27 0x0000000000000000
+word 28 0x0000000000000000
+word 29 0x0000000000000000
+word 30 0x0000000000000000
+word 31 0x0000000000000000
 python3 ../../tools/checks/check_tiled_phy_ops.py \
     ../../sim/soc/build_tiled/wl_tiled_phy_ops_dump.txt
 PHY prepare_rc=0 rx_ok=1 n_fft=64 n_sc=12 n_sym=14
 FFT8→64pt: 14 符号，rel_rms=1202 ppm（门限 2000）
 FIR8 信道平滑: 12 子载波，rel_rms=66 ppm（门限 2000）
-stub_err=0 stub_sat=0 cycles=10648526
+stub_err=0 stub_sat=0 cycles=10594241
 [PASS] tiled PHY 算子路径：FFT8 两级 64 点 + FIR8 信道平滑均在 2e-3 内
 make: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'

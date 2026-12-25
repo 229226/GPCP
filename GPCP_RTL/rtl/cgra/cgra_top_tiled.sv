@@ -255,7 +255,7 @@ module cgra_top_tiled (
   logic [31:0] perf_shuf_cycles; /* AGU SPAD shuffle 占用拍数（R1d） */
   logic [15:0][31:0] perf_pe_active, perf_pe_mac;
   // per-tile op / run visibility exported from the tile generate block
-  logic [3:0]  tile_op  [0:15];
+  logic [4:0]  tile_op  [0:15];
   logic        tile_run_f [0:15];
   logic [15:0] tile_bank_conf;
   logic [15:0] tile_word_conf;
@@ -266,9 +266,9 @@ module cgra_top_tiled (
   // 16 个 tile 的 op 是否不一致（切片核恒 0 = 真广播同构；非 0 说明有分支/分叉）
   logic pe_div_c;
   always_comb begin
-    logic [3:0] ref_op;
+    logic [4:0] ref_op;
     logic have_ref;
-    ref_op = 4'h0; have_ref = 1'b0; pe_div_c = 1'b0;
+    ref_op = 5'h0; have_ref = 1'b0; pe_div_c = 1'b0;
     for (int p = 0; p < 16; p++) begin
       if (tile_run_f[p]) begin
         if (!have_ref) begin ref_op = tile_op[p]; have_ref = 1'b1; end
@@ -360,16 +360,16 @@ module cgra_top_tiled (
       for (int p = 0; p < 16; p++) begin
         if (tile_run_f[p]) begin
           unique case (tile_op[p])
-            4'h0:    n_nop = n_nop + 5'd1;
-            4'h5, 4'hD: n_mac = n_mac + 5'd1;
-            4'h4:    n_mul = n_mul + 5'd1;
-            4'hE:    n_ld  = n_ld  + 5'd1;
-            4'hF:    n_st  = n_st  + 5'd1;
+            5'h00:   n_nop = n_nop + 5'd1;
+            5'h05, 5'h0D: n_mac = n_mac + 5'd1;
+            5'h04:   n_mul = n_mul + 5'd1;
+            5'h0E:   n_ld  = n_ld  + 5'd1;
+            5'h0F:   n_st  = n_st  + 5'd1;
             default: n_alu = n_alu + 5'd1;
           endcase
-          if (tile_op[p] != 4'h0)
+          if (tile_op[p] != 5'h00)
             perf_pe_active[p] <= perf_pe_active[p] + 32'd1;
-          if (tile_op[p] == 4'h5 || tile_op[p] == 4'hD)
+          if (tile_op[p] == 5'h05 || tile_op[p] == 5'h0D)
             perf_pe_mac[p] <= perf_pe_mac[p] + 32'd1;
         end
       end
@@ -2535,7 +2535,7 @@ module cgra_top_tiled (
   generate
     for (ti = 0; ti < N; ti++) begin : g_tile_row
       for (tj = 0; tj < N; tj++) begin : g_tile_col
-        logic [3:0]  op;
+        logic [4:0]  op;
         logic [4:0]  src_a, src_b;
         logic [3:0]  dst;
         logic [15:0] imm;
@@ -2651,8 +2651,10 @@ module cgra_top_tiled (
         assign tile_jmp[ti][tj] = jmp_q;
 
         // 与 cgra_pkg.pack_inst / cgra_array 的 INST_* 位域一致：
-        //   [33:30] op  [29:25] src_a  [24:20] src_b  [19:16] dst  [15:0] imm
-        assign op    = inst_q[33:30];
+        //   [46] op[4]  [33:30] op[3:0]  [29:25] src_a  [24:20] src_b
+        //   [19:16] dst  [15:0] imm
+        // 旧 4-bit 微码 bit46=0，编码完全兼容；ISA v2 新 op 用 bit46=1。
+        assign op    = {inst_q[46], inst_q[33:30]};
         assign src_a = inst_q[29:25];
         assign src_b = inst_q[24:20];
         assign dst   = inst_q[19:16];

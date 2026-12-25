@@ -89,6 +89,22 @@ def execute(nodes, spad, trace=None, trip_count=1):
                 v = _s32(ins[0]) if _s32(ins[0]) < _s32(ins[1]) else _s32(ins[1])
             elif op == "mov":
                 v = _s32(ins[0])
+            elif op == "abs":
+                v = abs(_s32(ins[0]))
+            elif op == "shlv":
+                v = _s32(ins[0] << (ins[1] & 31))
+            elif op == "shrv":
+                v = _s32(_s32(ins[0]) >> (ins[1] & 31))
+            elif op == "clz":
+                u = ins[0] & 0xFFFFFFFF
+                v = 32 - u.bit_length()
+            elif op == "popc":
+                v = bin(ins[0] & 0xFFFFFFFF).count("1")
+            elif op == "or":
+                v = _s32(ins[0] | ins[1])
+            elif op == "bswap":
+                u = ins[0] & 0xFFFFFFFF
+                v = int.from_bytes(u.to_bytes(4, "little"), "big")
             else:
                 raise ValueError("解释器不支持算子 %s" % op)
             vals[nid] = v

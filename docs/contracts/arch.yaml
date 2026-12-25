@@ -55,10 +55,12 @@
       "src_b": [24, 20],
       "src_a": [29, 25],
       "op": [33, 30],
+      "op4": [46, 46],
       "jmp": [34, 34],
       "jtgt": [45, 35]
     },
-    "op_bits": 4,
+    "op_bits": 5,
+    "op_encoding": "op[4:0] = {slot[46], slot[33:30]}；旧 4-bit 微码 slot[46]=0 完全兼容",
     "src_bits": 5,
     "dst_bits": 4,
     "imm_bits": 16,
@@ -66,7 +68,8 @@
     "opcodes": {
       "nop": 0, "mov": 1, "add": 2, "sub": 3, "mul": 4, "mac": 5,
       "lacc": 6, "shr": 7, "shl": 8, "and": 9, "xor": 10, "max": 11,
-      "min": 12, "macl": 13, "ld": 14, "st": 15
+      "min": 12, "macl": 13, "ld": 14, "st": 15,
+      "abs": 16, "shlv": 17, "shrv": 18, "clz": 19, "popc": 20, "bswap": 21, "or": 22
     }
   },
   "microtask": {
@@ -168,12 +171,6 @@
     "note": "100 MHz is the protocol/timing reference; 552.74 MHz is the synthesized CGRA fmax, not the SoC clock."
   },
   "known_discrepancies": [
-    {
-      "item": "target_tiled.yaml isa.op_bits",
-      "contract_value": 4,
-      "config_value": 5,
-      "impact": "RTL cgra_top_tiled.sv decodes op as inst_q[33:30] (4 bits). target_tiled.yaml 的 5 是旧字段口径；编译器实际 emitter 使用 4-bit opcode。P1 前应修正配置或注明。"
-    },
     {
       "item": "model.yaml time_model.max_run_cycles",
       "contract_value": 512,

@@ -1921,3 +1921,34 @@ $(WTPH_BIN): $(WTPH_ELF)
 .PHONY: wlbench_cgra_tiled_phy_ops
 wlbench_cgra_tiled_phy_ops: $(WTPH_BIN)
 
+
+# ---- ISA v2（G1b）E0 定向向量：ABS / 变量移位 / CLZ / POPCNT / BSWAP ----
+# 微码由 cgracc 从 wlbench_cgra/heldout/wl_isa_v2_probe.c 生成到
+# cgracc/build/wb_isa_v2，本规则只负责编译链路。
+ISA_V2_DIR      := ../../../cgracc/build/wb_isa_v2
+ISA_V2_OBJ      := $(BUILD)/wl_isa_v2_bm.o
+ISA_V2_STUB_OBJ := $(BUILD)/wl_isa_v2_stubs.o
+ISA_V2_ELF      := $(BUILD)/wl_isa_v2.elf
+ISA_V2_BIN      := $(BUILD)/wl_isa_v2.bin
+
+$(ISA_V2_STUB_OBJ): $(ISA_V2_DIR)/host_stubs.c $(ISA_V2_DIR)/kernels.h \
+                    $(ISA_V2_DIR)/cgracc_target.h
+	env -u LD_LIBRARY_PATH $(CC) -I$(ISA_V2_DIR) $(WCC_CFLAGS) -c $< -o $@
+
+$(ISA_V2_OBJ): $(BENCH)/wl_isa_v2_bm.c $(ISA_V2_DIR)/cgracc_target.h
+	env -u LD_LIBRARY_PATH $(CC) -I$(ISA_V2_DIR) $(WCC_CFLAGS) -c $< -o $@
+
+# bench 直接 #include host_stubs.c（与 crc24_bm 同模式），不再单独链桩对象。
+$(ISA_V2_ELF): start.S link_wlbench.ld $(ISA_V2_OBJ) \
+               $(WCC_RUNTIME_OBJ) $(BUILD)/wl_fast_zero.o
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(LDFLAGS_WB) start.S \
+	    $(ISA_V2_OBJ) $(WCC_RUNTIME_OBJ) \
+	    $(BUILD)/wl_fast_zero.o -o $@
+	env -u LD_LIBRARY_PATH $(OBJDUMP) -d $@ > $(BUILD)/wl_isa_v2.dis
+
+$(ISA_V2_BIN): $(ISA_V2_ELF)
+	env -u LD_LIBRARY_PATH $(OBJCOPY) -O binary $< $@
+	@ls -l $@
+
+.PHONY: wl_isa_v2
+wl_isa_v2: $(ISA_V2_BIN)

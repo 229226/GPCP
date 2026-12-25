@@ -180,7 +180,10 @@ def run_file(rel: str, reuse: bool = False) -> dict:
                 "kind": f.get("kind", "unknown"),
                 "blockers": blockers,
                 "reason": f.get("reason") or "",
-                "compilable": bool(emit_ok and f.get("kind") == "kernel"),
+                # 编译成功 = partition 判定为 kernel。emit 失败（如单核调度
+                # 失败导致整文件 rc!=0）不应把同文件其它已通过函数判为失败；
+                # 缺失的函数会在报告里以 not-found 单独出现。
+                "compilable": bool(f.get("kind") == "kernel"),
             }
     return {"file": rel, "rc": rc, "error": "", "seconds": secs,
             "emit_ok": emit_ok, "records": records}

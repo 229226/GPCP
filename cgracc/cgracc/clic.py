@@ -735,6 +735,9 @@ def _compile_c_auto(args) -> int:
     os.environ["CGRA_HAS_DIV"] = "1" if "div" in _m0.compute.ops else "0"
     os.environ["CGRA_HAS_MINMAX"] = (
         "1" if ("min" in _m0.compute.ops and "max" in _m0.compute.ops) else "0")
+    os.environ["CGRA_HAS_ISA_V2"] = (
+        "1" if all(o in _m0.compute.ops for o in
+                   ("abs", "shlv", "shrv", "clz", "popc", "bswap")) else "0")
     os.environ["CGRA_FP32_LOWER"] = (
         "1" if str(getattr(_m0, "datapath", "int")) == "float32" else "0")
     os.environ["CGRA_FINE_CUT"] = (
@@ -882,7 +885,7 @@ def _compile_c_auto(args) -> int:
                         args.cases, includes=includes,
                         max_unroll=getattr(args, "max_unroll", 64),
                         hw_loop=False)
-                except RuntimeError as e:
+                except (RuntimeError, ValueError) as e:
                     failures[name] = str(e)
                     print(f"    内核 {name + '()':<20} 调度失败：{e}")
                     continue
@@ -894,7 +897,7 @@ def _compile_c_auto(args) -> int:
                                            args.scheduler, "%s_c" % name,
                                            const_addrs=lang.consts,
                                            trip_count=trip)
-            except RuntimeError as e:
+            except (RuntimeError, ValueError) as e:
                 failures[name], note = _failure_note(e)
                 print(f"    内核 {name + '()':<20} {note}")
                 continue

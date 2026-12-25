@@ -75,15 +75,17 @@
 | C-14 | 覆盖 | P2.G1a 原型 held-out 编译成功率 | 48 函数 / T1–T4 后复测 | 25/48 = 52.1 | % | E0 | active | n/a | python3 tools/p2g0_generality_audit.py --label P2.G1a-PROTOTYPE | docs/reports/P2.G1a-PROTOTYPE.md |
 | C-15 | 覆盖 | P2.G1a T5 held-out 编译成功率 | 48 函数 / T1–T5 后复测 | 28/48 = 58.3 | % | E0 | active | n/a | python3 tools/p2g0_generality_audit.py --label P2.G1a-T5 | docs/reports/P2.G1a-T5.md |
 | C-16 | 覆盖 | P2.G1a T6 held-out 编译成功率 | 48 函数 / T1–T6 后复测（含 `h_dotn_q15:n=8`） | 29/48 = 60.4 | % | E0 | active | n/a | python3 tools/p2g0_generality_audit.py --label P2.G1a-T6 | docs/reports/P2.G1a-T6.md |
+| C-17 | 覆盖 | P2.G1b ISA v2 E0 定向向量 | 7 op（ABS/SHLV/SHRV/CLZ/POPC/BSWAP/OR）× 16 例，共 208 检查 | 208/208 bit-exact | 检查 | E0 | active | n/a | make -C GPCP_RTL/sim/soc run-isa-v2 | docs/reports/P2.G1b-REGRESSION.md |
+| C-18 | 覆盖 | P2.G1b held-out 编译成功率 | 48 函数 / ISA v2 后复测 | 35/48 = 72.9 | % | E0 | active | n/a | python3 tools/p2g0_generality_audit.py --label P2.G1b-ISA | docs/reports/P2.G1b-ISA.md |
 
 ## 4. PPA
 
 | id | 类别 | 指标 | 工作点 | 值 | 单位 | 评估级别 | 状态 | commit | 命令 | 日志/证据 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| PPA-01 | PPA | cells | cgra_top_tiled / nangate45 / 2 ns / PERF_DISABLE | 226,839 | cells | PPA | active | n/a | make -C GPCP_RTL/syn syn DESIGN=cgra_top_tiled CLK_FREQ_MHZ=500 | GPCP_RTL/build/syn/cgra_top_tiled-500MHz/synth_stat.txt |
-| PPA-02 | PPA | 面积 | cgra_top_tiled / nangate45 / 2 ns / PERF_DISABLE | 346,132.8 | µm² | PPA | active | n/a | make -C GPCP_RTL/syn syn DESIGN=cgra_top_tiled CLK_FREQ_MHZ=500 | GPCP_RTL/build/syn/cgra_top_tiled-500MHz/synth_stat.txt |
-| PPA-03 | PPA | fmax | cgra_top_tiled / nangate45 / 2 ns / OpenSTA 3.2 | 531.84 | MHz | PPA | active | n/a | make -C GPCP_RTL/syn sta DESIGN=cgra_top_tiled CLK_FREQ_MHZ=500 | GPCP_RTL/build/syn/cgra_top_tiled-500MHz/sta_opensta.log |
-| PPA-04 | PPA | WNS | cgra_top_tiled / nangate45 / 2 ns / OpenSTA 3.2 | +0.1197 | ns | PPA | active | n/a | make -C GPCP_RTL/syn sta DESIGN=cgra_top_tiled CLK_FREQ_MHZ=500 | GPCP_RTL/build/syn/cgra_top_tiled-500MHz/sta_opensta.log |
+| PPA-01 | PPA | cells | cgra_top_tiled / nangate45 / 2 ns / PERF_DISABLE（含 ISA v2） | 240,043 | cells | PPA | active | n/a | make -C GPCP_RTL/syn syn DESIGN=cgra_top_tiled CLK_FREQ_MHZ=500 | GPCP_RTL/build/syn/cgra_top_tiled-500MHz/synth_stat.txt |
+| PPA-02 | PPA | 面积 | cgra_top_tiled / nangate45 / 2 ns / PERF_DISABLE（含 ISA v2） | 361,966.15 | µm² | PPA | active | n/a | make -C GPCP_RTL/syn syn DESIGN=cgra_top_tiled CLK_FREQ_MHZ=500 | GPCP_RTL/build/syn/cgra_top_tiled-500MHz/synth_stat.txt |
+| PPA-03 | PPA | fmax | cgra_top_tiled / nangate45 / 2 ns / OpenSTA 3.2（含 ISA v2） | 543.61 | MHz | PPA | active | n/a | make -C GPCP_RTL/syn sta DESIGN=cgra_top_tiled CLK_FREQ_MHZ=500 | GPCP_RTL/build/syn/cgra_top_tiled-500MHz/sta_opensta.log |
+| PPA-04 | PPA | WNS | cgra_top_tiled / nangate45 / 2 ns / OpenSTA 3.2（含 ISA v2） | +0.1605 | ns | PPA | active | n/a | make -C GPCP_RTL/syn sta DESIGN=cgra_top_tiled CLK_FREQ_MHZ=500 | GPCP_RTL/build/syn/cgra_top_tiled-500MHz/sta_opensta.log |
 
 ## 5. 历史 / 过期（STALE）
 

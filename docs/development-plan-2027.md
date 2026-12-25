@@ -20,6 +20,7 @@
 | **v3.7** | **R2 分解模型修正：64 点 FFT 只需 stage1→mid 一次转置；R2.0 软件全流水 bit-exact PASS** | **数据面 995 拍/2 符号；R2 串行预算 159.7k、双符号 156.4k；R2.1 用 0x0540 阶段表+shuffle uop 硬件串链；详见 `docs/P2-R2-PLAN.md` / `docs/reports/P2.R2.0-PIPELINE.md`** |
 | **v3.8** | **R2.2 实测：BFP 硬件 + 主机胶水压缩落地，`[2]+[9]` 151,126 拍 ≤160k 达成；W64 32768 sx16 符号翻转修复** | **R2 出口达标（−56.96% vs P1.0a）；整链 906,518、samebin 3.502×、PPA 346,133µm²（+4.56%）/531.84MHz；剩余主机 conv/f0/f4 各 ~35k，host/DMA 重叠收益 <5% 留 P3；详见 `docs/reports/P2.R2.2-PIPELINE.md`** |
 | **v3.9** | **用户决策：不做算子专用 RTL 深化，先补 CGRA 通用性；P2.R2.2 的 G_BFP 封存为专用参考（默认关闭）** | **插入 P2.G 通用性专项（G0 审计→G1 ISA v2→G2 RTL/编译器→G3 通用核迁移→G4 验收）；P2.R3/R4 暂停；专用化以后再讨论；详见 `docs/P2-GENERALITY-PLAN.md`** |
+| **v3.10** | **P2.G1b 通用 ISA v2 落地：op 4→5 bit（bit46）+ ABS/变量移位/CLZ/POPCNT/BSWAP/OR** | **E0 `run-isa-v2` 208/208；held-out 35/48 = 72.9%（G1a 60.4%）；tiled-ops/smoke/LDPC/WiFi/phy-ops/fft-chain/E0 7/7 全 PASS；PPA 240,043 cells / 361,966µm²（vs R2.2 +4.57%）/ 543.61MHz；详见 `docs/P2.G1b-ISA-V2.md`** |
 
 ### 0.2 对用户判断的确认
 

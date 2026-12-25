@@ -20,11 +20,13 @@ from cgracc.ir.dfg import DFG, Node
 from cgracc.ir.model import MachineModel
 from cgracc.ir.schedule import Schedule
 
-# 与 cgra_pkg.sv 的 OP_* 一一对应
+# 与 cgra_pkg.sv 的 OP_* 一一对应（ISA v2：16..21 为 5-bit 扩展半区）
 OPS = {
     "nop": 0x0, "mov": 0x1, "add": 0x2, "sub": 0x3, "mul": 0x4, "mac": 0x5,
     "lacc": 0x6, "shr": 0x7, "shl": 0x8, "and": 0x9, "xor": 0xA, "max": 0xB,
     "min": 0xC, "macl": 0xD, "ld": 0xE, "st": 0xF,
+    "abs": 0x10, "shlv": 0x11, "shrv": 0x12, "clz": 0x13, "popc": 0x14,
+    "bswap": 0x15, "or": 0x16,
 }
 # 操作数选择器（SRC_*）
 SRC = {
@@ -85,7 +87,10 @@ def _abi_order(d: dict):
 
 def pack_inst(op: int, src_a: int, src_b: int, dst: int, imm: int,
               jmp: bool = False, jtgt: int = 0) -> int:
-    w = (((op & 0xF) << 30) | ((src_a & 0x1F) << 25) | ((src_b & 0x1F) << 20)
+    # op 5-bit：低 4 位在 [33:30]，最高位在空闲的 [46]（ISA v2/G2）。
+    # 旧 4-bit op 的高位恒 0，编码与历史微码逐位一致。
+    w = (((op & 0xF) << 30) | (((op >> 4) & 0x1) << 46)
+         | ((src_a & 0x1F) << 25) | ((src_b & 0x1F) << 20)
          | ((dst & 0xF) << 16) | (imm & 0xFFFF))
     if jmp:
         w |= 1 << 34
@@ -96,7 +101,7 @@ def pack_inst(op: int, src_a: int, src_b: int, dst: int, imm: int,
 def unpack_inst(word: int) -> dict:
     """反向解码（测试与调试用）。"""
     return {
-        "op": (word >> 30) & 0xF,
+        "op": ((word >> 30) & 0xF) | (((word >> 46) & 0x1) << 4),
         "src_a": (word >> 25) & 0x1F,
         "src_b": (word >> 20) & 0x1F,
         "dst": (word >> 16) & 0xF,

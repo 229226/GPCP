@@ -63,7 +63,11 @@
         },
         {
           "name": "run-smoke-ops",
-          "runtime_budget_s": 90
+          "runtime_budget_s": 85
+        },
+        {
+          "name": "run-isa-v2",
+          "runtime_budget_s": 10
         }
       ],
       "gate": true

@@ -10,10 +10,10 @@ make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
 == 内核概览 ==
   wl_tslice_ldpcbig_spad 链桩：8 核 462 拍（首行 0）
   crc24_parity       段=1 行=37 run=1 装载=1
-  crc24_step         段=1 行=112 run=1 装载=1
-  crc24_tail         段=1 行=78 run=1 装载=1
-  crc24b_step        段=1 行=109 run=1 装载=1
-  crc24b_tail        段=1 行=80 run=1 装载=1
+  crc24_step         段=1 行=111 run=1 装载=1
+  crc24_tail         段=1 行=97 run=1 装载=1
+  crc24b_step        段=1 行=118 run=1 装载=1
+  crc24b_tail        段=1 行=95 run=1 装载=1
   wl_llr_clip_64_blk 段=1 行=107 run=1 装载=1
   wl_scr_llr_64_blk  段=1 行=113 run=1 装载=1
   wl_scr_xor_64_blk  段=1 行=70 run=1 装载=1
@@ -34,7 +34,7 @@ make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
   wl_tslice_ldpc5_i0 段=2 行=121 run=1 装载=2
   wl_tslice_fft8     段=2 行=172 run=1 装载=2
   wl_tslice_fir8     段=2 行=182 run=1 装载=2
-  wl_tslice_viterbi_acs 段=2 行=349 run=1 装载=2
+  wl_tslice_viterbi_acs 段=1 行=334 run=1 装载=1
   wl_tslice_cmul16   段=1 行=18 run=1 装载=1
   wl_tslice_map_qpsk 段=1 行=28 run=1 装载=1
   wl_tslice_map_qam16 段=1 行=64 run=1 装载=1
@@ -52,25 +52,17 @@ env -u LD_LIBRARY_PATH make -C ../../sw/soc \
     BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 WL_BSS_CLEAR=0 \
     wlbench_tiled_ops_bm
 make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
-env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -I../../../cgracc/build/wb_cgra_tiled \
-    -DWL_TOPS_STUBS=1 -c bench/wl_tiled_ops_bm.c -o ../../build/sw_cgra_tiled_smoke/wl_tiled_ops_bm.o
 [wlkb] emit stamp 未变，跳过 emit
 [wlkb] emit 落位 OK：../../../cgracc/build/wb_cgra_tiled 下 5 个产物齐全且不比 stamp 旧
-env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -march=rv64gc -mabi=lp64d -mcmodel=medany -no-pie -nostdlib -nostartfiles -Wl,-T,link_wlbench.ld -Wl,--build-id=none start.S \
-    ../../build/sw_cgra_tiled_smoke/wl_tiled_ops_bm.o ../../build/sw_cgra_tiled_smoke/wlbench_cgra_stubs.o ../../build/sw_cgra_tiled_smoke/cgracc_target_tiled.o \
-    ../../build/sw_cgra_tiled_smoke/wl_fast_zero.o -o ../../build/sw_cgra_tiled_smoke/wl_tiled_ops_bm.elf
-env -u LD_LIBRARY_PATH riscv64-linux-gnu-objdump -d ../../build/sw_cgra_tiled_smoke/wl_tiled_ops_bm.elf > ../../build/sw_cgra_tiled_smoke/wl_tiled_ops_bm.dis
-env -u LD_LIBRARY_PATH riscv64-linux-gnu-objcopy -O binary ../../build/sw_cgra_tiled_smoke/wl_tiled_ops_bm.elf ../../build/sw_cgra_tiled_smoke/wl_tiled_ops_bm.bin
--rwxrwxrwx 1 root root 154536 Dec 25  2026 ../../build/sw_cgra_tiled_smoke/wl_tiled_ops_bm.bin
 make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
 env -u LD_LIBRARY_PATH ../../sim/soc/build_tiled/Vgpcp_soc \
     --load ../../build/sw_cgra_tiled_smoke/wl_tiled_ops_bm.bin@0x80000000 \
     --results 0x81E00000 --nwords 36 \
     --max-cycles 3000000 \
     --dump ../../sim/soc/build_tiled/wl_tiled_ops_dump.txt
-[tb] loaded ../../build/sw_cgra_tiled_smoke/wl_tiled_ops_bm.bin   154536 bytes @ 0x80000000
+[tb] loaded ../../build/sw_cgra_tiled_smoke/wl_tiled_ops_bm.bin   159744 bytes @ 0x80000000
 
-[tb] exit after 772757 cycles
+[tb] exit after 772935 cycles
 word 0 0x00000003574c4f50
 word 1 0x0000000000000024
 word 2 0x00000000ffffffff
@@ -112,7 +104,7 @@ python3 ../../tools/checks/check_tiled_ops.py \
 FFT8: 16 tile × 16 字 = 256 字，diff=0，解析锚点 diff=0
 FIR8: 16 tile × 8 输出 = 128 字，diff=0
 Viterbi ACS: 24 步 × 64 状态 = 1536 状态，pm_diff=0 dec_diff=0
-stub_err=0 stub_sat=0 cycles=772757
+stub_err=0 stub_sat=0 cycles=772935
 QAM 映射: 3 模式 × 16 RE × I/Q = 96 个电平，diff=0
 复乘核: 16 tile × 1 复点 = 32 个字，diff=0
 [PASS] tiled 算子块核：FFT8 256/256 + 锚点、FIR8 128/128、Viterbi ACS 24 步 × 64 状态、QAM 映射 96 电平、复乘 32 字逐字一致

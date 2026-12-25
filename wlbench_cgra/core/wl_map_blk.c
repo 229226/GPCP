@@ -14,6 +14,12 @@
 
 #include "wl_cgra_blk.h"
 
+/* __builtin_assume 只在 clang（cgracc 前端）里生效；GCC 主机/裸机构建
+ * 没有这个内建，定义成空宏，保证同一份源码两套工具链都能编。 */
+#if !defined(__clang__)
+#define __builtin_assume(cond) ((void)0)
+#endif
+
 int s_ax_qpsk_q15[2];
 int s_ax_qam16_q15[4];
 int s_ax_qam64_q15[8];

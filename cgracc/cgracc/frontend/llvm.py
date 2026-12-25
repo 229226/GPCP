@@ -2138,6 +2138,14 @@ def lower_function(sig: str, body: list[str], name: str,
                         or av.lo != av.hi or av.lo != int(av.lo)):
                     if not (math.isfinite(av.lo) and math.isfinite(av.hi)
                             and 0 <= av.hi - av.lo <= 8):
+                        # ISA v2：硬件有变量移位（shlv/shrv）时直接发节点。
+                        # 只在旧路径会报错的分支生效，既有"≤9 值枚举 select"
+                        # 的内核（如 demap）保持原样，回归不受扰动。
+                        if getattr(em, "has_isa_v2", False) and op in ("shl", "ashr"):
+                            a_v = _int_operand(sm.group(3).strip(), vals)
+                            vals[dst] = (em.shlv(a_v, av_orig) if op == "shl"
+                                         else em.shrv(a_v, av_orig))
+                            return
                         if lenient:
                             k = 0               # 探测遍：按位移 0 过一遍
                         else:
@@ -2245,6 +2253,24 @@ def lower_function(sig: str, body: list[str], name: str,
             vals[dst] = em.add(em.mul(_val(a, vals, em), _val(b, vals, em)),
                                _val(c, vals, em))
             return
+        # ---- ISA v2 intrinsics（G1b）：只有目标声明了对应 op 才降低 ----
+        if getattr(em, "has_isa_v2", False):
+            im2 = re.search(r"@llvm\.abs\.i32\(i32 (.+?), i1 (?:true|false)\)", expr)
+            if im2:
+                vals[dst] = em.abs(_int_operand(im2.group(1).strip(), vals))
+                return
+            im2 = re.search(r"@llvm\.ctpop\.i32\(i32 (.+?)\)", expr)
+            if im2:
+                vals[dst] = em.popc(_int_operand(im2.group(1).strip(), vals))
+                return
+            im2 = re.search(r"@llvm\.ctlz\.i32\(i32 (.+?), i1 (?:true|false)\)", expr)
+            if im2:
+                vals[dst] = em.clz(_int_operand(im2.group(1).strip(), vals))
+                return
+            im2 = re.search(r"@llvm\.bswap\.i32\(i32 (.+?)\)", expr)
+            if im2:
+                vals[dst] = em.bswap(_int_operand(im2.group(1).strip(), vals))
+                return
         mm = re.search(r"call i\d+ @llvm\.(s|u)(max|min)\.i\d+"
                        r"\(i\d+ (.+?), i\d+ (.+)\)(?:\s*#\d+)?$", expr)
         if mm:

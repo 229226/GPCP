@@ -11,12 +11,12 @@ make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
 make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
 env -u LD_LIBRARY_PATH ../../sim/soc/build_tiled/Vgpcp_soc \
     --load ../../build/sw_ldpc_layers/wlbench_ldpc_layers.bin@0x80000000 \
-    --results 0x81E00000 --nwords 16 \
+    --results 0x81E00000 --nwords 32 \
     --max-cycles 30000000 \
     --dump ../../sim/soc/build_tiled/wlbench_ldpc_layers_dump.txt
-[tb] loaded ../../build/sw_ldpc_layers/wlbench_ldpc_layers.bin   356872 bytes @ 0x80000000
+[tb] loaded ../../build/sw_ldpc_layers/wlbench_ldpc_layers.bin   362080 bytes @ 0x80000000
 
-[tb] exit after 9783747 cycles
+[tb] exit after 9820979 cycles
 word 0 0x000000000000002a
 word 1 0x00000000ffffffff
 word 2 0x0000000000000000
@@ -33,6 +33,22 @@ word 12 0x0000000100000001
 word 13 0x00000822ffffffff
 word 14 0x0000600d00000822
 word 15 0x0000000000000000
+word 16 0x0000000000000000
+word 17 0x0000000000000000
+word 18 0x0000000000000000
+word 19 0x0000000000000000
+word 20 0x0000000000000000
+word 21 0x0000000000000000
+word 22 0x0000000000000000
+word 23 0x0000000000000000
+word 24 0x0000000000000000
+word 25 0x0000000000000000
+word 26 0x0000000000000000
+word 27 0x0000000000000000
+word 28 0x0000000000000000
+word 29 0x0000000000000000
+word 30 0x0000000000000000
+word 31 0x0000000000000000
 python3 ../../tools/checks/check_ldpc_layers.py \
     ../../sim/soc/build_tiled/wlbench_ldpc_layers_dump.txt
 单层差分: 42/42 层一致（失败 0 层），stub_err=0

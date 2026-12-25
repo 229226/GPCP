@@ -19,14 +19,14 @@
 
 ## 2. 总览
 
-- 目标总数：**156**（`run-*` 122 + `soc-run-*` 34）
-- 已分类：**156 / 156 = 100%**，无 unknown。
-- E0 总预算：**590 s < 600 s**（P0 验收门槛通过）。
-- E0 gate=true：**7 个**；diagnostic/legacy：4 个。
+- 目标总数：**157**（`run-*` 123 + `soc-run-*` 34）
+- 已分类：**157 / 157 = 100%**，无 unknown。
+- E0 总预算：**595 s < 600 s**（P0 验收门槛通过）。
+- E0 gate=true：**8 个**；diagnostic/legacy：4 个。
 
 | 级别 | 目标数 | 总预算 (s) |
 |---|---:|---:|
-| E0 | 11 | 590 |
+| E0 | 12 | 595 |
 | E1 | 43 | 5160 |
 | E2 | 27 | 5700 |
 | E3 | 74 | 46200 |
@@ -41,10 +41,11 @@
 
 | 目标 | 预算 (s) | 状态 |
 |---|---:|---|
-| `run-smoke-ops` | 90 | active |
+| `run-smoke-ops` | 85 | active |
 | `run-wifi-kernels` | 20 | active |
 | `run-wlbench-tiled-ops` | 20 | active |
 | `run-wlbench-tiled-phy-ops` | 180 | active |
+| `run-isa-v2` | 10 | active（ISA v2 E0 定向向量） |
 
 ### e0_layer_diff — E0 / layer-gate
 

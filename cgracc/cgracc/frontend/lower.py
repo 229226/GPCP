@@ -136,6 +136,10 @@ class Emitter:
         # 而非展开成通用掩码 select（后者在 fp32 上节点爆炸且语义错）。
         self.has_minmax = os.environ.get("CGRA_HAS_MINMAX", "0").strip() in (
             "1", "true", "on", "yes")
+        # ISA v2（G1b）：目标支持 ABS/变量移位/CLZ/POPCNT/BSWAP 时，LLVM
+        # 的对应 intrinsic / 运行期移位直接发专用节点，而不是报"未支持"。
+        self.has_isa_v2 = os.environ.get("CGRA_HAS_ISA_V2", "0").strip() in (
+            "1", "true", "on", "yes")
         # fp32 raw 降低模式：所有值按 float32 位型直传（Q0、不做定标/shl/shr、
         # mul 不降位）。仅对 float32 目标启用；默认关闭，芯片 A 定点路径逐字不变。
         self.fp32 = os.environ.get("CGRA_FP32_LOWER", "0").strip() in (
@@ -539,7 +543,8 @@ class Emitter:
         return (a.mask & b.mask) == 0 and a.lo >= 0 and b.lo >= 0
 
     def bit_or(self, a: V, b: V) -> V:
-        """按位或：位不重叠时直接 add，否则 a|b = a + b - (a&b)。
+        """按位或：目标有 OR 指令（ISA v2）时直接一条；否则位不重叠用 add，
+        否则 a|b = a + b - (a&b)。
 
         判决位内核里 64 个 `w` 各自只占一位（`(x>>31 & 1) << k`），整棵
         归约树的叶子两两不重叠，于是每个 `or` 都退化成一条 `add`：
@@ -547,6 +552,18 @@ class Emitter:
         """
         self._require_q0(a, "or")
         self._require_q0(b, "or")
+        if getattr(self, "has_isa_v2", False):
+            # 原生 OR：非负操作数满足 a|b <= a+b，用它保住动态下标的区间上界
+            # （map 的 (b0<<1)|b1 需要证明 <4 才能访问 4 项全局表）。
+            mask = self._union_mask(a, b)
+            if a.lo >= 0 and b.lo >= 0 and math.isfinite(a.hi) and math.isfinite(b.hi):
+                lo, hi = max(a.lo, b.lo), a.hi + b.hi
+            else:
+                lo, hi = -math.inf, math.inf
+            nid = self._node("or", [a.node, b.node])
+            if mask is not None:
+                self.lang.node_mask[nid] = mask
+            return V(nid, 0, lo, hi, mask=mask)
         if self._is_const(a, 0):
             return b
         if self._is_const(b, 0):
@@ -631,6 +648,42 @@ class Emitter:
         lo = math.floor(a.lo / (1 << k)) if math.isfinite(a.lo) else a.lo
         hi = math.floor(a.hi / (1 << k)) if math.isfinite(a.hi) else a.hi
         return V(self._node("shr", [a.node], imm=k), 0, lo, hi)
+
+    # ---- ISA v2 通用位运算（G1b）：ABS / 变量移位 / CLZ / POPCNT / BSWAP
+    # 这些算子只在目标模型声明了对应 op 时才会被 llvm.py 调用（见
+    # CGRA_HAS_ISA_V2）；机器字是 32 位，全部按 Q0 位级语义处理。
+    def abs(self, a: V) -> V:
+        self._require_q0(a, "abs")
+        if math.isfinite(a.lo) and math.isfinite(a.hi):
+            lo = 0.0 if a.lo <= 0.0 <= a.hi else min(abs(a.lo), abs(a.hi))
+            hi = max(abs(a.lo), abs(a.hi))
+        else:
+            lo, hi = 0.0, math.inf
+        return V(self._node("abs", [a.node]), 0, lo, hi)
+
+    def shlv(self, a: V, b: V) -> V:
+        """变量左移：dst = a << b[4:0]（模 2^32）。"""
+        self._require_q0(a, "shlv")
+        self._require_q0(b, "shlv")
+        return V(self._node("shlv", [a.node, b.node]), 0, -math.inf, math.inf)
+
+    def shrv(self, a: V, b: V) -> V:
+        """变量算术右移：dst = $signed(a) >>> b[4:0]。"""
+        self._require_q0(a, "shrv")
+        self._require_q0(b, "shrv")
+        return V(self._node("shrv", [a.node, b.node]), 0, -math.inf, math.inf)
+
+    def clz(self, a: V) -> V:
+        self._require_q0(a, "clz")
+        return V(self._node("clz", [a.node]), 0, 0.0, 32.0)
+
+    def popc(self, a: V) -> V:
+        self._require_q0(a, "popc")
+        return V(self._node("popc", [a.node]), 0, 0.0, 32.0)
+
+    def bswap(self, a: V) -> V:
+        self._require_q0(a, "bswap")
+        return V(self._node("bswap", [a.node]), 0, -math.inf, math.inf)
 
     # ---- 条件执行（静态微码没有分支）
     def cmp(self, pred: str, a: V, b: V) -> V:

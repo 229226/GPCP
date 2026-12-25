@@ -45,6 +45,14 @@ compute:
     macl:  {inputs: 2, latency: 2, writes: [acc, link]}
     ld:    {inputs: 0, latency: 2, writes: [dst], reads: [mem]}
     st:    {inputs: 1, latency: 1, writes: [mem]}
+    # ISA v2（G1b/G2）：5-bit op 扩展半区。ABS/CLZ/POPC/BSWAP 单目，SHLV/SHRV 双目。
+    abs:   {inputs: 1, latency: 1, writes: [dst]}
+    shlv:  {inputs: 2, latency: 1, writes: [dst]}
+    shrv:  {inputs: 2, latency: 1, writes: [dst]}
+    clz:   {inputs: 1, latency: 1, writes: [dst]}
+    popc:  {inputs: 1, latency: 1, writes: [dst]}
+    bswap: {inputs: 1, latency: 1, writes: [dst]}
+    or:    {inputs: 2, latency: 1, writes: [dst]}
 
 store:
   spaces:

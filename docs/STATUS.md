@@ -21,7 +21,7 @@
 | FFT 段 [2]+[9] | **151,126** | `docs/reports/P2.R2.2-profile.log` |
 | LDPC 1 iter / 8 iter 稳态 | 51,621 / 82,803~82,890 拍 | `docs/TRUTH.md` |
 | 位域 E2 加速比 | **1.85×**（563,888 vs 1,043,082） | `docs/P1.3-BITDOMAIN.md` |
-| PPA（cgra_top_tiled） | 226,839 cells / 346,133 µm² / 531.84 MHz（+4.56%，WNS +0.1197ns） | `docs/TRUTH.md` |
+| PPA（cgra_top_tiled，含 ISA v2） | 240,043 cells / 361,966 µm² / 543.61 MHz（vs R2.2 +4.57%，WNS +0.1605ns） | `docs/TRUTH.md` |
 | 覆盖率（V1c 候选） | offload 70.3% / runtime 8.1% | `docs/COVERAGE-LEDGER.md` |
 
 ## 3. 关键结论（写给决策）
@@ -46,8 +46,11 @@
    i16/u8/全局表/指针索引，再补 ABS/变量移位/CLZ。见 `docs/reports/P2.G0-GENERALITY-AUDIT.md`。
    **G1a 原型（T1–T6）已完成**：i8/i16 GEP、`load i16`、`trunc i32→i8`、hostgen i8*、
    `__builtin_assume` 区间 + `wl_map_*` 位下标契约、`--shape` 静态特化落地；
-   复测 **29/48 = 60.4%**（bitfield 6/15、comm 8/14、dsp 7/10），达到 G4 ≥60% 门；
-   见 `docs/reports/P2.G1a-PROTOTYPE.md` / `P2.G1a-T5.md` / `P2.G1a-T6.md`。
+   复测 **29/48 = 60.4%**（bitfield 6/15、comm 8/14、dsp 7/10），达到 G4 ≥60% 门。
+   **G1b ISA v2 已完成**：5-bit op（bit46）+ ABS/SHLV/SHRV/CLZ/POPC/BSWAP/OR；
+   E0 `run-isa-v2` **208/208**；held-out **35/48 = 72.9%**；tiled-ops/smoke/LDPC/WiFi
+   全 PASS；PPA 240,043 cells / 361,966 µm² / 543.61 MHz。见 `docs/P2.G1b-ISA-V2.md`、
+   `docs/reports/P2.G1b-REGRESSION.md`。
 3. **P3 机会明确**：[5] EQ/demap 69.8k、[6b] LLR 解扰 38.5k、[0] 位域 40.9k、
    [8] QAM map 20.7k，合计约 170k 的 CPU 段可逐步下沉（`docs/P3-STATUS.md`）。
 

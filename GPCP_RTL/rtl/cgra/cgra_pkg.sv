@@ -31,13 +31,16 @@ package cgra_pkg;
   // [19:16] dst      destination register r0..r15
   // [24:20] src_b    operand B selector (5 bit)
   // [29:25] src_a    operand A selector (5 bit)
-  // [33:30] op       opcode
-  // [39:34] rsvd     must be zero
+  // [33:30] op[3:0]  opcode low nibble
+  // [34]    jmp      分支循环跳转
+  // [45:35] jtgt     跳转目标行
+  // [46]    op[4]    opcode 扩展位（ISA v2，G2；旧微码该位为 0，编码不变）
   parameter int INST_IMM_LSB = 0;
   parameter int INST_DST_LSB = 16;
   parameter int INST_SRCB_LSB = 20;
   parameter int INST_SRCA_LSB = 25;
   parameter int INST_OP_LSB = 30;
+  parameter int INST_OP5_BIT = 46;      // op[4]：高半区（16..31）
 
   // imm[13]=1: LD addr=operand_A[10:0], ST addr=operand_B[10:0]（间接）
   localparam int INST_IMM_IND = 13;
@@ -59,6 +62,17 @@ package cgra_pkg;
   localparam logic [3:0] OP_MACL = 4'd13;  // acc += a*b and emit acc to the link (systolic chain)
   localparam logic [3:0] OP_LD   = 4'd14;  // dst = scratchpad[imm[9:0]]
   localparam logic [3:0] OP_ST   = 4'd15;  // scratchpad[imm[9:0]] = a
+
+  // ---------------- opcodes（ISA v2，5-bit：op[4]=1 为扩展半区） ----------------
+  // G1b/G2：只用通用整数运算即可实现、且被 ≥2 个算子族使用的通用能力。
+  // 旧 4-bit op 全部保持原编号；op[4] 编码在 64-bit 槽的空闲 bit46。
+  localparam logic [4:0] OP_ABS   = 5'd16; // dst = (a < 0) ? -a : a
+  localparam logic [4:0] OP_SHLV  = 5'd17; // dst = a << b[4:0]         （变量左移）
+  localparam logic [4:0] OP_SHRV  = 5'd18; // dst = $signed(a) >>> b[4:0]（变量算术右移）
+  localparam logic [4:0] OP_CLZ   = 5'd19; // dst = count-leading-zeros(a)
+  localparam logic [4:0] OP_POPC  = 5'd20; // dst = popcount(a)
+  localparam logic [4:0] OP_BSWAP = 5'd21; // dst = {a[7:0],a[15:8],a[23:16],a[31:24]}
+  localparam logic [4:0] OP_OR    = 5'd22; // dst = a | b（补齐 AND/XOR 缺失的通用位运算）
 
   // ---------------- operand selectors (5 bit, C-ISA40@1) ----------------
   // 0..15 : local register file r0..r15

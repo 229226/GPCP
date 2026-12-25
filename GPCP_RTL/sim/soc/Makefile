@@ -1974,3 +1974,23 @@ run-wifi-kernels: all
 		--dump $(ROOT)/$(OBJ)/wifi_kernels_dump.txt
 	python3 $(ROOT)/tools/checks/check_wifi_kernels.py \
 		$(ROOT)/$(OBJ)/wifi_kernels_dump.txt
+
+# ---- ISA v2（G1b）E0 定向向量：ABS / 变量移位 / CLZ / POPCNT / BSWAP ----
+.PHONY: run-isa-v2
+run-isa-v2:
+	env -u LD_LIBRARY_PATH $(MAKE) all CGRA_TILED=1 OBJ=$(WCC_TILED_OBJ)
+	cd $(ROOT)/../cgracc && env -u LD_LIBRARY_PATH PYTHONPATH=. CGRACC_EMIT_ASYNC=0 python3 -m cgracc compile-c \
+	    --auto --arch gpcp_4x4_tiled --target-path $(abspath $(ROOT))/compiler/targets \
+	    -I $(abspath $(ROOT))/../wlbench_cgra/include -I $(abspath $(ROOT))/../wlbench_cgra/core \
+	    --src $(abspath $(ROOT))/../wlbench_cgra/heldout/wl_isa_v2_probe.c \
+	    --spad-addressing replicate --route --max-prog-words 16384 \
+	    --emit-host build/wb_isa_v2 --emit-build build/wb_isa_v2
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 WL_BSS_CLEAR=0 wl_isa_v2
+	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	    --load $(WCC_TILED_BUILD)/wl_isa_v2.bin@0x80000000 \
+	    --results 0x81E00000 --nwords 16 \
+	    --max-cycles 3000000 \
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wl_isa_v2_dump.txt
+	python3 $(ROOT)/tools/checks/check_isa_v2.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wl_isa_v2_dump.txt

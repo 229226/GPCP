@@ -35,6 +35,7 @@
 | **P2.G 通用性优先专项计划（v1.0）** | `docs/P2-GENERALITY-PLAN.md` |
 | **P2.G0 通用性审计（48 函数 / 45.8%）** | `docs/reports/P2.G0-GENERALITY-AUDIT.md` / `.csv` / `.json` |
 | **P2.G1a 存储/ABI 设计与原型（T6 后 60.4%）** | `docs/P2.G1a-MEMORY-ABI.md` / `docs/reports/P2.G1a-PROTOTYPE.md` / `P2.G1a-T5.md` / `P2.G1a-T6.md` |
+| **P2.G1b 通用 ISA v2（ABS/变量移位/CLZ/POPCNT/BSWAP/OR，72.9%）** | `docs/P2.G1b-ISA-V2.md` / `docs/reports/P2.G1b-REGRESSION.md` / `P2.G1b-ISA.md` |
 | P3 进度/候选清单 | `docs/P3-STATUS.md` |
 | LDPC 内核布局校验 | `tools/check_ldpc_kernel_map.py` |
 
