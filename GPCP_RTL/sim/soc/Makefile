@@ -956,7 +956,7 @@ run-wlbench: all
 # --nwords 单位是 64-bit word，309 笔 = 618 个 32-bit 字，足够覆盖。
 	env -u LD_LIBRARY_PATH $(BIN) \
 		--load $(ROOT)/build/sw/wlbench_bm.bin@0x80000000 \
-		--results 0x81E00000 --nwords 8 \
+		--results 0x81E00000 --nwords 309 \
 		--dump $(ROOT)/$(OBJ)/wlbench_dump.txt
 	python3 $(ROOT)/tools/checks/check_wlbench.py $(ROOT)/$(OBJ)/wlbench_dump.txt \
 		--cpu $(ROOT)/../wlbench/build/wlbench_host
@@ -972,7 +972,7 @@ run-wlbench-lite: all
 	    WL_PROFILE=$(WL_PROFILE)
 	env -u LD_LIBRARY_PATH $(BIN) \
 		--load $(ROOT)/build/sw/wlbench_bm.bin@0x80000000 \
-		--results 0x81E00000 --nwords 8 \
+		--results 0x81E00000 --nwords 309 \
 		--dump $(ROOT)/$(OBJ)/wlbench_lite_dump.txt
 	python3 $(ROOT)/tools/checks/check_wlbench.py \
 		$(ROOT)/$(OBJ)/wlbench_lite_dump.txt \
@@ -990,7 +990,7 @@ run-wlbench-smoke: all
 	    WL_PROFILE=$(WL_PROFILE)
 	env -u LD_LIBRARY_PATH $(BIN) \
 		--load $(ROOT)/build/sw/wlbench_bm.bin@0x80000000 \
-		--results 0x81E00000 --nwords 8 \
+		--results 0x81E00000 --nwords 309 \
 		--dump $(ROOT)/$(OBJ)/wlbench_smoke_dump.txt
 	python3 $(ROOT)/tools/checks/check_wlbench.py \
 		$(ROOT)/$(OBJ)/wlbench_smoke_dump.txt \
@@ -1106,7 +1106,7 @@ run-wlbench-cgra: all
 	    $(ROOT)/sw/soc/bench/golden/wl_cgra_kb.txt --sel 3
 	env -u LD_LIBRARY_PATH $(BIN) \
 		--load $(WLKB_BUILD)/wl_cgra_kbm.bin@0x80000000 \
-		--results 0x81E00000 --nwords 8 \
+		--results 0x81E00000 --nwords 97 \
 		--max-cycles $(WLKB_TB_MAX_CYCLES) \
 		--dump $(ROOT)/$(OBJ)/wl_cgra_kb_dump.txt
 	python3 $(ROOT)/tools/checks/check_wl_cgra_kb.py \
@@ -1125,7 +1125,7 @@ run-wlbench-cgra-smoke: all
 	    $(ROOT)/sw/soc/bench/golden/wl_cgra_kb_smoke.txt --sel 1
 	env -u LD_LIBRARY_PATH $(BIN) \
 		--load $(WLKB_SMOKE_BUILD)/wl_cgra_kbm.bin@0x80000000 \
-		--results 0x81E00000 --nwords 8 \
+		--results 0x81E00000 --nwords 97 \
 		--max-cycles 200000 \
 		--dump $(ROOT)/$(OBJ)/wl_cgra_kb_smoke_dump.txt
 	python3 $(ROOT)/tools/checks/check_wl_cgra_kb.py \
@@ -1176,7 +1176,7 @@ run-wl-ldpc-cgra: all
 	    BUILD=../../build/sw_ldpc wl_ldpc_kb_sym
 	env -u LD_LIBRARY_PATH $(BIN) \
 	    --load $(WLLB_BUILD)/wl_ldpc_kbm.bin@0x80000000 \
-	    --results 0x81E00000 --nwords 8 \
+	    --results 0x81E00000 --nwords 34 \
 	    --max-cycles $(WLLB_MAX_CYCLES) \
 	    --dump $(ROOT)/$(OBJ)/wl_ldpc_kb_dump.txt
 	python3 $(ROOT)/tools/checks/check_wl_ldpc_kb.py \
@@ -1240,7 +1240,7 @@ run-wlbench-cgra-chain-smoke: all
 	    WL_BM_SLOTS=1 WL_BM_SEED=1 wlbench_cgra_bm
 	env -u LD_LIBRARY_PATH $(BIN) \
 	    --load $(WCC_CHAIN_BUILD)/wlbench_cgra_bm.bin@0x80000000 \
-	    --results 0x81E00000 --nwords 8 \
+	    --results 0x81E00000 --nwords 191 \
 	    --max-cycles $(WCC_CHAIN_MAX_CYCLES) \
 	    --dump $(ROOT)/$(OBJ)/wlbench_cgra_chain_dump.txt
 	python3 $(ROOT)/tools/checks/check_wlbench_cgra_chain.py \
@@ -1265,7 +1265,7 @@ run-wlbench-cgra-tiled-smoke: run-wlbench-ldpc-layers
 	    WL_BM_SLOTS=1 WL_BM_SEED=1 wlbench_cgra_bm
 	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(WCC_TILED_BUILD)/wlbench_cgra_bm.bin@0x80000000 \
-	    --results 0x81E00000 --nwords 8 \
+	    --results 0x81E00000 --nwords 191 \
 	    --max-cycles $(WCC_CHAIN_MAX_CYCLES) \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_tiled_dump.txt
 	python3 $(ROOT)/tools/checks/check_wlbench_cgra_chain.py \
@@ -1291,13 +1291,13 @@ run-wlbench-cgra-samebin-ab:
 	python3 -c "import struct,pathlib; pathlib.Path(r'$(ROOT)/build/rt_switch_off.bin').write_bytes(struct.pack('<I', 0x0FF1C6A3))"
 	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(WCC_TILED_BUILD)/wlbench_cgra_bm.bin@0x80000000 \
-	    --results 0x81E00000 --nwords 8 \
+	    --results 0x81E00000 --nwords 191 \
 	    --max-cycles $(WCC_CHAIN_MAX_CYCLES) \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_samebin_cgra_dump.txt
 	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(WCC_TILED_BUILD)/wlbench_cgra_bm.bin@0x80000000 \
 	    --load $(ROOT)/build/rt_switch_off.bin@0x81E00800 \
-	    --results 0x81E00000 --nwords 8 \
+	    --results 0x81E00000 --nwords 191 \
 	    --max-cycles $(WCC_CHAIN_MAX_CYCLES) \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_samebin_cpu_dump.txt
 	python3 $(ROOT)/tools/checks/check_wlbench_cgra_chain.py \
@@ -1324,7 +1324,7 @@ run-wlbench-ldpc-layers:
 	    wlbench_ldpc_layers
 	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(ROOT)/build/sw_ldpc_layers/wlbench_ldpc_layers.bin@0x80000000 \
-	    --results 0x81E00000 --nwords 8 \
+	    --results 0x81E00000 --nwords 16 \
 	    --max-cycles 30000000 \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_ldpc_layers_dump.txt
 	python3 $(ROOT)/tools/checks/check_ldpc_layers.py \
@@ -1340,7 +1340,7 @@ run-wlbench-wifi-ldpc:
 	    wlbench_wifi_ldpc
 	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(ROOT)/build/sw_wifi_tiled/wlbench_wifi_ldpc.bin@0x80000000 \
-	    --results 0x81E00000 --nwords 8 \
+	    --results 0x81E00000 --nwords 21 \
 	    --max-cycles 30000000 \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wifi_ldpc_dump.txt
 	python3 $(ROOT)/tools/checks/check_wifi_ldpc.py \
@@ -1354,7 +1354,7 @@ run-wlbench-wifi-ldpc-iter:
 	    wlbench_wifi_ldpc_iter_bm
 	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(ROOT)/build/sw_wifi_tiled/wlbench_wifi_ldpc_iter_bm.bin@0x80000000 \
-	    --results 0x81E00000 --nwords 8 \
+	    --results 0x81E00000 --nwords 7 \
 	    --max-cycles 30000000 \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wifi_ldpc_iter_dump.txt
 	python3 $(ROOT)/tools/checks/check_wifi_ldpc_iter.py \
@@ -1368,7 +1368,7 @@ run-wlbench-wifi-ldpc-1296:
 	    wlbench_wifi_ldpc_1296
 	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(ROOT)/build/sw_wifi_tiled/wlbench_wifi_ldpc_1296.bin@0x80000000 \
-	    --results 0x81E00000 --nwords 8 \
+	    --results 0x81E00000 --nwords 9 \
 	    --max-cycles 30000000 \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wifi_ldpc_1296_dump.txt
 	python3 $(ROOT)/tools/checks/check_wifi_ldpc_1296.py \
@@ -1382,7 +1382,7 @@ run-wlbench-wifi-ldpc-1944:
 	    wlbench_wifi_ldpc_1944
 	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(ROOT)/build/sw_wifi_tiled/wlbench_wifi_ldpc_1944.bin@0x80000000 \
-	    --results 0x81E00000 --nwords 8 \
+	    --results 0x81E00000 --nwords 9 \
 	    --max-cycles 30000000 \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wifi_ldpc_1944_dump.txt
 	python3 $(ROOT)/tools/checks/check_wifi_ldpc_1944.py \
@@ -1419,7 +1419,7 @@ run-wlbench-tiled-ops:
 	    wlbench_tiled_ops_bm
 	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(WCC_TILED_BUILD)/wl_tiled_ops_bm.bin@0x80000000 \
-	    --results 0x81E00000 --nwords 8 \
+	    --results 0x81E00000 --nwords 36 \
 	    --max-cycles 3000000 \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wl_tiled_ops_dump.txt
 	python3 $(ROOT)/tools/checks/check_tiled_ops.py \
@@ -1433,7 +1433,7 @@ run-fft-desc:
 	    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 wl_fft_desc_bm
 	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(WCC_TILED_BUILD)/wl_fft_desc_bm.bin@0x80000000 \
-	    --results 0x81E00000 --nwords 8 \
+	    --results 0x81E00000 --nwords 12 \
 	    --max-cycles 100000 \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wl_fft_desc_dump.txt
 	python3 $(ROOT)/tools/checks/check_fft_desc.py \
@@ -1447,7 +1447,7 @@ run-fft-shuffle:
 	    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 wl_fft_shuffle_bm
 	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(WCC_TILED_BUILD)/wl_fft_shuffle_bm.bin@0x80000000 \
-	    --results 0x81E00000 --nwords 8 \
+	    --results 0x81E00000 --nwords 12 \
 	    --max-cycles 200000 \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wl_fft_shuffle_dump.txt
 	python3 $(ROOT)/tools/checks/check_fft_shuffle.py \
@@ -1467,6 +1467,20 @@ run-fft-pipeline:
 	python3 $(ROOT)/tools/checks/check_fft_pipeline.py \
 	    $(ROOT)/$(WCC_TILED_OBJ)/wl_fft_pipeline_dump.txt
 
+# ---- R2.1 FFT64 全流水硬件串链：一笔 0x0540 描述符 ----
+.PHONY: run-fft-chain
+run-fft-chain:
+	env -u LD_LIBRARY_PATH $(MAKE) all CGRA_TILED=1 OBJ=$(WCC_TILED_OBJ)
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 wl_fft_chain_bm
+	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	    --load $(WCC_TILED_BUILD)/wl_fft_chain_bm.bin@0x80000000 \
+	    --results 0x81E00000 --nwords 7 \
+	    --max-cycles 500000 \
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wl_fft_chain_dump.txt
+	python3 $(ROOT)/tools/checks/check_fft_chain.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wl_fft_chain_dump.txt
+
 # ---- 整链分段 profile（tiled）：init / run_to_end / pack + wl_phy 12 段 ----
 # 独立 BUILD 目录（WL_PROFILE=1 会改所有 core 目标文件），不污染正式 smoke。
 WCC_TILED_PROF_BUILD := $(ROOT)/build/sw_cgra_tiled_prof
@@ -1481,7 +1495,7 @@ run-wlbench-cgra-tiled-profile:
 	    WL_BSS_CLEAR=0 WL_BM_SLOTS=1 WL_BM_SEED=1 wlbench_cgra_bm
 	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(WCC_TILED_PROF_BUILD)/wlbench_cgra_bm.bin@0x80000000 \
-	    --results 0x81E00000 --nwords 8 \
+	    --results 0x81E00000 --nwords 240 \
 	    --max-cycles 30000000 \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_tiled_prof_dump.txt
 	python3 $(ROOT)/tools/checks/parse_chain_prof.py \
@@ -1500,7 +1514,7 @@ run-wlbench-cgra-cpufft-profile:
 	    WL_TSLICE_CPU_FFT8=1 WL_BSS_CLEAR=0 WL_BM_SLOTS=1 WL_BM_SEED=1 wlbench_cgra_bm
 	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(WCC_CPUFFT_PROF_BUILD)/wlbench_cgra_bm.bin@0x80000000 \
-	    --results 0x81E00000 --nwords 8 \
+	    --results 0x81E00000 --nwords 240 \
 	    --max-cycles 30000000 \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_cpufft_prof_dump.txt
 	python3 $(ROOT)/tools/checks/parse_chain_prof.py \
@@ -1516,7 +1530,7 @@ run-wlbench-cgra-cpu-profile:
 	    WL_BSS_CLEAR=0 WL_BM_SLOTS=1 WL_BM_SEED=1 wlbench_cgra_cpu_bm
 	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(WCC_CPU_PROF_BUILD)/wlbench_cgra_cpu_bm.bin@0x80000000 \
-	    --results 0x81E00000 --nwords 8 \
+	    --results 0x81E00000 --nwords 240 \
 	    --max-cycles 100000000 \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_cpu_prof_dump.txt
 	python3 $(ROOT)/tools/checks/parse_chain_prof.py \
@@ -1532,7 +1546,7 @@ run-wlbench-cgra-sameabi-cpu-profile:
 	    WL_BSS_CLEAR=0 WL_BM_SLOTS=1 WL_BM_SEED=1 wlbench_cgra_sameabi_cpu_bm
 	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(WCC_SAMEABI_PROF_BUILD)/wlbench_cgra_sameabi_cpu_bm.bin@0x80000000 \
-	    --results 0x81E00000 --nwords 8 \
+	    --results 0x81E00000 --nwords 240 \
 	    --max-cycles 100000000 \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_sameabi_cpu_prof_dump.txt
 	python3 $(ROOT)/tools/checks/parse_chain_prof.py \
@@ -1548,7 +1562,7 @@ run-wlbench-cgra-v1c-cpu-profile:
 	    WL_BSS_CLEAR=0 WL_BM_SLOTS=1 WL_BM_SEED=1 wlbench_cgra_v1c_cpu_bm
 	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(WCC_V1C_PROF_BUILD)/wlbench_cgra_v1c_cpu_bm.bin@0x80000000 \
-	    --results 0x81E00000 --nwords 8 \
+	    --results 0x81E00000 --nwords 240 \
 	    --max-cycles 100000000 \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_v1c_cpu_prof_dump.txt
 	python3 $(ROOT)/tools/checks/parse_chain_prof.py \
@@ -1565,7 +1579,7 @@ run-wlbench-tiled-phy-ops:
 	    wlbench_cgra_tiled_phy_ops
 	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(WCC_TILED_BUILD)/wlbench_cgra_tiled_phy_ops.bin@0x80000000 \
-	    --results 0x81E00000 --nwords 8 \
+	    --results 0x81E00000 --nwords 16 \
 	    --max-cycles 30000000 \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wl_tiled_phy_ops_dump.txt
 	python3 $(ROOT)/tools/checks/check_tiled_phy_ops.py \
@@ -1582,7 +1596,7 @@ run-wlbench-ldpc-perf:
 	    wlbench_ldpc_perf
 	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(WCC_TILED_BUILD)/wlbench_ldpc_perf.bin@0x80000000 \
-	    --results 0x81E00000 --nwords 8 \
+	    --results 0x81E00000 --nwords 96 \
 	    --max-cycles 30000000 \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_ldpc_perf_dump.txt
 	python3 $(ROOT)/tools/checks/cgra_util_ldpc.py \
@@ -1610,7 +1624,7 @@ run-wlbench-ldpc-prof:
 	    wlbench_ldpc_prof
 	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(ROOT)/build/sw_ldpc_prof/wlbench_ldpc_prof.bin@0x80000000 \
-	    --results 0x81E00000 --nwords 8 \
+	    --results 0x81E00000 --nwords 16 \
 	    --max-cycles 30000000 \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_ldpc_prof_dump.txt
 	@python3 $(ROOT)/tools/checks/parse_ldpc_prof.py \
@@ -1736,11 +1750,11 @@ run-wlbench-perf: all
 	    wlbench_bm WL_BM_SLOTS=$(WL_BM_SLOTS) WL_VIT_CGRA=0 WL_PROFILE=1
 	env -u LD_LIBRARY_PATH $(BIN) \
 		--load $(PROF_BASE)/wlbench_bm_cpu.bin@0x80000000 \
-		--results 0x81E00000 --nwords 8 \
+		--results 0x81E00000 --nwords 65552 \
 		--dump $(ROOT)/$(OBJ)/wl_perf_base.txt
 	env -u LD_LIBRARY_PATH $(BIN) \
 		--load $(PROF_DUT)/wlbench_bm.bin@0x80000000 \
-		--results 0x81E00000 --nwords 8 \
+		--results 0x81E00000 --nwords 65552 \
 		--dump $(ROOT)/$(OBJ)/wl_perf_dut.txt
 	python3 $(ROOT)/../wlbench/eval/perf_report.py \
 		--base-dump $(ROOT)/$(OBJ)/wl_perf_base.txt \

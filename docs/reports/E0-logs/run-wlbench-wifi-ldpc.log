@@ -11,9 +11,9 @@ env -u LD_LIBRARY_PATH ../../sim/soc/build_tiled/Vgpcp_soc \
     --results 0x81E00000 --nwords 21 \
     --max-cycles 30000000 \
     --dump ../../sim/soc/build_tiled/wifi_ldpc_dump.txt
-[tb] loaded ../../build/sw_wifi_tiled/wlbench_wifi_ldpc.bin   173232 bytes @ 0x80000000
+[tb] loaded ../../build/sw_wifi_tiled/wlbench_wifi_ldpc.bin   178960 bytes @ 0x80000000
 
-[tb] exit after 3125774 cycles
+[tb] exit after 3124842 cycles
 word 0 0x000000000000000c
 word 1 0x00000000ffffffff
 word 2 0x0000000000000000

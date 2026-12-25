@@ -769,3 +769,29 @@ void wl_tslice_cmul16x8_w64hi(int32_t *data)
         data[8 + i] = (zr * wi + zi * wr + 16384) >> 15;
     }
 }
+
+/* R2.1：中间级复乘（W64 放 48..63，避开 fft8 常驻区 16..21）。 */
+void wl_tslice_cmul16x8_w64lo(int32_t *data)
+{
+    int i;
+    for (i = 0; i < 8; i++) {
+        int32_t zr = data[i], zi = data[8 + i];
+        int32_t wr = data[48 + i], wi = data[56 + i];
+        data[i]     = (zr * wr - zi * wi + 16384) >> 15;
+        data[8 + i] = (zr * wi + zi * wr + 16384) >> 15;
+    }
+}
+
+/* R2.1b：中间级复乘，W64 放 22..37、舍入常量放 38（避开 fft8 的
+ * 常驻区 16..21 与 16 字 spill 区 39..54）。 */
+void wl_tslice_cmul16x8_w64m(int32_t *data)
+{
+    int i;
+    int32_t rnd = data[38];
+    for (i = 0; i < 8; i++) {
+        int32_t zr = data[i], zi = data[8 + i];
+        int32_t wr = data[22 + i], wi = data[30 + i];
+        data[i]     = (zr * wr - zi * wi + rnd) >> 15;
+        data[8 + i] = (zr * wi + zi * wr + rnd) >> 15;
+    }
+}

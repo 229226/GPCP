@@ -324,6 +324,33 @@ dst_word = t*G_TDST + G_DSTB + dst_off[l]
 4. 性能计数：perf index 21（`0x0154`）= shuffle 占用拍数；面积/fmax 见 R1d-1 报告。
 5. `run-fft-shuffle` 已登记 bench ladder E1（60s）。
 
+### 5.5 0x0540 阶段表与 shuffle uop（R2.1）
+
+`0x0540` 微任务序列器增加可选阶段表模式（`0x055C[0]=1`）；LDPC 路径不置位，
+旧行为完全不变。
+
+| 地址 | 内容 |
+|---|---|
+| `0x055C` | `[0]` 阶段表使能；其余保留 |
+| `0x0560 + 8i` | 阶段表项 i（16 项，32-bit 低半有效） |
+
+- **ROW 项**：`[15:0]=cycles`、`[24:16]=IMEM row`（替代描述符共享的 kcyc/krow）；
+- **AGU 项**：`[10:0]=src_word`、`[21:11]=dst_base`、`[25:22]=tiles-1`、
+  `[29:26]=lanes-1`、`[30]=dual_bank`、`[31]=tstep128`（1=128 字/tile，0=1 字）；
+- **uop 扩展**：`[15:13]=阶段表项号`、`[12]=1` → AGU 以 `addr_mode=2` 进 `G_SHUF`；
+  `[9:4]=lane 基址` 不变；`[1:0]` 仍为 END/AGU/ROW/WAIT_ROW。
+- `seq_shuf_start` 在启动同拍把表项的 src/dst/tiles/lanes/dual/tstep 装入 AGU
+  配置寄存器，不经过 `0x0400`/`0x0520` 写路径。
+
+**R2.1 实测数据布局**（每 tile）：`0..15` 数据、`16..21` fft8 常驻区、
+`22..37` W64、`38` 舍入常量、`39..54` fft8 spill、`64..79` stage1 副本（bank1）。
+12 条 uop：`ROW fft8 → WAIT → AGU copy → shuf.re0 → shuf.im0 → shuf.re1 →
+shuf.im1 → ROW cmul16x8_w64m → WAIT → ROW fft8 → WAIT → END`。
+
+> 注意：`wl_tslice_cmul16x8_w64m` 的 emit 自动行 129 与 fft8（0..171）重叠，
+> R2.1 用 `cgracc_target_load_segment_bcast` 手工装到 **row 200**。R2.2 前应在
+> cgracc 中正式解决该重叠（或固定 w64m 行号）。
+
 ## 6. `FFT_BFP` / `FFT_SCALE` 微操作
 
 > 实现备注（2026-12-25 R1a 实验）：`wl_tslice_cmul16x8` 已重新生成并实测
@@ -467,7 +494,7 @@ mid 乘 W64，stage2 仍在 tile 内原地做——不需要第二次 shuffle。
 - 若恢复 BFP8+SCALE8（各 20/符号）→ 498/符号，串行保守约 161.8k，需额外
   优化或 overlap 才守住 160k；R2.0 基线先跳过。
 
-## 9.## 9. 兼容性与回退
+## 9. 兼容性与回退
 
 | 场景 | 策略 |
 |---|---|

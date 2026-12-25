@@ -145,6 +145,7 @@ module cgra_top_tiled (
   logic [4:0]  seq_pc_q;
   logic [2:0]  seq_phase_q;
   logic        seq_agu_start, seq_row_start, seq_cfg_en;
+  logic        seq_shuf_start;   /* R2.1：阶段表 AGU uop → G_SHUF */
   logic [31:0] seq_row_data;
   logic        seq_run_bank_q, seq_run_dir_q;
   logic [5:0]  seq_run_base_q;
@@ -162,6 +163,18 @@ module cgra_top_tiled (
   logic [15:0] seq_tstep_cfg [0:1];
   logic [15:0] seq_mod_cfg   [0:1];
   logic [5:0]  seq_lane_off  [0:1];
+  /* R2.1 阶段表（0x0560..0x05DF，16 项 x 32-bit，8 字节步进）：
+   *   ROW uop（[15:13] 选表）：[15:0]=cycles、[24:16]=IMEM row；
+   *   AGU uop（[12]=1）：[10:0]=src_word、[21:11]=dst_base、
+   *     [25:22]=tiles-1、[29:26]=lanes-1、[30]=dual_bank、[31]=tstep128。 */
+  logic        seq_stg_en_q;
+  logic [31:0] seq_stage [0:15];
+  logic [31:0] seq_stage_e;
+  logic [15:0] seq_stg_cyc;
+  logic [8:0]  seq_stg_row;
+  logic [3:0]  seq_stg_tiles_m1;
+  logic [3:0]  seq_stg_lanes_m1;
+  logic        seq_stg_dual, seq_stg_t128;
 
   // Host control: start on a write to 0x0000, length on 0x0004.
   // Compatibility with the shared-SPAD top: a write of NUM_CYCLES with bit31
@@ -586,6 +599,11 @@ module cgra_top_tiled (
     else if (rd_addr == 17'h0550)
       rd_data = {16'b0, {10'b0, seq_lane_off[1]}, seq_mod_cfg[1],
                  seq_tstep_cfg[1]};
+    else if (rd_addr == 17'h055C)
+      rd_data = {31'b0, seq_stg_en_q};
+    else if ((rd_addr >= 17'h0560) && (rd_addr < 17'h05E0))
+      /* 16 项 x 8 字节：addr[7:3] 在本窗口恰为 12..27，纯位选索引。 */
+      rd_data = seq_stage[rd_addr[7:3] - 5'd12];
     else if (rd_addr == 17'h0520 || rd_addr == 17'h0530)
       /* 0x0520/0x0530 的读回：与对应写同地址，保证 store→load 同地址保序，
        * 主机不需要 fence 也能确知 start/预挂命令已被本引擎接收。busy 含
@@ -1189,6 +1207,10 @@ module cgra_top_tiled (
           seq_mod_cfg[1]   <= wr_data[47:32];
           seq_lane_off[1]  <= wr_data[53:48];
         end
+        /* R2.1 阶段表：0x055C 使能（bit0），0x0560..0x05DF 16 项 x 8 字节。 */
+        if (wr_addr == 17'h055C) seq_stg_en_q <= wr_data[0];
+        if ((wr_addr >= 17'h0560) && (wr_addr < 17'h05E0))
+          seq_stage[wr_addr[7:3] - 5'd12] <= wr_data[31:0];
         /* 0x0708..0x071F：FFT 描述符配置；0x0800..0x08FF：32 条 uop
          * （每项 8 字节，低 32 位有效；用 wr_addr[7:3] 纯位选，避免
          * 17 位减法在 Verilator 里被错误扩展成 rotate）。 */
@@ -1226,6 +1248,19 @@ module cgra_top_tiled (
         g_mod_r    <= seq_mod_cfg[seq_buf_q];
         g_tiles_q  <= 16'd16;
         g_lanes_q  <= seq_lanes_q;
+      end
+      /* R2.1：阶段表 AGU uop（shuffle/copy）的一次性地址配置。放在
+       * seq_cfg_en 之后，同一拍内优先级更高。 */
+      if (seq_shuf_start) begin
+        g_src_q     <= {21'b0, seq_stage_e[10:0]};
+        g_tstep_q   <= seq_stg_t128 ? 16'd128 : 16'd1;
+        g_tstep_r   <= seq_stg_t128 ? 16'd128 : 16'd1;
+        g_mod_q     <= 16'd0;
+        g_mod_r     <= 16'd0;
+        g_tdst_q    <= 16'd128;
+        g_dstbase_q <= {5'b0, seq_stage_e[21:11]};
+        g_tiles_q   <= {12'b0, seq_stg_tiles_m1} + 16'd1;
+        g_lanes_q   <= {12'b0, seq_stg_lanes_m1} + 16'd1;
       end
       /* CTRL[14]（start 的 lane_base bit8）：本次 run 完成后把所用
        * lane 的 shift 自动步进 +16 mod 80。shift 恒为 0..79，模 80 下
@@ -1677,6 +1712,32 @@ module cgra_top_tiled (
         end else begin
           g_state <= G_GATH;
         end
+      end else if (seq_shuf_start && (dma_state == DMA_IDLE) && !g_busy) begin
+        /* R2.1：阶段表驱动的 SPAD shuffle / tile 内 copy。参数全部来自
+         * 阶段表项，lane 表由主机预装（copy 用 0..15，shuffle 用 16..23）。 */
+        g_done_q  <= 1'b0;
+        g_ti_q    <= 5'd0;
+        g_li_q    <= seq_op_base;
+        g_lbase_q <= seq_op_base;
+        g_lend_q  <= seq_op_base + {1'b0, seq_stg_lanes_m1};
+        g_tend_q  <= {1'b0, seq_stg_tiles_m1};
+        g_lane_q  <= g_lane[seq_op_base];
+        g_lane_n  <= g_lane[seq_op_base + 6'd1];
+        g_dir_q   <= 1'b0;
+        g_bcast_q <= 1'b0;
+        g_burst_q <= 1'b0;
+        g_step_q  <= 1'b0;
+        g_dpair_q <= 1'b0;
+        g_dp_beat_q <= 6'd0;
+        g_shuf_phase_q <= SHUF_SETUP;
+        g_shuf_pair_q  <= seq_stg_dual;
+        g_shuf_valid_q <= 1'b0;
+        shuf_data_q    <= 32'd0;
+        shuf_data_hi_q <= 32'd0;
+        shuf_dst_q     <= 12'd0;
+        g_gphase  <= 1'b0;
+        g_pf_valid <= 1'b0;
+        g_state   <= G_SHUF;
       end else if (seq_agu_start && (dma_state == DMA_IDLE) && !g_busy) begin
         /* 序列器发出的 post 搬运：burst 固定，step 由 uop 的 bit10 决定；
          * 表基址/方向/bank 由当前微码字给出。 */
@@ -2178,12 +2239,22 @@ module cgra_top_tiled (
     seq_op_bank  = seq_uop[2];
     seq_op_dir   = seq_uop[3];
     seq_op_base  = seq_uop[9:4] + seq_lane_off[seq_buf_q];
+    seq_stage_e  = seq_stage[seq_uop[15:13]];
+    seq_stg_cyc  = seq_stage_e[15:0];
+    seq_stg_row  = seq_stage_e[24:16];
+    seq_stg_tiles_m1 = seq_stage_e[25:22];
+    seq_stg_lanes_m1 = seq_stage_e[29:26];
+    seq_stg_dual = seq_stage_e[30];
+    seq_stg_t128 = seq_stage_e[31];
     seq_cfg_en    = (seq_phase_q == 3'd1);
-    seq_agu_start = (seq_phase_q == 3'd2) && (seq_op == SEQ_OP_AGU);
+    seq_agu_start = (seq_phase_q == 3'd2) && (seq_op == SEQ_OP_AGU) &&
+                    !(seq_stg_en_q && seq_uop[12]);
+    seq_shuf_start = seq_stg_en_q && (seq_phase_q == 3'd2) &&
+                     (seq_op == SEQ_OP_AGU) && seq_uop[12];
     seq_row_start = (seq_phase_q == 3'd2) && (seq_op == SEQ_OP_ROW);
     seq_row_data  = 32'd0;
-    seq_row_data[15:0]  = seq_kcyc_q;
-    seq_row_data[25:17] = seq_krow_q;
+    seq_row_data[15:0]  = seq_stg_en_q ? seq_stg_cyc : seq_kcyc_q;
+    seq_row_data[25:17] = seq_stg_en_q ? seq_stg_row : seq_krow_q;
     seq_row_data[16]    = seq_op_bank;
     seq_row_data[26]    = seq_uop[11];  /* flip32：由微码给出 */
     seq_row_data[27]    = 1'b1;         /* apply bank */
@@ -2200,6 +2271,8 @@ module cgra_top_tiled (
       seq_tstep_cfg[0] <= 16'd1; seq_tstep_cfg[1] <= 16'd1;
       seq_mod_cfg[0]   <= 16'd0; seq_mod_cfg[1]   <= 16'd0;
       seq_lane_off[0]  <= 6'd0;  seq_lane_off[1]  <= 6'd0;
+      seq_stg_en_q     <= 1'b0;
+      for (int sj = 0; sj < 16; sj++) seq_stage[sj] <= 32'd0;
     end else begin
       if (wr_en && (wr_addr == 17'h0540) && wr_data[62] && !seq_busy_q) begin
         seq_kcyc_q  <= wr_data[15:0];

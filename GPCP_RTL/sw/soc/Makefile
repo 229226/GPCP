@@ -550,6 +550,8 @@ WLKB_EMIT_ARGS := compile-c --auto \
        --outline-bound "wl_tslice_cmul16:%0=-8192:8192" \
        --outline-bound "wl_tslice_cmul16x8:%0=-8192:8192" \
        --outline-bound "wl_tslice_cmul16x8_w64hi:%0=-8192:8192" \
+       --outline-bound "wl_tslice_cmul16x8_w64lo:%0=-8192:8192" \
+       --outline-bound "wl_tslice_cmul16x8_w64m:%0=-8192:8192" \
        --outline-bound "wl_tslice_fir8:%0=-8192:8192" \
        --outline-bound "wl_tslice_viterbi_acs:%0=-1000000000:1000000000") \
     --max-prog-words 16384 \
@@ -1873,6 +1875,27 @@ $(FFP_BIN): $(FFP_ELF)
 
 .PHONY: wl_fft_pipeline_bm
 wl_fft_pipeline_bm: $(FFP_BIN)
+
+# ---- R2.1 FFT64 全流水硬件串链（一笔 0x0540 描述符） ----
+FFC_OBJ := $(BUILD)/wl_fft_chain_bm.o
+FFC_ELF := $(BUILD)/wl_fft_chain_bm.elf
+FFC_BIN := $(BUILD)/wl_fft_chain_bm.bin
+
+$(FFC_OBJ): $(BENCH)/wl_fft_chain_bm.c $(CGRACC_WB_KB)/cgracc_target.h $(WCC_FLAGS_STAMP)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) -c $< -o $@
+
+$(FFC_ELF): start.S link_wlbench.ld $(FFC_OBJ) $(WCC_STUB_OBJ) \
+            $(WCC_RUNTIME_OBJ) $(BUILD)/wl_fast_zero.o
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(LDFLAGS_WB) start.S \
+	    $(FFC_OBJ) $(WCC_STUB_OBJ) $(WCC_RUNTIME_OBJ) \
+	    $(BUILD)/wl_fast_zero.o -o $@
+
+$(FFC_BIN): $(FFC_ELF)
+	env -u LD_LIBRARY_PATH $(OBJCOPY) -O binary $< $@
+	@ls -l $@
+
+.PHONY: wl_fft_chain_bm
+wl_fft_chain_bm: $(FFC_BIN)
 
 # ---- PHY 链真实数据算子门禁（FFT8/FIR8 接入 PHY 链数据）：需要整链 core ----
 WTPH_OBJ := $(BUILD)/wlbench_cgra_tiled_phy_ops.o

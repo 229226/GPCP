@@ -8,7 +8,7 @@
 |---|---|---|
 | **P0 口径/账本/阶梯/契约** | ✅ 完成 | `bash tools/p0_accept.sh` → PASS 7/7；tag `baseline-2026-12-24` |
 | **P1 基线 + LDPC + C1 + B2** | ✅ 完成（9/9） | `bash tools/p1_accept.sh` → PASS 9/9 |
-| **P2 FFT 族** | 🟡 进行中（R2.0 完成，R2.1 待启动） | `bash tools/p2_accept.sh` → PASS 5/5；当前 347k；P2.R0/R1/R1d/R2–R4 见 `docs/P2-RTL-PLAN.md` |
+| **P2 FFT 族** | 🟡 进行中（**R2.1 完成**；R2.2 整链待启动） | `bash tools/p2_accept.sh` → PASS；当前 347k；R2.1 链核心 1047 拍/2 符号（`run-fft-chain` PASS）；见 `docs/P2-RTL-PLAN.md` |
 | **P3 EQ/demap/位域** | ⬜ 待启动 | 候选见 `docs/P3-STATUS.md` |
 
 ## 2. 当前主指标（口径：NR 1 PRB / 1 slot / seed=1）
@@ -34,7 +34,9 @@
    4×4 18 拍，乒乓链式逐字 PASS；PPA 337,090µm²（+1.83%）/ fmax 507.62MHz。
    R2 双符号乒乓模型 **158.4k**（160k 可守住但无余量）；R2-alt 专用引擎降为备选。
    **R2.0 全流水软件原型已 PASS**（8 符号 512 字 bit-exact，数据面 995 拍/2 符号）；
-   下一步 R2.1：0x0540 阶段表 + shuffle uop 把 7 步序列硬件串链。
+   **R2.1 已完成**：0x0540 阶段表 + shuffle uop，一笔描述符跑完 2 符号，
+   8 符号 bit-exact、链核心 1047 拍/2 符号（`run-fft-chain` PASS，PPA 336,502µm²/507.62MHz）。
+   下一步 R2.2：29 符号整链接入 + 双符号乒乓。
 3. **P3 机会明确**：[5] EQ/demap 69.8k、[6b] LLR 解扰 38.5k、[0] 位域 40.9k、
    [8] QAM map 20.7k，合计约 170k 的 CPU 段可逐步下沉（`docs/P3-STATUS.md`）。
 

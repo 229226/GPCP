@@ -154,6 +154,10 @@
           "runtime_budget_s": 120
         },
         {
+          "name": "run-fft-chain",
+          "runtime_budget_s": 120
+        },
+        {
           "name": "run-fft-cosim"
         },
         {

@@ -65,7 +65,7 @@ for i in "${!IDS[@]}"; do
 done
 if [ "$f" -eq 0 ]; then
     echo
-    echo "P2 RESULT: PASS ($p/$p) — 注意：PASS 只表示当前不退化，目标 250k（R1）未达时 P2 仍未完成"
+    echo "P2 RESULT: PASS ($p/$p) — 注意：PASS 只表示当前不退化；当前主目标为 R2.2 [2]+[9] <=160k"
     exit 0
 fi
 echo

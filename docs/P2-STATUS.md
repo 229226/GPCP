@@ -14,7 +14,8 @@
 | **P2.R1** | FFT 描述符/定序器 + AGU 多槽/bitrev + **BFP/SCALE 硬件微操作（必做）** | 🟡 R1a/R1b 完成；**R1c 负结果否决** | `docs/reports/P2.R1a-KERNELS.md`、`P2.R1b-RTL.md`、`P2.R1c-CMUL8.md` | R1a：cmul16x8 129 拍；BFP/SCALE 必须 RTL；R1b：0x0700 骨架 PASS、E0 7/7、PPA +0.32%；**R1c：cmul16x8+AGU 直通整链 +11,400（f[2] +6,750）→ 否决**；`≤250k` 目标不成立 |
 | **P2.R1d** | **AGU SPAD shuffle（tile→tile，纯 CGRA 跨 tile 重排）** | ✅ **R1d-0/R1d-1 完成**（2026-12-25） | `docs/reports/P2.R1d-AGU-SHUFFLE.md`、`P2.R1d-0-shuffle-model.md`、`P2.R1d-1-RTL.md`、`docs/P2-RTL-SPEC.md` v1.1、`docs/contracts/arch.yaml` v0.3.0 | 8×8 复转置 **66 拍**（4×4 18 拍）；乒乓链式逐字 PASS；PPA 337,090µm²（+1.83%）/ fmax 507.62MHz；`run-fft-shuffle` PASS |
 | **P2.R2.0** | **FFT64 全流水软件原型（stage1→copy→shuffle→cmul→stage2）** | ✅ **完成（2026-12-25）** | `docs/reports/P2.R2.0-PIPELINE.md`、`GPCP_RTL/sw/soc/bench/wl_fft_pipeline_bm.c` | **8 符号 512 复点（1024 字）bit-exact diff=0**；数据面 995 拍/2 符号；`run-fft-pipeline` PASS；host 串链 53.7k/批 |
-| **P2.R2** | **FFT64 全流水模式（8 tile/符号 × 2 符号，IMEM 常驻微码链）** | 🟡 R2.1 待启动（0x0540 扩展） | — | 冲刺；目标 ≤160k，stretch 120k；前提：R1d-1 shuffle PASS + 双符号乒乓 |
+| **P2.R2.1** | **0x0540 阶段表 + shuffle uop + 12 条微程序（一笔描述符/批）** | ✅ **完成（2026-12-25）** | `docs/reports/P2.R2.1-CHAIN.md`、`GPCP_RTL/sw/soc/bench/wl_fft_chain_bm.c`、`docs/P2-RTL-SPEC.md` §5.5 | **8 符号 512 复点 bit-exact diff=0**；分段自检全 0；链核心 **1047 拍/2 符号**；PPA 336,502µm²（+1.65%）/ 507.62MHz；`run-fft-chain` PASS |
+| **P2.R2.2** | **29 符号整链接入 + 双符号乒乓 + E2 A/B** | ⬜ 待启动 | — | 目标 `[2]+[9] ≤160k`；需先解决 w64m 的 IMEM 行重叠（或正式固定 row200） |
 | **P2.R2-alt** | 专用 FFT 引擎（仅 R2 达不到 200k 时评估） | ⬜ | — | 需单独面积预算（+10–20%） |
 | **P2.R3** | 集成 + E0/E1/E2 + 综合/STA | ⬜ | — | PPA 门：R1 ≤+3%，R2 ≤+5%，R2-alt ≤+15% |
 | **P2.R4** | E3 + W1/W2 主表 + 收口 | ⬜ | — | 同二进制开关 bit2/bit3 |
@@ -63,3 +64,10 @@ python3 tools/check_fft_gate.py docs/reports/P2.0-final-profile.log --target 280
 
 - `check_fft_gate.py` 解析 `[2]+[9]` 与 f[0..4] 子阶段，输出相对 351,163 基线的 Δ 与目标判定；
 - 当前 **347,069 / 目标 280,000（还差 67,069 拍）**；`p2_accept.sh` 的 PASS 只代表"未退化"，不代表 P2 完成。
+- **R2.1（2026-12-25 13:50）**：0x0540 阶段表（0x055C/0x0560..0x05DF）+ shuffle uop
+  （uop[15:13] 选表、uop[12]=1 进 G_SHUF）实现；12 条微程序一笔描述符跑完
+  2 符号（fft8→copy→4×shuffle→cmul→fft8）。`run-fft-chain` PASS：4 批×2 符号
+  512 复点 bit-exact、分段自检全 0、链核心 **1047 拍/2 符号**。PPA 336,502µm²
+  （+1.65% vs 331,033）/ fmax 507.62MHz。关键坑：fft8 的 16 字 spill 区
+  39..54 → 新增 `wl_tslice_cmul16x8_w64m`（W64 22..37、舍入读 data[38]），
+  其 emit 行 129 与 fft8 重叠，手工装到 IMEM row200。
