@@ -559,6 +559,16 @@ module cgra_top_tiled (
       rd_data = {62'b0, seq_done_q, seq_busy_q};
     else if ((rd_addr >= 17'h0600) && (rd_addr < 17'h0700))
       rd_data = {48'b0, seq_uprog[(rd_addr - 17'h0600) >> 3]};
+    else if (rd_addr == 17'h0704)
+      rd_data = {16'b0, fft_errcode_q[7:0], fft_state_q, 1'b0,
+                 fft_error_q, fft_done_q, fft_busy_q};
+    else if (rd_addr == 17'h0708) rd_data = fft_src_q;
+    else if (rd_addr == 17'h070C) rd_data = fft_dst_q;
+    else if (rd_addr == 17'h0710) rd_data = {fft_symstride_q, fft_nsym_q};
+    else if (rd_addr == 17'h0714)
+      rd_data = {4'b0, fft_tilebase_q, fft_uopcnt_q, fft_outstride_q};
+    else if (rd_addr == 17'h0718) rd_data = fft_errcode_q;
+    else if (rd_addr == 17'h071C) rd_data = fft_cyclecnt_q;
     else if (rd_addr == 17'h0548)
       rd_data = {16'b0, {10'b0, seq_lane_off[0]}, seq_mod_cfg[0],
                  seq_tstep_cfg[0]};
@@ -1051,6 +1061,19 @@ module cgra_top_tiled (
   // 读口只做一次 64-bit 索引，避免 g_li_q 同时驱动 5 个大 mux。
   logic [63:0] g_lane [0:31];
 
+  // ---------------- FFT 描述符（0x0700 段，P2-RTL-SPEC §4） ----------------
+  // R1b 骨架：寄存器 + 32x32-bit uop RAM 可读写；FSM 先只支持 END（其余 op 置
+  // error=3 not-implemented）。执行路径在 R1c 接入 AGU/阵列，不改变现有逻辑。
+  wire         fft_start_pulse = wr_en && (wr_addr == 17'h0700) && wr_data[0];
+  wire         fft_abort_pulse = wr_en && (wr_addr == 17'h0700) && wr_data[1];
+  logic        fft_busy_q, fft_done_q, fft_error_q;
+  logic [2:0]  fft_state_q;
+  logic [31:0] fft_src_q, fft_dst_q, fft_cyclecnt_q, fft_errcode_q;
+  logic [15:0] fft_nsym_q, fft_symstride_q, fft_outstride_q;
+  logic [7:0]  fft_uopcnt_q;
+  logic [3:0]  fft_tilebase_q;
+  logic [31:0] fft_uop [0:15];
+
   // 主机侧一律按 64 位字写（见 runtime HAL）：CVA6 写缓冲会把同一 8 字节字
   // 上的两个相邻 32 位写折叠成一次 64 位写（wt_dcache_wbuffer 的 toSize64），
   // 只认低 32 位的单寄存器解码会丢掉高半边的那个寄存器（实测：MOD/DSTB 丢失，
@@ -1078,16 +1101,22 @@ module cgra_top_tiled (
   logic [15:0] g_cmd_q_tstep, g_cmd_q_mod, g_cmd_q_tdst;
   logic [15:0] g_cmd_q_dstbase, g_cmd_q_tiles, g_cmd_q_lanes;
   always_ff @(posedge clk or negedge rst_n) begin
-    if (!rst_n) begin
-      g_src_q <= 32'd0; g_tiles_q <= 16'd1; g_lanes_q <= 16'd1;
-      g_tstep_q <= 16'd1; g_mod_q <= 16'd0; g_tdst_q <= 16'd128;
-      g_tstep_r <= 16'd1; g_mod_r <= 16'd0;
-      g_dstbase_q <= 16'd0;
-      pe_bank_flip <= 1'b0;
-      pe_flip32 <= 1'b0;
-      for (gwi = 0; gwi < 32; gwi++)
-        g_lane[gwi] <= 64'd0;
-    end else begin
+      if (!rst_n) begin
+        g_src_q <= 32'd0; g_tiles_q <= 16'd1; g_lanes_q <= 16'd1;
+        g_tstep_q <= 16'd1; g_mod_q <= 16'd0; g_tdst_q <= 16'd128;
+        g_tstep_r <= 16'd1; g_mod_r <= 16'd0;
+        g_dstbase_q <= 16'd0;
+        pe_bank_flip <= 1'b0;
+        pe_flip32 <= 1'b0;
+        for (gwi = 0; gwi < 32; gwi++)
+          g_lane[gwi] <= 64'd0;
+        /* FFT 描述符配置寄存器（与写译码同一 always_ff，避免多驱动）。
+         * busy/done/error/state/cycle_cnt 由独立 FSM 驱动。 */
+        fft_src_q <= 32'd0; fft_dst_q <= 32'd0;
+        fft_nsym_q <= 16'd0; fft_symstride_q <= 16'd0; fft_outstride_q <= 16'd0;
+        fft_uopcnt_q <= 8'd0; fft_tilebase_q <= 4'd0;
+        for (int fi = 0; fi < 16; fi++) fft_uop[fi] <= 32'd0;
+      end else begin
       if (wr_en) begin
         if (wr_addr == 17'h0528) begin
           pe_bank_flip <= wr_data[0];
@@ -1145,6 +1174,22 @@ module cgra_top_tiled (
           seq_mod_cfg[1]   <= wr_data[47:32];
           seq_lane_off[1]  <= wr_data[53:48];
         end
+        /* 0x0708..0x071F：FFT 描述符配置；0x0800..0x08FF：32 条 uop
+         * （每项 8 字节，低 32 位有效；用 wr_addr[7:3] 纯位选，避免
+         * 17 位减法在 Verilator 里被错误扩展成 rotate）。 */
+        if ((wr_addr >= 17'h0708) && (wr_addr < 17'h0720)) begin
+          if (wr_addr == 17'h0708) fft_src_q <= wr_data[31:0];
+          else if (wr_addr == 17'h070C) fft_dst_q <= wr_data[31:0];
+          else if (wr_addr == 17'h0710) begin
+            fft_nsym_q <= wr_data[15:0];
+            fft_symstride_q <= wr_data[47:32];
+          end else if (wr_addr == 17'h0714) begin
+            fft_outstride_q <= wr_data[15:0];
+            fft_uopcnt_q <= wr_data[23:16];
+            fft_tilebase_q <= wr_data[27:24];
+          end
+        end else if ((wr_addr >= 17'h0800) && (wr_addr < 17'h0880))
+          fft_uop[wr_addr[6:3]] <= wr_data[31:0];
       end
       /* 序列器发出的内核 start 也要同步 PE 侧 bank/mode（正常路径由
        * 0x0004 写译码处理；内部 start 不经过 wr_en，必须单独接）。 */
@@ -1984,6 +2029,43 @@ module cgra_top_tiled (
           g_state <= G_GATH;
         end
       end
+    end
+  end
+
+  // ------------------------------------------------------------------
+  // FFT 描述符 FSM（0x0700，P2-RTL-SPEC §4.3；R1b 骨架只支持 END）
+  // ------------------------------------------------------------------
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      fft_busy_q <= 1'b0; fft_done_q <= 1'b0; fft_error_q <= 1'b0;
+      fft_state_q <= 3'd0; fft_cyclecnt_q <= 32'd0; fft_errcode_q <= 32'd0;
+    end else begin
+      if (fft_busy_q) fft_cyclecnt_q <= fft_cyclecnt_q + 32'd1;
+      if (fft_abort_pulse) begin
+        fft_busy_q <= 1'b0; fft_done_q <= 1'b0;
+        fft_error_q <= 1'b1; fft_errcode_q <= 32'h1;
+        fft_state_q <= 3'd0;
+      end else case (fft_state_q)
+        3'd0: begin
+          if (fft_start_pulse && !fft_busy_q &&
+              (fft_uopcnt_q != 8'd0) && (fft_uopcnt_q <= 8'd16)) begin
+            fft_busy_q <= 1'b1; fft_done_q <= 1'b0; fft_error_q <= 1'b0;
+            fft_cyclecnt_q <= 32'd0; fft_errcode_q <= 32'd0;
+            fft_state_q <= 3'd1;
+          end
+        end
+        3'd1: fft_state_q <= 3'd2;      /* SETUP: 锁存视图（当前直接在寄存器里） */
+        3'd2: begin                     /* RUN: 骨架只执行 END */
+          if (fft_uop[0][3:0] == 4'd0) begin
+            fft_busy_q <= 1'b0; fft_done_q <= 1'b1; fft_state_q <= 3'd0;
+          end else begin
+            fft_busy_q <= 1'b0; fft_done_q <= 1'b1; fft_error_q <= 1'b1;
+            fft_errcode_q <= 32'h3;     /* op not implemented (R1c) */
+            fft_state_q <= 3'd0;
+          end
+        end
+        default: fft_state_q <= 3'd0;
+      endcase
     end
   end
 

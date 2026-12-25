@@ -86,6 +86,7 @@
 |---|---:|---|
 | `run-fft` | 180 | active |
 | `run-fft64` | 180 | planned (P2.R2, R0 登记) |
+| `run-fft-desc` | 60 | active (P2.R1b 0x0700 骨架) |
 | `run-fft-cosim` | 180 | active |
 | `run-fft-diff` | 180 | active |
 | `run-fft-rfdiff` | 180 | active |

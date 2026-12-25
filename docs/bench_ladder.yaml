@@ -142,6 +142,10 @@
           "runtime_budget_s": 180
         },
         {
+          "name": "run-fft-desc",
+          "runtime_budget_s": 60
+        },
+        {
           "name": "run-fft-cosim"
         },
         {

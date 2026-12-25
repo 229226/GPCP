@@ -1806,6 +1806,28 @@ $(WLTOPS_BIN): $(WLTOPS_ELF)
 .PHONY: wlbench_tiled_ops_bm
 wlbench_tiled_ops_bm: $(WLTOPS_BIN)
 
+# ---- FFT 描述符 0x0700 寄存器/FSM 骨架测试（P2.R1b）----
+# 纯 MMIO 测试，不依赖 cgracc 内核；结果 12 字 @0x81E00000。
+FFD_OBJ := $(BUILD)/wl_fft_desc_bm.o
+FFD_ELF := $(BUILD)/wl_fft_desc_bm.elf
+FFD_BIN := $(BUILD)/wl_fft_desc_bm.bin
+
+$(FFD_OBJ): $(BENCH)/wl_fft_desc_bm.c $(WCC_FLAGS_STAMP)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -c $< -o $@
+
+$(FFD_ELF): start.S link_wlbench.ld $(FFD_OBJ) $(WCC_STUB_OBJ) \
+            $(WCC_RUNTIME_OBJ) $(BUILD)/wl_fast_zero.o
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(LDFLAGS_WB) start.S \
+	    $(FFD_OBJ) $(WCC_STUB_OBJ) $(WCC_RUNTIME_OBJ) \
+	    $(BUILD)/wl_fast_zero.o -o $@
+
+$(FFD_BIN): $(FFD_ELF)
+	env -u LD_LIBRARY_PATH $(OBJCOPY) -O binary $< $@
+	@ls -l $@
+
+.PHONY: wl_fft_desc_bm
+wl_fft_desc_bm: $(FFD_BIN)
+
 # ---- PHY 链真实数据算子门禁（FFT8/FIR8 接入 PHY 链数据）：需要整链 core ----
 WTPH_OBJ := $(BUILD)/wlbench_cgra_tiled_phy_ops.o
 WTPH_ELF := $(BUILD)/wlbench_cgra_tiled_phy_ops.elf

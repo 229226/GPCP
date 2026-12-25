@@ -94,9 +94,9 @@
   "agu": {
     "base": "0x0400",
     "lane_base": "0x0420",
-    "lane_entries": 64,
+    "lane_entries": 32,
     "lane_entry_bytes": 8,
-    "note": "v0.2.0: lane 表从 32 项扩到 64 项（FFT 4 槽 x 16 lane：输入/中间/输出/预留）；0x0400 既有语义不变（LDPC 路径）",
+    "note": "v0.2.0: lane 表保持 32 项（R1a 实验确认 FFT 4 阶段可复用 0..7/8..23/0..15/16..23 四个子集，不扩表）；0x0400 既有语义不变（LDPC 路径）",
     "addr_modes": {
       "0": "linear (existing): dst = t*G_TDST + G_DSTB + dst_off[l]",
       "1": "stride8 transpose (FFT): tile = i & 7, word = i >> 3",
@@ -114,8 +114,8 @@
   },
   "fft_descriptor": {
     "base": "0x0700",
-    "uop_ram_base": "0x0720",
-    "uop_count": 32,
+    "uop_ram_base": "0x0800",
+    "uop_count": 16,
     "uop_bits": 32,
     "max_symbols": 29,
     "ctrl_bits": {"start": 0, "abort": 1, "irq_en": 2, "dir": 3, "auto_reload": 4, "dual_bank": 5},
