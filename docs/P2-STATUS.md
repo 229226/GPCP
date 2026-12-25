@@ -1,31 +1,33 @@
 # P2 进度表（FFT 族）
 
-> 计划：`docs/development-plan-2027.md` v3.4；专项：`docs/P2-RTL-PLAN.md`；预研：`docs/P2-FFT-PRECHECK.md`、`docs/P2.0-FFT-GLUE.md`。
+> 计划：`docs/development-plan-2027.md` v3.4；专项：`docs/P2-RTL-PLAN.md` **v2**；预研：`docs/P2-FFT-PRECHECK.md`、`docs/P2.0-FFT-GLUE.md`；**外部调研：`docs/CGRA-FFT-SURVEY.md`**。
 > **2026-12-25 08:00 用户决策：继续 FFT 正收益下沉，允许修改 RTL。**
+> **2026-12-25 08:45 调研后修订：R2 改为"FFT64 全流水（8 tile/符号）"（原"单 tile"事实错误）；BFP/SCALE 升级为 R1 必做；R1 目标 250k、R2 目标 160k。**
 
 | 编号 | 任务 | 状态 | 证据 | 备注 |
 |---|---|---|---|---|
 | P2.0 | FFT 胶水诊断 + 微优化 | ✅ 完成 | `docs/P2.0-FFT-GLUE.md` / `docs/reports/P2.0a-fft-glue-profile.log` | 倒数表 −6,659 拍（−0.60%），逐位一致；maxabs 合并 / O3 / inline 均否决 |
 | P2.1 | TX 输入整数化（Q12 直存） | ❌ 原型否决 | `docs/P2.0-FFT-GLUE.md` §2.8 | 功能 PASS，但整链 +2.9k（噪声内）；f[0] −3.3k 被段间波动抵消 |
 | P2.2 | 4 符号批量 / 中间级下沉 | ❌ P2.2a/b 均否决 | `docs/P2.0-FFT-GLUE.md` §2.6/§2.7 | P2.2a（逐 16 点）+83.7k；P2.2b（cmul16x8 单次搬运）+44.4k；结论：需零拷贝+BFP 下沉的架构级改造，不在本轮 |
-| **P2.R0** | RTL 微架构定义 + 软件原型（tile 映射/描述符） | ⬜ 待启动 | `docs/P2-RTL-PLAN.md` | 第一步；产出 `docs/P2-RTL-SPEC.md`、契约 v0.2.0 |
-| **P2.R1** | FFT 描述符/定序器 + AGU 多槽 + BFP/SCALE | ⬜ | — | 主方案；目标 `[2]+[9] ≤280k` |
-| **P2.R2** | FFT64 单 tile 模式（可选） | ⬜ | — | 冲刺；目标 ≤180k，stretch 150k |
-| **P2.R3** | 集成 + E0/E1/E2 + 综合/STA | ⬜ | — | PPA 门：R1 ≤+3%，R2 ≤+15% |
+| **P2.R0** | RTL 微架构定义 + 软件原型（含 **W64 常量账本 + 数据顺序图 + SPAD 容量核算**） | ⬜ 待启动 | `docs/P2-RTL-PLAN.md` v2 | 第一步；产出 `docs/P2-RTL-SPEC.md`、契约 v0.2.0 |
+| **P2.R1** | FFT 描述符/定序器 + AGU 多槽/bitrev + **BFP/SCALE 硬件微操作（必做）** | ⬜ | — | 主方案；目标 `[2]+[9] ≤250k`（冲刺 220k） |
+| **P2.R2** | **FFT64 全流水模式（8 tile/符号 × 2 符号，IMEM 常驻微码链）** | ⬜ | — | 冲刺；目标 ≤160k，stretch 120k；原"单 tile"方案已作废 |
+| **P2.R2-alt** | 专用 FFT 引擎（仅 R2 达不到 200k 时评估） | ⬜ | — | 需单独面积预算（+10–20%） |
+| **P2.R3** | 集成 + E0/E1/E2 + 综合/STA | ⬜ | — | PPA 门：R1 ≤+3%，R2 ≤+5%，R2-alt ≤+15% |
 | **P2.R4** | E3 + W1/W2 主表 + 收口 | ⬜ | — | 同二进制开关 bit2/bit3 |
 | P2.3 | FFT E2 子系统 A/B | ⬜ | — | 独立 `wlbench_fft` 载体待建 |
-| P2 出口 | `[2]+[9] ≤280k`；冲刺 ≤200k | 🟡 当前 347,069 | `docs/TRUTH.md` P-24 | 基线 351,163 |
+| P2 出口 | `[2]+[9] ≤250k`（R1）/ `≤160k`（R2）；冲刺 120k | 🟡 当前 347,069 | `docs/TRUTH.md` P-24 | 基线 351,163 |
 
 ## 当前口径
 
 - `[2]+[9]` 基线（P1.0a）：351,163 拍；
 - P2.0 后：**347,069 拍**；
-- 目标：280k（基线）/ 200k（冲刺）；150k 降为 stretch。
+- v2 目标：R1 250k（冲刺 220k）/ R2 160k（stretch 120k）。
 
 ## 决策备忘（2026-12-25）
 
 - P2.2a/b 均否决；当前架构 FFT 天花板约 347k；
-- 建议 P2 以 347k 收口、280k 降为 stretch，转 P3；详见 `docs/P2-DECISION.md`。
+- **08:45 外部调研后**：R1 方向（描述符/定序器）有工业先例；BFP 升级为必做；R2 的"单 tile"假设被推翻（每 PE 每页仅 32 字数据 bank），改为 8 tile/符号全流水；IMEM 2048 行/周期，扩容担忧删除。详见 `docs/CGRA-FFT-SURVEY.md` §0/§5。
 
 ## 验收入口（2026-12-25）
 

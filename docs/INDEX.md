@@ -11,6 +11,7 @@
 | P1 阶段总结（目标 vs 实际） | `docs/P1-FINAL-REPORT.md` |
 | P1 任务看板 / 验收包 | `docs/P1-STATUS.md` / `docs/P1-ACCEPTANCE.md` |
 | P2 任务看板 / FFT 预研 / 微优化结论 / P2.1 设计 | `docs/P2-STATUS.md` / `docs/P2-FFT-PRECHECK.md` / `docs/P2.0-FFT-GLUE.md` / `docs/P2.1-DESIGN.md` |
+| **CGRA 处理 FFT 的外部调研（v2 计划依据）** | `docs/CGRA-FFT-SURVEY.md` |
 
 ## 2. 指标与真相
 

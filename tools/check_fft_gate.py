@@ -8,7 +8,7 @@
 
 用法：
     python3 tools/check_fft_gate.py docs/reports/P2.0-final-profile.log
-    python3 tools/check_fft_gate.py <log> --baseline 351163 --target 280000
+    python3 tools/check_fft_gate.py <log> --baseline 351163 --target 250000
 
 退出码：
     0 = 不比基线退化（且若给 --target，已达到）
@@ -50,7 +50,7 @@ def main() -> int:
     ap.add_argument("--baseline", type=int, default=351163,
                     help="P1.0a 基线 [2]+[9]（默认 351163）")
     ap.add_argument("--target", type=int, default=None,
-                    help="P2 目标（基线 280000 / 冲刺 200000）")
+                    help="P2 目标（R1 基线 250000 / R2 冲刺 160000；v2 计划）")
     ap.add_argument("--strict-target", action="store_true",
                     help="给了 --target 时未达到即非零退出")
     ap.add_argument("--json", default=None)
