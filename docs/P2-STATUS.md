@@ -13,7 +13,7 @@
 | **P2.R0** | RTL 微架构定义 + 软件原型（含 **W64 常量账本 + 数据顺序图 + SPAD 容量核算**） | ✅ 完成（2026-12-25） | `docs/P2-RTL-SPEC.md` v1.0、`docs/reports/P2.R0-fft-cycle-model.md`、`docs/reports/P2.R0-tile-map.json`、`docs/contracts/arch.yaml` v0.2.0 | 周期模型 R1 保守 243.6k / R2 158.4k；tile 映射 SNR 62.6–68.8 dB PASS；arch/bench 契约同步 |
 | **P2.R1** | FFT 描述符/定序器 + AGU 多槽/bitrev + **BFP/SCALE 硬件微操作（必做）** | 🟡 R1a/R1b 完成；**R1c 负结果否决** | `docs/reports/P2.R1a-KERNELS.md`、`P2.R1b-RTL.md`、`P2.R1c-CMUL8.md` | R1a：cmul16x8 129 拍；BFP/SCALE 必须 RTL；R1b：0x0700 骨架 PASS、E0 7/7、PPA +0.32%；**R1c：cmul16x8+AGU 直通整链 +11,400（f[2] +6,750）→ 否决**；`≤250k` 目标不成立 |
 | **P2.R1d** | **AGU SPAD shuffle（tile→tile，纯 CGRA 跨 tile 重排）** | ✅ **R1d-0/R1d-1 完成**（2026-12-25） | `docs/reports/P2.R1d-AGU-SHUFFLE.md`、`P2.R1d-0-shuffle-model.md`、`P2.R1d-1-RTL.md`、`docs/P2-RTL-SPEC.md` v1.1、`docs/contracts/arch.yaml` v0.3.0 | 8×8 复转置 **66 拍**（4×4 18 拍）；乒乓链式逐字 PASS；PPA 337,090µm²（+1.83%）/ fmax 507.62MHz；`run-fft-shuffle` PASS |
-| **P2.R2.0** | **FFT64 全流水软件原型（stage1→copy→shuffle→cmul→stage2）** | ✅ **完成（2026-12-25）** | `docs/reports/P2.R2.0-PIPELINE.md`、`GPCP_RTL/sw/soc/bench/wl_fft_pipeline_bm.c` | **8 符号 512 字 bit-exact diff=0**；数据面 995 拍/2 符号；`run-fft-pipeline` PASS；host 串链 53.7k/批 |
+| **P2.R2.0** | **FFT64 全流水软件原型（stage1→copy→shuffle→cmul→stage2）** | ✅ **完成（2026-12-25）** | `docs/reports/P2.R2.0-PIPELINE.md`、`GPCP_RTL/sw/soc/bench/wl_fft_pipeline_bm.c` | **8 符号 512 复点（1024 字）bit-exact diff=0**；数据面 995 拍/2 符号；`run-fft-pipeline` PASS；host 串链 53.7k/批 |
 | **P2.R2** | **FFT64 全流水模式（8 tile/符号 × 2 符号，IMEM 常驻微码链）** | 🟡 R2.1 待启动（0x0540 扩展） | — | 冲刺；目标 ≤160k，stretch 120k；前提：R1d-1 shuffle PASS + 双符号乒乓 |
 | **P2.R2-alt** | 专用 FFT 引擎（仅 R2 达不到 200k 时评估） | ⬜ | — | 需单独面积预算（+10–20%） |
 | **P2.R3** | 集成 + E0/E1/E2 + 综合/STA | ⬜ | — | PPA 门：R1 ≤+3%，R2 ≤+5%，R2-alt ≤+15% |
@@ -37,8 +37,8 @@
   **SPAD shuffle**（复用每 tile raddr3 读口 + 16:1 读 mux + dma_we_oh 写口，仅加
   一级旁路寄存）。8×8 复转置 **67 拍**→模型；R2 含两处转置后串行 165.2k，
   双符号乒乓重叠后 **158.4k**，160k 可守住但无余量。见 `P2.R1d-0-shuffle-model.md`。
-- **R2.0（2026-12-25 12:45）**：FFT64 全流水软件原型 PASS（4 批×2 符号，512 字
-  bit-exact diff=0）；数据面 **995 拍/2 符号**（fft8 172+AGU copy 258+shuffle 264+
+- **R2.0（2026-12-25 12:45）**：FFT64 全流水软件原型 PASS（4 批×2 符号，512 复点
+  （1024 字）bit-exact diff=0）；数据面 **995 拍/2 符号**（fft8 172+AGU copy 258+shuffle 264+
   cmul 129+fft8 172）；host 串链 53.7k/批。下一步 R2.1 用 0x0540 硬件串链。
 - **R1d-1（2026-12-25 11:20）**：RTL 实测 **8×8 复转置 66 拍、4×4 18 拍**，
   乒乓 A→B→A 逐字 diff=0；`run-fft-shuffle` PASS；PPA **337,090µm²（+1.83%）/
