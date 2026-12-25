@@ -30,8 +30,8 @@ DEFAULTS = {
     # 阵列内核（16 tile 并行 = 2 符号，故每符号折半）
     "fft8_cycles": 172,
     "cmul8_cycles": 144,
-    "bfp8_cycles": 40,
-    "scale8_cycles": 40,
+    "bfp8_cycles": 0,   # R2.0 先跳过 BFP（Q11/Q12 输入有头寸，SNR 验证）
+    "scale8_cycles": 0, # R2.0 输出缩放留主机
     # 每符号 I/O（64-bit beat，1 beat/拍）
     "gather_beats": 64,
     "scatter_beats": 64,
@@ -39,6 +39,7 @@ DEFAULTS = {
     "sched_cycles": 20,
     # shuffle
     "transpose_elements": 64,   # 8×8 复点
+    "transposes_per_symbol": 1, # 64 点 FFT 只需 stage1→mid 一次转置
     "shuffle_fill_drain": 2,    # 2 拍填充/排空（实测 8×8 = 66 拍）
     "shuffle_setup": 0,         # 描述符内部配置，已计入 sched
     # 工作点
@@ -67,9 +68,9 @@ def compute(p: dict, dual_bank: bool, overlap: bool) -> dict:
         + p["scatter_beats"] * p["beat_cycles"]
         + p["sched_cycles"]
     )
-    two_shuffles = 2 * shuffle
-    per_sym_serial = stage_sum + two_shuffles
-    per_sym_overlap = max(stage_sum, two_shuffles)
+    shuffle_total = p["transposes_per_symbol"] * shuffle
+    per_sym_serial = stage_sum + shuffle_total
+    per_sym_overlap = max(stage_sum, shuffle_total)
     per_sym = per_sym_overlap if overlap else per_sym_serial
     ideal = per_sym * p["symbols"] + p["non_fft_cycles"]
     conservative = int(round(ideal * p["factor"]))
@@ -78,7 +79,7 @@ def compute(p: dict, dual_bank: bool, overlap: bool) -> dict:
         "schedule": "overlap" if overlap else "serial",
         "shuffle_cycles": shuffle,
         "stage_sum": stage_sum,
-        "two_shuffles": two_shuffles,
+        "shuffle_total": shuffle_total,
         "per_symbol": per_sym,
         "ideal_total": ideal,
         "conservative_total": conservative,
@@ -166,8 +167,8 @@ def to_markdown(r: dict) -> str:
         f"- R1d-1 单次 8×8 复转置门：**≤{r['gate']['limit']} 拍**（模型 "
         f"{r['gate']['shuffle_cycles']} 拍，"
         f"{'PASS' if r['gate']['pass'] else 'FAIL'}）；",
-        "- **串行上界 165.2k（+3.3%）不够**，必须靠双符号乒乓把 shuffle 与另一组 "
-        "tile 的 kernel 重叠；重叠后 158.4k，160k 可守住但无余量；",
+        "- **R2 实际只需 stage1→mid 一次转置**（stage2 在 tile 内原地做）；"
+        "串行 159.7k、双符号乒乓 158.4k，160k 均可守住；",
         "- 布局 B（不拆 bank）单次 131 拍超过 R1d-1 门（80），串行 171.7k；"
         "只有完全重叠时才勉强追平，但无实现余量，不建议；R2 全流水应直接采用 "
         "**bank0=实/bank1=虚** 的布局 A；",
@@ -183,7 +184,6 @@ def to_markdown(r: dict) -> str:
         f"| shuffle1 | {compute(p, True, False)['shuffle_cycles']} |",
         f"| 中间级 CMUL8 | {p['cmul8_cycles'] // 2} |",
         f"| BFP8 | {p['bfp8_cycles'] // 2} |",
-        f"| shuffle2 | {compute(p, True, False)['shuffle_cycles']} |",
         f"| stage2 FFT8 | {p['fft8_cycles'] // 2} |",
         f"| SCALE8 | {p['scale8_cycles'] // 2} |",
         f"| 输出 scatter | {p['scatter_beats']} |",

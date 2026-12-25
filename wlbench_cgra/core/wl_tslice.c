@@ -745,3 +745,27 @@ void wl_tslice_cmul16x8(int32_t *data)
         data[8 + i] = (zr * wi + zi * wr + 16384) >> 15;
     }
 }
+
+
+/* ============================================================================
+ * R2.0 预留内核变体（保持 cgracc kernel 布局稳定，不参与最终流水）
+ *   wl_tslice_copy16_hi48：data[48..63] = data[0..15]
+ *   wl_tslice_cmul16x8_w64hi：zr/zi 0..15，W64 常量 32..47
+ * ========================================================================== */
+void wl_tslice_copy16_hi48(int32_t *data)
+{
+    int i;
+    for (i = 0; i < 16; i++)
+        data[48 + i] = data[i];
+}
+
+void wl_tslice_cmul16x8_w64hi(int32_t *data)
+{
+    int i;
+    for (i = 0; i < 8; i++) {
+        int32_t zr = data[i], zi = data[8 + i];
+        int32_t wr = data[32 + i], wi = data[40 + i];
+        data[i]     = (zr * wr - zi * wi + 16384) >> 15;
+        data[8 + i] = (zr * wi + zi * wr + 16384) >> 15;
+    }
+}

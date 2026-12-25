@@ -19,15 +19,15 @@
 
 ## 2. 总览
 
-- 目标总数：**154**（`run-*` 120 + `soc-run-*` 34）
-- 已分类：**154 / 154 = 100%**，无 unknown。
+- 目标总数：**155**（`run-*` 121 + `soc-run-*` 34）
+- 已分类：**155 / 155 = 100%**，无 unknown。
 - E0 总预算：**590 s < 600 s**（P0 验收门槛通过）。
 - E0 gate=true：**7 个**；diagnostic/legacy：4 个。
 
 | 级别 | 目标数 | 总预算 (s) |
 |---|---:|---:|
 | E0 | 11 | 590 |
-| E1 | 41 | 4920 |
+| E1 | 42 | 5040 |
 | E2 | 27 | 5700 |
 | E3 | 74 | 46200 |
 | E4 | 1 | 3600 |
@@ -88,6 +88,7 @@
 | `run-fft64` | 180 | planned (P2.R2, R0 登记) |
 | `run-fft-desc` | 60 | active (P2.R1b 0x0700 骨架) |
 | `run-fft-shuffle` | 60 | active (P2.R1d-1 AGU SPAD shuffle) |
+| `run-fft-pipeline` | 120 | active (P2.R2.0 FFT64 全流水原型) |
 | `run-fft-cosim` | 180 | active |
 | `run-fft-diff` | 180 | active |
 | `run-fft-rfdiff` | 180 | active |

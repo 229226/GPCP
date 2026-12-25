@@ -150,6 +150,10 @@
           "runtime_budget_s": 60
         },
         {
+          "name": "run-fft-pipeline",
+          "runtime_budget_s": 120
+        },
+        {
           "name": "run-fft-cosim"
         },
         {

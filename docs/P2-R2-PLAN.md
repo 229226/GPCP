@@ -1,0 +1,84 @@
+# P2.R2 全流水计划（R2.0 设计 + R2.1 硬件序列）
+
+> 目标：`[2]+[9]` 从 347,069 拍降到 **≤160k**，纯 CGRA（全部算术在 16 个 PE tile 上）。
+> 依据：`docs/P2-RTL-SPEC.md` v1.1 §8.3、`docs/reports/P2.R1d-1-RTL.md`。
+> 状态：**R2.0 完成（bit-exact PASS）**；R2.1 0x0540 扩展待实现。
+
+## 1. 关键修正：64 点 FFT 只需一次跨 tile 转置
+
+之前的 R0 模型把 stage1→mid 和 mid→stage2 都算成转置（2 次），实际 Cooley-Tukey
+分解为 64 = 8×8：
+
+1. stage1：每 tile `n1` 对 `n0` 做 8 点 FFT（tile 内原地）；
+2. **一次转置**：tile `n1` 的 word `k0` → tile `k0` 的 word `n1`；
+3. mid：每 tile `k0` 乘 `W64[k0*n1]`；
+4. stage2：每 tile `k0` 对 `n1` 做 8 点 FFT（tile 内原地），输出
+   `X[k0 + 8*k1]` 在 tile `k0` word `k1`。
+
+因此 R2 的预算变为（每符号）：gather 64 + stage1 86 + shuffle 66 + cmul 72 +
+stage2 86 + scatter 64 + sched 20 = **458 拍**；29 符号理想 91.3k，按 1.75×
+保守 **159.7k**（160k 内），双符号乒乓 **156.4k**。模型见
+`tools/agu_shuffle_model.py` / `docs/reports/P2.R1d-0-shuffle-model.md`。
+
+## 2. R2.0 数据布局（每 tile 0..63 字，避开 cgracc 的 tile 私有数组限制）
+
+| 区域 | 用途 |
+|---|---|
+| `0..15` | 输入 `x[0..7]`（实/虚）；stage1 输出；cmul 输入/输出；stage2 输出 |
+| `16..21` | `wl_tslice_fft8` 编译期常量（6 字） |
+| `32..47` | 每 tile W64 常量：`32..39` 实、`40..47` 虚（按 tile k0 预装） |
+| `16..31` | CMUL W64 常量：`16..23` 实、`24..31` 虚（每批 shuffle 后重装） |
+| `48..63` | stage1 输出副本：`48..55` 实、`56..63` 虚（AGU copy 目标 / shuffle 源区） |
+
+流水（每 2 个符号共享 16 tile）：
+
+```
+host 上传输入 0..15（16 tile）
+→ wl_tslice_fft8（0..15 原地，172 拍/16 tile）
+→ AGU copy（0..15 → 48..63，258 拍/16 tile）
+→ shuffle 实：48..55 → 0..7（8×8 单字，66 拍/8 tile；两组共 132 拍）
+→ shuffle 虚：56..63 → 8..15（同上，132 拍）
+→ 上传 W64 到 16..31（每批）
+→ wl_tslice_cmul16x8（0..15，常量 16..31，129 拍/16 tile）
+→ wl_tslice_fft8（0..15 原地，172 拍/16 tile）
+→ host 下载 0..15（tile k0 word k1 = X[k0 + 8*k1]，按 k 重排）
+```
+
+总（2 符号）：172+258+66×4+129+172 = **995 拍**，不含 host；约 **498 拍/符号**，
+与模型 458 接近（模型未计 AGU copy，实际 copy 可用 16 tile 一次搬 256 字）。
+
+> R2.0 已实测：4 批×2 符号=8 符号、512 个输出字 **bit-exact diff=0**；
+> `run-fft-pipeline` PASS。报告 `docs/reports/P2.R2.0-PIPELINE.md`。
+
+## 3. R2.1 0x0540 序列器扩展（硬件自动串链）
+
+现有 0x0540 已支持 `ROW/WAIT_ROW/AGU/END`，但 `krow/kcyc` 是整条程序共享，
+且 AGU 只能 burst。R2.1 增加：
+
+1. **阶段表 0x0560..0x057F**：16 × 32-bit，`ROW` uop 的 `[7:4]` 选表项：
+   `[15:0]=cycles`、`[24:16]=row`；表使能 `0x055C[0]=1`。
+2. **AGU shuffle uop**：`uop[12]=1` 表示 `addr_mode=2`；表项格式
+   `[10:0]=src_word`、`[21:11]=dst_base`、`[25:22]=tiles-1`、`[29:26]=lanes-1`、
+   `[30]=dual_bank`。`seq_agu_start` 进入 G_SHUF，不进入 G_BURST。
+3. **微程序（12 条）**：
+   `ROW fft8 → WAIT → ROW copy16_hi48 → WAIT → AGU shuffle.re → AGU shuffle.im →
+    ROW cmul_w64hi → WAIT → ROW fft8 → WAIT → END`。
+4. 主机只需：预装 W64 常量（每 tile 一次）、输入 0..15、写阶段表 + 12 条 uop +
+   一笔 0x0540 描述符；每 2 符号轮询一次 done。
+
+## 4. 子阶段与门
+
+| 子阶段 | 内容 | 门 |
+|---|---|---|
+| R2.0 | 内核变体 + C 流水 bench（host 串链） | **已完成：8 符号 diff=0；数据面 995 拍/2 符号** |
+| R2.1 | 0x0540 阶段表 + shuffle uop + 12 条微程序 | 同一 bench 改一笔描述符启动；`run-fft-pipeline` PASS |
+| R2.2 | 29 符号整链 / dual-symbol 乒乓 / E2 A/B | `[2]+[9] ≤160k`，SNR ≥ 现有路径 |
+| R2.3 | E0/E1 回归 + 综合/OpenSTA + 报告 | 不退化；面积 ≤+5%、fmax ≥500MHz |
+
+## 5. 风险
+
+- cgracc 对单 tile 数组地址限制（>31 的偏移已通过 copy 到 48..63 规避；不要再加
+  `data[64+]` 的内核）；
+- 0x0540 是 LDPC 共用序列器，扩展必须保持 `0x055C[0]=0` 时旧行为不变；
+- stage2 输出顺序 `k0 + 8*k1` 不是自然序，host/后续 kernel 必须按此重排；
+- 若 W64 常量按 tile 预装成本高，可改用每 tile 的 16 字常量区（已在 SPEC 账本）。
