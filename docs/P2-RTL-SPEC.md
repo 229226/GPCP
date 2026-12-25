@@ -226,6 +226,11 @@ TSTEP/MOD，新增：
 
 ## 6. `FFT_BFP` / `FFT_SCALE` 微操作
 
+> 实现备注（2026-12-25 核查）：`wl_tslice_cmul16x8` 在 P2.2b 回退后**源码未保留**
+> （全仓库仅文档提及），R1 需按本文重新生成（目标 129 行、约 144 拍/16 tile）；
+> `wl_tslice_cmul16` 已存在于 `wl_tslice.c`（18 拍/单复点），可作为单点算术参考。
+> `wl_tslice_bfp16` / `wl_tslice_scale16` 尚未实现，R1 先写 C 参考再生成。
+
 ### 6.1 `FFT_BFP`（8 复点/组/tile）
 
 **语义**（与 `wl_phy.c` 的 `PH_FXM_MB` + `ph_fx_lshift` 逐位一致）：
