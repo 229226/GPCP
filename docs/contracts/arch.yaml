@@ -107,7 +107,7 @@
       "addr_mode": 2,
       "beat": "1 word/cycle; dual_bank=1 -> 1 complex/cycle (bank0=real, bank1=imag at same word)",
       "fill_drain_cycles": 3,
-      "transpose_8x8_complex_cycles": 67,
+      "transpose_8x8_complex_cycles": 66,
       "constraints": "G_MOD=0, burst=0, bcast=0, step=0; src/dst regions must be disjoint (ping-pong A/B)",
       "new_registers": "none"
     },

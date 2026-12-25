@@ -108,6 +108,8 @@ module cgra_top_tiled (
   logic [31:0] tile_dbg_rd [0:N-1][0:N-1];
   logic [31:0] tile_host_rd [0:N-1][0:N-1];
   logic [31:0] tile_dma_rd  [0:15];   // flat by tile number
+  logic [31:0] tile_dma_rd_b0 [0:15]; // per-tile bank0 read (shuffle dual_bank)
+  logic [31:0] tile_dma_rd_b1 [0:15]; // per-tile bank1 read (shuffle dual_bank)
   // Write strobes resolved at the top level: comparing a 4-bit tile index
   // against a generate-loop expression is fragile across frontends, so the
   // one-hot vectors are built here and each tile only reads its own bit.
@@ -236,6 +238,7 @@ module cgra_top_tiled (
   logic [31:0] perf_imem_writes, perf_mmio_spad_wr, perf_mmio_spad_rd;
   logic [31:0] perf_pe_divergence;
   logic [31:0] perf_agu_ar;    /* AGU 发起的 AXI AR 握手次数（burst 观测） */
+  logic [31:0] perf_shuf_cycles; /* AGU SPAD shuffle 占用拍数（R1d） */
   logic [15:0][31:0] perf_pe_active, perf_pe_mac;
   // per-tile op / run visibility exported from the tile generate block
   logic [3:0]  tile_op  [0:15];
@@ -293,6 +296,7 @@ module cgra_top_tiled (
       perf_mmio_spad_rd <= 32'd0;
       perf_pe_divergence <= 32'd0;
       perf_agu_ar       <= 32'd0;
+      perf_shuf_cycles  <= 32'd0;
       for (int p = 0; p < 16; p++) begin
         perf_pe_active[p] <= 32'd0;
         perf_pe_mac[p]    <= 32'd0;
@@ -329,12 +333,14 @@ module cgra_top_tiled (
       perf_mmio_spad_rd <= 32'd0;
       perf_pe_divergence <= 32'd0;
       perf_agu_ar       <= 32'd0;
+      perf_shuf_cycles  <= 32'd0;
       for (int p = 0; p < 16; p++) begin
         perf_pe_active[p] <= 32'd0;
         perf_pe_mac[p]    <= 32'd0;
       end
     end else begin
       logic [4:0] n_nop, n_mac, n_mul, n_ld, n_st, n_alu;
+      if (g_state == G_SHUF) perf_shuf_cycles <= perf_shuf_cycles + 32'd1;
       n_nop = 5'd0; n_mac = 5'd0; n_mul = 5'd0;
       n_ld  = 5'd0; n_st  = 5'd0; n_alu = 5'd0;
       for (int p = 0; p < 16; p++) begin
@@ -469,6 +475,11 @@ module cgra_top_tiled (
   logic        g_dpair_we;      // burst gather dpair：一拍写同一 tile 的双 bank
   logic [5:0]  g_dpair_word;
   wire         g_const_bcast;   // AGU const gather：同一 (bank,word) 写全部 16 tile
+  /* AGU SPAD shuffle（addr_mode=2，R1d）：读 SPAD → 一级寄存 → 写 SPAD。
+   * 声明放在 host_dma_* 之前，避免 Verilator 5.05 的先引用后声明错误。 */
+  logic        g_shuf_we, g_shuf_pair_we;
+  logic [31:0] shuf_data_q, shuf_data_hi_q;
+  logic [11:0] shuf_dst_q;
 
   // DMA write port into the per-tile IMEMs (RAM -> IMEM program load).
   // 一个 64-bit beat 写一个 IMEM 槽：beat k 落在 tile k%16、row base+k/16。
@@ -604,6 +615,7 @@ module cgra_top_tiled (
         6'd18:   rd_data = {32'b0, perf_dma_b_wait};
         6'd19:   rd_data = {32'b0, perf_dma_data_wait};
         6'd20:   rd_data = {32'b0, perf_dma_starts};
+        6'd21:   rd_data = {32'b0, perf_shuf_cycles};
         6'd54:   rd_data = {32'b0, perf_state_dma};
         6'd55:   rd_data = {32'b0, perf_state_dma_wait};
         6'd56:   rd_data = {32'b0, perf_state_cpu};
@@ -759,17 +771,20 @@ module cgra_top_tiled (
   logic [31:0] g_wdata;   // 地址生成引擎的写数据（组合，见下文引擎段）
   // 写口两个来源：线性 DMA 的 skid 排空、地址生成引擎的单字写。
   // 两者同一时刻只会有一个在跑（HAL 侧串行；RTL 侧由 g_busy 优先）。
-  assign host_dma_we   = g_wr_en | skid_drain;
+  assign host_dma_we   = g_wr_en | skid_drain | g_shuf_we;
   // The skid buffer holds DATA only; the destination index advances separately
   // in dma_wr_word_q so each drained word lands in the next SPAD slot.
-  assign host_dma_tile = g_wr_en ? g_dword[10:7] : dma_wr_word_q[10:7];
+  assign host_dma_tile = g_wr_en ? g_dword[10:7]
+                       : (g_shuf_we ? shuf_dst_q[10:7] : dma_wr_word_q[10:7]);
   assign host_dma_bank = g_wr_en ? (g_dpair_q ? 1'b0 : g_dword[6])
-                                 : dma_wr_word_q[6];
+                       : (g_shuf_we ? shuf_dst_q[6] : dma_wr_word_q[6]);
   assign host_dma_word = g_wr_en ? (g_dpair_q ? g_dpair_word : g_dword[5:0])
-                                 : dma_wr_word_q[5:0];
-  assign host_dma_data = g_wr_en ? g_wdata       : skid_mem[skid_rd[2:0]];
-  /* 64-bit beat 的高 32 位（pair 模式下写到 th tile）。 */
-  wire [31:0] host_dma_data_hi = g_burst_pair ? m_axi_rdata[63:32] : 32'd0;
+                       : (g_shuf_we ? shuf_dst_q[5:0] : dma_wr_word_q[5:0]);
+  assign host_dma_data = g_wr_en ? g_wdata
+                       : (g_shuf_we ? shuf_data_q : skid_mem[skid_rd[2:0]]);
+  /* 64-bit beat 的高 32 位（pair 模式下写到 th tile / 或 shuffle 的 bank1）。 */
+  wire [31:0] host_dma_data_hi = g_burst_pair ? m_axi_rdata[63:32]
+                                : (g_shuf_pair_we ? shuf_data_hi_q : 32'd0);
 
   // The write direction reads one word per cycle; the bank output is registered,
   // so the engine presents the address one cycle before consuming the data.
@@ -1273,6 +1288,10 @@ module cgra_top_tiled (
   wire [31:0] g_dword32 = {{28{1'b0}}, g_ti_q} * {{16'd0, g_tdst_q}}
                           + {{16'd0, g_dstbase_q}} + {16'd0, g_lane_q[63:48]};
   wire [15:0] g_dword   = g_dword32[15:0];
+  /* shuffle（addr_mode=2）：G_SRC[10:0] 解释为扁平 SPAD 字地址；
+   * src_word = G_SRC[10:0] + src_off[l] + t*G_TSTEP（G_MOD 必须 0）。 */
+  wire [31:0] g_sword_shuf = {21'd0, g_src_q[10:0]}
+                             + {16'd0, g_lane_q[15:0]} + g_row0;
 
   // burst 按 lane 动态分段：post 表 tstep=1 / mod=80 下 16 个 tile 的源地址
   // 最多跨一次 mod 边界。shift+16<=mod 时整段；否则拆成 [shift..mod-1]
@@ -1321,6 +1340,7 @@ module cgra_top_tiled (
                                                       : (g_nrow0 - 2 * g_mval);
   wire [31:0] g_nsword = g_sword + g_dsrc + (g_nrow1 - g_row1);
   wire [31:0] g_nsaddr = {g_nsword[29:0], 2'b00};
+  wire [31:0] g_nsword_shuf = g_sword_shuf + g_dsrc + (g_nrow1 - g_row1);
   wire        g_nconst = g_lane_n[31];
 
   // ---- burst scatter B 响应与下一 AW 重叠 ----
@@ -1365,9 +1385,12 @@ module cgra_top_tiled (
   //            用 4 深 FIFO 解耦并行，const lane 1 拍跳过。
   // 旧状态机每个元素串行走 5~11 拍（SETUP/NEXT 与 AXI 往返逐拍等待），是
   // 译码开销里最大的一块（85,600 个单 beat 元素 ≈ 74 万拍）。
-  typedef enum logic [1:0] {
-    G_IDLE = 2'd0, G_GATH = 2'd1, G_SCAT = 2'd2, G_BURST = 2'd3
+  typedef enum logic [2:0] {
+    G_IDLE = 3'd0, G_GATH = 3'd1, G_SCAT = 3'd2, G_BURST = 3'd3, G_SHUF = 3'd4
   } g_state_e;
+  typedef enum logic [1:0] {
+    SHUF_SETUP = 2'd0, SHUF_RUN = 2'd1, SHUF_DRAIN = 2'd2
+  } g_shuf_phase_e;
   typedef enum logic [1:0] {
     B_AR = 2'd0,   /* gather: AR 发射；scatter: AW 发射（16-beat 写 burst） */
     B_R  = 2'd1,   /* gather: 接收 16 个 R beat 并写 SPAD */
@@ -1382,6 +1405,9 @@ module cgra_top_tiled (
   } sc_wstate_e;
 
   g_state_e    g_state;
+  g_shuf_phase_e g_shuf_phase_q;
+  logic        g_shuf_pair_q;   /* CTRL[18]: 1 = 双 bank 复点搬运 */
+  logic        g_shuf_valid_q;  /* shuffle 流水内已有上一拍数据 */
   g_bstate_e   g_bstate;
   sc_rstate_e  g_rstate;
   sc_wstate_e  g_wstate;
@@ -1435,7 +1461,14 @@ module cgra_top_tiled (
       ((g_state == G_BURST) && g_dir_q && (g_bstate == B_B) &&
        m_axi_bvalid && !g_seg2_q && g_li_end) ||
       ((g_state == G_SCAT) && (g_rstate == SC_R_DONE) &&
-       (g_wstate == SC_W_IDLE) && (g_fifo_cnt == 3'd0));
+       (g_wstate == SC_W_IDLE) && (g_fifo_cnt == 3'd0)) ||
+      ((g_state == G_SHUF) && (g_shuf_phase_q == SHUF_DRAIN));
+
+  /* shuffle 写拍：RUN 阶段从第 2 个元素起写上一拍数据；DRAIN 写最后一个元素。 */
+  assign g_shuf_we      = (g_state == G_SHUF) &&
+                          (((g_shuf_phase_q == SHUF_RUN) && g_shuf_valid_q) ||
+                           (g_shuf_phase_q == SHUF_DRAIN));
+  assign g_shuf_pair_we = g_shuf_we && g_shuf_pair_q;
 
 `ifndef SYNTHESIS
   /* ---- 仿真断言：三类静默数据损坏的早期拦截 ----
@@ -1479,13 +1512,20 @@ module cgra_top_tiled (
                               : (g_sb_early && !g_ovl_seg2)
                                 ? g_ovl_dword0[11:0]
                                 : g_rd_word_q;
-  assign dma_rd_word = g_busy ? g_rd_word_c : dma_rd_addr_q;
+  wire [11:0] g_shuf_rd_word = (g_shuf_phase_q == SHUF_RUN)
+                               ? g_nsword_shuf[11:0] : g_sword_shuf[11:0];
+  assign dma_rd_word = (g_state == G_SHUF) ? g_shuf_rd_word
+                     : (g_busy ? g_rd_word_c : dma_rd_addr_q);
   // burst scatter 的 SPAD 读数据是 bank 寄存输出：本拍的数据属于上一拍给出的
   // 地址（g_rd_word_q），而 dma_rd_word 已推进到下一个 tile。用锁存字做 tile/
   // bank 选择，其余路径两者相同。
-  wire [11:0] dma_rd_sel = (g_busy && (g_state == G_BURST) && g_dir_q)
-                           ? g_rd_word_q : dma_rd_word;
+  wire [11:0] dma_rd_sel = (g_state == G_SHUF)
+                           ? g_sword_shuf[11:0]
+                           : (g_busy && (g_state == G_BURST) && g_dir_q)
+                             ? g_rd_word_q : dma_rd_word;
   assign dma_rd_data     = tile_dma_rd[dma_rd_sel[10:7]];
+  wire [31:0] dma_rd_b0_sel = tile_dma_rd_b0[dma_rd_sel[10:7]];
+  wire [31:0] dma_rd_b1_sel = tile_dma_rd_b1[dma_rd_sel[10:7]];
 
 
   // gather：普通路径按字节地址 bit2 取高低半；const lane 用表里的常数。
@@ -1549,6 +1589,8 @@ module cgra_top_tiled (
     if (!rst_n) begin
       g_state <= G_IDLE; g_rstate <= SC_R_SET; g_wstate <= SC_W_IDLE;
       g_bstate <= B_AR;
+      g_shuf_phase_q <= SHUF_SETUP; g_shuf_pair_q <= 1'b0; g_shuf_valid_q <= 1'b0;
+      shuf_data_q <= 32'd0; shuf_data_hi_q <= 32'd0; shuf_dst_q <= 12'd0;
       g_ti_q <= 5'd0; g_li_q <= 6'd0; g_lbase_q <= 6'd0;
       g_lend_q <= 6'd0; g_tend_q <= 5'd0;
       g_lane_q <= 64'd0; g_lane_n <= 64'd0;
@@ -1607,7 +1649,22 @@ module cgra_top_tiled (
         g_dp_beat_q <= 6'd0;
         g_gphase <= 1'b0;
         g_pf_valid <= 1'b0;
-        if (wr_data[1] && !wr_data[13]) begin
+        if ((wr_addr == 17'h0400) && (wr_data[16:15] == 2'd2)) begin
+          /* addr_mode=2：SPAD shuffle（只允许 0x0400 单寄存器启动；0x0520
+           * 的 bit[16:15] 属于 TSTEP，不能当模式位）。 */
+          g_state        <= G_SHUF;
+          g_shuf_phase_q <= SHUF_SETUP;
+          g_shuf_pair_q  <= wr_data[18];
+          g_shuf_valid_q <= 1'b0;
+          shuf_data_q    <= 32'd0;
+          shuf_data_hi_q <= 32'd0;
+          shuf_dst_q     <= 12'd0;
+          g_dir_q        <= 1'b0;
+          g_bcast_q      <= 1'b0;
+          g_burst_q      <= 1'b0;
+          g_step_q       <= 1'b0;
+          g_dpair_q      <= 1'b0;
+        end else if (wr_data[1] && !wr_data[13]) begin
           g_state    <= G_SCAT;
           g_rstate   <= SC_R_SET;
           g_wstate   <= SC_W_IDLE;
@@ -1987,6 +2044,47 @@ module cgra_top_tiled (
           g_state  <= G_IDLE;
           g_done_q <= 1'b1;
         end
+      end else if (g_state == G_SHUF) begin
+        /* SPAD shuffle（addr_mode=2）：SETUP 给出首个读地址；RUN 每拍锁存
+         * 当前元素并写上一拍元素；DRAIN 写最后一个元素后 done。
+         * 读口在 RUN 拍用当前元素地址（上一拍已给出），写口用 shuf_dst_q
+         * 延迟一拍的目的字，避免读写同一拍混叠。 */
+        case (g_shuf_phase_q)
+          SHUF_SETUP: begin
+            g_shuf_phase_q <= SHUF_RUN;
+            g_shuf_valid_q <= 1'b0;
+          end
+          SHUF_RUN: begin
+            if (g_shuf_pair_q) begin
+              shuf_data_q    <= dma_rd_b0_sel;   // bank0 = 实部
+              shuf_data_hi_q <= dma_rd_b1_sel;   // bank1 = 虚部
+            end else begin
+              shuf_data_q    <= dma_rd_data;     // 单字：bank 由 src_word[6] 选
+              shuf_data_hi_q <= 32'd0;
+            end
+            shuf_dst_q     <= g_dword[11:0];
+            g_shuf_valid_q <= 1'b1;
+            if (g_last) begin
+              g_shuf_phase_q <= SHUF_DRAIN;
+            end else begin
+              g_lane_q <= g_lane_n;
+              g_lane_n <= g_lane[g_li_next2];
+              if (g_li_end) begin
+                g_li_q <= g_lbase_q;
+                g_ti_q <= g_ti_q + 5'd1;
+              end else begin
+                g_li_q <= g_li_q + 6'd1;
+              end
+            end
+          end
+          SHUF_DRAIN: begin
+            g_state        <= G_IDLE;
+            g_done_q       <= 1'b1;
+            g_shuf_valid_q <= 1'b0;
+            g_shuf_phase_q <= SHUF_SETUP;
+          end
+          default: g_shuf_phase_q <= SHUF_SETUP;
+        endcase
       end
 
       /* 预挂命令接续：当前 run 完成当拍（或状态机已在 IDLE 时）自动
@@ -2374,9 +2472,11 @@ module cgra_top_tiled (
                                          (spad_waddr[5:0] == host_word);
 
         assign bank0_we = (spad_we && (pe_wbank == 1'b0)) ||
-                          (host_sel_tile && (g_dpair_we || (host_bank == 1'b0)));
+                          (host_sel_tile && (g_dpair_we || g_shuf_pair_we ||
+                                             (host_bank == 1'b0)));
         assign bank1_we = (spad_we && (pe_wbank == 1'b1)) ||
-                          (host_sel_tile && (g_dpair_we || (host_bank == 1'b1)));
+                          (host_sel_tile && (g_dpair_we || g_shuf_pair_we ||
+                                             (host_bank == 1'b1)));
 
         // Write address/data mux: PE ST has priority, host fills otherwise.
         // dpair：低字写 bank0、高字写 bank1，同 tile 同 word。
@@ -2387,7 +2487,8 @@ module cgra_top_tiled (
         assign b0_wdata = (spad_we && (pe_wbank == 1'b0)) ? spad_wdata
                          : (g_dpair_we ? m_axi_rdata[31:0] : host_wdata);
         assign b1_wdata = (spad_we && (pe_wbank == 1'b1)) ? spad_wdata
-                         : (g_dpair_we ? m_axi_rdata[63:32] : host_wdata);
+                         : (g_dpair_we ? m_axi_rdata[63:32]
+                            : (g_shuf_pair_we ? shuf_data_hi_q : host_wdata));
 
         logic [31:0] host_rd_b0, host_rd_b1;
         logic [31:0] dma_rd_b0, dma_rd_b1;
@@ -2430,6 +2531,8 @@ module cgra_top_tiled (
         assign spad_rdata = spad_bank_q ? bank1_rdata : bank0_rdata;
         assign tile_host_rd[ti][tj] = host_spad_bank ? host_rd_b1 : host_rd_b0;
         assign tile_dma_rd[ti*N+tj] = dma_rd_sel[6] ? dma_rd_b1 : dma_rd_b0;
+        assign tile_dma_rd_b0[ti*N+tj] = dma_rd_b0;
+        assign tile_dma_rd_b1[ti*N+tj] = dma_rd_b1;
 
         cgra_pe_p3 u_pe (
             .clk        (tile_clk),

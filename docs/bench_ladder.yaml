@@ -146,6 +146,10 @@
           "runtime_budget_s": 60
         },
         {
+          "name": "run-fft-shuffle",
+          "runtime_budget_s": 60
+        },
+        {
           "name": "run-fft-cosim"
         },
         {

@@ -1439,6 +1439,20 @@ run-fft-desc:
 	python3 $(ROOT)/tools/checks/check_fft_desc.py \
 	    $(ROOT)/$(WCC_TILED_OBJ)/wl_fft_desc_dump.txt
 
+# ---- AGU SPAD shuffle 单元测试（P2.R1d-1）----
+.PHONY: run-fft-shuffle
+run-fft-shuffle:
+	env -u LD_LIBRARY_PATH $(MAKE) all CGRA_TILED=1 OBJ=$(WCC_TILED_OBJ)
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 wl_fft_shuffle_bm
+	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	    --load $(WCC_TILED_BUILD)/wl_fft_shuffle_bm.bin@0x80000000 \
+	    --results 0x81E00000 --nwords 12 \
+	    --max-cycles 200000 \
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wl_fft_shuffle_dump.txt
+	python3 $(ROOT)/tools/checks/check_fft_shuffle.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wl_fft_shuffle_dump.txt
+
 # ---- 整链分段 profile（tiled）：init / run_to_end / pack + wl_phy 12 段 ----
 # 独立 BUILD 目录（WL_PROFILE=1 会改所有 core 目标文件），不污染正式 smoke。
 WCC_TILED_PROF_BUILD := $(ROOT)/build/sw_cgra_tiled_prof

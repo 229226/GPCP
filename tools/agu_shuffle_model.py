@@ -39,7 +39,7 @@ DEFAULTS = {
     "sched_cycles": 20,
     # shuffle
     "transpose_elements": 64,   # 8×8 复点
-    "shuffle_fill_drain": 3,    # 2 拍填充 + 1 拍排空
+    "shuffle_fill_drain": 2,    # 2 拍填充/排空（实测 8×8 = 66 拍）
     "shuffle_setup": 0,         # 描述符内部配置，已计入 sched
     # 工作点
     "symbols": 29,

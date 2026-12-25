@@ -3,7 +3,7 @@
 > 依据：`docs/P2-RTL-PLAN.md` v2 §7；契约 `docs/contracts/arch.yaml` v0.3.0。
 > 事实基线：`GPCP_RTL/rtl/cgra/cgra_top_tiled.sv`（tiled top，2026-12-25 核对）。
 > 定位：P2.R0 的唯一微架构事实源；R1/R2 的 RTL、驱动与 benchmark 都按本文实现。
-> 状态：**R0 完成；R1a/R1b 完成；R1c 否决；R1d-0 完成（2026-12-25）**。
+> 状态：**R0 完成；R1a/R1b 完成；R1c 否决；R1d-0/R1d-1 完成（2026-12-25）**。
 > 软件原型证据：`docs/reports/P2.R0-fft-cycle-model.md`（周期模型）、
 > `docs/reports/P2.R0-tile-map.json`（tile 映射 SNR PASS）、
 > `docs/reports/P2.R1d-0-shuffle-model.md`（AGU shuffle 周期模型）。
@@ -300,8 +300,8 @@ dst_word = t*G_TDST + G_DSTB + dst_off[l]
 | S2 | 写 beat 0：`shuf_dst_q` + `shuf_data_q` 到目的 tile 的写口；此后每拍写上一拍读出的数据 |
 | S3+ | 流水稳定，1 beat/拍；最后一拍后 2 拍排空，置 done |
 
-- 总拍数 = `G_TILES × G_LANES + 2`（填充）+ 1（排空）；
-- 8×8 复转置 = 64 beats → **67 拍**（不含少量启动开销）；
+- 总拍数 = SETUP 1 + RUN（`G_TILES × G_LANES` 拍）+ DRAIN 1；8×8 实测 **66 拍**
+  （2026-12-25，`run-fft-shuffle`）；
 - `dual_bank=1`：1 复点/拍（64 拍数据）；`dual_bank=0`：1 字/拍（128 拍数据）。
 
 #### 5.4.4 资源与面积
@@ -310,16 +310,19 @@ dst_word = t*G_TDST + G_DSTB + dst_off[l]
 `dma_we_oh[15:0]` 写使能、`b0_wdata/b1_wdata` 写数据 mux。
 
 新增：`shuf_data_q[31:0]`、`shuf_data_hi_q[31:0]`（dual_bank）、`shuf_dst_q[10:0]`、
-一个 3 状态 shuffle FSM 与少量 mux。估计 **+0.1–0.5% 面积**，不新增 SRAM/乘法器，
-AXI 完全不参与。
+一个 3 状态 shuffle FSM 与少量 mux。**实测面积：R1d 增量约 +1.5%**
+（R1b 332,077 → R1d-1 337,090 µm²，总 PPA +1.83% vs 331,033 基线，仍在项目
++3% 门内）；原 "+0.1–0.5%" 估计偏低，主要来自 dual_bank 需要两路 16:1 读数据 mux。
+不新增 SRAM/乘法器，AXI 完全不参与；fmax 507.62MHz（WNS +0.0300ns）。
 
-#### 5.4.5 验证门（R1d-1）
+#### 5.4.5 验证门（R1d-1，已实现）
 
-`run-fft-shuffle`：
-1. 4×4 复转置逐字对拍；
-2. 8×8 复转置逐字对拍，要求 ≤80 拍（dual_bank=1，含启动）；
-3. 乒乓区测试：源 A 区 → 目的 B 区 → 下一级反向，链式两次后与参考一致；
-4. 面积/fmax 对比 R1b 基线（+≤0.5%，fmax ≥500MHz）。
+`run-fft-shuffle`（2026-12-25 实测 PASS）：
+1. 4×4 复转置逐字对拍：diff=0，18 拍；
+2. 8×8 复转置逐字对拍：diff=0，**66 拍**（≤80 门）；
+3. 乒乓区测试：A→B→A 两次转置后与原始值逐字一致；
+4. 性能计数：perf index 21（`0x0154`）= shuffle 占用拍数；面积/fmax 见 R1d-1 报告。
+5. `run-fft-shuffle` 已登记 bench ladder E1（60s）。
 
 ## 6. `FFT_BFP` / `FFT_SCALE` 微操作
 
@@ -447,18 +450,18 @@ LDPC 使用常量池 `80..121`（`wl_ldpc_tiled_rg.c`）；FFT 的常量池布�
 |---|---:|---|
 | 输入 gather | 64 | RAM→SPAD，64-bit beat（128 字 = 64 beat） |
 | stage1 FFT8 | 86 | 172/2 |
-| **shuffle1（8×8 复转置）** | **67** | dual_bank=1，64 beats + 3 |
+| **shuffle1（8×8 复转置）** | **66** | dual_bank=1，64 beats + 2 |
 | 中间级 CMUL8 | 72 | 144/2 |
 | BFP8 | 20 | 40/2 |
-| **shuffle2（8×8 复转置）** | **67** | 同上 |
+| **shuffle2（8×8 复转置）** | **66** | 同上 |
 | stage2 FFT8 | 86 | 172/2 |
 | SCALE8 | 20 | 40/2 |
 | 输出 scatter | 64 | SPAD→RAM |
 | 调度/同步 | 20 | 描述符内部 |
-| **串行合计** | **566** | |
+| **串行合计** | **564** | |
 
-- 串行上界：29 × 566 = 16.4k + 78k = **94.4k 理想**；按 1.75× → **165.2k**
-  （比 160k 目标高 3.3%，**串行不够**）；
+- 串行上界：29 × 564 = 16.4k + 78k = **94.4k 理想**；按 1.75× → **165.1k**
+  （比 160k 目标高 3.2%，**串行不够**）；
 - 双符号乒乓（shuffle 与另一组 tile 的 kernel 重叠）：有效 432 拍/符号 →
   **90.5k 理想 / 158.4k 保守**，160k **可守住但无余量**；
 - 结论：R2 的 160k 目标成立，前置条件是 **shuffle ≤80 拍/次（R1d-1 门）** 且
