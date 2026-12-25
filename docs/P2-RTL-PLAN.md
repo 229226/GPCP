@@ -207,7 +207,13 @@
 4. 在 `docs/contracts/arch.yaml` 增补 instruction/AGU 字段，版本从 0.1.0 → 0.2.0；
    同步 `bench_ladder.yaml` 增加 `run-fft64` / `run-wlbench-fft`。
 
-## 8. 决策点（v2 更新）
+## 8. 决策点（v2 更新 + R1c 实测 2026-12-25 10:20）
+
+> **R1c 实测结论（先行）**：cmul16x8 + AGU 直通的中间级下沉整链 **+11,400 拍**
+> （f[2] +6,750）→ 否决；`≤250k` 的 R1 性能目标不成立。R2 的"8 tile/符号全流水"
+> 仍需跨 tile AGU 重排，预计同样受限；唯一可能的突破是 **R2-alt 专用 FFT 引擎**
+> （AGU+W 生成器+蝶形+BFP/SCALE 一体，面积 +10–20%）。详见 `docs/reports/P2.R1c-CMUL8.md`。
+
 
 - **P2.R0 结束**：若软件原型证明 `[2]+[9]` 可 ≤250k，且 W64 账本与 IMEM 行数满足，
   则进 R1；否则转 P3；

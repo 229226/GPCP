@@ -727,3 +727,21 @@ void wl_tslice_cmul16(int32_t *data)
  * 保持 LDPC 大层链的 hostgen 固定基址布局不变）。
  */
 #include "wl_tslice_map.inc"
+
+/* ============================================================================
+ * R1c：FFT64 中间级复乘（P2-RTL-SPEC §6 / P2.R1a 报告）
+ *   wl_tslice_cmul16x8 —— 每 tile 8 复点 Q15 复乘
+ *   data[0..7]=zr, data[8..15]=zi；data[16..23]=wr, data[24..31]=wi
+ *   输出写回 data[0..15]；算术与 wl_phy.c 的 PH_FXM_EL 逐位一致。
+ * 编译结果（R1a 探测）：129 节点 / 129 拍，输入 32 字 @0，微码 2064 字。
+ * ========================================================================== */
+void wl_tslice_cmul16x8(int32_t *data)
+{
+    int i;
+    for (i = 0; i < 8; i++) {
+        int32_t zr = data[i], zi = data[8 + i];
+        int32_t wr = data[16 + i], wi = data[24 + i];
+        data[i]     = (zr * wr - zi * wi + 16384) >> 15;
+        data[8 + i] = (zr * wi + zi * wr + 16384) >> 15;
+    }
+}

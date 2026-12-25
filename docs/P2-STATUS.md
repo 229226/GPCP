@@ -10,7 +10,7 @@
 | P2.1 | TX 输入整数化（Q12 直存） | ❌ 原型否决 | `docs/P2.0-FFT-GLUE.md` §2.8 | 功能 PASS，但整链 +2.9k（噪声内）；f[0] −3.3k 被段间波动抵消 |
 | P2.2 | 4 符号批量 / 中间级下沉 | ❌ P2.2a/b 均否决 | `docs/P2.0-FFT-GLUE.md` §2.6/§2.7 | P2.2a（逐 16 点）+83.7k；P2.2b（cmul16x8 单次搬运）+44.4k；结论：需零拷贝+BFP 下沉的架构级改造，不在本轮 |
 | **P2.R0** | RTL 微架构定义 + 软件原型（含 **W64 常量账本 + 数据顺序图 + SPAD 容量核算**） | ✅ 完成（2026-12-25） | `docs/P2-RTL-SPEC.md` v1.0、`docs/reports/P2.R0-fft-cycle-model.md`、`docs/reports/P2.R0-tile-map.json`、`docs/contracts/arch.yaml` v0.2.0 | 周期模型 R1 保守 243.6k / R2 158.4k；tile 映射 SNR 62.6–68.8 dB PASS；arch/bench 契约同步 |
-| **P2.R1** | FFT 描述符/定序器 + AGU 多槽/bitrev + **BFP/SCALE 硬件微操作（必做）** | 🟡 R1a/R1b 完成，R1c 进行中 | `docs/reports/P2.R1a-KERNELS.md`、`docs/reports/P2.R1b-RTL.md` | R1a：cmul16x8 129 拍可生成；BFP/SCALE 必须 RTL（动态移位/32×32 乘）；R1b：0x0700 描述符 + 0x0800 uop RAM + FSM 骨架 PASS，E0 7/7；目标 `[2]+[9] ≤250k` |
+| **P2.R1** | FFT 描述符/定序器 + AGU 多槽/bitrev + **BFP/SCALE 硬件微操作（必做）** | 🟡 R1a/R1b 完成；**R1c 负结果否决** | `docs/reports/P2.R1a-KERNELS.md`、`P2.R1b-RTL.md`、`P2.R1c-CMUL8.md` | R1a：cmul16x8 129 拍；BFP/SCALE 必须 RTL；R1b：0x0700 骨架 PASS、E0 7/7、PPA +0.32%；**R1c：cmul16x8+AGU 直通整链 +11,400（f[2] +6,750）→ 否决**；`≤250k` 目标不成立 |
 | **P2.R2** | **FFT64 全流水模式（8 tile/符号 × 2 符号，IMEM 常驻微码链）** | ⬜ | — | 冲刺；目标 ≤160k，stretch 120k；原"单 tile"方案已作废 |
 | **P2.R2-alt** | 专用 FFT 引擎（仅 R2 达不到 200k 时评估） | ⬜ | — | 需单独面积预算（+10–20%） |
 | **P2.R3** | 集成 + E0/E1/E2 + 综合/STA | ⬜ | — | PPA 门：R1 ≤+3%，R2 ≤+5%，R2-alt ≤+15% |
@@ -27,6 +27,9 @@
   → 与目标吻合（余量 2.6%/1.0%）。见 `docs/reports/P2.R0-fft-cycle-model.md`。
 - **R1a/R1b（2026-12-25）**：cmul16x8 129 拍；BFP/SCALE 实验确认必须 RTL；0x0700
   描述符骨架 PASS（`run-fft-desc`）；E0 增量复跑 331.3s / 7 门 PASS。
+- **R1c（2026-12-25）**：cmul16x8 + AGU 直通中间级实测整链 **1,113,657（+11,400）**、
+  `f[2]` **114,026（+6,750）** → 否决；三次中间级下沉（P2.2a/b/R1c）均负收益，
+  与 `docs/P2-DECISION.md` 选项 B 一致。
 
 ## 决策备忘（2026-12-25）
 
