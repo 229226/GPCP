@@ -72,6 +72,9 @@ SUITE = {
     ]),
 }
 
+# T6：运行期 shape 的静态特化（审计编译时传入；G0 基线未使用）
+SHAPES = ["h_dotn_q15:n=8"]
+
 BLOCK_MAP = [
     (r"运行期位移量", "ISA-变量移位"),
     (r"llvm\.ctlz|__builtin_clz|\bclz\b", "ISA-CLZ/bitlen"),
@@ -142,6 +145,7 @@ def run_file(rel: str, reuse: bool = False) -> dict:
         "--src", str(src),
         "--spad-addressing", "replicate", "--route",
         "--max-prog-words", "16384",
+    ] + sum((["--shape", x] for x in SHAPES), []) + [
         "--partition", str(part), "--emit-build", str(emit),
     ]
     for fn, rng in OUTLINE:
@@ -254,6 +258,7 @@ def main() -> int:
     md.append("")
     md.append("> 生成：`python3 tools/p2g0_generality_audit.py`；冻结 held-out 48 函数（17 既有 + 31 新增）。")
     md.append("> 编译命令：`cgracc compile-c --auto --arch gpcp_4x4_tiled --spad-addressing replicate --route`，单文件切段预算 20s。")
+    md.append("> 静态 shape：`" + ", ".join(SHAPES) + "`（T6；G0 基线未启用）。")
     md.append("")
     md.append("## 1. 总体结果")
     md.append("")

@@ -18,7 +18,7 @@
 > **主要 blocker 排序：MEMORY-* 10 个 > CONTROL-* 4 个 > ANALYSIS-* 3 个 > ISA-* 7 个**（ISA 只占约 27% 的失败）。
 > 结论：G1 必须先修**存储/ABI 模型**（i16/u8 数组、全局表动态索引、指针索引、运行期 shape），再补 ISA；否则加变量移位/CLZ 也只能解锁少数核。
 > 因基线已 45.8%，G4 出口目标由原 ≥40% 上调为 **≥60%**（P4 仍 ≥70%）。
-> **G1a 原型（T1–T5，2026-12-25）**：i8/i16 GEP、`load i16`、`trunc i32→i8`、hostgen i8* 已落地；`__builtin_assume` 区间识别 + `wl_map_*` 位下标契约完成；复测 **28/48 = 58.3%**（+12.5pp），bitfield 6/15、comm 8/14；证据 `docs/reports/P2.G1a-PROTOTYPE.md` / `P2.G1a-T5.md`。
+> **G1a 原型（T1–T6，2026-12-25）**：i8/i16 GEP、`load i16`、`trunc i32→i8`、hostgen i8* 已落地；`__builtin_assume` 区间识别 + `wl_map_*` 位下标契约；`--shape` 静态特化完成。复测 **29/48 = 60.4%**（+14.6pp），bitfield 6/15、comm 8/14、dsp 7/10；证据 `docs/reports/P2.G1a-PROTOTYPE.md` / `P2.G1a-T5.md` / `P2.G1a-T6.md`。
 
 ## 1. 现有 RTL 资产分类
 

@@ -595,6 +595,70 @@ def _split_func_bound(spec: str) -> tuple[str | None, str]:
     return fn.strip(), rest
 
 
+def _c_functions(src_path: str) -> dict[str, list[str]]:
+    """粗解析 C 源里的函数参数名（只用于 --shape 名字→序号映射）。"""
+    import re
+    from pathlib import Path
+    try:
+        text = Path(src_path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return {}
+    out: dict[str, list[str]] = {}
+    for m in re.finditer(r"\b([A-Za-z_]\w*)\s*\(([^;{}]*)\)\s*\{", text):
+        name, params = m.group(1), m.group(2).strip()
+        if name in ("if", "for", "while", "switch", "return", "sizeof"):
+            continue
+        if not params or params == "void":
+            out[name] = []
+            continue
+        out[name] = [p.strip() for p in params.split(",")]
+    return out
+
+
+def _c_param_index(params: list[str], token: str) -> int | None:
+    """参数 token（名或 %序号）→ 0-based 参数序号。"""
+    import re
+    t = token.strip()
+    if t.startswith("%"):
+        t = t[1:]
+    if t.isdigit():
+        return int(t)
+    for i, p in enumerate(params):
+        m = re.search(r"([A-Za-z_]\w*)\s*(?:\[[^\]]*\])?\s*$", p)
+        if m and m.group(1) == t:
+            return i
+    return None
+
+
+def _parse_shape_specs(specs, src_path: str):
+    """--shape [FUNC:]PARAM=N → {func: {%param: (N,N)}}。"""
+    funcs = _c_functions(src_path)
+    out: dict[str, dict[str, tuple[float, float]]] = {}
+    for spec in specs or []:
+        lhs, _, rhs = spec.partition("=")
+        if not rhs:
+            raise SystemExit("--shape 需要 [FUNC:]PARAM=N 格式：%s" % spec)
+        fn = None
+        tok = lhs.strip()
+        if ":" in tok:
+            fn, _, tok = tok.partition(":")
+            fn = fn.strip()
+        try:
+            val = float(rhs)
+        except ValueError:
+            raise SystemExit("--shape 的 N 必须是数字：%s" % spec)
+        names = [fn] if fn else list(funcs)
+        for f in names:
+            params = funcs.get(f)
+            if params is None:
+                continue
+            idx = _c_param_index(params, tok)
+            if idx is None:
+                continue
+            out.setdefault(f, {})["%" + str(idx)] = (val, val)
+    return out
+
+
 def _failure_note(e: RuntimeError) -> "tuple[str, str]":
     """按异常类型归类内核编译失败（C-CLIC@1）。
 
@@ -649,6 +713,10 @@ def _compile_c_auto(args) -> int:
         if fn_ is not None:
             k_, v_ = _parse_bound(body_)
             func_ranges.setdefault(fn_, {})["%" + k_] = v_
+    # --shape：静态 shape 特化，映射为对应参数的 (N,N) 区间。
+    for fn_, kv_ in _parse_shape_specs(getattr(args, "shape", []) or [],
+                                       args.src).items():
+        func_ranges.setdefault(fn_, {}).update(kv_)
     func_inwords: dict[str, dict[str, int]] = {}
     for spec_ in getattr(args, "outline_inwords", []) or []:
         fn_, body_ = _split_func_bound(spec_)

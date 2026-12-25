@@ -74,6 +74,7 @@
 | C-13 | 覆盖 | P2.G0 held-out 通用集编译成功率 | 48 函数（17 既有 + 31 新增）/ gpcp_4x4_tiled | 22/48 = 45.8 | % | E0 | active | n/a | python3 tools/p2g0_generality_audit.py | docs/reports/P2.G0-GENERALITY-AUDIT.md |
 | C-14 | 覆盖 | P2.G1a 原型 held-out 编译成功率 | 48 函数 / T1–T4 后复测 | 25/48 = 52.1 | % | E0 | active | n/a | python3 tools/p2g0_generality_audit.py --label P2.G1a-PROTOTYPE | docs/reports/P2.G1a-PROTOTYPE.md |
 | C-15 | 覆盖 | P2.G1a T5 held-out 编译成功率 | 48 函数 / T1–T5 后复测 | 28/48 = 58.3 | % | E0 | active | n/a | python3 tools/p2g0_generality_audit.py --label P2.G1a-T5 | docs/reports/P2.G1a-T5.md |
+| C-16 | 覆盖 | P2.G1a T6 held-out 编译成功率 | 48 函数 / T1–T6 后复测（含 `h_dotn_q15:n=8`） | 29/48 = 60.4 | % | E0 | active | n/a | python3 tools/p2g0_generality_audit.py --label P2.G1a-T6 | docs/reports/P2.G1a-T6.md |
 
 ## 4. PPA
 

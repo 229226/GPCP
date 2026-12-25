@@ -475,6 +475,10 @@ def build_parser() -> argparse.ArgumentParser:
                         "由 imm[14]+loop_idx 让硬件平移地址（默认关）")
     s.add_argument("--emit", default="", help="输出可装 IMEM 的 C 头文件")
     s.add_argument("--cases", default="")
+    s.add_argument("--shape", action="append", default=[],
+                   metavar="[FUNC:]PARAM=N",
+                   help="静态 shape 特化（可重复，如 h_dotn_q15:n=16 或 %%3=16）："
+                        "把运行期循环上界固定为 N 并生成对应 kernel")
     s.add_argument("--limit", type=int, default=200)
     s.add_argument("-o", "--out", default="")
     s.set_defaults(func=cmd_compile_c)

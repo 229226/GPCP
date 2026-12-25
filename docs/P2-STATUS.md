@@ -21,7 +21,7 @@
 | **P2.R3** | 集成 + E0/E1/E2 + 综合/STA | 🟡 证据随 R2.2 具备 | `docs/reports/P2.R2.2-PIPELINE.md` | E0 7/7、PPA/STA 已完成；报告可归档，不再单独跑 R2.3 |
 | **P2.R4** | E3 + W1/W2 主表 + 收口 | ⏸ 暂停 | — | 转 P2.G 通用性专项；专用配置不入主表 |
 | **P2.G0** | 通用性审计（held-out 48 函数 + blocker 分类） | ✅ **完成（2026-12-25）** | `docs/reports/P2.G0-GENERALITY-AUDIT.md` / `.csv` / `.json` | **22/48 = 45.8%**；existing 4/17 (24%)，new 18/31 (58%)；主要 blocker：MEMORY-* 10 > CONTROL-* 4 > ANALYSIS-* 3 > ISA-* 7 |
-| **P2.G1** | 通用能力定义（存储/ABI 优先 + ISA v2） | 🟡 **进行中：G1a T1–T5 完成，58.3%** | `docs/P2.G1a-MEMORY-ABI.md`、`docs/reports/P2.G1a-PROTOTYPE.md`、`docs/reports/P2.G1a-T5.md` | T1–T5 已落地（i8/i16 GEP、load i16、trunc i8、hostgen i8*、`__builtin_assume` + `wl_map_*` 契约）；28/48，comm 8/14；待 T6–T7 |
+| **P2.G1** | 通用能力定义（存储/ABI 优先 + ISA v2） | 🟡 **进行中：G1a T1–T6 完成，60.4%** | `docs/P2.G1a-MEMORY-ABI.md`、`docs/reports/P2.G1a-PROTOTYPE.md`、`P2.G1a-T5.md`、`P2.G1a-T6.md` | T1–T6 已落地（i8/i16 GEP、load i16、trunc i8、hostgen i8*、`__builtin_assume` + map 契约、`--shape`）；29/48，dsp 7/10；达到 G4 ≥60% 门；待 T7 全量回归 |
 | **P2.G2** | RTL + cgracc 实现与回归 | ⬜ 待启动 | 同上 | 2–3 周；每 op E0 |
 | **P2.G3** | 通用核迁移（BFP 纯 kernel / LDPC 或 FIR 交叉验证） | ⬜ 待启动 | 同上 | 1–2 周；目标 ≤1.15× G_BFP |
 | **P2.G4** | 通用性验收（held-out ≥60%） | ⬜ 待启动 | 同上 | 1 周；G0 基线 45.8% |
