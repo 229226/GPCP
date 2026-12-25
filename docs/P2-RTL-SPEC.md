@@ -1,17 +1,22 @@
-# P2-RTL 微架构规格书：FFT 描述符 / AGU 扩展 / BFP / SCALE（v1.0）
+# P2-RTL 微架构规格书：FFT 描述符 / AGU 扩展 / BFP / SCALE（v1.1）
 
-> 依据：`docs/P2-RTL-PLAN.md` v2 §7；契约 `docs/contracts/arch.yaml` v0.2.0。
+> 依据：`docs/P2-RTL-PLAN.md` v2 §7；契约 `docs/contracts/arch.yaml` v0.3.0。
 > 事实基线：`GPCP_RTL/rtl/cgra/cgra_top_tiled.sv`（tiled top，2026-12-25 核对）。
 > 定位：P2.R0 的唯一微架构事实源；R1/R2 的 RTL、驱动与 benchmark 都按本文实现。
-> 状态：**R0 完成（2026-12-25）**；进入 R1 实现。软件原型证据：
-> `docs/reports/P2.R0-fft-cycle-model.md`（周期模型）、`docs/reports/P2.R0-tile-map.json`（tile 映射 SNR PASS）。
+> 状态：**R0 完成；R1a/R1b 完成；R1c 否决；R1d-0 完成（2026-12-25）**。
+> 软件原型证据：`docs/reports/P2.R0-fft-cycle-model.md`（周期模型）、
+> `docs/reports/P2.R0-tile-map.json`（tile 映射 SNR PASS）、
+> `docs/reports/P2.R1d-0-shuffle-model.md`（AGU shuffle 周期模型）。
+>
+> **v1.1（R1d-0）**：`addr_mode=2` 由"保留"改为 **SPAD shuffle（tile→tile）**；
+> 新增 §5.4 与 §8.3。这是纯 CGRA 路线的关键补充：跨 tile 重排不再经 RAM。
 
 ## 1. 范围与不变量
 
 本文定义四件事：
 
 1. **FFT 描述符寄存器组（0x0700）**：一条描述符启动整段 64 点 FFT 流水（多符号、双符号乒乓）。
-2. **AGU 扩展**：`addr_mode`（线性/stride-8 转置）、多 lane 槽、自动重载。
+2. **AGU 扩展**：`addr_mode`（线性 / stride-8 转置 / **SPAD shuffle**）、多 lane 槽、自动重载。
 3. **`FFT_BFP` / `FFT_SCALE` tile 微操作**：把主机侧 f[2] 的 BFP 与 f[4] 的输出缩放搬进阵列。
 4. **W64 常量资源账本**：每个 tile 的常量池精确到字。
 
@@ -116,9 +121,10 @@ FFT 描述符**不复用** 64B 复合描述符（它是"一次搬运+一次阵�
 |---|---|---|
 | 0 | 现行线性：`dst = t*G_TDST + G_DSTB + dst_off[l]` | LDPC / 普通搬运（不变） |
 | 1 | stride-8 转置：`src = base + (l&7) + 8*((l>>3) & 7)` 的等价形式；`dst` 按 tile 内 16 字布局 | FFT 输入转置 / 输出逆转置 |
-| 2 | 保留（未来非 2 幂/混合基） | 不实现 |
+| 2 | **SPAD shuffle（tile→tile，R1d-0）**：`src_word = G_SRC[10:0] + src_off[l] + t*G_TSTEP`；`dst_word = t*G_TDST + G_DSTB + dst_off[l]`；源/目的都是 SPAD 字地址，不经 AXI | FFT 级间跨 tile 转置（8×8 复矩阵） |
 
-`addr_mode` 放 `G_CTRL[16:15]`（现 bit15 未用；bit14=`step`）。
+`addr_mode` 放 `G_CTRL[16:15]`（现 bit15 未用；bit14=`step`）。`addr_mode=2` 的完整
+语义、时序与资源见 §5.4。
 
 ## 4. FFT 描述符寄存器组（0x0700）
 
@@ -225,8 +231,95 @@ TSTEP/MOD，新增：
 | **FFT 描述符** | **0x0700..0x071F** | 8 个 32-bit 控制寄存器（见 §4.1） |
 | **FFT uop RAM** | **0x0800..0x087F** | 16 × 32-bit（见 §4.2） |
 
-> 本节是地址空间的最终规划；`arch.yaml` v0.2.0 的 `fft_descriptor.base=0x0700` 与
+> 本节是地址空间的最终规划；`arch.yaml` v0.3.0 的 `fft_descriptor.base=0x0700` 与
 > `agu.lane_entries=32` 以此为准（R1a 修订）。
+
+### 5.4 SPAD shuffle 模式（`addr_mode=2`，R1d-0）
+
+**动机**：现行 AGU 的 gather 源、scatter 目的都是 RAM 字节地址，tile→tile 必须
+`scatter→RAM→gather` 两趟。R1d 增加第三个方向：**读 SPAD、写 SPAD**，数据不出 tile 阵列。
+
+#### 5.4.1 寄存器语义（不新增 MMIO 地址）
+
+| 寄存器 | shuffle 下的语义 |
+|---|---|
+| `G_CTRL[0]` | start（同现有） |
+| `G_CTRL[1]` | dir：shuffle 下忽略，软件写 0 |
+| `G_CTRL[14]` | step：shuffle 下必须为 0 |
+| `G_CTRL[12]/[13]` | bcast/burst：shuffle 下必须为 0（无 AXI） |
+| `G_CTRL[16:15]` | **addr_mode=2** |
+| `G_CTRL[18]` | **dual_bank**：1=同 word 读/写 bank0+bank1（一个复点/拍）；0=单字/拍 |
+| `G_SRC[10:0]` | **SPAD 字地址基址** `{tile[3:0], bank, word[5:0]}`（不是字节地址） |
+| `G_TILES` / `G_LANES` | 目的 tile 数 / 源 tile 数（1..16 / 1..32） |
+| `G_TSTEP` | 源 tile 在**扁平 SPAD 字地址**中的步进（每 tile = 128 字） |
+| `G_TDST` / `G_DSTB` | 目的 tile 步进 / 目的基址（扁平 SPAD 字地址） |
+| `G_MOD` | 必须为 0（shuffle 不做取模） |
+| `lane.src_off[l]` | 源字偏移（相对 `G_SRC`） |
+| `lane.dst_off[l]` | 目的字偏移（相对 `t*G_TDST + G_DSTB`） |
+
+地址公式（逐字）：
+
+```
+src_word = G_SRC[10:0] + src_off[l] + t*G_TSTEP
+dst_word = t*G_TDST + G_DSTB + dst_off[l]
+```
+
+`src_word` / `dst_word` 都是 11 位扁平 SPAD 字地址：`[10:7]=tile`、`[6]=bank`、`[5:0]=word`。
+
+#### 5.4.2 8×8 复转置的推荐配置
+
+| 参数 | 值 | 说明 |
+|---|---:|---|
+| `G_SRC` | 0（或 ping-pong A 区基址） | 源区 |
+| `G_TSTEP` | 1 | 源 tile 步进 = 1 字（lane 内已带 `l*128`） |
+| `G_TDST` / `G_DSTB` | 128 / 0（或 ping-pong B 区基址） | 目的 tile 步进 |
+| `G_MOD` | 0 | — |
+| `G_TILES` / `G_LANES` | 8 / 8 | 8 目的 tile × 8 源 tile |
+| `lane[l].src_off` | `l*128` | 源 tile l 的基址 |
+| `lane[l].dst_off` | `l` | 目的字 = l |
+
+循环 `t`（目的 tile）0..7、`l`（源 tile）0..7：
+
+```
+读：tile l, word t  →  写：tile t, word l
+```
+
+即 8×8 复矩阵转置。**不要求 bit-reversal**（8 点内核内部已处理）。
+
+> **禁止原地转置**：该映射是置换，若源/目的区重叠（例如都从 word 0 开始），
+> 后面的读会被前面的写覆盖。软件必须使用**乒乓区**：A 区 word 0..15、B 区
+> word 16..31（双 bank 布局时各 0..7 / 8..15），下一级反向。SPAD 每 tile
+> 64 字数据区足够容纳两页 16 字。
+
+#### 5.4.3 时序
+
+| 拍 | 动作 |
+|---|---|
+| S0 | start；组合给出 `src_word(0)` 到 SPAD `raddr3` |
+| S1 | SPAD 寄存读数据有效；锁存 `shuf_data_q`（dual_bank 时锁存 b0/b1）；给出 `src_word(1)` |
+| S2 | 写 beat 0：`shuf_dst_q` + `shuf_data_q` 到目的 tile 的写口；此后每拍写上一拍读出的数据 |
+| S3+ | 流水稳定，1 beat/拍；最后一拍后 2 拍排空，置 done |
+
+- 总拍数 = `G_TILES × G_LANES + 2`（填充）+ 1（排空）；
+- 8×8 复转置 = 64 beats → **67 拍**（不含少量启动开销）；
+- `dual_bank=1`：1 复点/拍（64 拍数据）；`dual_bank=0`：1 字/拍（128 拍数据）。
+
+#### 5.4.4 资源与面积
+
+复用现有：每 tile `raddr3/rdata3` 专用读口、`tile_dma_rd[0:15]` 16:1 mux、
+`dma_we_oh[15:0]` 写使能、`b0_wdata/b1_wdata` 写数据 mux。
+
+新增：`shuf_data_q[31:0]`、`shuf_data_hi_q[31:0]`（dual_bank）、`shuf_dst_q[10:0]`、
+一个 3 状态 shuffle FSM 与少量 mux。估计 **+0.1–0.5% 面积**，不新增 SRAM/乘法器，
+AXI 完全不参与。
+
+#### 5.4.5 验证门（R1d-1）
+
+`run-fft-shuffle`：
+1. 4×4 复转置逐字对拍；
+2. 8×8 复转置逐字对拍，要求 ≤80 拍（dual_bank=1，含启动）；
+3. 乒乓区测试：源 A 区 → 目的 B 区 → 下一级反向，链式两次后与参考一致；
+4. 面积/fmax 对比 R1b 基线（+≤0.5%，fmax ≥500MHz）。
 
 ## 6. `FFT_BFP` / `FFT_SCALE` 微操作
 
@@ -317,7 +410,7 @@ LDPC 使用常量池 `80..121`（`wl_ldpc_tiled_rg.c`）；FFT 的常量池布�
 
 ## 8. 周期预算
 
-### 8.1 分项（每符号，双符号并行时折半）
+### 8.1 分项（R0 模型；**未计两处内部跨 tile 转置**，R1d-0 修正见 §8.3）
 
 | 阶段 | 理想拍/符号 | 说明 |
 |---|---:|---|
@@ -343,6 +436,34 @@ LDPC 使用常量池 `80..121`（`wl_ldpc_tiled_rg.c`）；FFT 的常量池布�
 > 结论：模型保守值 **R1 243.6k / R2 158.4k**，与 250k/160k 目标吻合（余量 2.6%/1.0%）；
 > 理想值 152k/91k 说明实现顺利时可以更好，但**目标没有再收紧的空间**。R0 决策点是
 > 确认这些分项能否在 R1/R2 实现，而不是目标是否激进。
+>
+> **⚠ R1d-0 修正**：上表没有计入 stage1→mid 与 mid→stage2 两处**跨 tile 转置**——
+> 这正是 R1c 负结果的根因。加入 AGU shuffle 后见 §8.3；R2 的 160k 目标需要
+> dual_bank 布局 + 双符号乒乓才能守住。
+
+### 8.3 R1d-0 修正：含两处 shuffle 的 R2 预算
+
+| 阶段 | 理想拍/符号 | 说明 |
+|---|---:|---|
+| 输入 gather | 64 | RAM→SPAD，64-bit beat（128 字 = 64 beat） |
+| stage1 FFT8 | 86 | 172/2 |
+| **shuffle1（8×8 复转置）** | **67** | dual_bank=1，64 beats + 3 |
+| 中间级 CMUL8 | 72 | 144/2 |
+| BFP8 | 20 | 40/2 |
+| **shuffle2（8×8 复转置）** | **67** | 同上 |
+| stage2 FFT8 | 86 | 172/2 |
+| SCALE8 | 20 | 40/2 |
+| 输出 scatter | 64 | SPAD→RAM |
+| 调度/同步 | 20 | 描述符内部 |
+| **串行合计** | **566** | |
+
+- 串行上界：29 × 566 = 16.4k + 78k = **94.4k 理想**；按 1.75× → **165.2k**
+  （比 160k 目标高 3.3%，**串行不够**）；
+- 双符号乒乓（shuffle 与另一组 tile 的 kernel 重叠）：有效 432 拍/符号 →
+  **90.5k 理想 / 158.4k 保守**，160k **可守住但无余量**；
+- 结论：R2 的 160k 目标成立，前置条件是 **shuffle ≤80 拍/次（R1d-1 门）** 且
+  **双符号乒乓调度可实现**；若 R1d-1 实测 >100 拍/次，160k 需重估。
+- 模型工具：`tools/agu_shuffle_model.py`，报告 `docs/reports/P2.R1d-0-shuffle-model.md`。
 
 ## 9. 兼容性与回退
 

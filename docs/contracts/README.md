@@ -1,4 +1,4 @@
-# 契约目录（Contracts v0.2.0）
+# 契约目录（Contracts v0.3.0）
 
 四份契约是 P0 的"地基"，所有 RTL / 编译器 / benchmark 改动都必须先对齐这里：
 
@@ -13,6 +13,6 @@
 python3 tools/check_contracts.py
 ```
 
-当前状态：**v0.2.0（2026-12-25，P2.R0）**。`arch.yaml` 新增 `agu.lane_entries=64`（FFT 4 槽 × 16 lane）与 `fft_descriptor`（0x0700、32×32-bit uop）；`abi/bench/compiler` 同步版本号，接口约定不变。`arch.yaml` 仍登记 `target_tiled.yaml isa.op_bits` 与 `model.yaml max_run_cycles` 两条已知配置不一致项。
+当前状态：**v0.3.0（2026-12-25，P2.R1d-0）**。`arch.yaml` 的 `agu.addr_modes["2"]` 从"保留"改为 **SPAD shuffle（tile→tile，无 AXI）**，`agu.shuffle` 定义 8×8 复转置 67 拍（dual_bank=1 时 1 复点/拍）；lane 表保持 32 项，FFT 描述符 0x0700 / 16×32-bit uop 不变。`abi/bench/compiler` 同步版本号，接口约定不变。`arch.yaml` 仍登记 `target_tiled.yaml isa.op_bits` 与 `model.yaml max_run_cycles` 两条已知配置不一致项。
 
 > 契约不是"写完就结束"：任何字段/布局变更必须 bump 版本并重跑校验、相关 E0/E1 门禁与覆盖账本。

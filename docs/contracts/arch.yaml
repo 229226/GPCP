@@ -1,7 +1,7 @@
 {
   "_format": "JSON syntax (valid YAML 1.2). Human-readable summary: docs/contracts/README.md",
   "schema": "gpcp.contract.arch/1",
-  "contract_version": "0.2.0",
+  "contract_version": "0.3.0",
   "generated_at": "2026-12-25",
   "target": "gpcp_4x4_tiled",
   "status": "mainline",
@@ -34,6 +34,7 @@
     "read_timing": "registered",
     "write_timing": "next_cycle",
     "cross_tile_access": false,
+    "cross_tile_shuffle": "AGU addr_mode=2: SPAD word -> SPAD word, no AXI, 1 word/cycle (dual_bank=1: 1 complex/cycle)",
     "host_window_base": "0xA000",
     "address_rule": "addr = base + 128 * tile; addr[10:7] must equal the executing PE's tile"
   },
@@ -96,11 +97,19 @@
     "lane_base": "0x0420",
     "lane_entries": 32,
     "lane_entry_bytes": 8,
-    "note": "v0.2.0: lane 表保持 32 项（R1a 实验确认 FFT 4 阶段可复用 0..7/8..23/0..15/16..23 四个子集，不扩表）；0x0400 既有语义不变（LDPC 路径）",
+    "note": "v0.3.0: lane 表保持 32 项；addr_mode=2 为 SPAD shuffle（tile→tile，R1d-0），不新增 MMIO 地址。0x0400 既有语义不变（LDPC 路径）",
     "addr_modes": {
       "0": "linear (existing): dst = t*G_TDST + G_DSTB + dst_off[l]",
       "1": "stride8 transpose (FFT): tile = i & 7, word = i >> 3",
-      "2": "reserved (no implementation)"
+      "2": "spad shuffle (R1d): src_word = G_SRC[10:0] + src_off[l] + t*G_TSTEP; dst_word = t*G_TDST + G_DSTB + dst_off[l]; both are flat SPAD words {tile[3:0],bank,word[5:0]}; no AXI"
+    },
+    "shuffle": {
+      "addr_mode": 2,
+      "beat": "1 word/cycle; dual_bank=1 -> 1 complex/cycle (bank0=real, bank1=imag at same word)",
+      "fill_drain_cycles": 3,
+      "transpose_8x8_complex_cycles": 67,
+      "constraints": "G_MOD=0, burst=0, bcast=0, step=0; src/dst regions must be disjoint (ping-pong A/B)",
+      "new_registers": "none"
     },
     "ctrl_bits": {
       "start": 0,

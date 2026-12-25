@@ -25,7 +25,7 @@ ARCH = CONTRACTS / "arch.yaml"
 ABI = CONTRACTS / "abi.md"
 BENCH = CONTRACTS / "bench.md"
 COMPILER = CONTRACTS / "compiler.md"
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 
 errors: list[str] = []
 warnings: list[str] = []

@@ -1,6 +1,6 @@
 # 内核 ABI 契约（Kernel ABI Contract）
 
-> **Contract version: 0.2.0**
+> **Contract version: 0.3.0**
 > 目标：`gpcp_4x4_tiled`（api_version = 1）
 > 状态：active。任何字段/布局变更必须 bump 版本并重跑 `python3 tools/check_contracts.py`。
 > v0.2.0：arch 新增 FFT 描述符（0x0700）与 AGU lane 表扩 64 项；本 ABI 的参数/布局/端序约定不变。

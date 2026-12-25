@@ -3,6 +3,7 @@
 > 计划：`docs/development-plan-2027.md` v3.4；专项：`docs/P2-RTL-PLAN.md` **v2**；预研：`docs/P2-FFT-PRECHECK.md`、`docs/P2.0-FFT-GLUE.md`；**外部调研：`docs/CGRA-FFT-SURVEY.md`**。
 > **2026-12-25 08:00 用户决策：继续 FFT 正收益下沉，允许修改 RTL。**
 > **2026-12-25 08:45 调研后修订：R2 改为"FFT64 全流水（8 tile/符号）"（原"单 tile"事实错误）；BFP/SCALE 升级为 R1 必做；R1 目标 250k、R2 目标 160k。**
+> **2026-12-25 10:36 用户确认纯 CGRA 路线；R1d-0 完成：AGU 新增 addr_mode=2 SPAD shuffle，跨 tile 转置不再经 RAM。**
 
 | 编号 | 任务 | 状态 | 证据 | 备注 |
 |---|---|---|---|---|
@@ -11,7 +12,8 @@
 | P2.2 | 4 符号批量 / 中间级下沉 | ❌ P2.2a/b 均否决 | `docs/P2.0-FFT-GLUE.md` §2.6/§2.7 | P2.2a（逐 16 点）+83.7k；P2.2b（cmul16x8 单次搬运）+44.4k；结论：需零拷贝+BFP 下沉的架构级改造，不在本轮 |
 | **P2.R0** | RTL 微架构定义 + 软件原型（含 **W64 常量账本 + 数据顺序图 + SPAD 容量核算**） | ✅ 完成（2026-12-25） | `docs/P2-RTL-SPEC.md` v1.0、`docs/reports/P2.R0-fft-cycle-model.md`、`docs/reports/P2.R0-tile-map.json`、`docs/contracts/arch.yaml` v0.2.0 | 周期模型 R1 保守 243.6k / R2 158.4k；tile 映射 SNR 62.6–68.8 dB PASS；arch/bench 契约同步 |
 | **P2.R1** | FFT 描述符/定序器 + AGU 多槽/bitrev + **BFP/SCALE 硬件微操作（必做）** | 🟡 R1a/R1b 完成；**R1c 负结果否决** | `docs/reports/P2.R1a-KERNELS.md`、`P2.R1b-RTL.md`、`P2.R1c-CMUL8.md` | R1a：cmul16x8 129 拍；BFP/SCALE 必须 RTL；R1b：0x0700 骨架 PASS、E0 7/7、PPA +0.32%；**R1c：cmul16x8+AGU 直通整链 +11,400（f[2] +6,750）→ 否决**；`≤250k` 目标不成立 |
-| **P2.R2** | **FFT64 全流水模式（8 tile/符号 × 2 符号，IMEM 常驻微码链）** | ⬜ | — | 冲刺；目标 ≤160k，stretch 120k；原"单 tile"方案已作废 |
+| **P2.R1d** | **AGU SPAD shuffle（tile→tile，纯 CGRA 跨 tile 重排）** | 🟡 **R1d-0 完成**；R1d-1 待启动 | `docs/reports/P2.R1d-AGU-SHUFFLE.md`、`docs/reports/P2.R1d-0-shuffle-model.md`、`docs/P2-RTL-SPEC.md` v1.1、`docs/contracts/arch.yaml` v0.3.0 | 8×8 复转置 **67 拍**（dual_bank=1）vs 经 RAM ~456 拍；R2 串行 165.2k、双符号乒乓 **158.4k**；R1d-1 门 ≤80 拍 |
+| **P2.R2** | **FFT64 全流水模式（8 tile/符号 × 2 符号，IMEM 常驻微码链）** | ⬜ | — | 冲刺；目标 ≤160k，stretch 120k；前提：R1d-1 shuffle PASS + 双符号乒乓 |
 | **P2.R2-alt** | 专用 FFT 引擎（仅 R2 达不到 200k 时评估） | ⬜ | — | 需单独面积预算（+10–20%） |
 | **P2.R3** | 集成 + E0/E1/E2 + 综合/STA | ⬜ | — | PPA 门：R1 ≤+3%，R2 ≤+5%，R2-alt ≤+15% |
 | **P2.R4** | E3 + W1/W2 主表 + 收口 | ⬜ | — | 同二进制开关 bit2/bit3 |
@@ -30,11 +32,19 @@
 - **R1c（2026-12-25）**：cmul16x8 + AGU 直通中间级实测整链 **1,113,657（+11,400）**、
   `f[2]` **114,026（+6,750）** → 否决；三次中间级下沉（P2.2a/b/R1c）均负收益，
   与 `docs/P2-DECISION.md` 选项 B 一致。
+- **R1d-0（2026-12-25 10:45）**：确认现行 AGU 只做 RAM↔SPAD；新增 `addr_mode=2`
+  **SPAD shuffle**（复用每 tile raddr3 读口 + 16:1 读 mux + dma_we_oh 写口，仅加
+  一级旁路寄存）。8×8 复转置 **67 拍**；R2 含两处转置后串行 165.2k，
+  双符号乒乓重叠后 **158.4k**，160k 可守住但无余量。见 `P2.R1d-0-shuffle-model.md`。
 
 ## 决策备忘（2026-12-25）
 
 - P2.2a/b 均否决；当前架构 FFT 天花板约 347k；
 - **08:45 外部调研后（08:58 依 RTL 复核纠正）**：R1 方向（描述符/定序器）有工业先例；BFP 升级为必做；R2 的"单 tile"假设被推翻（每 tile 128 字 SPAD，数据区 64 字/页，64 点复数占满全部 SPAD 无 W/双缓冲空间），改为 8 tile/符号全流水；**IMEM 每 tile 512 行（9 位 PC），R2 前必须检查微码链行数**。详见 `docs/CGRA-FFT-SURVEY.md` §0/§5。
+- **10:30 用户选择纯 CGRA 路线**：R2-alt 专用引擎降为备选；改走 **R1d AGU shuffle**。
+  RTL 核对确认"跨 tile 必过 RAM"只对现行 AGU 成立——gather 源/scatter 目的都是 AXI
+  地址；但每 tile 已有专用 DMA 读口、16:1 读 mux、写使能，补 `addr_mode=2` 即可
+  tile→tile。**P2 的 160k 目标恢复可行性**，前提是 R1d-1 实测 ≤80 拍/转置。
 
 ## 验收入口（2026-12-25）
 
