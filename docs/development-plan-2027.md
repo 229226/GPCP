@@ -16,7 +16,7 @@
 | **v3.1** | **P0.1 实测推翻 v3 的覆盖率假设（约 6% → 70.3%）；"FFT 是覆盖率决胜点""LDPC 已下沉不再投入"两条判断都需要修正** | **新增双工作点 W1/W2 与双榜（墙钟占比/CPU 基线占比）优先级；P1 改为基线定稿 + LDPC 稳态效率，P2 改为 FFT 族，位域批降为 P3 服务性小批** |
 | **v3.4** | **P2.2a/b 纯软件 FFT 下沉实测负收益（+83.7k/+44.4k）；用户允许修改 RTL；FFT 必须走结构级路径** | **新增 P2-RTL 专项：FFT 描述符/定序器 + AGU 多槽 + BFP/SCALE 微操作（R1）、FFT64 单 tile 模式（R2）；详见 `docs/P2-RTL-PLAN.md`** |
 | **v3.5** | **外部 CGRA-FFT 调研推翻"单 tile 放 64 点 FFT"假设，并确认"IMEM 512 行"风险成立；专用 FFT 的 BFP 是必做项** | **R2 改为 FFT64 全流水（8 tile/符号）；BFP/SCALE 升为 R1 必做；目标 R1 ≤250k、R2 ≤160k；详见 `docs/CGRA-FFT-SURVEY.md` + `docs/P2-RTL-PLAN.md` v2** |
-| **v3.6** | **用户确认纯 CGRA 路线；RTL 复核发现现行 AGU 只缺 SPAD→SPAD 方向，跨 tile 必过 RAM 是实现限制** | **R1d 新增 `addr_mode=2` SPAD shuffle：8×8 复转置 67 拍（vs 经 RAM ~456）；R2 串行 165.2k、双符号乒乓 158.4k；R2-alt 降为备选；详见 `docs/reports/P2.R1d-AGU-SHUFFLE.md`** |
+| **v3.6** | **用户确认纯 CGRA 路线；RTL 复核发现现行 AGU 只缺 SPAD→SPAD 方向，跨 tile 必过 RAM 是实现限制** | **R1d 新增 `addr_mode=2` SPAD shuffle：8×8 复转置 66 拍（vs 经 RAM ~456）；R2 串行 165.1k、双符号乒乓 158.4k；R2-alt 降为备选；详见 `docs/reports/P2.R1d-AGU-SHUFFLE.md` / `P2.R1d-1-RTL.md`** |
 
 ### 0.2 对用户判断的确认
 
