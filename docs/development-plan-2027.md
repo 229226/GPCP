@@ -18,6 +18,7 @@
 | **v3.5** | **外部 CGRA-FFT 调研推翻"单 tile 放 64 点 FFT"假设，并确认"IMEM 512 行"风险成立；专用 FFT 的 BFP 是必做项** | **R2 改为 FFT64 全流水（8 tile/符号）；BFP/SCALE 升为 R1 必做；目标 R1 ≤250k、R2 ≤160k；详见 `docs/CGRA-FFT-SURVEY.md` + `docs/P2-RTL-PLAN.md` v2** |
 | **v3.6** | **用户确认纯 CGRA 路线；RTL 复核发现现行 AGU 只缺 SPAD→SPAD 方向，跨 tile 必过 RAM 是实现限制** | **R1d 新增 `addr_mode=2` SPAD shuffle：8×8 复转置 66 拍（vs 经 RAM ~456）；R2 串行 165.1k、双符号乒乓 158.4k；R2-alt 降为备选；详见 `docs/reports/P2.R1d-AGU-SHUFFLE.md` / `P2.R1d-1-RTL.md`** |
 | **v3.7** | **R2 分解模型修正：64 点 FFT 只需 stage1→mid 一次转置；R2.0 软件全流水 bit-exact PASS** | **数据面 995 拍/2 符号；R2 串行预算 159.7k、双符号 156.4k；R2.1 用 0x0540 阶段表+shuffle uop 硬件串链；详见 `docs/P2-R2-PLAN.md` / `docs/reports/P2.R2.0-PIPELINE.md`** |
+| **v3.8** | **R2.2 实测：BFP 硬件 + 主机胶水压缩落地，`[2]+[9]` 151,126 拍 ≤160k 达成；W64 32768 sx16 符号翻转修复** | **R2 出口达标（−56.96% vs P1.0a）；整链 906,518、samebin 3.502×、PPA 346,133µm²（+4.56%）/531.84MHz；剩余主机 conv/f0/f4 各 ~35k，host/DMA 重叠收益 <5% 留 P3；详见 `docs/reports/P2.R2.2-PIPELINE.md`** |
 
 ### 0.2 对用户判断的确认
 

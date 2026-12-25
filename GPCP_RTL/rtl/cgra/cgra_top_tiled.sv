@@ -146,6 +146,7 @@ module cgra_top_tiled (
   logic [2:0]  seq_phase_q;
   logic        seq_agu_start, seq_row_start, seq_cfg_en;
   logic        seq_shuf_start;   /* R2.1：阶段表 AGU uop → G_SHUF */
+  logic        seq_bfp_start;    /* R2.2：阶段表 AGU uop bit3 → G_BFP（per-tile BFP） */
   logic [31:0] seq_row_data;
   logic        seq_run_bank_q, seq_run_dir_q;
   logic [5:0]  seq_run_base_q;
@@ -493,6 +494,14 @@ module cgra_top_tiled (
   logic        g_shuf_we, g_shuf_pair_we;
   logic [31:0] shuf_data_q, shuf_data_hi_q;
   logic [11:0] shuf_dst_q;
+  /* R2.2 BFP（per-tile 动态归一化移位）：cmul 后对每 tile 的 word 0..15 求
+   * max|v|、算 sh = (bl>0) ? 13-bl : 0、按 ph_fx_lshift 语义原地回写，
+   * 移位量经 0x05E0..0x05EF 回读（每字节一个 tile，signed 8-bit）。 */
+  logic        bfp_we;
+  logic [31:0] bfp_wdata_q;
+  logic [3:0]  bfp_wt_q;
+  logic [5:0]  bfp_ww_q;
+  logic signed [7:0] bfp_sh_q [0:15];
 
   // DMA write port into the per-tile IMEMs (RAM -> IMEM program load).
   // 一个 64-bit beat 写一个 IMEM 槽：beat k 落在 tile k%16、row base+k/16。
@@ -601,6 +610,14 @@ module cgra_top_tiled (
                  seq_tstep_cfg[1]};
     else if (rd_addr == 17'h055C)
       rd_data = {31'b0, seq_stg_en_q};
+    else if (rd_addr == 17'h05E0)
+      rd_data = {32'b0, bfp_sh_q[3], bfp_sh_q[2], bfp_sh_q[1], bfp_sh_q[0]};
+    else if (rd_addr == 17'h05E4)
+      rd_data = {32'b0, bfp_sh_q[7], bfp_sh_q[6], bfp_sh_q[5], bfp_sh_q[4]};
+    else if (rd_addr == 17'h05E8)
+      rd_data = {32'b0, bfp_sh_q[11], bfp_sh_q[10], bfp_sh_q[9], bfp_sh_q[8]};
+    else if (rd_addr == 17'h05EC)
+      rd_data = {32'b0, bfp_sh_q[15], bfp_sh_q[14], bfp_sh_q[13], bfp_sh_q[12]};
     else if ((rd_addr >= 17'h0560) && (rd_addr < 17'h05E0))
       /* 16 项 x 8 字节：addr[7:3] 在本窗口恰为 12..27，纯位选索引。 */
       rd_data = seq_stage[rd_addr[7:3] - 5'd12];
@@ -789,16 +806,20 @@ module cgra_top_tiled (
   logic [31:0] g_wdata;   // 地址生成引擎的写数据（组合，见下文引擎段）
   // 写口两个来源：线性 DMA 的 skid 排空、地址生成引擎的单字写。
   // 两者同一时刻只会有一个在跑（HAL 侧串行；RTL 侧由 g_busy 优先）。
-  assign host_dma_we   = g_wr_en | skid_drain | g_shuf_we;
+  assign host_dma_we   = bfp_we | g_wr_en | skid_drain | g_shuf_we;
   // The skid buffer holds DATA only; the destination index advances separately
   // in dma_wr_word_q so each drained word lands in the next SPAD slot.
-  assign host_dma_tile = g_wr_en ? g_dword[10:7]
+  assign host_dma_tile = bfp_we ? bfp_wt_q
+                       : g_wr_en ? g_dword[10:7]
                        : (g_shuf_we ? shuf_dst_q[10:7] : dma_wr_word_q[10:7]);
-  assign host_dma_bank = g_wr_en ? (g_dpair_q ? 1'b0 : g_dword[6])
+  assign host_dma_bank = bfp_we ? 1'b0
+                       : g_wr_en ? (g_dpair_q ? 1'b0 : g_dword[6])
                        : (g_shuf_we ? shuf_dst_q[6] : dma_wr_word_q[6]);
-  assign host_dma_word = g_wr_en ? (g_dpair_q ? g_dpair_word : g_dword[5:0])
+  assign host_dma_word = bfp_we ? bfp_ww_q
+                       : g_wr_en ? (g_dpair_q ? g_dpair_word : g_dword[5:0])
                        : (g_shuf_we ? shuf_dst_q[5:0] : dma_wr_word_q[5:0]);
-  assign host_dma_data = g_wr_en ? g_wdata
+  assign host_dma_data = bfp_we ? bfp_wdata_q
+                       : g_wr_en ? g_wdata
                        : (g_shuf_we ? shuf_data_q : skid_mem[skid_rd[2:0]]);
   /* 64-bit beat 的高 32 位（pair 模式下写到 th tile / 或 shuffle 的 bank1）。 */
   wire [31:0] host_dma_data_hi = g_burst_pair ? m_axi_rdata[63:32]
@@ -1421,11 +1442,15 @@ module cgra_top_tiled (
   // 旧状态机每个元素串行走 5~11 拍（SETUP/NEXT 与 AXI 往返逐拍等待），是
   // 译码开销里最大的一块（85,600 个单 beat 元素 ≈ 74 万拍）。
   typedef enum logic [2:0] {
-    G_IDLE = 3'd0, G_GATH = 3'd1, G_SCAT = 3'd2, G_BURST = 3'd3, G_SHUF = 3'd4
+    G_IDLE = 3'd0, G_GATH = 3'd1, G_SCAT = 3'd2, G_BURST = 3'd3, G_SHUF = 3'd4,
+    G_BFP = 3'd5
   } g_state_e;
   typedef enum logic [1:0] {
     SHUF_SETUP = 2'd0, SHUF_RUN = 2'd1, SHUF_DRAIN = 2'd2
   } g_shuf_phase_e;
+  typedef enum logic [1:0] {
+    BFP_RD = 2'd0, BFP_SH = 2'd1, BFP_WR = 2'd2
+  } g_bfp_phase_e;
   typedef enum logic [1:0] {
     B_AR = 2'd0,   /* gather: AR 发射；scatter: AW 发射（16-beat 写 burst） */
     B_R  = 2'd1,   /* gather: 接收 16 个 R beat 并写 SPAD */
@@ -1441,8 +1466,37 @@ module cgra_top_tiled (
 
   g_state_e    g_state;
   g_shuf_phase_e g_shuf_phase_q;
+  g_bfp_phase_e  bfp_phase_q;
   logic        g_shuf_pair_q;   /* CTRL[18]: 1 = 双 bank 复点搬运 */
   logic        g_shuf_valid_q;  /* shuffle 流水内已有上一拍数据 */
+  /* R2.2 BFP 状态与流水寄存器（读 word 0..15 → 求 max/sh → 逐字移位回写） */
+  logic [8:0]  bfp_cnt_q;
+  logic [15:0] bfp_max_q [0:15];
+  logic        bfp_p1_v_q, bfp_p2_v_q, bfp_p3_v_q;
+  logic [3:0]  bfp_p1_tile_q, bfp_p2_tile_q, bfp_p3_tile_q;
+  logic [5:0]  bfp_p1_word_q, bfp_p2_word_q, bfp_p3_word_q;
+  logic [31:0] bfp_p2_data_q, bfp_p3_data_q;
+  logic signed [7:0] bfp_p2_sh_q;
+  /* ph_fx_lshift 语义：sh>=0 左移；sh<0 加半 LSB 后算术右移。 */
+  function automatic logic [31:0] bfp_shift_f(input logic [31:0] v,
+                                              input logic signed [7:0] sh);
+    logic [4:0] mag;
+    begin
+      if (!sh[7]) begin
+        bfp_shift_f = v << sh[4:0];
+      end else begin
+        mag = (~sh[4:0]) + 5'd1;
+        bfp_shift_f = $signed(v + (32'd1 << (mag - 5'd1))) >>> mag;
+      end
+    end
+  endfunction
+  wire [5:0] bfp_rd_word_c = (bfp_phase_q == BFP_RD)
+        ? ((bfp_cnt_q < 9'd16) ? bfp_cnt_q[5:0] : 6'd15)
+        : ((bfp_cnt_q < 9'd256) ? {2'b0, bfp_cnt_q[3:0]} : 6'd15);
+  assign bfp_we = (g_state == G_BFP) && (bfp_phase_q == BFP_WR) && bfp_p3_v_q;
+  assign bfp_wdata_q = bfp_p3_data_q;
+  assign bfp_wt_q = bfp_p3_tile_q;
+  assign bfp_ww_q = bfp_p3_word_q;
   g_bstate_e   g_bstate;
   sc_rstate_e  g_rstate;
   sc_wstate_e  g_wstate;
@@ -1497,7 +1551,8 @@ module cgra_top_tiled (
        m_axi_bvalid && !g_seg2_q && g_li_end) ||
       ((g_state == G_SCAT) && (g_rstate == SC_R_DONE) &&
        (g_wstate == SC_W_IDLE) && (g_fifo_cnt == 3'd0)) ||
-      ((g_state == G_SHUF) && (g_shuf_phase_q == SHUF_DRAIN));
+      ((g_state == G_SHUF) && (g_shuf_phase_q == SHUF_DRAIN)) ||
+      ((g_state == G_BFP) && (bfp_phase_q == BFP_WR) && (bfp_cnt_q == 9'd259));
 
   /* shuffle 写拍：RUN 阶段从第 2 个元素起写上一拍数据；DRAIN 写最后一个元素。 */
   assign g_shuf_we      = (g_state == G_SHUF) &&
@@ -1549,7 +1604,8 @@ module cgra_top_tiled (
                                 : g_rd_word_q;
   wire [11:0] g_shuf_rd_word = (g_shuf_phase_q == SHUF_RUN)
                                ? g_nsword_shuf[11:0] : g_sword_shuf[11:0];
-  assign dma_rd_word = (g_state == G_SHUF) ? g_shuf_rd_word
+  assign dma_rd_word = (g_state == G_BFP) ? {6'b0, bfp_rd_word_c}
+                     : (g_state == G_SHUF) ? g_shuf_rd_word
                      : (g_busy ? g_rd_word_c : dma_rd_addr_q);
   // burst scatter 的 SPAD 读数据是 bank 寄存输出：本拍的数据属于上一拍给出的
   // 地址（g_rd_word_q），而 dma_rd_word 已推进到下一个 tile。用锁存字做 tile/
@@ -1626,6 +1682,15 @@ module cgra_top_tiled (
       g_bstate <= B_AR;
       g_shuf_phase_q <= SHUF_SETUP; g_shuf_pair_q <= 1'b0; g_shuf_valid_q <= 1'b0;
       shuf_data_q <= 32'd0; shuf_data_hi_q <= 32'd0; shuf_dst_q <= 12'd0;
+      bfp_phase_q <= BFP_RD; bfp_cnt_q <= 9'd0;
+      bfp_p1_v_q <= 1'b0; bfp_p2_v_q <= 1'b0; bfp_p3_v_q <= 1'b0;
+      bfp_p1_tile_q <= 4'd0; bfp_p2_tile_q <= 4'd0; bfp_p3_tile_q <= 4'd0;
+      bfp_p1_word_q <= 6'd0; bfp_p2_word_q <= 6'd0; bfp_p3_word_q <= 6'd0;
+      bfp_p2_data_q <= 32'd0; bfp_p3_data_q <= 32'd0; bfp_p2_sh_q <= 8'sd0;
+      for (int bj = 0; bj < 16; bj++) begin
+        bfp_max_q[bj] <= 16'd0;
+        bfp_sh_q[bj]  <= 8'sd0;
+      end
       g_ti_q <= 5'd0; g_li_q <= 6'd0; g_lbase_q <= 6'd0;
       g_lend_q <= 6'd0; g_tend_q <= 5'd0;
       g_lane_q <= 64'd0; g_lane_n <= 64'd0;
@@ -1738,6 +1803,23 @@ module cgra_top_tiled (
         g_gphase  <= 1'b0;
         g_pf_valid <= 1'b0;
         g_state   <= G_SHUF;
+      end else if (seq_bfp_start && (dma_state == DMA_IDLE) && !g_busy) begin
+        /* R2.2：per-tile BFP（cmul 后的 2^k 归一化移位 + 回读移位量）。 */
+        g_done_q  <= 1'b0;
+        g_dir_q   <= 1'b0;
+        g_bcast_q <= 1'b0;
+        g_burst_q <= 1'b0;
+        g_step_q  <= 1'b0;
+        g_dpair_q <= 1'b0;
+        bfp_phase_q <= BFP_RD;
+        bfp_cnt_q   <= 9'd0;
+        bfp_p1_v_q  <= 1'b0;
+        bfp_p2_v_q  <= 1'b0;
+        bfp_p3_v_q  <= 1'b0;
+        for (int bk = 0; bk < 16; bk++) bfp_max_q[bk] <= 16'd0;
+        g_gphase  <= 1'b0;
+        g_pf_valid <= 1'b0;
+        g_state   <= G_BFP;
       end else if (seq_agu_start && (dma_state == DMA_IDLE) && !g_busy) begin
         /* 序列器发出的 post 搬运：burst 固定，step 由 uop 的 bit10 决定；
          * 表基址/方向/bank 由当前微码字给出。 */
@@ -2146,6 +2228,77 @@ module cgra_top_tiled (
           end
           default: g_shuf_phase_q <= SHUF_SETUP;
         endcase
+      end else if (g_state == G_BFP) begin
+        /* R2.2 BFP：RD 拍并行读各 tile 的 word 0..15 累积 max|v|；SH 拍按
+         * sh=(bl>0)?13-bl:0 存移位量；WR 拍按 element=(tile,word) 串行
+         * 流水读→移位→回写（1 元素/拍，单移位器；bank0 原地）。 */
+        case (bfp_phase_q)
+          BFP_RD: begin
+            if (bfp_cnt_q != 9'd0) begin
+              for (int bt = 0; bt < 16; bt++) begin
+                logic [31:0] bv, ba;
+                logic [15:0] b16;
+                bv = tile_dma_rd_b0[bt];
+                ba = bv[31] ? (~bv + 32'd1) : bv;
+                b16 = (ba[31:15] != 17'd0) ? 16'hFFFF : ba[15:0];
+                if (b16 > bfp_max_q[bt]) bfp_max_q[bt] <= b16;
+              end
+            end
+            if (bfp_cnt_q == 9'd16) begin
+              bfp_phase_q <= BFP_SH;
+              bfp_cnt_q   <= 9'd0;
+            end else begin
+              bfp_cnt_q <= bfp_cnt_q + 9'd1;
+            end
+          end
+          BFP_SH: begin
+            for (int bt = 0; bt < 16; bt++) begin
+              logic [4:0] bl;
+              logic [15:0] mv;
+              mv = bfp_max_q[bt];
+              bl = 5'd0;
+              for (int bi = 0; bi < 16; bi++)
+                if (mv[bi]) bl = bi + 1;
+              bfp_sh_q[bt] <= (bl != 5'd0) ? (8'sd13 - $signed({3'b0, bl}))
+                                           : 8'sd0;
+            end
+            bfp_phase_q <= BFP_WR;
+            bfp_cnt_q   <= 9'd0;
+            bfp_p1_v_q  <= 1'b0;
+            bfp_p2_v_q  <= 1'b0;
+            bfp_p3_v_q  <= 1'b0;
+          end
+          BFP_WR: begin
+            bfp_p1_v_q    <= (bfp_cnt_q < 9'd256);
+            bfp_p1_tile_q <= bfp_cnt_q[7:4];
+            bfp_p1_word_q <= {2'b0, bfp_cnt_q[3:0]};
+            /* stage1：锁存上一拍读地址对应的 tile 数据与移位量 */
+            bfp_p2_v_q <= bfp_p1_v_q;
+            if (bfp_p1_v_q) begin
+              bfp_p2_data_q <= tile_dma_rd_b0[bfp_p1_tile_q];
+              bfp_p2_sh_q   <= bfp_sh_q[bfp_p1_tile_q];
+              bfp_p2_tile_q <= bfp_p1_tile_q;
+              bfp_p2_word_q <= bfp_p1_word_q;
+            end
+            /* stage2：按 ph_fx_lshift 语义移位（含右移舍入） */
+            bfp_p3_v_q <= bfp_p2_v_q;
+            if (bfp_p2_v_q) begin
+              bfp_p3_data_q <= bfp_shift_f(bfp_p2_data_q, bfp_p2_sh_q);
+              bfp_p3_tile_q <= bfp_p2_tile_q;
+              bfp_p3_word_q <= bfp_p2_word_q;
+            end
+            if (bfp_cnt_q == 9'd259) begin
+              g_state    <= G_IDLE;
+              g_done_q   <= 1'b1;
+              bfp_p1_v_q <= 1'b0;
+              bfp_p2_v_q <= 1'b0;
+              bfp_p3_v_q <= 1'b0;
+            end else begin
+              bfp_cnt_q <= bfp_cnt_q + 9'd1;
+            end
+          end
+          default: bfp_phase_q <= BFP_RD;
+        endcase
       end
 
       /* 预挂命令接续：当前 run 完成当拍（或状态机已在 IDLE 时）自动
@@ -2250,7 +2403,9 @@ module cgra_top_tiled (
     seq_agu_start = (seq_phase_q == 3'd2) && (seq_op == SEQ_OP_AGU) &&
                     !(seq_stg_en_q && seq_uop[12]);
     seq_shuf_start = seq_stg_en_q && (seq_phase_q == 3'd2) &&
-                     (seq_op == SEQ_OP_AGU) && seq_uop[12];
+                     (seq_op == SEQ_OP_AGU) && seq_uop[12] && !seq_uop[3];
+    seq_bfp_start  = seq_stg_en_q && (seq_phase_q == 3'd2) &&
+                     (seq_op == SEQ_OP_AGU) && seq_uop[12] && seq_uop[3];
     seq_row_start = (seq_phase_q == 3'd2) && (seq_op == SEQ_OP_ROW);
     seq_row_data  = 32'd0;
     seq_row_data[15:0]  = seq_stg_en_q ? seq_stg_cyc : seq_kcyc_q;

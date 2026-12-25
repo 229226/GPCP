@@ -513,3 +513,20 @@ mid 乘 W64，stage2 仍在 tile 内原地做——不需要第二次 shuffle。
 5. **W64 表生成**：由主机预计算一次写入常量池，还是由 tile 内 CORDIC 生成？R0 先选主机预装（简单）。
 6. **PPA 预算**：新增 32×32 uop RAM + FFT 描述符 FSM（<1% 面积）；BFP 桶形移位器（~0.2k cells）
    + SCALE 32×32 乘法器（~3–5k cells），合计预计 +2–3%，在 +3% 预算内但接近上限。
+
+
+## 11. R2.2 实现补充（2026-12-25）
+
+- **BFP uop**：阶段表 uop 编码 `[12]=1 && [3]=1` → `G_BFP`（state=3'd5）。
+  FSM：`BFP_RD` 17 拍（并行读 16 tile word 0..15，16×16-bit max）→ `BFP_SH`
+  1 拍（`sh=(bl>0)?13-bl:0`）→ `BFP_WR` 260 拍（(tile,word) 流水读→移位→写回）。
+  移位语义与主机 `ph_fx_lshift` 逐位一致（sh<0 时 `(v+半LSB)>>k`）。
+- **移位量回读**：`0x05E0/0x05E4/0x05E8/0x05EC` 各含 4 个 tile 的 signed 8-bit
+  `sh`（低字节=tile 0..3）；主机按 `s*8+k0` 取用。
+- **uop 编码补充**：`[12]=1 && [3]=0` = shuffle/copy（R2.1）；`[12]=1 && [3]=1`
+  = BFP；`[11]` 仍为 flip32，`[10]` 仍为 step。
+- **IMEM 固定区**：`wl_tslice_cmul16x8_w64m` = **row 383..511**（383*16 字偏移），
+  避开 fft8 0..171 与 NR 用核（≤160 行）；WiFi signpack（388 行）是唯一重叠者，
+  NR 链路不使用。
+- **握手**：链结束写 `cgracc_spad_invalidate()`（桩 owner/IMEM 缓存失效）并置
+  `s_fx_fft_agu_valid=0`（静态 lane 表改写后旧 fft8 路径必须重装 gather_setup）。

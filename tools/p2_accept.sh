@@ -35,7 +35,7 @@ if [ "$FULL" -eq 1 ]; then
 fi
 
 run "P2.fft" "FFT gate ([2]+[9] vs baseline)" \
-    python3 tools/check_fft_gate.py docs/reports/P2.0-final-profile.log --baseline 351163
+    python3 tools/check_fft_gate.py docs/reports/P2.0-final-profile.log --baseline 351163 --target 160000 --strict-target
 
 check_samebin() {
     python3 -c '

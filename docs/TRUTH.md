@@ -29,7 +29,7 @@
 | P-07 | 性能 | WiFi 11be 整链 tiled | 7 sym / 256 点 OFDM / MCS0 | 932,002 | cycles | E3 | active | a86c8df | make -C GPCP_RTL/sim/soc run-wlbench-wifi-11be | GPCP_RTL/sim/soc/build_tiled/wifi_11be_dump.txt |
 | P-08 | 性能 | WiFi 11be 整链加速比 | 7 sym / 256 点 OFDM / MCS0 | 1.37 | × | E3 | active | a86c8df | python3 GPCP_RTL/tools/checks/check_wifi_11be.py <dump> | GPCP_RTL/sim/soc/build_tiled/wifi_11be_dump.txt |
 | P-09 | 性能 | NR 1 PRB 净基带 cycles（W1） | NR 1 PRB / 1 slot / 1 LDPC iter / seed=1 | 641,195 | cycles | E3 | candidate | a86c8df | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | GPCP_RTL/sim/soc/build_tiled/wlbench_cgra_tiled_prof_dump.txt |
-| P-10 | 性能 | NR 1 PRB 整链 smoke 总拍 | NR 1 PRB / 1 slot / 1 LDPC iter / seed=1 | 1,102,257 | cycles | E3 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-smoke | GPCP_RTL/sim/soc/build_tiled/wlbench_cgra_tiled_dump.txt（运行间噪声 ±0.4%） |
+| P-10 | 性能 | NR 1 PRB 整链 smoke 总拍 | NR 1 PRB / 1 slot / 1 LDPC iter / seed=1（R2.2 硬件串链） | 906,518 | cycles | E3 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-smoke | GPCP_RTL/sim/soc/build_tiled/wlbench_cgra_tiled_dump.txt（运行间噪声 ±0.4%） |
 | P-11 | 性能 | NR W2 稳态估算 | NR 1 PRB / 8 LDPC iter | 1,239,378 | cycles | E3 | derived | a86c8df | python3 tools/check_coverage_ledger.py（由 P-09 + P-02 合成） | docs/COVERAGE-LEDGER.md |
 | P-12 | 性能 | NR CPU 参考 V1c 总拍 | tiled 软件结构 / CGRA off / 1 iter | 3,548,350 | cycles | E3 | candidate | a86c8df | make -C GPCP_RTL/sim/soc run-wlbench-cgra-v1c-cpu-profile | GPCP_RTL/sim/soc/build_tiled/wlbench_cgra_v1c_cpu_prof_dump.txt |
 | P-13 | 性能 | NR CPU 参考 V1c 净基带 | tiled 软件结构 / CGRA off / 1 iter | 3,083,830 | cycles | E3 | candidate | a86c8df | make -C GPCP_RTL/sim/soc run-wlbench-cgra-v1c-cpu-profile | GPCP_RTL/sim/soc/build_tiled/wlbench_cgra_v1c_cpu_prof_dump.txt |
@@ -40,15 +40,16 @@
 | P-18 | 性能 | 位域子系统 E2（CGRA tiled） | 1 PRB / CRC+LDPC enc+RM+加扰+QAM map/demap+LLR 解扰 | 563,888 | cycles | E2 | active | 22bbe9d | make -C GPCP_RTL/sim/soc run-wlbench-bitdomain | docs/reports/P1.3-bitdomain-ab.md |
 | P-19 | 性能 | 位域子系统 E2（CPU） | 同 P-18 负载 | 1,043,082 | cycles | E2 | active | 22bbe9d | make -C GPCP_RTL/sim/soc run-wlbench-bitdomain-cpu | docs/reports/P1.3-bitdomain-ab.md |
 | P-20 | 性能 | 位域子系统 E2 加速比 | 同 P-18 / P-19 | 1.85 | × | E2 | active | 22bbe9d | python3 tools/bitdomain_ab.py <tiled> <cpu> | docs/reports/P1.3-bitdomain-ab.md |
-| P-21 | 性能 | 严格同二进制 A/B（CGRA 模式） | NR 1 PRB / 同 ELF / 运行期开关 bit0+bit1=0 | 1,102,257 | cycles | E3 | active | 44e10aa | make -C GPCP_RTL/sim/soc run-wlbench-cgra-samebin-ab | docs/reports/P1.0c-samebin-ab.md |
-| P-22 | 性能 | 严格同二进制 A/B（CPU 模式） | 同 P-21 ELF / 开关字 bit0+bit1=1 | 3,261,592 | cycles | E3 | active | 44e10aa | make -C GPCP_RTL/sim/soc run-wlbench-cgra-samebin-ab | docs/reports/P1.0c-samebin-ab.md |
-| P-23 | 性能 | 严格同二进制加速比（CGRA/CPU） | 同 P-21 / P-22；309 结果字指纹一致 | 2.959 | × | E3 | active | 44e10aa | make -C GPCP_RTL/sim/soc run-wlbench-cgra-samebin-ab | docs/reports/P1.0c-samebin-ab.md |
+| P-21 | 性能 | 严格同二进制 A/B（CGRA 模式） | NR 1 PRB / 同 ELF / 运行期开关 bit0+bit1=0 | 906,518 | cycles | E3 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-samebin-ab | docs/reports/P1.0c-samebin-ab.md |
+| P-22 | 性能 | 严格同二进制 A/B（CPU 模式） | 同 P-21 ELF / 开关字 bit0+bit1=1 | 3,174,816 | cycles | E3 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-samebin-ab | docs/reports/P1.0c-samebin-ab.md |
+| P-23 | 性能 | 严格同二进制加速比（CGRA/CPU） | 同 P-21 / P-22；309 结果字指纹一致 | 3.502 | × | E3 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-samebin-ab | docs/reports/P1.0c-samebin-ab.md |
 | P-24 | 性能 | FFT 族 [2]+[9]（P2.0 倒数表优化后） | NR 1 PRB / Q12 / 1 slot | 347,069 | cycles | E3 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | docs/P2.0-FFT-GLUE.md |
 | P-25 | 性能 | AGU SPAD shuffle 8×8 复转置 | dual_bank=1 / 8 tile × 8 复点 | 66 | cycles | E1 | active | 8fa3bbd | make -C GPCP_RTL/sim/soc run-fft-shuffle | GPCP_RTL/sim/soc/build_tiled/wl_fft_shuffle_dump.txt |
 | P-26 | 性能 | FFT64 R2.0 全流水数据面 | 2 符号/批 / stage1→copy→shuffle→cmul→stage2 | 995 | cycles/2sym | E2 | active | n/a | make -C GPCP_RTL/sim/soc run-fft-pipeline | docs/reports/P2.R2.0-PIPELINE.md |
 | P-27 | 性能 | FFT64 R2.1 硬件串链核心（0x0540，一笔描述符/批） | 2 符号/批 / 12 条 uop | 1047 | cycles/2sym | E2 | active | n/a | make -C GPCP_RTL/sim/soc run-fft-chain | docs/reports/P2.R2.1-CHAIN.md |
+| P-28 | 性能 | FFT 族 [2]+[9]（R2.2 硬件串链 + BFP） | NR 1 PRB / Q12 / 1 slot / 29 符号 | 151,126 | cycles | E2 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | docs/reports/P2.R2.2-profile.log |
 
-> 注：P-01 的 T 按当前 PPA fmax `51,621 / 507.62 MHz = 101.7 µs`；历史 93.39 µs 对应旧 PPA 552.74MHz，不再用于当前主表。P-02 的 8 迭代约 1.18 ms。两者共用同一 LDPC 工作点，不得与 W1 整链混报。
+> 注：P-01 的 T 按当前 PPA fmax `51,621 / 531.84 MHz = 97.1 µs`；历史 101.7 µs 对应 507.62MHz、93.39 µs 对应 552.74MHz，不再用于当前主表。P-02 的 8 迭代约 1.18 ms。两者共用同一 LDPC 工作点，不得与 W1 整链混报。
 
 ## 3. 覆盖与正确性（Coverage / Correctness）
 
@@ -65,15 +66,16 @@
 | C-09 | 覆盖 | AGU SPAD shuffle 功能 | 4×4 / 8×8 / 乒乓 A→B→A | 全部逐字一致（diff=0） | 组 | E1 | active | 8fa3bbd | make -C GPCP_RTL/sim/soc run-fft-shuffle | docs/reports/P2.R1d-1-RTL.md |
 | C-10 | 覆盖 | FFT64 R2.0 全流水 bit-exact | 4 批 × 2 符号 / 512 输出字 | diff=0 | 字 | E2 | active | n/a | make -C GPCP_RTL/sim/soc run-fft-pipeline | docs/reports/P2.R2.0-PIPELINE.md |
 | C-11 | 覆盖 | FFT64 R2.1 硬件串链 bit-exact | 4 批 × 2 符号 / 512 复点 | diff=0（分段自检亦 0） | 复点 | E2 | active | n/a | make -C GPCP_RTL/sim/soc run-fft-chain | docs/reports/P2.R2.1-CHAIN.md |
+| C-12 | 覆盖 | FFT64 R2.2 硬件串链 bit-exact（含 BFP） | 4 批 × 2 符号 / 512 复点 / BFP 移位回读 | diff=0，sh_diff=0 | 复点 | E2 | active | n/a | make -C GPCP_RTL/sim/soc run-fft-chain | docs/reports/P2.R2.2-PIPELINE.md |
 
 ## 4. PPA
 
 | id | 类别 | 指标 | 工作点 | 值 | 单位 | 评估级别 | 状态 | commit | 命令 | 日志/证据 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| PPA-01 | PPA | cells | cgra_top_tiled / nangate45 / 2 ns / PERF_DISABLE | 219,844 | cells | PPA | active | n/a | make -C GPCP_RTL/syn syn DESIGN=cgra_top_tiled CLK_FREQ_MHZ=500 | GPCP_RTL/build/syn/cgra_top_tiled-500MHz/synth_stat.txt |
-| PPA-02 | PPA | 面积 | cgra_top_tiled / nangate45 / 2 ns / PERF_DISABLE | 336,502.0 | µm² | PPA | active | n/a | make -C GPCP_RTL/syn syn DESIGN=cgra_top_tiled CLK_FREQ_MHZ=500 | GPCP_RTL/build/syn/cgra_top_tiled-500MHz/synth_stat.txt |
-| PPA-03 | PPA | fmax | cgra_top_tiled / nangate45 / 2 ns / OpenSTA 3.2 | 507.62 | MHz | PPA | active | n/a | make -C GPCP_RTL/syn sta DESIGN=cgra_top_tiled CLK_FREQ_MHZ=500 | GPCP_RTL/build/syn/cgra_top_tiled-500MHz/sta_opensta.log |
-| PPA-04 | PPA | WNS | cgra_top_tiled / nangate45 / 2 ns / OpenSTA 3.2 | +0.0300 | ns | PPA | active | n/a | make -C GPCP_RTL/syn sta DESIGN=cgra_top_tiled CLK_FREQ_MHZ=500 | GPCP_RTL/build/syn/cgra_top_tiled-500MHz/sta_opensta.log |
+| PPA-01 | PPA | cells | cgra_top_tiled / nangate45 / 2 ns / PERF_DISABLE | 226,839 | cells | PPA | active | n/a | make -C GPCP_RTL/syn syn DESIGN=cgra_top_tiled CLK_FREQ_MHZ=500 | GPCP_RTL/build/syn/cgra_top_tiled-500MHz/synth_stat.txt |
+| PPA-02 | PPA | 面积 | cgra_top_tiled / nangate45 / 2 ns / PERF_DISABLE | 346,132.8 | µm² | PPA | active | n/a | make -C GPCP_RTL/syn syn DESIGN=cgra_top_tiled CLK_FREQ_MHZ=500 | GPCP_RTL/build/syn/cgra_top_tiled-500MHz/synth_stat.txt |
+| PPA-03 | PPA | fmax | cgra_top_tiled / nangate45 / 2 ns / OpenSTA 3.2 | 531.84 | MHz | PPA | active | n/a | make -C GPCP_RTL/syn sta DESIGN=cgra_top_tiled CLK_FREQ_MHZ=500 | GPCP_RTL/build/syn/cgra_top_tiled-500MHz/sta_opensta.log |
+| PPA-04 | PPA | WNS | cgra_top_tiled / nangate45 / 2 ns / OpenSTA 3.2 | +0.1197 | ns | PPA | active | n/a | make -C GPCP_RTL/syn sta DESIGN=cgra_top_tiled CLK_FREQ_MHZ=500 | GPCP_RTL/build/syn/cgra_top_tiled-500MHz/sta_opensta.log |
 
 ## 5. 历史 / 过期（STALE）
 

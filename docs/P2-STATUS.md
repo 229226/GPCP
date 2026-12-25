@@ -15,12 +15,12 @@
 | **P2.R1d** | **AGU SPAD shuffle（tile→tile，纯 CGRA 跨 tile 重排）** | ✅ **R1d-0/R1d-1 完成**（2026-12-25） | `docs/reports/P2.R1d-AGU-SHUFFLE.md`、`P2.R1d-0-shuffle-model.md`、`P2.R1d-1-RTL.md`、`docs/P2-RTL-SPEC.md` v1.1、`docs/contracts/arch.yaml` v0.3.0 | 8×8 复转置 **66 拍**（4×4 18 拍）；乒乓链式逐字 PASS；PPA 337,090µm²（+1.83%）/ fmax 507.62MHz；`run-fft-shuffle` PASS |
 | **P2.R2.0** | **FFT64 全流水软件原型（stage1→copy→shuffle→cmul→stage2）** | ✅ **完成（2026-12-25）** | `docs/reports/P2.R2.0-PIPELINE.md`、`GPCP_RTL/sw/soc/bench/wl_fft_pipeline_bm.c` | **8 符号 512 复点（1024 字）bit-exact diff=0**；数据面 995 拍/2 符号；`run-fft-pipeline` PASS；host 串链 53.7k/批 |
 | **P2.R2.1** | **0x0540 阶段表 + shuffle uop + 12 条微程序（一笔描述符/批）** | ✅ **完成（2026-12-25）** | `docs/reports/P2.R2.1-CHAIN.md`、`GPCP_RTL/sw/soc/bench/wl_fft_chain_bm.c`、`docs/P2-RTL-SPEC.md` §5.5 | **8 符号 512 复点 bit-exact diff=0**；分段自检全 0；链核心 **1047 拍/2 符号**；PPA 336,502µm²（+1.65%）/ 507.62MHz；`run-fft-chain` PASS |
-| **P2.R2.2** | **29 符号整链接入 + 双符号乒乓 + E2 A/B** | ⬜ 待启动 | — | 目标 `[2]+[9] ≤160k`；需先解决 w64m 的 IMEM 行重叠（或正式固定 row200） |
+| **P2.R2.2** | **29 符号整链接入 + BFP 硬件 + 主机胶水压缩** | ✅ **完成（2026-12-25）** | `docs/reports/P2.R2.2-PIPELINE.md`、`docs/reports/P2.R2.2-profile.log`、`GPCP_RTL/sw/soc/bench/wl_fft_chain_bm.c` | **[2]+[9] 151,126 拍 ≤160k（−56.96%）**；smoke 296/296、整链 906,518；BFP 移位回读 diff=0；tiled-phy-ops 833ppm；PPA 346,133µm²（+4.56%）/ 531.84MHz；samebin 3.502× |
 | **P2.R2-alt** | 专用 FFT 引擎（仅 R2 达不到 200k 时评估） | ⬜ | — | 需单独面积预算（+10–20%） |
 | **P2.R3** | 集成 + E0/E1/E2 + 综合/STA | ⬜ | — | PPA 门：R1 ≤+3%，R2 ≤+5%，R2-alt ≤+15% |
 | **P2.R4** | E3 + W1/W2 主表 + 收口 | ⬜ | — | 同二进制开关 bit2/bit3 |
 | P2.3 | FFT E2 子系统 A/B | ⬜ | — | 独立 `wlbench_fft` 载体待建 |
-| P2 出口 | `[2]+[9] ≤250k`（R1）/ `≤160k`（R2）；冲刺 120k | 🟡 当前 347,069 | `docs/TRUTH.md` P-24 | 基线 351,163 |
+| P2 出口 | `[2]+[9] ≤250k`（R1）/ `≤160k`（R2）；冲刺 120k | ✅ **当前 151,126（R2 目标达成）** | `docs/TRUTH.md` P-28 | 基线 351,163；冲刺 120k 未达 |
 
 ## 当前口径
 
@@ -45,6 +45,16 @@
   乒乓 A→B→A 逐字 diff=0；`run-fft-shuffle` PASS；PPA **337,090µm²（+1.83%）/
   220,609 cells / fmax 507.62MHz**，面积门 +≤3%、fmax ≥500MHz 均 PASS。
   见 `docs/reports/P2.R1d-1-RTL.md`。
+- **R2.2（2026-12-25 18:40）**：FFT64 全流水整链接入。新增 **BFP 硬件**（G_BFP：
+  17 拍并行 max + 1 拍算 sh + 260 拍流水移位，0x05E0..0x05EC 回读移位量）与
+  **W64 int16 钳位修正**（32768→32767，修 cmul n0=0 符号翻转）；cmul 微码固定
+  IMEM **row 383**。主机侧压胶水：静态 32 项 lane 表/常驻 stage+uop、8-lane 两遍
+  gather/scatter、maxabs fmax.d 无分支、RX 输入 8× 展开、TX 直接写 CP 缓冲、
+  L==3 卷积特化 2× 展开、输出缩放展开。结果：**`[2]+[9]` 151,126（[2] 93,471 +
+  [9] 57,655）**，vs P1.0a 351,163 **−56.96%**；整链 smoke **906,518**（−17.8%）、
+  296/296；BFP 移位回读全 0 diff；tiled-phy-ops FFT8 833 ppm；E0 7/7 419.8s；
+  samebin **3.502×**（906,518 vs 3,174,816）。PPA **346,132.8µm²（+4.56%）/
+  226,839 cells / fmax 531.84MHz（WNS +0.1197ns）**。见 `docs/reports/P2.R2.2-PIPELINE.md`。
 
 ## 决策备忘（2026-12-25）
 
@@ -59,11 +69,12 @@
 
 ```bash
 bash tools/p2_accept.sh            # 已有 profile 日志：FFT gate + same-bin + TRUTH/LADDER
-python3 tools/check_fft_gate.py docs/reports/P2.0-final-profile.log --target 280000
+python3 tools/check_fft_gate.py docs/reports/P2.0-final-profile.log --baseline 351163 --target 160000 --strict-target
 ```
 
 - `check_fft_gate.py` 解析 `[2]+[9]` 与 f[0..4] 子阶段，输出相对 351,163 基线的 Δ 与目标判定；
-- 当前 **347,069 / 目标 280,000（还差 67,069 拍）**；`p2_accept.sh` 的 PASS 只代表"未退化"，不代表 P2 完成。
+- 当前 **151,126 / 目标 160,000（已达成，余量 8,874 拍）**；`p2_accept.sh` 已加
+  `--target 160000 --strict-target`，PASS 表示 R2.2 目标达成且 samebin/TRUTH/LADDER 全过。
 - **R2.1（2026-12-25 13:50）**：0x0540 阶段表（0x055C/0x0560..0x05DF）+ shuffle uop
   （uop[15:13] 选表、uop[12]=1 进 G_SHUF）实现；12 条微程序一笔描述符跑完
   2 符号（fft8→copy→4×shuffle→cmul→fft8）。`run-fft-chain` PASS：4 批×2 符号

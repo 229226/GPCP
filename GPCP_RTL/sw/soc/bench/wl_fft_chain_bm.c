@@ -1,10 +1,11 @@
 /* wl_fft_chain_bm —— R2.1 FFT64 全流水硬件串链（一笔 0x0540 描述符/批）
  *
- * 7 步序列由 0x0540 微任务序列器执行 10 条 uop，主机每批只写一笔描述符：
+ * 8 步序列由 0x0540 微任务序列器执行 13 条 uop，主机每批只写一笔描述符：
  *
  *   ROW fft8(row0,172) → WAIT → AGU copy(0..15 → bank1 64..79)
  *   → AGU shuffle.re(64→0) → AGU shuffle.im(72→8)
- *   → ROW cmul16x8_w64m(row200,129) → WAIT → ROW fft8 → WAIT → END
+ *   → ROW cmul16x8_w64m(row383,129) → WAIT → BFP(硬件动态移位)
+ *   → ROW fft8 → WAIT → END
  *
  * SPAD 布局（每 tile）：
  *   0..15    数据（stage1/中间/stage2 原地）
@@ -16,8 +17,9 @@
  *
  * 阶段表 0x0560..0x05DF（8B 步进）：
  *   0 ROW {172,row0}  1 AGU copy  2 AGU shuf.re {64→0}  3 AGU shuf.im {72→8}
- *   4 ROW {129,row200}
- * uop：op[1:0], lane_base[9:4], bit12=shuffle, stage[15:13]。
+ *   4 ROW {129,row383}  7 BFP（占位）
+ * uop：op[1:0], lane_base[9:4], bit12=扩展, bit3=1→BFP / 0→shuffle/copy,
+ *      stage[15:13]。
  *
  * 结果区 14 字 @0x81E00000：
  *   [0] MAGIC 0x46434831  [1] schema=1
@@ -40,7 +42,7 @@ extern void wl_tslice_fft8_spad(void);
 
 #define CH_MAGIC 0x46434831u
 #define CH_EPI   0x600Du
-#define CH_WORDS 14u
+#define CH_WORDS 16u
 #define CH_BATCHES 4u
 #define CH_SYMBOLS (CH_BATCHES * 2u)
 
@@ -65,7 +67,17 @@ static uint16_t uop_agu(uint32_t stage, uint32_t lane_base)
     return (uint16_t)(UOP_AGU | ((lane_base & 0x3Fu) << 4) |
                       (1u << 12) | ((stage & 7u) << 13));
 }
+static uint16_t uop_bfp(uint32_t stage)
+{
+    return (uint16_t)(UOP_AGU | (1u << 3) | (1u << 12) | ((stage & 7u) << 13));
+}
 static uint16_t uop_wait(void) { return (uint16_t)UOP_WAIT; }
+
+static int32_t lshift_ref(int32_t v, int sh)
+{
+    if (sh >= 0) return v << sh;
+    { int k = -sh; return (v + (1 << (k - 1))) >> k; }
+}
 
 static uint32_t stg_row(uint32_t cycles, uint32_t row)
 {
@@ -130,6 +142,7 @@ static void ref_fft8(int32_t *d)
     for (n = 0; n < 8; n++) { d[n] = re[rev[n]]; d[8 + n] = im[rev[n]]; }
 }
 
+static int32_t g_gold_sh[8];
 static void golden_symbol(const int32_t *xr, const int32_t *xi,
                           int32_t *or_, int32_t *oi)
 {
@@ -147,6 +160,24 @@ static void golden_symbol(const int32_t *xr, const int32_t *xi,
             d[n0] = (zr * w64r[w] - zi * w64i[w] + 16384) >> 15;
             d[8 + n0] = (zr * w64i[w] + zi * w64r[w] + 16384) >> 15;
         }
+        {
+            int32_t mb = 0, tt;
+            int bl = 0, sh;
+            for (n0 = 0; n0 < 8; n0++) {
+                int32_t ar = d[n0] < 0 ? -d[n0] : d[n0];
+                int32_t ai = d[8 + n0] < 0 ? -d[8 + n0] : d[8 + n0];
+                if (ar > mb) mb = ar;
+                if (ai > mb) mb = ai;
+            }
+            tt = mb;
+            while (tt > 0) { tt >>= 1; bl++; }
+            sh = (bl > 0) ? (13 - bl) : 0;
+            g_gold_sh[k1] = sh;
+            for (n0 = 0; n0 < 8; n0++) {
+                d[n0] = lshift_ref(d[n0], sh);
+                d[8 + n0] = lshift_ref(d[8 + n0], sh);
+            }
+        }
         ref_fft8(d);
         for (k0 = 0; k0 < 8; k0++) {
             or_[8 * k1 + k0] = d[k0];
@@ -163,7 +194,7 @@ static uint32_t fp_prbs(void)
     s_rng = x;
     return x;
 }
-static int32_t fp_rand(void) { return (int32_t)(fp_prbs() & 0x1FFFu) - 4096; }
+static int32_t fp_rand(void) { return (int32_t)(fp_prbs() & 0x3FFFu) - 8192; }
 
 static uint32_t g_got[16][16] __attribute__((aligned(8)));
 
@@ -198,11 +229,12 @@ static void chain_program(void)
     REG64(SEQ_STG + 8u)  = stg_agu(0u, 0u, 15u, 15u, 0u, 1u);   /* copy 0..15 → 64..79 */
     REG64(SEQ_STG + 16u) = stg_agu(64u, 0u, 7u, 7u, 0u, 0u);    /* shuf re */
     REG64(SEQ_STG + 24u) = stg_agu(72u, 8u, 7u, 7u, 0u, 0u);    /* shuf im */
-    REG64(SEQ_STG + 32u) = stg_row(129u, 200u);                 /* cmul_w64m @row200 */
+    REG64(SEQ_STG + 32u) = stg_row(129u, 383u);                 /* cmul_w64m @row383 */
     REG64(SEQ_STG + 40u) = stg_agu(1088u, 1024u, 7u, 7u, 0u, 0u); /* shuf re 符号1 */
     REG64(SEQ_STG + 48u) = stg_agu(1096u, 1032u, 7u, 7u, 0u, 0u); /* shuf im 符号1 */
+    REG64(SEQ_STG + 56u) = 0ull;                                /* 阶段 7：BFP */
 
-    /* 12 条 uop：fft8 → copy → 两组 shuffle（符号0/1）→ cmul → fft8 */
+    /* 13 条 uop：fft8 → copy → shuffle×4 → cmul → BFP → fft8 */
     REG64(SEQ_UOP + 0u)  = (uint64_t)uop_row(0u);
     REG64(SEQ_UOP + 8u)  = (uint64_t)uop_wait();
     REG64(SEQ_UOP + 16u) = (uint64_t)uop_agu(1u, 0u);
@@ -212,9 +244,10 @@ static void chain_program(void)
     REG64(SEQ_UOP + 48u) = (uint64_t)uop_agu(6u, 16u);
     REG64(SEQ_UOP + 56u) = (uint64_t)uop_row(4u);
     REG64(SEQ_UOP + 64u) = (uint64_t)uop_wait();
-    REG64(SEQ_UOP + 72u) = (uint64_t)uop_row(0u);
-    REG64(SEQ_UOP + 80u) = (uint64_t)uop_wait();
-    REG64(SEQ_UOP + 88u) = (uint64_t)UOP_END;
+    REG64(SEQ_UOP + 72u) = (uint64_t)uop_bfp(7u);
+    REG64(SEQ_UOP + 80u) = (uint64_t)uop_row(0u);
+    REG64(SEQ_UOP + 88u) = (uint64_t)uop_wait();
+    REG64(SEQ_UOP + 96u) = (uint64_t)UOP_END;
 
     REG32(SEQ_STGEN) = 1u;
     __asm__ __volatile__("fence iorw, iorw" ::: "memory");
@@ -234,9 +267,11 @@ int main(void)
 {
     uint32_t *out = (uint32_t *)RESULT_BASE;
     int32_t xr[64], xi[64], goldr[2][64], goldi[2][64], er[64], ei[64];
+    int32_t gold_sh[2][8];
     uint32_t inbuf[17];
     uint32_t b, s, t, w, diff = 0, first_bad = 0xFFFFFFFFu;
     uint32_t c0, c1, k0c = 0, last_st = 0, selfdiff = 0;
+    uint32_t sh_diff = 0, sh_first_bad = 0xFFFFFFFFu;
 
     for (w = 0; w < CH_WORDS; w++) out[w] = 0;
     out[0] = CH_MAGIC;
@@ -245,9 +280,9 @@ int main(void)
 
     /* fft8 IMEM+常驻区（row0..171、const 16..21）。 */
     wl_tslice_fft8_spad();
-    /* w64m 手工装到 IMEM row200（129 行），避开 fft8 的 0..171。 */
+    /* w64m 装在 IMEM row383（129 行到 511），避开 fft8 的 0..171 与 NR 用核。 */
     if (cgracc_target_load_segment_bcast(CGRA_TARGET_BASE,
-            wl_tslice_cmul16x8_w64m_prog_b, 129u, 200u * 16u))
+            wl_tslice_cmul16x8_w64m_prog_b, 129u, 383u * 16u))
         cgracc_stub_err++;
 
     upload_w64();
@@ -329,6 +364,7 @@ int main(void)
             for (w = 0; w < 64u; w++) { xr[w] = fp_rand(); xi[w] = fp_rand(); }
             golden_symbol(xr, xi, er, ei);
             for (w = 0; w < 64u; w++) { goldr[s][w] = er[w]; goldi[s][w] = ei[w]; }
+            for (w = 0; w < 8u; w++) gold_sh[s][w] = g_gold_sh[w];
             for (t = 0; t < 8u; t++) {
                 for (w = 0; w < 8u; w++) {
                     inbuf[w] = (uint32_t)xr[8u * w + t];
@@ -346,6 +382,20 @@ int main(void)
             last_st = REG32(SEQ_BASE);
         }
 
+        {
+            uint32_t sw0 = REG32(0x05E0u), sw1 = REG32(0x05E4u);
+            uint32_t sw2 = REG32(0x05E8u), sw3 = REG32(0x05ECu);
+            uint32_t swv[4];
+            swv[0] = sw0; swv[1] = sw1; swv[2] = sw2; swv[3] = sw3;
+            for (s = 0; s < 2u; s++)
+                for (t = 0; t < 8u; t++) {
+                    int8_t got = (int8_t)((swv[s * 2u + t / 4u] >> (8u * (t % 4u))) & 0xFFu);
+                    if ((int)got != gold_sh[s][t]) {
+                        if (sh_diff == 0) sh_first_bad = s * 8u + t;
+                        sh_diff++;
+                    }
+                }
+        }
         for (t = 0; t < 16u; t++)
             if (cgracc_target_download(CGRA_TARGET_BASE, t * 128u, g_got[t], 16u))
                 cgracc_stub_err++;
@@ -378,6 +428,8 @@ int main(void)
     out[11] = k0c / CH_BATCHES;
     out[12] = last_st;
     out[13] = selfdiff;
+    out[14] = sh_diff;
+    out[15] = sh_first_bad;
     __asm__ __volatile__("fence iorw, iorw" ::: "memory");
     *(volatile uint32_t *)EXIT_ADDR = CH_EPI;
     return 0;

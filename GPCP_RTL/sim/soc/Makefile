@@ -1475,7 +1475,7 @@ run-fft-chain:
 	    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 wl_fft_chain_bm
 	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(WCC_TILED_BUILD)/wl_fft_chain_bm.bin@0x80000000 \
-	    --results 0x81E00000 --nwords 7 \
+	    --results 0x81E00000 --nwords 8 \
 	    --max-cycles 500000 \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wl_fft_chain_dump.txt
 	python3 $(ROOT)/tools/checks/check_fft_chain.py \

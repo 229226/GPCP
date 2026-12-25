@@ -14,9 +14,9 @@ env -u LD_LIBRARY_PATH ../../sim/soc/build_tiled/Vgpcp_soc \
     --results 0x81E00000 --nwords 16 \
     --max-cycles 30000000 \
     --dump ../../sim/soc/build_tiled/wlbench_ldpc_layers_dump.txt
-[tb] loaded ../../build/sw_ldpc_layers/wlbench_ldpc_layers.bin   352128 bytes @ 0x80000000
+[tb] loaded ../../build/sw_ldpc_layers/wlbench_ldpc_layers.bin   356872 bytes @ 0x80000000
 
-[tb] exit after 9822919 cycles
+[tb] exit after 9783747 cycles
 word 0 0x000000000000002a
 word 1 0x00000000ffffffff
 word 2 0x0000000000000000

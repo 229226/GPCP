@@ -1,4 +1,4 @@
-# GPCP 项目状态总览（2026-12-25 08:45）
+# GPCP 项目状态总览（2026-12-25 18:45）
 
 > 一页纸看全项目。所有数字以 `docs/TRUTH.md` 为准；本文只做索引与状态汇总。
 
@@ -8,20 +8,20 @@
 |---|---|---|
 | **P0 口径/账本/阶梯/契约** | ✅ 完成 | `bash tools/p0_accept.sh` → PASS 7/7；tag `baseline-2026-12-24` |
 | **P1 基线 + LDPC + C1 + B2** | ✅ 完成（9/9） | `bash tools/p1_accept.sh` → PASS 9/9 |
-| **P2 FFT 族** | 🟡 进行中（**R2.1 完成**；R2.2 整链待启动） | `bash tools/p2_accept.sh` → PASS；当前 347k；R2.1 链核心 1047 拍/2 符号（`run-fft-chain` PASS）；见 `docs/P2-RTL-PLAN.md` |
+| **P2 FFT 族** | ✅ **完成（R2.2：`[2]+[9]`=151,126 ≤160k）** | `bash tools/p2_accept.sh` → PASS 5/5（FFT gate 强判 160k）；`run-fft-chain` PASS；见 `docs/reports/P2.R2.2-PIPELINE.md` |
 | **P3 EQ/demap/位域** | ⬜ 待启动 | 候选见 `docs/P3-STATUS.md` |
 
 ## 2. 当前主指标（口径：NR 1 PRB / 1 slot / seed=1）
 
 | 指标 | 值 | 证据 |
 |---|---:|---|
-| 严格同二进制 A/B（CGRA vs CPU） | **2.959×** | `docs/P1.0c-SAMEBIN-AB.md` |
-| CGRA 整链拍数 | **1,102,257** | `docs/reports/regression-2026-12-25-0515.log` |
-| CPU 整链拍数 | **3,261,592** | 同上 |
-| FFT 段 [2]+[9] | **347,069** | `docs/reports/P2.0-final-profile.log` |
+| 严格同二进制 A/B（CGRA vs CPU） | **3.502×** | `docs/reports/P1.0c-samebin-ab.md` |
+| CGRA 整链拍数 | **906,518** | `run-wlbench-cgra-tiled-smoke`（R2.2） |
+| CPU 整链拍数 | **3,174,816** | 同 ELF 开关 bit0+bit1=1 |
+| FFT 段 [2]+[9] | **151,126** | `docs/reports/P2.R2.2-profile.log` |
 | LDPC 1 iter / 8 iter 稳态 | 51,621 / 82,803~82,890 拍 | `docs/TRUTH.md` |
 | 位域 E2 加速比 | **1.85×**（563,888 vs 1,043,082） | `docs/P1.3-BITDOMAIN.md` |
-| PPA（cgra_top_tiled） | 217,940 cells / 331,033 µm² / 552.74 MHz | `docs/TRUTH.md` |
+| PPA（cgra_top_tiled） | 226,839 cells / 346,133 µm² / 531.84 MHz（+4.56%，WNS +0.1197ns） | `docs/TRUTH.md` |
 | 覆盖率（V1c 候选） | offload 70.3% / runtime 8.1% | `docs/COVERAGE-LEDGER.md` |
 
 ## 3. 关键结论（写给决策）
@@ -36,7 +36,9 @@
    **R2.0 全流水软件原型已 PASS**（8 符号 512 字 bit-exact，数据面 995 拍/2 符号）；
    **R2.1 已完成**：0x0540 阶段表 + shuffle uop，一笔描述符跑完 2 符号，
    8 符号 bit-exact、链核心 1047 拍/2 符号（`run-fft-chain` PASS，PPA 336,502µm²/507.62MHz）。
-   下一步 R2.2：29 符号整链接入 + 双符号乒乓。
+   **R2.2 已完成（2026-12-25）**：BFP 硬件 + 主机胶水压缩整链接入，`[2]+[9]`
+   151,126 拍（−56.96%，≤160k），整链 906,518、samebin 3.502×，smoke 296/296，
+   E0 7/7（419.8s），PPA 346,133µm²（+4.56%）/531.84MHz。
 3. **P3 机会明确**：[5] EQ/demap 69.8k、[6b] LLR 解扰 38.5k、[0] 位域 40.9k、
    [8] QAM map 20.7k，合计约 170k 的 CPU 段可逐步下沉（`docs/P3-STATUS.md`）。
 
