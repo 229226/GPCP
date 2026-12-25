@@ -186,6 +186,7 @@ def main() -> int:
     import argparse
     ap = argparse.ArgumentParser()
     ap.add_argument("--reuse", action="store_true", help="复用已有 partition/emit，仅重生成报告")
+    ap.add_argument("--label", default="P2.G0-GENERALITY-AUDIT", help="输出文件前缀/标题")
     args = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     all_rows = []
@@ -235,7 +236,7 @@ def main() -> int:
                 if t:
                     tag_counts[t] = tag_counts.get(t, 0) + 1
 
-    with open(OUT / "P2.G0-GENERALITY-AUDIT.csv", "w", newline="", encoding="utf-8") as fh:
+    with open(OUT / (args.label + ".csv"), "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=["category", "source", "file", "function", "kind",
                                            "compilable", "blocker_class", "blocker_tags", "blockers", "reason"])
         w.writeheader()
@@ -245,11 +246,11 @@ def main() -> int:
                "compile_rate": round(passed / total, 4) if total else 0,
                "by_category": by_cat, "by_source": by_source, "blocker_counts": blocker_counts, "tag_counts": tag_counts,
                "files": file_info, "rows": all_rows}
-    (OUT / "P2.G0-generality-audit.json").write_text(
+    (OUT / (args.label + ".json")).write_text(
         json.dumps(payload, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
 
     md = []
-    md.append("# P2.G0 通用性审计报告（gpcp_4x4_tiled）")
+    md.append(f"# {args.label} 通用性审计报告（gpcp_4x4_tiled）")
     md.append("")
     md.append("> 生成：`python3 tools/p2g0_generality_audit.py`；冻结 held-out 48 函数（17 既有 + 31 新增）。")
     md.append("> 编译命令：`cgracc compile-c --auto --arch gpcp_4x4_tiled --spad-addressing replicate --route`，单文件切段预算 20s。")
@@ -320,7 +321,7 @@ def main() -> int:
     md.append("- ISA 类缺口按优先级：`ABS`（3）、`变量移位`（1）、`CLZ`（1）、`POPCNT`（1）、`BSWAP`（1）；它们各自会连带解锁 BFP/归一化/位域核。")
     md.append("- 运行期 shape（`SHAPE-运行期循环`）与 `ANALYSIS-Q区间未知/Q格式` 属于编译器分析/特化能力，不是新硬件 op。")
     md.append("- 本报告只做 blocker 分类，不代表性能结论；G2/G3 修复后用同一冻结集复测，并保持用例不删不减。")
-    (OUT / "P2.G0-GENERALITY-AUDIT.md").write_text("\n".join(md) + "\n", encoding="utf-8")
+    (OUT / (args.label + ".md")).write_text("\n".join(md) + "\n", encoding="utf-8")
 
     print(f"RESULT: {passed}/{total} = {passed/total*100:.1f}%")
     for c in sorted(by_cat):

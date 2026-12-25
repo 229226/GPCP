@@ -30,15 +30,16 @@ SPAD_PAGE_WORDS = 1024          # spad 页字数：跨页内核的 DMA 按页分
 
 _C_TYPE = {
     "double*": "double *", "float*": "float *", "i32*": "int *",
-    "i16*": "short *",
+    "i16*": "short *", "i8*": "unsigned char *",
     "double": "double", "float": "float",
     "i64": "long long", "i32": "int", "i16": "short", "i8": "signed char",
     # i1 是布尔标量（FFT 的 inverse 标志）：主机侧按 int 传，桩里 0/1 量化
     "i1": "int",
 }
 
-# 整数指针（i16*/i32*）：不做 Q 定点编解码，按原始整数逐元素搬运。
-_INT_PTR = {"i16*", "i32*"}
+# 整数指针（i8*/i16*/i32*）：不做 Q 定点编解码，按原始整数逐元素搬运。
+_INT_PTR = {"i8*", "i16*", "i32*"}
+_INT_CTYPE = {"i8*": "unsigned char", "i16*": "short", "i32*": "int"}
 
 
 def _sym(name: str) -> str:
@@ -615,7 +616,7 @@ def _emit_output_writeback(out: list[str], lang, sym: str, param_types: dict,
         if param_types.get(key) in _INT_PTR:
             out.append("        %s[i] = (%s)%s[%d + i];"
                        % (pname[key],
-                          "short" if param_types.get(key) == "i16*" else "int",
+                          _INT_CTYPE.get(param_types.get(key), "int"),
                           buf, off))
         else:
             out.append("        %s[i] = q_dec(%s[%d + i], %s[i]);"
@@ -1577,7 +1578,7 @@ def render(kernels: list[dict], header: str = "kernels.h",
                 # 整数指针：原始整数搬运，不做 Q 解码
                 out.append("        %s[i] = (%s)cgracc_out_buf[%d + i];"
                            % (pname[key],
-                              "short" if param_types.get(key) == "i16*" else "int",
+                              _INT_CTYPE.get(param_types.get(key), "int"),
                               off))
             else:
                 out.append("        %s[i] = q_dec(cgracc_out_buf[%d + i], %s[i]);"

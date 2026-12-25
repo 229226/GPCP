@@ -148,12 +148,23 @@ def lower_function(sig: str, body: list[str], name: str,
     params = _params(sig, name)
     ptr_params = [p for p in params if p[0].endswith("*")]
     scalar_params = [p for p in params if not p[0].endswith("*")]
+    # 指针元素类型：i8/i16 数组按「1 元素 1 字」布局，默认区间按类型给，
+    # 否则运行期下标读会被当成 [-1,1] 的浮点量（见 P2.G1a §2.2）。
+    ptr_elem = {"%" + str(idx): ty[:-1] for ty, idx in ptr_params}
+
+    def elem_range(key: str):
+        e = ptr_elem.get(key)
+        if e == "i16":
+            return -32768.0, 32767.0
+        if e == "i8":
+            return 0.0, 255.0
+        return -1.0, 1.0
 
     def rng(key: str, k: int = 0):
-        """参数 %N 第 k 个元素的实值区间；没有 profile 时按 ±1 处理。"""
+        """参数 %N 第 k 个元素的实值区间；没有 profile 时按类型/±1 处理。"""
         r = (ranges or {}).get(key)
         if r is None:
-            return -1.0, 1.0
+            return elem_range(key)
         if r and isinstance(r[0], (list, tuple)):
             return tuple(r[min(k, len(r) - 1)])
         return tuple(r)
@@ -583,7 +594,13 @@ def lower_function(sig: str, body: list[str], name: str,
         bg = re.match(r"\s*(%\w+) = getelementptr inbounds i8, i8\* (%\w+), "
                       r"i(?:32|64) (-?\d+)$", ln)
         if bg:
-            ptr_byte[bg.group(1)] = (bg.group(2), int(bg.group(3)))
+            base, k = bg.group(2), int(bg.group(3))
+            ptr_byte[bg.group(1)] = (base, k)
+            # 参数本身就是 i8* 数组时，一个 byte 元素占一个 SPAD 字：
+            # 同时登记为 word GEP，供 load/store 解析（P2.G1a T1）。
+            if ptr_elem.get(base) == "i8":
+                ptr_off[bg.group(1)] = (base, k)
+                max_idx[base] = max(max_idx.get(base, 0), k)
             continue
         mm = re.match(r"\s*(?:tail\s+)?call void @llvm\.memset\.p0i8\.i(?:32|64)\("
                       r"i8\* [^,]*?(%\w+)[^,]*, i8 (-?\d+), i(?:32|64) (\d+), i1 \w+\)", ln)
@@ -727,6 +744,20 @@ def lower_function(sig: str, body: list[str], name: str,
             ptr_off[g32.group(1)] = (base, k)
             max_idx[base] = max(max_idx.get(base, 0), k)
             continue
+        # i8/i16 常量 GEP：1 元素 1 字；必须先于动态 d8/d16 匹配，否则
+        # `i64 1` 会被当成动态下标（P2.G1a T1）。
+        for _ty in ("i8", "i16"):
+            _gm = re.match(r"\s*(%\w+) = getelementptr inbounds " + _ty +
+                           r", " + _ty + r"\* %(\w+), i64 (\d+)", ln)
+            if _gm:
+                base, k = "%" + _gm.group(2), int(_gm.group(3))
+                ptr_off[_gm.group(1)] = (base, k)
+                max_idx[base] = max(max_idx.get(base, 0), k)
+                break
+        else:
+            _gm = None
+        if _gm is not None:
+            continue
         d32 = re.match(r"\s*(%\w+) = getelementptr inbounds i32, i32\* %(\w+), i64 (%\w+)", ln)
         if d32:
             dyn_ptr[d32.group(1)] = ("%" + d32.group(2), ((d32.group(3), 1),), 0, True)
@@ -742,13 +773,13 @@ def lower_function(sig: str, body: list[str], name: str,
             dyn_ptr[d16.group(1)] = ("%" + d16.group(2),
                                      ((d16.group(3), 1),), 0, True)
             continue
-        ld = re.search(r"load (?:double|i32|i8|i1), "
-                       r"(?:double|i32|i8|i1)\* %(\w+)", ln)
+        ld = re.search(r"load (?:double|i32|i16|i8|i1), "
+                       r"(?:double|i32|i16|i8|i1)\* %(\w+)", ln)
         if ld:
             read.add("%" + ld.group(1))
-        st = re.search(r"store (?:double|i32) "
-                       r"(?:%[\w.]+|[-+]?\d+\.\d+(?:e[-+]\d+)?|0x[0-9A-Fa-f]+|-?\d+), "
-                       r"(?:double|i32)\* %(\w+)", ln)
+        st = re.search(r"store (?:double|i32|i16|i8|i1) "
+                       r"(?:%[\w.]+|true|false|[-+]?\d+\.\d+(?:e[-+]\d+)?|0x[0-9A-Fa-f]+|-?\d+), "
+                       r"(?:double|i32|i16|i8|i1)\* %(\w+)", ln)
         if st:
             write.add("%" + st.group(1))
 
@@ -1259,7 +1290,7 @@ def lower_function(sig: str, body: list[str], name: str,
         """参数整体的区间（动态下标读到的可能是数组里任意一个元素）。"""
         r = (ranges or {}).get(key)
         if r is None:
-            return -1.0, 1.0
+            return elem_range(key)
         if r and isinstance(r[0], (list, tuple)):
             return min(x[0] for x in r), max(x[1] for x in r)
         return tuple(r)
@@ -1828,10 +1859,10 @@ def lower_function(sig: str, body: list[str], name: str,
             _rv = em.raw(1)
             vals[dst] = V(_rv.node, 0, 1.0, 1.0, kconst=True)
             return
-        if expr.startswith(("load double", "load i32", "load i8", "load i1")):
-            is_int = expr.startswith(("load i32", "load i8", "load i1"))
-            gm0 = re.match(r"load (i1|i8|i32|double), "
-                           r"(?:i1|i8|i32|double)\* (@[\w.$]+)(?:, align \d+)?"
+        if expr.startswith(("load double", "load i32", "load i16", "load i8", "load i1")):
+            is_int = expr.startswith(("load i32", "load i16", "load i8", "load i1"))
+            gm0 = re.match(r"load (i1|i8|i16|i32|double), "
+                           r"(?:i1|i8|i16|i32|double)\* (@[\w.$]+)(?:, align \d+)?"
                            r"(?:, ![\w.]+ ![^\s,]+)*$",
                            expr)
             if gm0 and gm0.group(2) in global_base:
@@ -1883,7 +1914,7 @@ def lower_function(sig: str, body: list[str], name: str,
                 else:
                     vals[dst] = em.ld(a, *rng_all(bt))
                 return
-            pm = re.search(r"(?:double|i32|i8|i1)\* %(\w+)", expr)
+            pm = re.search(r"(?:double|i32|i16|i8|i1)\* %(\w+)", expr)
             if pm is None:
                 raise RuntimeError("无法解析 load 的指针：%s" % expr[:60])
             p = "%" + pm.group(1)
@@ -2297,18 +2328,21 @@ def lower_function(sig: str, body: list[str], name: str,
                 raise RuntimeError("无法解析 trunc：%s" % expr[:60])
             dst_bits = int(tm.group(3))
             if tm.group(1) != tm.group(3) and dst_bits < 32:
-                if dst_bits != 16:
+                if dst_bits not in (8, 16):
                     raise RuntimeError("trunc i%s → i%s 需要掩码，暂不支持"
                                        % (tm.group(1), tm.group(3)))
                 # i16 截断：低 16 位符号扩展回 32 位（一个 spad 字存一个
                 # i16，浪费一半空间换语义正确——demap 的 llr 输出就是
-                # trunc i64 → i16）。
+                # trunc i64 → i16）。i8 按 uint8 约定：低 8 位零扩展。
                 _tv = _int_operand(tm.group(2), vals)
                 hi_ = int(tm.group(1))
                 if hi_ > 32:
                     _tv = _int_operand(tm.group(2), vals)  # i64 低字即 Q0
-                _low = em.bit_and(_tv, em.raw(0xFFFF, 0))
-                vals[dst] = em.ashr_bits(em.shl_bits(_low, 16), 16)
+                if dst_bits == 16:
+                    _low = em.bit_and(_tv, em.raw(0xFFFF, 0))
+                    vals[dst] = em.ashr_bits(em.shl_bits(_low, 16), 16)
+                else:
+                    vals[dst] = em.bit_and(_tv, em.raw(0xFF, 0))
                 return
             if tm.group(2).startswith("%") and tm.group(2) in i64_vals:
                 vals[dst] = i64_vals[tm.group(2)][0]     # 低 32 位
