@@ -91,10 +91,12 @@
     {
       "standard": "LTE",
       "config": "Turbo 全链（fwd/bwd/交织/硬判）",
-      "status": "❌",
+      "status": "🟡",
       "level": "E2",
-      "targets": [],
-      "note": "P4.2 待做"
+      "targets": [
+        "run-wlbench-lte-turbo"
+      ],
+      "note": "CPU 参考译码 108 hard bits 0 diff（3 组，3.18M 拍/8iter）；tiled/编码/速率匹配未接"
     },
     {
       "standard": "NR",

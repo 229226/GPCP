@@ -257,6 +257,20 @@
       "gate": true
     },
     {
+      "id": "e1_lte_turbo",
+      "level": "E1",
+      "family": "block-kernel",
+      "runtime_budget_s": 600,
+      "determinism": "108 hard bits 逐位 0 diff vs proto 模型；固定 seed/sigma；cycles 计数器",
+      "targets": [
+        {
+          "name": "run-wlbench-lte-turbo",
+          "runtime_budget_s": 600
+        }
+      ],
+      "gate": true
+    },
+    {
       "id": "e1_ldpc_perf",
       "level": "E1",
       "family": "microbench",

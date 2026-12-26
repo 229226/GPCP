@@ -63,6 +63,7 @@
 | P-41 | 性能 | NR BG1 CPU 参考译码 SoC 拍数（4 个 Zc） | BG1 46×68 / Zc 20=1,731,955；64=5,034,957；80=6,241,806；128=9,823,823 / sigma=3.0 / 8 iter 上限 | 9,823,823 | cycles | E1 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-ldpc-bg1 | docs/reports/P4.1-BG1-REF.md / P4.1-bg1-soc.log |
 | P-42 | 性能 | NR BG1/Zc=80 hybrid tiled 译码拍数（42 行阵列 + 4 行 CPU） | BG1 46 行原序 / Zc=80 / sigma=3.0 / iters 上限 2（收敛 2） | 1,728,462 | cycles | E1 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-ldpc-bg1-tiled | docs/reports/P4.1b-BG1-TILED.md / P4.1b-bg1-tiled.log |
 | P-43 | 性能 | WiFi 11be 整链拍数（tiled LDPC） | 7 sym / 256 FFT / Viterbi K=7 / N648 LDPC / proto wifi_11be | 931,698 | cycles | E3 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-wifi-11be | docs/reports/P4.3-wifi-11be.log |
+| P-44 | 性能 | LTE Turbo (K=104) CPU 参考译码 SoC 拍数 | K=104 / NPOL=108 / 8 iter / sigma=2.0 amp=8 | 3,180,254 | cycles | E1 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-lte-turbo | docs/reports/P4.2-LTE-TURBO-REF.md / P4.2-lte-turbo.log |
 
 > 注：P-01 的 T 按当前 PPA fmax `51,621 / 531.84 MHz = 97.1 µs`；历史 101.7 µs 对应 507.62MHz、93.39 µs 对应 552.74MHz，不再用于当前主表。P-02 的 8 迭代约 1.18 ms。两者共用同一 LDPC 工作点，不得与 W1 整链混报。
 
@@ -104,6 +105,7 @@
 | C-24 | 覆盖 | P3.1 AGU burst 三流程微基准（核主序 A / C / 批主序 B） | 3 flow × 720 输出（120 SC），stub_err/sat=0 | 2160/2160 | 检查 | E1 | active | n/a | make -C GPCP_RTL/sim/soc run-demap64-spad | docs/reports/P3.1-DEMAP-CHAIN.md |
 | C-25 | 覆盖 | P4.1 NR BG1 参考译码逐 bit 等价（i_LS=0/2，Zc 20/64/80/128） | 4 组 TD（nr_ldpc.py dump，sigma=3.0，8 iter 上限）；完整码字 vs Python layered_decode | 4/4 组 0 diff | 检查 | E1 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-ldpc-bg1 | docs/reports/P4.1-BG1-REF.md |
 | C-26 | 覆盖 | P4.1b BG1/Zc=80 hybrid tiled 逐 bit 等价 | 6 组迭代/噪声配置（iters 1/2/4/8，sigma 3/5）；整码字 5,440 bit vs Python layered_decode | 6/6 组 0 diff | 检查 | E1 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-ldpc-bg1-tiled | docs/reports/P4.1b-BG1-TILED.md |
+| C-27 | 覆盖 | P4.2 LTE Turbo K=104 参考译码逐 bit 等价 | 3 组（sigma 2/3/4, iters 8/4）108 hard bits vs proto lte_pdsch.turbo_decode | 3/3 组 0 diff | 检查 | E1 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-lte-turbo | docs/reports/P4.2-LTE-TURBO-REF.md |
 
 ## 4. PPA
 

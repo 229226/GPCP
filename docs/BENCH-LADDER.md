@@ -120,6 +120,15 @@
 | `run-wlbench-wifi-ldpc-1296` | 120 | active |
 | `run-wlbench-wifi-ldpc-1944` | 120 | active |
 
+### e1_lte_turbo — E1 / block-kernel
+
+- 默认预算：**600 s/目标**；确定性：108 hard bits 逐位 0 diff vs proto 模型；固定 seed/sigma；cycles 计数器
+- gate：**true**
+
+| 目标 | 预算 (s) | 状态 |
+|---|---:|---|
+| `run-wlbench-lte-turbo` | 600 | active (P4.2 LTE Turbo K=104 CPU ref) |
+
 ### e1_ldpc_perf — E1 / microbench
 
 - 默认预算：**120 s/目标**；确定性：固定工作点 cycles；结果字逐字；同二进制定点重跑

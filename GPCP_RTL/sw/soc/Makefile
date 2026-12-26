@@ -1706,6 +1706,32 @@ $(WLBG1_BIN): $(WLBG1_ELF)
 .PHONY: wlbench_ldpc_bg1_tiled
 wlbench_ldpc_bg1_tiled: $(WLBG1_BIN)
 
+# ---- P4.2：LTE Turbo（K=104）CPU 参考译码门（wlbench_lte_turbo_bm.c）----
+LTE_T_OBJ  := $(BUILD)/wlbench_lte_turbo.o
+LTE_T_CORE := $(BUILD)/wl_turbo.o
+LTE_T_ELF  := $(BUILD)/wlbench_lte_turbo_bm.elf
+LTE_T_BIN  := $(BUILD)/wlbench_lte_turbo_bm.bin
+
+$(LTE_T_OBJ): $(BENCH)/wlbench_lte_turbo_bm.c \
+              $(WCC_INC_DIR)/wl_turbo.h
+	env -u LD_LIBRARY_PATH $(CC) $(CFLAGS) -I../../../wlbench_cgra/include -c $< -o $@
+
+$(LTE_T_CORE): ../../../wlbench_cgra/core/wl_turbo.c \
+               $(WCC_INC_DIR)/wl_turbo.h
+	env -u LD_LIBRARY_PATH $(CC) $(CFLAGS) -I../../../wlbench_cgra/include -c $< -o $@
+
+$(LTE_T_ELF): start.S link.ld $(LTE_T_OBJ) $(LTE_T_CORE)
+	env -u LD_LIBRARY_PATH $(CC) $(CFLAGS) $(LDFLAGS) start.S \
+	    $(LTE_T_OBJ) $(LTE_T_CORE) -o $@
+	env -u LD_LIBRARY_PATH $(OBJDUMP) -d $@ > $(BUILD)/wlbench_lte_turbo_bm.dis
+
+$(LTE_T_BIN): $(LTE_T_ELF)
+	env -u LD_LIBRARY_PATH $(OBJCOPY) -O binary $< $@
+	@ls -l $@
+
+.PHONY: wlbench_lte_turbo_bm
+wlbench_lte_turbo_bm: $(LTE_T_BIN)
+
 # ---- WiFi LDPC（N648_R12, Z=27）tiled 差分门（wlbench_wifi_ldpc.c）----
 # 复用 LTE 大层 DEG8 五核链；核心源 wl_wifi_ldpc.c（金标准宏版）+
 # wl_wifi_ldpc_cgra.c（tiled 驱动）编进 WCC_CHAIN_OBJ 同款 core 对象。

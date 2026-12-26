@@ -198,6 +198,22 @@ run-pdsch-bg1-zc64: all
 		--max-cycles 100000000
 	python3 $(ROOT)/tools/checks/check_pdsch_zc64.py $(ROOT)/$(OBJ)/pdsch_bg1_zc64_dump.txt $(BG1_TD)
 
+# ---- P4.2：LTE Turbo（K=104）CPU 参考译码门（proto 模型对拍）----
+LTE_TURBO_TD = $(ROOT)/build/ldpc/lte_turbo.td
+.PHONY: run-wlbench-lte-turbo
+run-wlbench-lte-turbo:
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc ../../build/sw/wlbench_lte_turbo_bm.bin
+	@mkdir -p $(dir $(LTE_TURBO_TD))
+	python3 $(ROOT)/tools/models/lte_turbo_td.py $(LTE_TURBO_TD) 0x1234 2.0 8
+	env -u LD_LIBRARY_PATH $(BIN) \
+	    --load $(ROOT)/build/sw/wlbench_lte_turbo_bm.bin@0x80000000 \
+	    --load $(LTE_TURBO_TD)@0x80400000 \
+	    --results 0x80010000 --nwords 8 \
+	    --max-cycles 20000000 \
+	    --dump $(ROOT)/$(OBJ)/wlbench_lte_turbo_dump.txt
+	python3 $(ROOT)/tools/checks/check_wlbench_lte_turbo.py \
+	    $(ROOT)/$(OBJ)/wlbench_lte_turbo_dump.txt $(LTE_TURBO_TD)
+
 # ---- P4.1b：NR BG1/Zc=80 hybrid tiled（32 small 行阵列 + 14 大行 CPU）----
 .PHONY: run-wlbench-ldpc-bg1-tiled
 run-wlbench-ldpc-bg1-tiled:
