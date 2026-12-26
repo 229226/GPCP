@@ -162,7 +162,7 @@
 
 | 目标 | 预算 (s) | 状态 |
 |---|---:|---|
-| `run-new-kernels` | 120 | known_red (README: stale gen vs new ISA; not daily) |
+| `run-new-kernels` | 120 | known_partial (2026-12-26 64-bit regen: QAM/LDPC/Turbo/WiFi-CN pass; WiFi-VN 63/400) |
 | `run-wl-ldpc-cgra` | 120 | frozen (shared WLKB channel; FAIL in P0.5) |
 | `run-wl-ldpc-cgra-sym` | 120 | frozen (shared WLKB symbol check; passes but not mainline) |
 | `run-wlbench-cgra-smoke` | 120 | frozen (shared 4x4 bring-up; timeout in P0.5 2026-12-24) |
@@ -186,7 +186,7 @@
 |---|---:|---|
 | `run-dma` | 180 | active |
 | `run-irq` | 180 | active |
-| `run-parallel` | 180 | active |
+| `run-parallel` | 180 | legacy (removed from E4 suite 2026-12-26: DMA window < perf snapshot latency) |
 | `run-ring` | 180 | active |
 | `run-rxchain` | 180 | active |
 | `run-wlbench-bitdomain` | 180 | active (P1.3 bit-domain E2) |
@@ -259,7 +259,8 @@
 | `run-wlbench-cgra-tiled-profile` | 600 | active |
 | `run-wlbench-cgra-tiled-smoke` | 600 | active |
 | `run-wlbench-cgra-v1c-cpu-profile` | 600 | active |
-| `run-wlbench-cgra-cpufft-profile` | 600 | ablation (FFT8 CPU vs CGRA, same Q12 algorithm) |
+| `run-wlbench-cgra-v1cfx-cpu-profile` | 600 | active (P3.5 同源码 CPU-FX 基线) |
+| `run-wlbench-cgra-cpufft-profile` | 600 | ablation (无效 CPU 对照：仍走硬件链；改用 v1cfx) |
 | `run-wlbench-cgra-samebin-ab` | 900 | active (P1.0c strict same-binary A/B) |
 | `run-wlbench-heavy` | 1800 | active |
 | `run-wlbench-lite` | 600 | active |
