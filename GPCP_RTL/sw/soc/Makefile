@@ -232,6 +232,18 @@ $(BUILD)/pdsch_bg1_bm.elf: pdsch_cn20_prog.h ../include/ldpc_bg1.h
 	env -u LD_LIBRARY_PATH $(CC) $(CFLAGS) -DUSE_BG1=1 $(LDFLAGS) start.S $(BENCH)/pdsch_zc64_bm.c -o $@
 	env -u LD_LIBRARY_PATH $(OBJDUMP) -d $@ > $(BUILD)/pdsch_bg1_bm.dis
 
+# ---- P4.1：NR BG1 CPU 参考译码门（Zc 20/64/80/128）----
+WL_LDPC_BG1_OBJ := $(BUILD)/wl_ldpc_bg1.o
+$(WL_LDPC_BG1_OBJ): ../../../wlbench_cgra/core/wl_ldpc_bg1.c \
+                   ../../../wlbench_cgra/include/wl_ldpc_bg1.h \
+                   ../../../wlbench_cgra/include/wl_ldpc_bg1_tables.h
+	env -u LD_LIBRARY_PATH $(CC) $(CFLAGS) -I../../../wlbench_cgra/include -c $< -o $@
+
+$(BUILD)/wlbench_ldpc_bg1_bm.elf: $(BENCH)/wlbench_ldpc_bg1_bm.c $(WL_LDPC_BG1_OBJ) start.S link.ld
+	env -u LD_LIBRARY_PATH $(CC) $(CFLAGS) -I../../../wlbench_cgra/include $(LDFLAGS) start.S $(BENCH)/wlbench_ldpc_bg1_bm.c \
+	    $(WL_LDPC_BG1_OBJ) -o $@
+	env -u LD_LIBRARY_PATH $(OBJDUMP) -d $@ > $(BUILD)/wlbench_ldpc_bg1_bm.dis
+
 # PRACH 相关微码由编译器生成（cgra/kernels/prach_corr.yaml）
 $(BUILD)/prach_bm.elf: prach_corr_prog.h zc_corr.inc
 

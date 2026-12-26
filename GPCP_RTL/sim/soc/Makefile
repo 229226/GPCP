@@ -198,6 +198,27 @@ run-pdsch-bg1-zc64: all
 		--max-cycles 100000000
 	python3 $(ROOT)/tools/checks/check_pdsch_zc64.py $(ROOT)/$(OBJ)/pdsch_bg1_zc64_dump.txt $(BG1_TD)
 
+# ---- P4.1：NR BG1 CPU 参考译码（Zc 20/64/80/128，nr_ldpc.py 生成 TD）----
+.PHONY: run-wlbench-ldpc-bg1
+run-wlbench-ldpc-bg1: all
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw ../../build/sw/wlbench_ldpc_bg1_bm.bin
+	@mkdir -p $(ROOT)/build/ldpc
+	@for zc in 20 64 80 128; do \
+	    td=$(ROOT)/build/ldpc/wlbench_bg1_zc$$zc.td; \
+	    echo "==== BG1 Zc=$$zc ===="; \
+	    python3 $(ROOT)/tools/models/nr_ldpc.py dump --out $$td --bg 1 --zc $$zc \
+	        --snr 3.0 --iters 8 --sigma 3.0 || exit 1; \
+	    env -u LD_LIBRARY_PATH $(BIN) \
+	        --load $(ROOT)/build/sw/wlbench_ldpc_bg1_bm.bin@0x80000000 \
+	        --load $$td@0x80400000 \
+	        --results 0x80010000 --nwords 4 \
+	        --max-cycles 100000000 \
+	        --dump $(ROOT)/$(OBJ)/wlbench_bg1_zc$$zc_dump.txt || exit 1; \
+	    python3 $(ROOT)/tools/checks/check_wlbench_ldpc_bg1.py \
+	        $(ROOT)/$(OBJ)/wlbench_bg1_zc$$zc_dump.txt $$td || exit 1; \
+	done
+
 PBCH_TD = $(ROOT)/build/pbch/pbch_tx.td
 
 # gNB 发射链 G1：PBCH 的 polar 变换（N=512）过 CGRA（docs/project/README.md）

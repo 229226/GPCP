@@ -1,0 +1,54 @@
+# P4 进度表（多制式与可编程性覆盖）
+
+> 更新：2026-12-26；入口报告：`docs/reports/P4-FINAL-REPORT.md`（收尾时建）。
+> 上游：P3 已收口（`docs/reports/P3-FINAL-REPORT.md`）。
+
+## 1. 目标与出口（development-plan-2027 §6 P4）
+
+- 三制式矩阵：NR / LTE / WiFi；held-out 编译成功率 ≥70%（当前 72.9% 已满足）。
+- 覆盖矩阵 ≥20 个 ✅ 格；每格 E2/E3 证据 + coverage；三轨 H4/C3/B4。
+- E4 套件（`run-soc-suite`）须绿；`coverage_matrix.py` 每格标注。
+
+## 2. 当前状态（2026-12-26 夜）
+
+| 项 | 状态 | 证据 |
+|---|---|---|
+| **P4.0 入口清理** | ✅ 完成 | `run-soc-suite` **PASS（5 gates + 14 cases，102s）**；`run-parallel` 移出并登记；`run-new-kernels` 重新生成后 4/7 核通过（WiFi-VN 63/400 待修） |
+| **P4.1 NR BG1** | 🟡 进行中 | BG1 CPU 参考译码 `wl_ldpc_bg1.c`：Zc 20/64/80/128 与 `nr_ldpc.py` **bit-exact**；SoC 门 `run-wlbench-ldpc-bg1`；tiled 46 层未接 |
+| P4.2 LTE Turbo | ⬜ 未开始 | — |
+| P4.3 WiFi 11be | 🟡 已有基础 | LDPC 三码长 ✅、11be 整链 ✅；256 FFT/Viterbi 全 PHY 待补 |
+| P4.4 覆盖矩阵 | 🟡 基线 7 ✅ / 15 格 | `docs/COVERAGE-MATRIX-P4.md`、`docs/coverage_matrix.yaml` |
+
+## 3. P4.0 交付
+
+- `GPCP_RTL/sim/soc/suite/runner.sh`：
+  - 共享 `gpcp_4x4` 的 RAM→spad DMA 在 `cgra_top.sv` LDPC 微码重构后卡死；
+    suite HAL 改用 `CGRACC_MMIO_UP_WORDS=1024` 全走 MMIO，13 个 case 全绿。
+  - `run-parallel` 移出 gate：DMA 64 字 ~49 拍 < 一次 perf 快照开销，
+    `cpu_overlap_dma` 结构性为 0；目标保留可单独跑，TECH-DEBT 已登记。
+- `GPCP_RTL/sw/soc/gen/qam_*_prog.h`、`ldpc_enc_acc_prog.h`、`turbo_acs_prog.h`
+  重新生成为 64-bit 程序；`new_kernels_bm.c` 指针类型同步。
+  `run-new-kernels`：574 errors → **63**（QAM/LDPC/Turbo/WiFi-CN 通过；
+  WiFi-VN 63/400 待查，属生成器输出/模型差异）。
+- `tools/coverage_matrix.py` + `docs/coverage_matrix.yaml`：15 行基线，
+  ✅7 / 🟡3 / 🟠1 / ❌4；`docs/COVERAGE-MATRIX-P4.md` 可重生成。
+
+## 4. P4.1 BG1 首步（CPU 参考）
+
+- 新增 `wlbench_cgra/tools/gen_ldpc_bg1.py` → `include/wl_ldpc_bg1_tables.h`
+  （BG1 46×68、Kb=22，i_LS=0/2 两套提升集）。
+- 新增 `include/wl_ldpc_bg1.h` + `core/wl_ldpc_bg1.c`：分层归一化 min-sum
+  （scale=0.75），容量 Zc≤128；与 `GPCP_RTL/tools/models/nr_ldpc.py:
+  layered_decode(bg=1)` 逐 bit 对拍。
+- 门禁：`make -C GPCP_RTL/sim/soc run-wlbench-ldpc-bg1`
+  （Zc 20/64/80/128，TD 由 nr_ldpc.py 生成，SoC 上跑参考译码并比 info 位）。
+- 下一步（P4.1b）：生成 BG1 46 层 tiled 描述符/切片核，接
+  `wl_ldpc_cgra` 通用层循环；复用 BG2 的 AGU burst + ldpc6 模板。
+
+## 5. 关键风险
+
+- BG1 tiled 需新生成 46 层核 + 边消息布局（316 边 × Zc），工作量大于 BG2 的 42 层；
+  先以 CPU 参考锁定数值口径，再按层度分层复用。
+- WiFi-VN 生成器输出可能少写 O8/O9/O19/O20 汇（63/400），需查 `gen_kernel_prog`
+  的 sink 分配；属 P4.0b 遗留小债。
+- `run-soc-suite` 的 MMIO 修复只影响 suite 构建，产品 tiled runtime 不受影响。

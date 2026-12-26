@@ -1,0 +1,62 @@
+make: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc \
+    BUILD=../../build/sw ../../build/sw/wlbench_ldpc_bg1_bm.bin
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -I. -I../include -Igen -Istages -Iops -Ilib -I../../../wlbench/include -I../../../wlbench/core -DWL_PHY_FIXED=0 -I../../../wlbench_cgra/include -c ../../../wlbench_cgra/core/wl_ldpc_bg1.c -o ../../build/sw/wl_ldpc_bg1.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -I. -I../include -Igen -Istages -Iops -Ilib -I../../../wlbench/include -I../../../wlbench/core -DWL_PHY_FIXED=0 -I../../../wlbench_cgra/include -march=rv64gc -mabi=lp64d -mcmodel=medany -no-pie -nostdlib -nostartfiles -Wl,-T,link.ld -Wl,--build-id=none start.S bench/wlbench_ldpc_bg1_bm.c \
+    ../../build/sw/wl_ldpc_bg1.o -o ../../build/sw/wlbench_ldpc_bg1_bm.elf
+bench/wlbench_ldpc_bg1_bm.c: In function ‘main’:
+bench/wlbench_ldpc_bg1_bm.c:45:9: warning: variable ‘cols’ set but not used [-Wunused-but-set-variable]
+   45 |     int cols;
+      |         ^~~~
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-objdump -d ../../build/sw/wlbench_ldpc_bg1_bm.elf > ../../build/sw/wlbench_ldpc_bg1_bm.dis
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-objcopy -O binary ../../build/sw/wlbench_ldpc_bg1_bm.elf ../../build/sw/wlbench_ldpc_bg1_bm.bin
+-rwxrwxrwx 1 root root 14240 Dec 27  2026 ../../build/sw/wlbench_ldpc_bg1_bm.bin
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+==== BG1 Zc=20 ====
+wrote ../../build/ldpc/wlbench_bg1_zc20.td: BG1 Zc=20 rows=46 cols=68 iters=8 snr=3.0 dB sigma=3.00, 1360 LLR + 440 info words
+[tb] loaded ../../build/sw/wlbench_ldpc_bg1_bm.bin      14240 bytes @ 0x80000000
+[tb] loaded ../../build/ldpc/wlbench_bg1_zc20.td         7232 bytes @ 0x80400000
+
+[tb] exit after 2826550 cycles
+word 0 0x000000003147424c
+word 1 0x0000000200000014
+word 2 0x7aae194300000001
+word 3 0x0000600d7aae1943
+[ OK ] BG1 zc=20: 440 info bits bit-exact, syndrome=0, iters=2
+==== BG1 Zc=64 ====
+wrote ../../build/ldpc/wlbench_bg1_zc64.td: BG1 Zc=64 rows=46 cols=68 iters=8 snr=3.0 dB sigma=3.00, 4352 LLR + 1408 info words
+[tb] loaded ../../build/sw/wlbench_ldpc_bg1_bm.bin      14240 bytes @ 0x80000000
+[tb] loaded ../../build/ldpc/wlbench_bg1_zc64.td        23072 bytes @ 0x80400000
+
+[tb] exit after 8544676 cycles
+word 0 0x000000003147424c
+word 1 0x0000000200000040
+word 2 0x5ebd043200000001
+word 3 0x0000600d5ebd0432
+[ OK ] BG1 zc=64: 1408 info bits bit-exact, syndrome=0, iters=2
+==== BG1 Zc=80 ====
+wrote ../../build/ldpc/wlbench_bg1_zc80.td: BG1 Zc=80 rows=46 cols=68 iters=8 snr=3.0 dB sigma=3.00, 5440 LLR + 1760 info words
+[tb] loaded ../../build/sw/wlbench_ldpc_bg1_bm.bin      14240 bytes @ 0x80000000
+[tb] loaded ../../build/ldpc/wlbench_bg1_zc80.td        28832 bytes @ 0x80400000
+[tb] 10000000 cycles...
+
+[tb] exit after 10655025 cycles
+word 0 0x000000003147424c
+word 1 0x0000000200000050
+word 2 0x05157b3b00000001
+word 3 0x0000600d05157b3b
+[ OK ] BG1 zc=80: 1760 info bits bit-exact, syndrome=0, iters=2
+==== BG1 Zc=128 ====
+wrote ../../build/ldpc/wlbench_bg1_zc128.td: BG1 Zc=128 rows=46 cols=68 iters=8 snr=3.0 dB sigma=3.00, 8704 LLR + 2816 info words
+[tb] loaded ../../build/sw/wlbench_ldpc_bg1_bm.bin      14240 bytes @ 0x80000000
+[tb] loaded ../../build/ldpc/wlbench_bg1_zc128.td       46112 bytes @ 0x80400000
+[tb] 10000000 cycles...
+
+[tb] exit after 16782344 cycles
+word 0 0x000000003147424c
+word 1 0x0000000200000080
+word 2 0x325d170f00000001
+word 3 0x0000600d325d170f
+[ OK ] BG1 zc=128: 2816 info bits bit-exact, syndrome=0, iters=2
+make: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'

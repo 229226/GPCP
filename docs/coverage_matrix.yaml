@@ -29,9 +29,10 @@
       "status": "🟡",
       "level": "E1",
       "targets": [
-        "run-ldpc-enc"
+        "run-ldpc-enc",
+        "run-wlbench-ldpc-bg1"
       ],
-      "note": "编码 BG1/Zc20/64 有逐位证据（P1.3）；译码仍缺，P4.1 主任务"
+      "note": "CPU 参考 4 Zc bit-exact（run-wlbench-ldpc-bg1）；tiled 46 层未接"
     },
     {
       "standard": "NR",
