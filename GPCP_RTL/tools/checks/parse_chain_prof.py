@@ -8,6 +8,7 @@ dump 为 64-bit word 序列（--nwords 240）。bench 在 32-bit 偏移 384 起�
   pr[3..14] g_wl_prof[0..11]（wl_phy.c PROF_MARK 分段，单位 cycle）
   pr[15..22] g_wl_prof_tx[0..7]  pr[23..26] g_wl_prof_enc[0..3]
   pr[27..34] g_wl_prof_fx[0..7]（64 点定点 FFT 子阶段）
+  pr[44..47] g_wl_prof_rx5[0..3]（P3.0 [5] 均衡+解调细分）
 """
 from __future__ import annotations
 
@@ -53,6 +54,7 @@ def main() -> int:
     enc = [words[base + 23 + i] for i in range(4)]
     fx = [words[base + 27 + i] for i in range(8)]
     mac = [words[base + 35 + i] for i in range(9)]
+    rx5 = [words[base + 44 + i] for i in range(4)] if len(words) >= base + 48 else [0, 0, 0, 0]
     total = init + run + pack
     phy_sum = sum(prof[:11])
 
@@ -94,11 +96,15 @@ def main() -> int:
     print("  64 点定点 FFT 子阶段（core2，TX+RX 合计）:")
     for i, lab in enumerate(fx_labels):
         print(f"    f[{i}] {lab:<20} {fx[i]:>9d}  run {fx[i] / run * 100 if run else 0:5.2f}%")
+    rx5_labels = ["EQ(ZF 均衡)", "max-log demap", "硬判+EVM 统计", "sigma2+invp 预计算"]
+    print("  [5] 均衡+解调细分（P3.0，累计=分段内计时，不含循环零头）:")
+    for i, lab in enumerate(rx5_labels):
+        print(f"    e[{i}] {lab:<20} {rx5[i]:>9d}  run {rx5[i] / run * 100 if run else 0:5.2f}%")
     if args.json:
         Path(args.json).write_text(json.dumps({
             "cycles": st.get("cycles"),
             "init": init, "run": run, "pack": pack, "total": total,
-            "phy_prof": prof, "tx_prof": tx,
+            "phy_prof": prof, "tx_prof": tx, "rx5_prof": rx5,
         }, indent=1))
     return 0
 

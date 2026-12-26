@@ -49,6 +49,10 @@
 | P-27 | 性能 | FFT64 R2.1 硬件串链核心（0x0540，一笔描述符/批） | 2 符号/批 / 12 条 uop | 1047 | cycles/2sym | E2 | active | n/a | make -C GPCP_RTL/sim/soc run-fft-chain | docs/reports/P2.R2.1-CHAIN.md |
 | P-28 | 性能 | FFT 族 [2]+[9]（R2.2 硬件串链 + BFP） | NR 1 PRB / Q12 / 29 符号 / **R2.2 专用扩展配置（G_BFP）** | 151,126 | cycles | E2 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | docs/reports/P2.R2.2-profile.log |
 | P-29 | 性能 | FFT 链核心拍数（通用基线，`G_BFP` 关闭） | 2 符号/批 / ISA v2 通用 BFP（max 67 + apply 219） | 1333 | cycles/2sym | E2 | derived | n/a | make -C GPCP_RTL/sim/soc run-bfp16-pure ; run-fft-chain | docs/reports/P2.G3-KERNELS.md |
+| P-30 | 性能 | [5] max-log demap 拍数（P3.0 细分） | NR 1 PRB / 1 slot / 64QAM / WL_PROFILE 计时（含约 0.9% 开销） | 44,005 | cycles | E2 | candidate | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | docs/reports/P3.0-rx5-profile.log |
+| P-31 | 性能 | [5] 硬判+EVM 统计拍数（P3.0 细分） | 同上 | 16,758 | cycles | E2 | candidate | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | docs/reports/P3.0-rx5-profile.log |
+| P-32 | 性能 | [5] EQ(ZF) 拍数（P3.0 细分） | 同上 | 7,184 | cycles | E2 | candidate | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | docs/reports/P3.0-rx5-profile.log |
+| P-33 | 性能 | [5] sigma2+invp 预计算拍数（P3.0 细分） | 同上 | 638 | cycles | E2 | candidate | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | docs/reports/P3.0-rx5-profile.log |
 
 > 注：P-01 的 T 按当前 PPA fmax `51,621 / 531.84 MHz = 97.1 µs`；历史 101.7 µs 对应 507.62MHz、93.39 µs 对应 552.74MHz，不再用于当前主表。P-02 的 8 迭代约 1.18 ms。两者共用同一 LDPC 工作点，不得与 W1 整链混报。
 

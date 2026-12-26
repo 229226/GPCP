@@ -39,6 +39,7 @@
 | **P2.G3 通用核迁移（BFP16 纯 CGRA 1.03× / FIR8 运行期增益 / G_BFP 去留）** | `docs/reports/P2.G3-KERNELS.md` |
 | **P2.G4 通用性验收（held-out 35/48 = 72.9%）** | `docs/reports/P2.G4.md` / `.csv` / `.json` |
 | P3 进度/候选清单 | `docs/P3-STATUS.md` |
+| **P3.0 [5] 均衡+解调细分 profile（demap 44,005 拍）** | `docs/reports/P3.0-RX5-PROFILE.md` / `docs/reports/P3.0-rx5-profile.log` |
 | LDPC 内核布局校验 | `tools/check_ldpc_kernel_map.py` |
 
 ## 3. 架构与契约

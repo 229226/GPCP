@@ -27,12 +27,19 @@
 extern uint64_t g_wl_prof[12];
 extern uint64_t g_wl_prof_tx[8];
 uint64_t g_wl_prof_fx[8];
+/* P3.0：[5] 均衡+解调细分 0=EQ(ZF) 1=max-log demap 2=硬判+EVM 3=sigma2/invp 预计算 */
+uint64_t g_wl_prof_rx5[4];
 static inline uint32_t ph_fx_now(void)
 {
     uint32_t x;
     __asm__ __volatile__("rdcycle %0" : "=r"(x));
     return x;
 }
+#define RX5_T0(v) uint32_t v = ph_fx_now()
+#define RX5_ACC(v, i) do { g_wl_prof_rx5[(i)] += (uint64_t)(ph_fx_now() - (v)); } while (0)
+#else
+#define RX5_T0(v) do { } while (0)
+#define RX5_ACC(v, i) do { } while (0)
 #endif
 
 /* 加扰参数（38.211 §5.2.1）：固定取值，保证 host/SoC/VP 三处可复现。
@@ -2635,6 +2642,7 @@ rx_block:
 
         /* 7) 预计算每 SC 的 1/|h|^2 与 s2d：h_est / sigma2_eff 在整个 slot
          * 内不变，原来每个符号都重算 12 次 32-bit 除，纯属重复。 */
+        RX5_T0(_t5pre);
         {
             int64_t s2sum_q20 = 0;
             for (ii = 0; ii < n_sc; ii++) {
@@ -2653,6 +2661,7 @@ rx_block:
             s2d_q20 = s2sum_q20 / n_sc;
             if (s2d_q20 < 1) s2d_q20 = 1;
         }
+        RX5_ACC(_t5pre, 3);
         {
             const int32_t *ax = s_fx_axq[m2];
             int64_t invs = (s2d_q20 < ((int64_t)1 << 28))
@@ -2668,6 +2677,7 @@ rx_block:
             if (nb2 <= 0) break;
             nsym2 = nb2 / qm;
 
+            RX5_T0(_t5eq);
             for (ii = 0; ii < n_sc; ii++) {
                 int32_t hr = s_fxhe_re[ii], hi = s_fxhe_im[ii];
                 int32_t yr = s_fxg_re[sym2][ii], yi = s_fxg_im[sym2][ii];
@@ -2686,8 +2696,10 @@ rx_block:
                 s_fxeq_re[ii] = eqr;
                 s_fxeq_im[ii] = eqi;
             }
+            RX5_ACC(_t5eq, 0);
 
             /* max-log：逐轴逐 bit 求两类最近星座点平方距离差 */
+            RX5_T0(_t5dm);
             {
                 if (m2 == 3) {
                     for (si2 = 0; si2 < nsym2; si2++) {
@@ -2738,8 +2750,10 @@ rx_block:
                     }
                 }
             }
+            RX5_ACC(_t5dm, 1);
 
             /* 硬判决统计 */
+            RX5_T0(_t5st);
             for (si2 = 0; si2 < nb2; si2++) {
                 int hard = p->llr[lp + si2] < 0 ? 1 : 0;
                 if (hard != (p->coded[bp + si2] & 1)) raw_err++;
@@ -2764,6 +2778,7 @@ rx_block:
                 evm_err2 += (int64_t)er * er + (int64_t)ei * ei;
                 evm_ref2 += (int64_t)rr * rr + (int64_t)ri * ri;
             }
+            RX5_ACC(_t5st, 2);
             lp += nb2;
             bp += nb2;
             PROF_MARK(5);

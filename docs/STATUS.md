@@ -10,7 +10,7 @@
 | **P1 基线 + LDPC + C1 + B2** | ✅ 完成（9/9） | `bash tools/p1_accept.sh` → PASS 9/9 |
 | **P2 FFT 族** | ✅ R2.2 完成（**专用参考，封存**） | `bash tools/p2_accept.sh` → PASS 5/5；R2.2 的 151,126 为 `G_BFP` 专用配置，不计入通用基线；见 `docs/P2-GENERALITY-PLAN.md` |
 | **P2.G 通用性专项** | ✅ **完成（G0–G4）** | held-out **35/48 = 72.9%**（门 ≥60%）；G3 `docs/reports/P2.G3-KERNELS.md`；G4 `docs/reports/P2.G4.md`；`G_BFP` 默认关闭（`CGRA_DSP_EXT`） |
-| **P3 EQ/demap/位域** | ⬜ 待启动 | 候选见 `docs/P3-STATUS.md` |
+| **P3 EQ/demap/位域** | 🟡 **进行中（P3.0 完成）** | P3.0：[5] 细分 demap 44,005 / 硬判+EVM 16,758 / EQ 7,184（`docs/reports/P3.0-RX5-PROFILE.md`）；候选见 `docs/P3-STATUS.md` |
 
 ## 2. 当前主指标（口径：NR 1 PRB / 1 slot / seed=1）
 
@@ -63,7 +63,9 @@
    （门 ≥60% PASS）；覆盖矩阵 `COVERAGE-MATRIX-P1.md` §5、`generality-matrix.md` §3.2
    与 TRUTH C-21 已更新；剩余 13 失败主 blocker：CONTROL 6 / ANALYSIS-Q 2 / SHAPE 1 /
    MEMORY 全局指针 1 / RESOURCE 1 / OTHER 1 / Q 格式 1。见 `docs/reports/P2.G4.md`。
-   **下一步：P3（EQ/demap/位域等候选，`docs/P3-STATUS.md`）。**
+   **P3 已启动（2026-12-26）**：P3.0 完成 [5] 细分 profile —— max-log demap **44,005 拍
+   （占 [5] 62.8%）**、硬判+EVM 16,758、EQ 7,184、预计算 638；P3.1 主目标为 demap 上阵列
+   （16 tile 并行）。见 `docs/reports/P3.0-RX5-PROFILE.md`、`docs/P3-STATUS.md`。
 3. **P3 机会明确**：[5] EQ/demap 69.8k、[6b] LLR 解扰 38.5k、[0] 位域 40.9k、
    [8] QAM map 20.7k，合计约 170k 的 CPU 段可逐步下沉（`docs/P3-STATUS.md`）。
 

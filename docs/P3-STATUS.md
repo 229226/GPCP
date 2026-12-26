@@ -2,6 +2,8 @@
 
 > 来源：`docs/development-plan-2027.md` v3.3 §10.3；前置 P2 决策见 `docs/P2-DECISION.md`。
 > 基线：NR 1 PRB W1 净基带 **641,195 拍**（`docs/reports/P2.0-final-profile.log`）。
+> **更新（2026-12-26）**：P2.R2.2 后 [5] 仍为 69,416 拍（R2.2 profile）；P3.0 细分完成，
+> max-log demap 占 44,005 拍（62.8%）为 P3.1 主目标。见 §5。
 
 ## 1. 当前候选清单（按 W1 墙钟占比）
 
@@ -43,8 +45,27 @@
 
 | 项 | 状态 |
 |---|---|
-| P3.1 demap 批量 | ⬜ 未开始（设计待写） |
+| P3.0 [5] 细分 profile | ✅ 完成（2026-12-26）：e1 demap 44,005 / e2 硬判+EVM 16,758 / e0 EQ 7,184 / e3 预计算 638（`docs/reports/P3.0-RX5-PROFILE.md`） |
+| P3.1 demap 批量 | 🟡 进行中：主目标为 max-log demap（44.0k，62.8%）；按 16 tile 并行（16 SC/符号）设计 |
 | P3.2 LLR 解扰/rate matching | ⬜ 未开始 |
 | P3.3 CE/h_fft | ⬜ 未开始 |
 | P3.4 位域小批 | ⬜ 未开始 |
 | P3.5 E3 整链门 | ⬜ 等 P3.1–P3.4 |
+
+## 5. P3.0 结果（2026-12-26）
+
+`run-wlbench-cgra-tiled-profile`（1 PRB / 1 slot / simplified / 64QAM，R2.2 整链）：
+
+| [5] 子段 | 拍数 | 占 [5] | 占 run |
+|---|---:|---:|---:|
+| e1 max-log demap | **44,005** | 62.8% | 5.54% |
+| e2 硬判 + EVM 统计 | 16,758 | 23.9% | 2.11% |
+| e0 EQ（ZF 均衡） | 7,184 | 10.3% | 0.90% |
+| e3 sigma2 + invp 预计算 | 638 | 0.9% | 0.08% |
+| 循环零头 | 1,444 | 2.1% | 0.18% |
+| **[5] 合计（含计时开销）** | **70,029** | 100% | 8.81% |
+
+- 结论：P3.1 先把 **max-log demap** 下沉（全部消除 → [5] ≈ 26k < 30k 目标）；
+  硬判/EVM 统计合并或随后；EQ/预计算暂留 host。
+- 证据：`docs/reports/P3.0-RX5-PROFILE.md` / `docs/reports/P3.0-rx5-profile.log`；
+  工具：`parse_chain_prof.py`（`pr[44..47]`）＋ `wl_phy.c` 的 `g_wl_prof_rx5[4]`。
