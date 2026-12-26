@@ -62,6 +62,7 @@
 | P-40 | 性能 | [1] 信道构建 + h_fft 拍数（P3.3） | NR 1 PRB / 1 slot / 64QAM / WL_PROFILE；含 ch_build 8,264 + h_fft 13,782 | 24,940 | cycles | E2 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | docs/reports/P3.3-CHANNEL-HFFT.md |
 | P-41 | 性能 | NR BG1 CPU 参考译码 SoC 拍数（4 个 Zc） | BG1 46×68 / Zc 20=1,731,955；64=5,034,957；80=6,241,806；128=9,823,823 / sigma=3.0 / 8 iter 上限 | 9,823,823 | cycles | E1 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-ldpc-bg1 | docs/reports/P4.1-BG1-REF.md / P4.1-bg1-soc.log |
 | P-42 | 性能 | NR BG1/Zc=80 hybrid tiled 译码拍数（42 行阵列 + 4 行 CPU） | BG1 46 行原序 / Zc=80 / sigma=3.0 / iters 上限 2（收敛 2） | 1,728,462 | cycles | E1 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-ldpc-bg1-tiled | docs/reports/P4.1b-BG1-TILED.md / P4.1b-bg1-tiled.log |
+| P-43 | 性能 | WiFi 11be 整链拍数（tiled LDPC） | 7 sym / 256 FFT / Viterbi K=7 / N648 LDPC / proto wifi_11be | 931,698 | cycles | E3 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-wifi-11be | docs/reports/P4.3-wifi-11be.log |
 
 > 注：P-01 的 T 按当前 PPA fmax `51,621 / 531.84 MHz = 97.1 µs`；历史 101.7 µs 对应 507.62MHz、93.39 µs 对应 552.74MHz，不再用于当前主表。P-02 的 8 迭代约 1.18 ms。两者共用同一 LDPC 工作点，不得与 W1 整链混报。
 

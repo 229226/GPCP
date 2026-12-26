@@ -43,7 +43,8 @@
 | **P4 进度表（P4.0 清理 + P4.1 BG1）** | `docs/P4-STATUS.md` |
 | **P4 覆盖矩阵基线（15 格：7✅/3🟡/1🟠/4❌）** | `docs/COVERAGE-MATRIX-P4.md` / `docs/coverage_matrix.yaml` |
 | **P4.1 NR BG1 CPU 参考译码（4 Zc bit-exact，SoC 门）** | `docs/reports/P4.1-BG1-REF.md` / `docs/reports/P4.1-bg1-soc.log` |
-| **P4.1b BG1/Zc=80 hybrid tiled（32 小行阵列 + 14 CPU，5,440 bit 0 diff）** | `docs/reports/P4.1b-BG1-TILED.md` / `docs/reports/P4.1b-bg1-tiled.log` |
+| **P4.1b BG1/Zc=80 hybrid tiled（42 行阵列 + 4 CPU，5,440 bit 0 diff，1.73M 拍/2 iter）** | `docs/reports/P4.1b-BG1-TILED.md` / `docs/reports/P4.1b-bg1-tiled.log` |
+| **P4.3 WiFi 11be 全链复跑（931,698 拍，LDPC 7.24× / 整链 1.38×）** | `docs/reports/P4.3-wifi-11be.log` |
 | **P3.0 [5] 均衡+解调细分 profile（demap 44,005 拍）** | `docs/reports/P3.0-RX5-PROFILE.md` / `docs/reports/P3.0-rx5-profile.log` |
 | **P3.1 QAM demap 下沉原型（三组 tslice 核 1536/1536 bit-exact）** | `docs/reports/P3.1-DEMAP-PROTO.md` |
 | **P3.1 demap 接链（AGU burst，[5] 70,029→55,616、demap −57.2%）** | `docs/reports/P3.1-DEMAP-CHAIN.md` / `docs/reports/P3.1-chain-profile.log` |
