@@ -1,5 +1,7 @@
 # P3 进度表（EQ / demap / 位域收尾）
 
+> **收尾报告**：`docs/reports/P3-FINAL-REPORT.md`（P3.0–P3.5 总结、提交与证据）。
+
 > 来源：`docs/development-plan-2027.md` v3.3 §10.3；前置 P2 决策见 `docs/P2-DECISION.md`。
 > 基线：NR 1 PRB W1 净基带 **641,195 拍**（`docs/reports/P2.0-final-profile.log`）。
 > **更新（2026-12-26）**：P2.R2.2 后 [5] 仍为 69,416 拍；P3.0 细分 max-log demap
