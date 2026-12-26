@@ -44,6 +44,7 @@
 | **P3.1 demap 接链（AGU burst，[5] 70,029→55,616、demap −57.2%）** | `docs/reports/P3.1-DEMAP-CHAIN.md` / `docs/reports/P3.1-chain-profile.log` |
 | **P3.2 [6] 内细分 profile（LDPC 51,164 / host 39,440）** | `docs/reports/P3.2-RX6-PROFILE.md` / `docs/reports/P3.2-rx6-profile.log` |
 | **P3.2a 位打包解扰 + SWAR sat16（16,382→7,341，[6] −7,808）** | `docs/reports/P3.2a-DESCRAMBLE-PACKED.md` |
+| **P3.2b/c RM 单遍 + CRC24B 字节收集（[6] 90,604→77,102）** | `docs/reports/P3.2b-RM-CRC.md` |
 | LDPC 内核布局校验 | `tools/check_ldpc_kernel_map.py` |
 
 ## 3. 架构与契约
@@ -60,7 +61,7 @@
 
 | 指标 | 当前值 | 证据 |
 |---|---:|---|
-| 严格同二进制 A/B（tiled CGRA vs CPU） | **3.574×**（886,679 vs 3,169,089，P3.2a 通用基线） | `docs/reports/P1.0c-samebin-ab.md` |
+| 严格同二进制 A/B（tiled CGRA vs CPU） | **3.606×**（876,319 vs 3,159,893，P3.2b/c 通用基线） | `docs/reports/P1.0c-samebin-ab.md` |
 | 位域子系统 E2 | **1.85×**（563,888 vs 1,043,082） | `docs/P1.3-BITDOMAIN.md` |
 | LDPC 编码标准向量 | **8/8**（BG1/BG2 × Zc20/64） | `docs/reports/P1.3-ldpc-stdvectors.log` |
 | FFT 族 [2]+[9] | **151,126 拍**（R2.2 专用参考，`G_BFP` 已封存）；通用基线链核心 **1333 拍/2 符号**（`docs/reports/P2.G3-KERNELS.md`） | `docs/reports/P2.R2.2-profile.log` / `P2.G3-KERNELS.md` |

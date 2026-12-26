@@ -10,6 +10,7 @@ dump 为 64-bit word 序列（--nwords 256）。bench 在 32-bit 偏移 384 起�
   pr[27..34] g_wl_prof_fx[0..7]（64 点定点 FFT 子阶段）
   pr[44..51] g_wl_prof_rx5[0..7]（P3.0/P3.1 [5] 均衡+解调细分）
   pr[52..59] g_wl_prof_rx6[0..7]（P3.2 [6] 解扰/解速率匹配/CB 细分）
+  pr[60..63] g_wl_prof_p1[0..3]（P3.3 [1] 信道构建 + h_fft 细分）
 """
 from __future__ import annotations
 
@@ -57,6 +58,7 @@ def main() -> int:
     mac = [words[base + 35 + i] for i in range(9)]
     rx5 = [words[base + 44 + i] for i in range(8)] if len(words) >= base + 52 else [0] * 8
     rx6 = [words[base + 52 + i] for i in range(8)] if len(words) >= base + 60 else [0] * 8
+    p1 = [words[base + 60 + i] for i in range(4)] if len(words) >= base + 64 else [0] * 4
     total = init + run + pack
     phy_sum = sum(prof[:11])
 
@@ -95,6 +97,11 @@ def main() -> int:
     fx_labels = ["maxabs+输入转置", "stage1 run 总计", "中间旋转+BFP",
                  "stage2 run 总计", "输出缩放", "  └ gather burst",
                  "  └ 阵列 kernel", "  └ scatter burst+sync"]
+    p1_labels = ["ph_ch_build（信道冲激响应）", "h_fft 补零填充",
+                 "64 点 double FFT", "h_true 拷贝 + hpow/nstd"]
+    print("  [1] 信道构建 + h_fft 细分（p1[0..3]）:")
+    for i, lab in enumerate(p1_labels):
+        print(f"    c[{i}] {lab:<24} {p1[i]:>9d}  run {p1[i] / run * 100 if run else 0:5.2f}%")
     print("  64 点定点 FFT 子阶段（core2，TX+RX 合计）:")
     for i, lab in enumerate(fx_labels):
         print(f"    f[{i}] {lab:<20} {fx[i]:>9d}  run {fx[i] / run * 100 if run else 0:5.2f}%")
@@ -105,9 +112,9 @@ def main() -> int:
         if i >= len(rx5):
             break
         print(f"    e[{i}] {lab:<20} {rx5[i]:>9d}  run {rx5[i] / run * 100 if run else 0:5.2f}%")
-    rx6_labels = ["LLR 解扰(位打包)", "llr_cb 清零",
-                  "速率匹配合并+限幅", "LDPC 译码", "CRC24B+info 回写",
-                  "  └ ph_cb_rx 总", "  └ AGU/flags 清除"]
+    rx6_labels = ["LLR 解扰(位打包)", "（清零已并入 s[2]）",
+                  "RM 合并+清零（单遍）", "LDPC 译码", "CRC24B 校验",
+                  "  └ ph_cb_rx 总", "  └ AGU/flags 清除", "info 回写（8-bit 打包）"]
     print("  [6] 解扰+解速率匹配+CB 细分（P3.2，累计=分段内计时）:")
     for i, lab in enumerate(rx6_labels):
         if i >= len(rx6):
@@ -117,7 +124,7 @@ def main() -> int:
         Path(args.json).write_text(json.dumps({
             "cycles": st.get("cycles"),
             "init": init, "run": run, "pack": pack, "total": total,
-            "phy_prof": prof, "tx_prof": tx, "rx5_prof": rx5, "rx6_prof": rx6,
+            "phy_prof": prof, "tx_prof": tx, "rx5_prof": rx5, "rx6_prof": rx6, "p1_prof": p1,
         }, indent=1))
     return 0
 

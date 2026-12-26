@@ -34,6 +34,9 @@ uint64_t g_wl_prof_rx5[8];
  * 0=LLR 解扰 1=llr_cb 清零 2=速率匹配合并+限幅 3=LDPC 译码
  * 4=CRC24B+info 回写 5=ph_cb_rx 总 6=AGU/flags 清除 */
 uint64_t g_wl_prof_rx6[8];
+/* P3.3：[1] 信道构建 + h_fft 细分 0=ph_ch_build 1=h_fft 补零 2=64 点 double FFT
+ * 3=h_true 拷贝 + hpow/nstd */
+uint64_t g_wl_prof_p1[4];
 static inline uint32_t ph_fx_now(void)
 {
     uint32_t x;
@@ -44,11 +47,15 @@ static inline uint32_t ph_fx_now(void)
 #define RX5_ACC(v, i) do { g_wl_prof_rx5[(i)] += (uint64_t)(ph_fx_now() - (v)); } while (0)
 #define RX6_T0(v) uint32_t v = ph_fx_now()
 #define RX6_ACC(v, i) do { g_wl_prof_rx6[(i)] += (uint64_t)(ph_fx_now() - (v)); } while (0)
+#define P1_T0(v) uint32_t v = ph_fx_now()
+#define P1_ACC(v, i) do { g_wl_prof_p1[(i)] += (uint64_t)(ph_fx_now() - (v)); } while (0)
 #else
 #define RX5_T0(v) do { } while (0)
 #define RX5_ACC(v, i) do { } while (0)
 #define RX6_T0(v) do { } while (0)
 #define RX6_ACC(v, i) do { } while (0)
+#define P1_T0(v) do { } while (0)
+#define P1_ACC(v, i) do { } while (0)
 #endif
 
 /* 加扰参数（38.211 §5.2.1）：固定取值，保证 host/SoC/VP 三处可复现。
@@ -1611,19 +1618,31 @@ static uint32_t ph_crc_bits_cpu(const uint8_t *bits, int n, int tab)
     int i = 0, k, nb = 0;
     int full8 = n >> 3;
 
-    /* 完整 8 bit 字节不需要逐位判 i<n；一次装 8 个 0/1 字节。 */
-    for (; nb < full8; nb++) {
-        const uint8_t *p = bits + (nb << 3);
-        uint32_t byte = (uint32_t)(p[0] & 1u) |
-                        ((uint32_t)(p[1] & 1u) << 1) |
-                        ((uint32_t)(p[2] & 1u) << 2) |
-                        ((uint32_t)(p[3] & 1u) << 3) |
-                        ((uint32_t)(p[4] & 1u) << 4) |
-                        ((uint32_t)(p[5] & 1u) << 5) |
-                        ((uint32_t)(p[6] & 1u) << 6) |
-                        ((uint32_t)(p[7] & 1u) << 7);
-        crc = (((crc << 8) & 0xFFFFFFu) ^ t0[(crc >> 16) & 0xFFu] ^
-               tin[byte & 0xFFu]);
+    /* 完整 8 bit 字节不需要逐位判 i<n；8 个 0/1 字节一次 64-bit 加载，
+     * 再用字节→位收集乘法（b_j 在 bit 8j → bit j）压成 1 个 8-bit 字节。 */
+    if (((uintptr_t)bits & 7u) == 0u) {
+        typedef uint64_t __attribute__((may_alias)) wl_u64a;
+        for (; nb < full8; nb++) {
+            uint64_t w = *(const wl_u64a *)(const void *)(bits + (nb << 3));
+            uint32_t byte = (uint32_t)(((w & 0x0101010101010101ULL) *
+                                        0x0102040810204080ULL) >> 56);
+            crc = (((crc << 8) & 0xFFFFFFu) ^ t0[(crc >> 16) & 0xFFu] ^
+                   tin[byte & 0xFFu]);
+        }
+    } else {
+        for (; nb < full8; nb++) {
+            const uint8_t *p = bits + (nb << 3);
+            uint32_t byte = (uint32_t)(p[0] & 1u) |
+                            ((uint32_t)(p[1] & 1u) << 1) |
+                            ((uint32_t)(p[2] & 1u) << 2) |
+                            ((uint32_t)(p[3] & 1u) << 3) |
+                            ((uint32_t)(p[4] & 1u) << 4) |
+                            ((uint32_t)(p[5] & 1u) << 5) |
+                            ((uint32_t)(p[6] & 1u) << 6) |
+                            ((uint32_t)(p[7] & 1u) << 7);
+            crc = (((crc << 8) & 0xFFFFFFu) ^ t0[(crc >> 16) & 0xFFu] ^
+                   tin[byte & 0xFFu]);
+        }
     }
     i = full8 << 3;
     /* 尾字节（含 n 的对齐零）逐位；i>=n 时整字节为 0，仍要推进 CRC。 */
@@ -1988,6 +2007,38 @@ static void ph_store_info_bits(uint8_t *d, const uint8_t *s, int n)
     for (; i < n; i++) d[i] = (uint8_t)(s[i] & 1u);
 }
 
+/* P3.2b：解速率匹配直接写入（llr_cb 只初始化一次）。
+ * 环形映射：e[0..first) → llr_cb[start..start+first)；若 ecb>first，
+ * e[first..ecb) → llr_cb[0..wrap)。其余区间清零；输入仅 int16，
+ * 钳位 ±32000 对 -32768/32767 两个端点仍有效，与旧"先清零再累加"逐位一致。 */
+static inline __attribute__((always_inline)) int32_t ph_clip_i16(int32_t v)
+{
+    if (v > 32000) v = 32000;
+    if (v < -32000) v = -32000;
+    return v;
+}
+
+static void ph_rm_store_cb(int32_t *llr_cb, const int16_t *e, int ecb)
+{
+    const int start = WL_LDPC_PUNCT_HOST;
+    const int ncb = WL_LDPC_N_HOST;
+    int first = ecb;
+    int wrap = 0, jj;
+
+    if (start + first > ncb) first = ncb - start;
+    if (ecb > first) wrap = ecb - first;
+
+    if (wrap > 0) ph_zero_i32_fast(llr_cb + wrap, start - wrap);
+    else ph_zero_i32_fast(llr_cb, start);
+    if (start + first < ncb)
+        ph_zero_i32_fast(llr_cb + start + first, ncb - start - first);
+
+    for (jj = 0; jj < first; jj++)
+        llr_cb[start + jj] = ph_clip_i16(e[jj]);
+    for (jj = 0; jj < wrap; jj++)
+        llr_cb[jj] = ph_clip_i16(e[first + jj]);
+}
+
 static int ph_cb_rx(wl_phy_ctx *p, const wl_phy_cfg *c, wl_cb_meta *m,
                     uint8_t *info_out)
 {
@@ -2004,32 +2055,11 @@ static int ph_cb_rx(wl_phy_ctx *p, const wl_phy_cfg *c, wl_cb_meta *m,
     }
 #endif
 
-    RX6_T0(_t6z);
-    ph_zero_i32_fast(p->llr_cb, WL_LDPC_N_HOST);
-    RX6_ACC(_t6z, 1);
     RX6_T0(_t6rm);
-    {
-        const int start = WL_LDPC_PUNCT_HOST;
-        const int ncb = WL_LDPC_N_HOST;
-        int first = m->ecb;
-        int jj;
-        if (start + first > ncb) first = ncb - start;
-        for (jj = 0; jj < first; jj++) {
-            int idx = start + jj;
-            int32_t v = p->llr_cb[idx] + (int32_t)p->llr[m->coded_off + jj];
-            if (v > 32000) v = 32000;
-            if (v < -32000) v = -32000;
-            p->llr_cb[idx] = v;
-        }
-        for (jj = first; jj < m->ecb; jj++) {
-            int idx = start + jj - ncb;
-            int32_t v = p->llr_cb[idx] + (int32_t)p->llr[m->coded_off + jj];
-            if (v > 32000) v = 32000;
-            if (v < -32000) v = -32000;
-            p->llr_cb[idx] = v;
-        }
-    }
+    ph_rm_store_cb(p->llr_cb, &p->llr[m->coded_off], m->ecb);
     RX6_ACC(_t6rm, 2);
+    RX6_T0(_t6z);
+    RX6_ACC(_t6z, 1);   /* P3.2b：清零已并入 ph_rm_store_cb，保留槽位兼容解析 */
 
     RX6_T0(_t6ld);
     iters = wl_ldpc_decode(WL_LDPC_Z_HOST, p->llr_cb, ph_ldpc_iter(c), 1,
@@ -2046,9 +2076,11 @@ static int ph_cb_rx(wl_phy_ctx *p, const wl_phy_cfg *c, wl_cb_meta *m,
     ok = (rx == (int32_t)ph_crc24b(p->cw_cb, WL_LDPC_CB_INFO_MAX));
     if (!ok) p->st.cb_fail++;
     m->ok = ok;
-
-    ph_store_info_bits(info_out, p->cw_cb, m->info_bits);
     RX6_ACC(_t6crc, 4);
+
+    RX6_T0(_t6st);
+    ph_store_info_bits(info_out, p->cw_cb, m->info_bits);
+    RX6_ACC(_t6st, 7);
     RX6_ACC(_t6cb, 5);
     return ok;
 }
@@ -2338,16 +2370,24 @@ int phy_run(wl_phy_ctx *p, const wl_phy_cfg *c, double snr_db,
     snr_lin = wl_pow10((snr_db - c->noise_fig_db) / 10.0);
     if (snr_lin < 1e-9) snr_lin = 1e-9;
 
+    P1_T0(_p1a);
     L = ph_ch_build(p->h_ir, n_fft, c, &rng);
+    P1_ACC(_p1a, 0);
 
     /* 真实频响：补零后一次 FFT（写入静态 h_fft，避免 4096 点栈数组） */
+    P1_T0(_p1b);
     for (i = 0; i < n_fft; i++)
         p->h_fft[i] = i < L ? p->h_ir[i] : ph_mk(0.0, 0.0);
+    P1_ACC(_p1b, 1);
+    P1_T0(_p1c);
     wl_phy_fft(p->h_fft, n_fft, 0);
+    P1_ACC(_p1c, 2);
+    P1_T0(_p1d);
     for (i = 0; i < n_fft; i++) p->h_true[i] = p->h_fft[i];
 
     for (i = 0; i < n_sc; i++) hpow += ph_abs2(p->h_true[off + i]);
     hpow /= (double)n_sc;
+    P1_ACC(_p1d, 3);
 
     /* FFT 后每维噪声方差 = hpow/(2*snr)。频域加噪与"时域白噪过 FFT"
      * 统计等价，而 CP 段的噪声本来就被丢弃，所以省下 6 倍高斯采样。 */
