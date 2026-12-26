@@ -1,0 +1,49 @@
+category,source,file,function,kind,compilable,blocker_class,blocker_tags,blockers,reason
+bitfield,existing,core/wl_bitops.c,wl_rm_select_blk,host,False,CONTROL-非结构化控制流,CONTROL-非结构化控制流 | ABI-返回值 | ARITH-整数除法/转换 | MEMORY-指针算术 | MEMORY-整数访存,control_flow (br/phi 未结构化或循环未展开) | int_memory (整数 load/store) | int_arith (整数比较/转换/除法) | ptr_arith (非 double 数组的 GEP) | return_value (i32，主机桩目前只支持 void),if/else 两条分支没有汇合点：控制流未结构化，只能留给主机
+bitfield,existing,core/wl_bitops.c,wl_rm_combine_blk,host,False,CONTROL-非结构化控制流,CONTROL-非结构化控制流 | ABI-返回值 | ARITH-整数除法/转换 | MEMORY-指针算术 | MEMORY-整数访存,control_flow (br/phi 未结构化或循环未展开) | int_memory (整数 load/store) | int_arith (整数比较/转换/除法) | ptr_arith (非 double 数组的 GEP) | return_value (i32，主机桩目前只支持 void),if/else 两条分支没有汇合点：控制流未结构化，只能留给主机
+bitfield,existing,core/wl_bitops.c,wl_rm_combine_i16_blk,host,False,CONTROL-非结构化控制流,CONTROL-非结构化控制流 | ABI-返回值 | ARITH-整数除法/转换 | MEMORY-指针算术 | MEMORY-整数访存,control_flow (br/phi 未结构化或循环未展开) | int_memory (整数 load/store) | int_arith (整数比较/转换/除法) | ptr_arith (非 double 数组的 GEP) | return_value (i32，主机桩目前只支持 void),if/else 两条分支没有汇合点：控制流未结构化，只能留给主机
+bitfield,existing,core/wl_bitops.c,wl_scr_bits_blk,host,False,SHAPE-运行期循环,SHAPE-运行期循环 | CONTROL-非结构化控制流 | ABI-返回值 | ARITH-整数除法/转换 | MEMORY-指针算术 | MEMORY-整数访存,control_flow (br/phi 未结构化或循环未展开) | int_memory (整数 load/store) | int_arith (整数比较/转换/除法) | ptr_arith (非 double 数组的 GEP) | return_value (i32，主机桩目前只支持 void),循环次数的上界未知：需要测试向量（--cases）给出取值范围，或把循环改成编译期常量次数
+bitfield,existing,core/wl_bitops.c,wl_scr_bits_mask_blk,host,False,CONTROL-非结构化控制流,CONTROL-非结构化控制流 | ABI-返回值 | ARITH-整数除法/转换 | MEMORY-指针算术 | MEMORY-整数访存,control_flow (br/phi 未结构化或循环未展开) | int_memory (整数 load/store) | int_arith (整数比较/转换/除法) | ptr_arith (非 double 数组的 GEP) | return_value (i32，主机桩目前只支持 void),"i64 整数运算超出 32 位机器字，暂不支持：mul nuw nsw i64 %153, 16385"
+bitfield,existing,core/wl_bitops.c,wl_scr_llr_blk,kernel,True,OK,,,
+bitfield,existing,core/wl_bitops.c,wl_scr_llr_mask_blk,host,False,CONTROL-非结构化控制流,CONTROL-非结构化控制流 | ABI-返回值 | ARITH-整数除法/转换 | MEMORY-指针算术 | MEMORY-整数访存,control_flow (br/phi 未结构化或循环未展开) | int_memory (整数 load/store) | int_arith (整数比较/转换/除法) | ptr_arith (非 double 数组的 GEP) | return_value (i32，主机桩目前只支持 void),循环不是可展开的规范计数形式（需要单块自环 + 整数归纳变量 + < 上界）
+bitfield,existing,core/wl_bitops.c,wl_harq_combine_blk,kernel,True,OK,,,
+bitfield,existing,core/wl_bitops.c,wl_llr_clip_blk,kernel,True,OK,,,
+comm,existing,core/wl_map_blk.c,wl_map_qpsk_blk,kernel,True,OK,,,
+comm,existing,core/wl_map_blk.c,wl_map_qam16_blk,kernel,True,OK,,,
+comm,existing,core/wl_map_blk.c,wl_map_qam64_blk,kernel,True,OK,,,
+comm,existing,core/wl_viterbi.c,wl_viterbi_ref,host,False,CONTROL-非结构化控制流,CONTROL-非结构化控制流 | ABI-返回值 | ABI-函数调用 | ARITH-整数除法/转换 | MEMORY-指针算术 | MEMORY-整数访存,control_flow (br/phi 未结构化或循环未展开) | call (函数调用) | int_memory (整数 load/store) | int_arith (整数比较/转换/除法) | ptr_arith (非 double 数组的 GEP) | return_value (i32，主机桩目前只支持 void),if/else 两条分支没有汇合点：控制流未结构化，只能留给主机
+comm,existing,core/wl_fft_blk.c,wl_fft8_blk,kernel,True,OK,,,
+comm,existing,core/wl_fft_blk.c,wl_fft4096_blk,host,False,MEMORY-全局指针,MEMORY-全局指针 | CONTROL-非结构化控制流 | ABI-函数调用 | ARITH-整数除法/转换 | MEMORY-指针算术 | MEMORY-整数访存,control_flow (br/phi 未结构化或循环未展开) | call (函数调用) | int_memory (整数 load/store) | int_arith (整数比较/转换/除法) | ptr_arith (非 double 数组的 GEP),"未支持的 IR 指令：store double* %0, double** @s_fre, align 8, !tbaa !11"
+comm,existing,core/wl_scalar_blk.c,wl_mmse_sc_blk,kernel,True,OK,,,
+comm,existing,core/wl_scalar_blk.c,wl_demap_qam64_blk,host,False,RESOURCE-路由中转区,RESOURCE-路由中转区,"路由中转区不足：需要 17 字，容量 16（数据区到 29）；试过切在深度 [35, 17, 8, 4, 2, 1] 仍未通过：段间 spad 传递区已满","路由中转区不足：需要 17 字，容量 16（数据区到 29）；试过切在深度 [35, 17, 8, 4, 2, 1] 仍未通过：段间 spad 传递区已满"
+dsp,new,heldout/wl_heldout_dsp.c,h_dot16_q15,kernel,True,OK,,,
+dsp,new,heldout/wl_heldout_dsp.c,h_fir8_q15,kernel,True,OK,,,
+dsp,new,heldout/wl_heldout_dsp.c,h_vecadd16,kernel,True,OK,,,
+dsp,new,heldout/wl_heldout_dsp.c,h_vecscale_const16,kernel,True,OK,,,
+dsp,new,heldout/wl_heldout_dsp.c,h_clip16,kernel,True,OK,,,
+dsp,new,heldout/wl_heldout_dsp.c,h_abs16,kernel,True,OK,,,
+dsp,new,heldout/wl_heldout_dsp.c,h_satadd16,kernel,True,OK,,,
+dsp,new,heldout/wl_heldout_dsp.c,h_norm16_bfp,host,False,OTHER,,DFG 有环，无法路由,DFG 有环，无法路由
+dsp,new,heldout/wl_heldout_dsp.c,h_scale16_var,kernel,True,OK,,,
+dsp,new,heldout/wl_heldout_dsp.c,h_dotn_q15,kernel,True,OK,,,
+matrix,new,heldout/wl_heldout_matrix.c,h_matvec4x4_q15,kernel,True,OK,,,
+matrix,new,heldout/wl_heldout_matrix.c,h_transpose4x4,kernel,True,OK,,,
+matrix,new,heldout/wl_heldout_matrix.c,h_matmul4x4_q15,kernel,True,OK,,,
+matrix,new,heldout/wl_heldout_matrix.c,h_matvec8x8_q15,kernel,True,OK,,,
+bitfield,new,heldout/wl_heldout_bitfield.c,h_pack16_bits,kernel,True,OK,,,
+bitfield,new,heldout/wl_heldout_bitfield.c,h_unpack16_bits,kernel,True,OK,,,
+bitfield,new,heldout/wl_heldout_bitfield.c,h_crc24_step,kernel,True,OK,,,
+bitfield,new,heldout/wl_heldout_bitfield.c,h_popcount32,kernel,True,OK,,,
+bitfield,new,heldout/wl_heldout_bitfield.c,h_clz32,kernel,True,OK,,,
+bitfield,new,heldout/wl_heldout_bitfield.c,h_bitrev8,kernel,True,OK,,,
+comm,new,heldout/wl_heldout_comm.c,h_qam_map_qpsk,kernel,True,OK,,,
+comm,new,heldout/wl_heldout_comm.c,h_qam_demap_qpsk,kernel,True,OK,,,
+comm,new,heldout/wl_heldout_comm.c,h_conv_step,host,False,ANALYSIS-Q区间未知,ANALYSIS-Q区间未知 | MEMORY-指针算术 | MEMORY-整数访存,int_memory (整数 load/store) | ptr_arith (非 double 数组的 GEP),乘法操作数区间未知，无法定标
+comm,new,heldout/wl_heldout_comm.c,h_viterbi_acs4,kernel,True,OK,,,
+comm,new,heldout/wl_heldout_comm.c,h_interleave16,kernel,True,OK,,,
+comm,new,heldout/wl_heldout_comm.c,h_llr_combine16,host,False,ANALYSIS-Q区间未知,ANALYSIS-Q区间未知 | MEMORY-指针算术 | MEMORY-整数访存,int_memory (整数 load/store) | ptr_arith (非 double 数组的 GEP),乘法操作数区间未知，无法定标
+control,new,heldout/wl_heldout_control.c,h_select16,host,False,ANALYSIS-Q格式,ANALYSIS-Q格式 | ARITH-整数除法/转换 | MEMORY-指针算术 | MEMORY-整数访存,int_memory (整数 load/store) | int_arith (整数比较/转换/除法) | ptr_arith (非 double 数组的 GEP),整数写回要求 Q0（%8）
+control,new,heldout/wl_heldout_control.c,h_branchy16,kernel,True,OK,,,
+control,new,heldout/wl_heldout_control.c,h_memcpy16,kernel,True,OK,,,
+control,new,heldout/wl_heldout_control.c,h_struct_acc,kernel,True,OK,,,
+control,new,heldout/wl_heldout_control.c,h_call_helper,kernel,True,OK,,,

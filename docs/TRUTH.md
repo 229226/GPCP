@@ -84,6 +84,7 @@
 | C-18 | 覆盖 | P2.G1b held-out 编译成功率 | 48 函数 / ISA v2 后复测 | 35/48 = 72.9 | % | E0 | active | n/a | python3 tools/p2g0_generality_audit.py --label P2.G1b-ISA | docs/reports/P2.G1b-ISA.md |
 | C-19 | 覆盖 | P2.G3 BFP16 纯 CGRA 等价性（ISA v2 通用 op） | 8 批 × 16 tile × 17 字（max+apply） | 136/136 | 检查 | E0 | active | n/a | make -C GPCP_RTL/sim/soc run-bfp16-pure | docs/reports/P2.G3-KERNELS.md |
 | C-20 | 覆盖 | P2.G3 FIR8 运行期增益跨算子（SHRV） | 8 批 × 16 tile × 8 输出 | 1024/1024 | 检查 | E0 | active | n/a | make -C GPCP_RTL/sim/soc run-fir8-var | docs/reports/P2.G3-KERNELS.md |
+| C-21 | 覆盖 | P2.G4 held-out 编译成功率（通用性验收） | 冻结 48 函数 / ISA v2 + G3 后重测 | 35/48 = 72.9 | % | E0 | active | n/a | python3 tools/p2g0_generality_audit.py --label P2.G4 | docs/reports/P2.G4.md |
 
 ## 4. PPA
 

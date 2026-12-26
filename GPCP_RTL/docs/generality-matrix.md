@@ -118,6 +118,20 @@
 `CONTROL-*` 4、`ANALYSIS-*` 3、`ISA-*` 7（ABS 3、变量移位/CLZ/POPCNT/BSWAP 各 1）。
 结论：先补存储/ABI 与前端，再补 ISA；详见 `docs/reports/P2.G0-GENERALITY-AUDIT.md`。
 
+## 3.2 P2.G 收口（2026-12-26，G1b ISA v2 → G3 核验证 → G4 验收）
+
+`python3 tools/p2g0_generality_audit.py --label P2.G4` 重跑冻结 48 函数：
+**35/48 = 72.9%** 可直接编译（门 ≥60% PASS；G0 45.8% → G1a 60.4% → G1b/G4 72.9%）。
+分项：bitfield 9/15、comm 9/14、control 4/5、dsp 9/10、matrix 4/4；
+existing 8/17（47%）、new 27/31（87%）。
+剩余 13 个失败主 blocker：CONTROL-非结构化控制流 6、ANALYSIS-Q区间未知 2、
+SHAPE-运行期循环 1、MEMORY-全局指针 1、RESOURCE-路由中转区 1、OTHER 1、
+ANALYSIS-Q格式 1（多标签：MEMORY-指针算术 11、整数访存 11、ARITH-整数除法/转换 9、
+CONTROL 8、ABI-返回值 7、ABI-函数调用 2）。
+证据：`docs/reports/P2.G4.md` / `.csv` / `.json`；通用核验证 `docs/reports/P2.G3-KERNELS.md`
+（BFP16 纯 CGRA 286 拍 = 1.03× G_BFP；FIR8 运行期增益 190 拍；G_BFP 默认关闭）。
+无新增 one-off RTL（RTL 维持 G1b ISA v2 版本：240,043 cells / 361,966 µm² / 543.61 MHz）。
+
 ## 4. PPA / 能效
 
 | 指标 | 当前值 | 证据 |

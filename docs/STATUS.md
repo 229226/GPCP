@@ -9,7 +9,7 @@
 | **P0 口径/账本/阶梯/契约** | ✅ 完成 | `bash tools/p0_accept.sh` → PASS 7/7；tag `baseline-2026-12-24` |
 | **P1 基线 + LDPC + C1 + B2** | ✅ 完成（9/9） | `bash tools/p1_accept.sh` → PASS 9/9 |
 | **P2 FFT 族** | ✅ R2.2 完成（**专用参考，封存**） | `bash tools/p2_accept.sh` → PASS 5/5；R2.2 的 151,126 为 `G_BFP` 专用配置，不计入通用基线；见 `docs/P2-GENERALITY-PLAN.md` |
-| **P2.G 通用性专项** | 🟡 **G0/G1a/G1b/G2/G3 完成，G4 待启动** | held-out **35/48 = 72.9%**（门 ≥60%）；G3 `docs/reports/P2.G3-KERNELS.md` |
+| **P2.G 通用性专项** | ✅ **完成（G0–G4）** | held-out **35/48 = 72.9%**（门 ≥60%）；G3 `docs/reports/P2.G3-KERNELS.md`；G4 `docs/reports/P2.G4.md`；`G_BFP` 默认关闭（`CGRA_DSP_EXT`） |
 | **P3 EQ/demap/位域** | ⬜ 待启动 | 候选见 `docs/P3-STATUS.md` |
 
 ## 2. 当前主指标（口径：NR 1 PRB / 1 slot / seed=1）
@@ -58,8 +58,12 @@
    （≤1.15× 门槛）；跨算子 FIR8 运行期增益（SHRV）：旧 ISA 不可编译 → ISA v2
    **190 拍、1024/1024 PASS**；**通用基线 FFT 链核心 1333 拍/2 符号**（1047+286，
    vs 专用 1324 +0.68%）；**`G_BFP` 默认关闭**（封存 `CGRA_DSP_EXT` 可选参考）。
-   见 `docs/reports/P2.G3-KERNELS.md`。**下一步：G4 通用性验收**（重跑 held-out、
-   更新覆盖矩阵/TRUTH，形成报告）。
+   见 `docs/reports/P2.G3-KERNELS.md`。
+   **G4 通用性验收已完成（2026-12-26）**：重跑冻结 48 函数 **35/48 = 72.9%**
+   （门 ≥60% PASS）；覆盖矩阵 `COVERAGE-MATRIX-P1.md` §5、`generality-matrix.md` §3.2
+   与 TRUTH C-21 已更新；剩余 13 失败主 blocker：CONTROL 6 / ANALYSIS-Q 2 / SHAPE 1 /
+   MEMORY 全局指针 1 / RESOURCE 1 / OTHER 1 / Q 格式 1。见 `docs/reports/P2.G4.md`。
+   **下一步：P3（EQ/demap/位域等候选，`docs/P3-STATUS.md`）。**
 3. **P3 机会明确**：[5] EQ/demap 69.8k、[6b] LLR 解扰 38.5k、[0] 位域 40.9k、
    [8] QAM map 20.7k，合计约 170k 的 CPU 段可逐步下沉（`docs/P3-STATUS.md`）。
 

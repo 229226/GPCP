@@ -24,9 +24,9 @@
 | **P2.G1** | 通用能力定义（存储/ABI 优先 + ISA v2） | ✅ **完成（2026-12-25）** | `docs/P2.G1a-MEMORY-ABI.md`、`docs/P2.G1b-ISA-V2.md`、`docs/reports/P2.G1a-T6.md`、`P2.G1b-ISA.md` | G1a T1–T6 + **G1b ISA v2（ABS/变量移位/CLZ/POPCNT/BSWAP/OR，5-bit op bit46）**；held-out **35/48 = 72.9%**；E0 208/208；pytest 11F/222P 基线不变 |
 | **P2.G2** | RTL + cgracc 实现与回归 | ✅ **ISA v2 完成（2026-12-25）** | `docs/P2.G1b-ISA-V2.md`、`docs/reports/P2.G1b-REGRESSION.md` | E0 `run-isa-v2` PASS 208/208；tiled-ops/smoke/LDPC/WiFi/phy-ops/fft-chain 全 PASS；pytest 11F/222P 基线不变；PPA **240,043 cells / 361,966µm²（vs R2.2 +4.57%）/ 543.61MHz（WNS +0.1605ns）** |
 | **P2.G3** | 通用核迁移（BFP16 纯 CGRA / FIR8 运行期增益跨算子） | ✅ **完成（2026-12-26）** | `docs/reports/P2.G3-KERNELS.md`、`run-bfp16-pure`、`run-fir8-var` | BFP16 纯 CGRA **136/136 PASS**、**286 拍/批**（67+219）vs `G_BFP` 277/278（**1.03× ≤1.15×**）；FIR8 运行期增益：旧 ISA 不可编译 → ISA v2 **190 拍**、**1024/1024 PASS**；通用基线 FFT 链核心 **1333 拍/2 符号**（1047+286，vs 专用 1324 +0.68%）；**`G_BFP` 默认关闭（封存 `CGRA_DSP_EXT`）** |
-| **P2.G4** | 通用性验收（held-out ≥60%） | 🟡 可启动（held-out 已 72.9%） | 同上 | 1 周；G0 基线 45.8% → G1b 35/48 = 72.9% |
+| **P2.G4** | 通用性验收（held-out ≥60%） | ✅ **完成（2026-12-26）** | `docs/reports/P2.G4.md` / `.csv` / `.json` | 重跑冻结 48 函数 **35/48 = 72.9%**（门 ≥60% PASS，G0 基线 45.8%）；覆盖矩阵（`COVERAGE-MATRIX-P1.md` §5、`generality-matrix.md` §3.2）与 TRUTH C-21 已更新 |
 | P2.3 | FFT E2 子系统 A/B | ⬜ | — | 独立 `wlbench_fft` 载体待建 |
-| P2 出口 | `[2]+[9] ≤250k`（R1）/ `≤160k`（R2）；冲刺 120k | ✅ R2.2 专用配置 151,126（参考）；通用基线待 P2.G3 | `docs/TRUTH.md` P-28 | 基线 351,163；冲刺 120k 未达；专用配置不入通用主表 |
+| P2 出口 | `[2]+[9] ≤250k`（R1）/ `≤160k`（R2）；冲刺 120k | ✅ 专用 R2.2 配置 151,126（参考）；**通用基线链核心 1333 拍/2 符号** | `docs/TRUTH.md` P-28/P-29 | 基线 351,163；冲刺 120k 未达；专用配置不入通用主表；通用基线（G_BFP 关闭）见 P-29 |
 
 ## 当前口径
 

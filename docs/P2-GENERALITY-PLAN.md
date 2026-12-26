@@ -104,6 +104,16 @@ PPA 240,043 cells / 361,966 µm² / 543.61 MHz（+4.57%，≤+5%；fmax ≥500MH
 - 目标：P2.G 出口 held-out 编译成功率 **≥60%**（G0 基线 45.8%；P4 前 ≥70%）；blocker 分类清零或登记技术债。
 - **门**：报告 + 数据 + 无新增 one-off RTL。
 
+**G4 结果（2026-12-26，已完成，PASS）**：`docs/reports/P2.G4.md` / `.csv` / `.json`
+- 重跑冻结 48 函数：**35/48 = 72.9%**（G0 45.8% → G1a 60.4% → G1b/G4 72.9%），
+  门 ≥60% 达标；分项 bitfield 9/15、comm 9/14、control 4/5、dsp 9/10、matrix 4/4；
+  existing 8/17、new 27/31。
+- 剩余 13 失败主 blocker：CONTROL 非结构化控制流 6、ANALYSIS-Q 区间未知 2、SHAPE 1、
+  MEMORY 全局指针 1、RESOURCE 路由中转区 1、OTHER 1、ANALYSIS-Q 格式 1（记入技术债）。
+- 覆盖矩阵已更新：`docs/COVERAGE-MATRIX-P1.md` §5、`GPCP_RTL/docs/generality-matrix.md` §3.2；
+  TRUTH 新增 C-21（P2.G4）与 P-29（通用基线 FFT 链核心 1333 拍）。
+- 无新增 one-off RTL（RTL 维持 G1b ISA v2：240,043 cells / 361,966 µm² / 543.61 MHz）。
+
 ## 4. 度量（唯一口径）
 
 | 指标 | 含义 | P2.G 出口 |

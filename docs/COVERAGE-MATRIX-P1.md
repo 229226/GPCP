@@ -54,3 +54,19 @@ make -C GPCP_RTL/sim/soc run-wlbench-bitdomain-cpu
 - 这使 **BG1** 从"无 RTL 证据"升为"编码器有逐位证据"；BG1 的译码仍走参考路径，
   需在 P4 补 tiled 描述符表。
 - 证据：`docs/reports/P1.3-ldpc-stdvectors.log`。
+
+## 5. 2026-12-26 补充：P2.G 通用性专项（G0 → G4）
+
+- held-out 冻结 48 函数编译成功率：45.8% → 60.4%（G1a）→ **72.9%（35/48，G1b/G4）**，
+  达标（门 ≥60%）；分项 bitfield 9/15、comm 9/14、control 4/5、dsp 9/10、matrix 4/4；
+  existing 8/17、new 27/31。
+- ISA v2（ABS/SHLV/SHRV/CLZ/POPC/BSWAP/OR，5-bit op）使 6 个 ISA-blocker 函数转绿
+  （`h_abs16`/`h_scale16_var`/`h_clz32`/`h_popcount32`/`h_bitrev8`/`h_qam_demap_qpsk`）。
+- 通用核验证（G3）：BFP16 纯 CGRA（ISA v2 通用 op）**286 拍/批 = 1.03×** 专用 `G_BFP`
+  （277/278 拍），**136/136 bit-exact**；FIR8 运行期增益（SHRV）**190 拍**、
+  **1024/1024 PASS**（旧 ISA 不可编译）。`G_BFP` 决策：**默认关闭**，封存
+  `CGRA_DSP_EXT`；通用基线 FFT 链核心 **1333 拍/2 符号**（1047+286，TRUTH P-29）。
+- 剩余 13 个失败主 blocker：CONTROL 6、ANALYSIS-Q 区间 2、SHAPE 1、MEMORY 全局指针 1、
+  RESOURCE 路由中转区 1、OTHER 1、Q 格式 1（见 `docs/reports/P2.G4.md`）。
+- 证据：`docs/reports/P2.G4.md` / `.csv` / `.json`、`docs/reports/P2.G3-KERNELS.md`；
+  RTL 无新增 one-off（维持 G1b ISA v2：240,043 cells / 361,966 µm² / 543.61 MHz）。

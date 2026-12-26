@@ -37,6 +37,7 @@
 | **P2.G1a 存储/ABI 设计与原型（T6 后 60.4%）** | `docs/P2.G1a-MEMORY-ABI.md` / `docs/reports/P2.G1a-PROTOTYPE.md` / `P2.G1a-T5.md` / `P2.G1a-T6.md` |
 | **P2.G1b 通用 ISA v2（ABS/变量移位/CLZ/POPCNT/BSWAP/OR，72.9%）** | `docs/P2.G1b-ISA-V2.md` / `docs/reports/P2.G1b-REGRESSION.md` / `P2.G1b-ISA.md` |
 | **P2.G3 通用核迁移（BFP16 纯 CGRA 1.03× / FIR8 运行期增益 / G_BFP 去留）** | `docs/reports/P2.G3-KERNELS.md` |
+| **P2.G4 通用性验收（held-out 35/48 = 72.9%）** | `docs/reports/P2.G4.md` / `.csv` / `.json` |
 | P3 进度/候选清单 | `docs/P3-STATUS.md` |
 | LDPC 内核布局校验 | `tools/check_ldpc_kernel_map.py` |
 
