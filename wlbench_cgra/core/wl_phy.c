@@ -27,8 +27,9 @@
 extern uint64_t g_wl_prof[12];
 extern uint64_t g_wl_prof_tx[8];
 uint64_t g_wl_prof_fx[8];
-/* P3.0：[5] 均衡+解调细分 0=EQ(ZF) 1=max-log demap 2=硬判+EVM 3=sigma2/invp 预计算 */
-uint64_t g_wl_prof_rx5[4];
+/* P3.0/P3.1：[5] 均衡+解调细分
+ * 0=EQ(+打包) 1=demap 2=硬判+EVM 3=sigma2/invp 预计算 4=解包 5=AGU 建立 */
+uint64_t g_wl_prof_rx5[8];
 static inline uint32_t ph_fx_now(void)
 {
     uint32_t x;
@@ -536,6 +537,61 @@ static void ph_fx_chain_run(int32_t *in, int32_t *out)
     s_fx_fft_agu_valid = 0;
     cgracc_spad_invalidate();
     (void)cgracc_target_dcache_sync(CGRA_TARGET_BASE);
+}
+#endif
+
+#if defined(WL_CGRA_TILED) && defined(WL_PHY_FX_FFT)
+/* ---- P3.1：64QAM max-log demap 下沉（三组 tslice 核 + AGU burst 搬运）----
+ * 三核 wl_tslice_demap64_g0/g1/g2：每 tile 1 SC，16 tile = 16 SC/批；输入
+ * spad[0..3]=yr,yi,i1,i0，输出 g0→spad[4,5]、g1→spad[6,7]、g2→spad[8,9]
+ * （实轴/虚轴各 1 个 LLR）。结果与 fx_demap_axis3 + fx_llr_d2 逐位一致。
+ * 主机缓冲转置存放：s_dm_in[b][lane*16+tile]（lane 0..3），
+ * s_dm_out[b][word*16+tile]（word 0..5 = g0r,g0i,g1r,g1i,g2r,g2i）。
+ * 核主序（g0×nbatch → g1×nbatch → g2×nbatch）：IMEM 每槽只切 2 次；
+ * 每批 gather 4 lane / scatter 2 lane 均走 AGU burst（16-beat）。 */
+static int32_t s_dm_in[10][64] __attribute__((aligned(8)));
+static int32_t s_dm_out[10][96] __attribute__((aligned(8)));
+static int32_t s_fxdm_yr[160], s_fxdm_yi[160];
+static int32_t s_fxdm_dst[160];
+static uint64_t s_dm_lane_in[4], s_dm_lane_out[6];
+extern void wl_tslice_demap64_g0_spad(void);
+extern void wl_tslice_demap64_g1_spad(void);
+extern void wl_tslice_demap64_g2_spad(void);
+
+/* lane 表（每次 [5] 重装：FFT 串链用满 32 项，0..3/8..13 会被其覆盖）：
+ *   0..3  gather-in ：lane l → src_off=l*16，dst_off=l
+ *   8..13 scatter-out：lane 8+k → src_off=k*16，dst_off=4+k（g0r..g2i） */
+static void ph_dm_agu_setup(void)
+{
+    int l;
+    for (l = 0; l < 4; l++)
+        s_dm_lane_in[l] = ((uint64_t)(uint32_t)l << 48) |
+                          (uint64_t)(uint32_t)(l * 16);
+    for (l = 0; l < 6; l++)
+        s_dm_lane_out[l] = ((uint64_t)(uint32_t)(4 + l) << 48) |
+                           (uint64_t)(uint32_t)(l * 16);
+    cgracc_target_gather_load(CGRA_TARGET_BASE, 0u, s_dm_lane_in, 4u);
+    cgracc_target_gather_load(CGRA_TARGET_BASE, 8u, s_dm_lane_out, 6u);
+    cgracc_target_gather_tstep(CGRA_TARGET_BASE, 1u, 0u);
+    cgracc_target_gather_dst(CGRA_TARGET_BASE, 128u, 0u);
+}
+
+static void ph_dm_agu_go(uint32_t dir, const void *buf, uint32_t lanes,
+                         uint32_t lane_base)
+{
+    volatile uint64_t *ctrl =
+        (volatile uint64_t *)(uintptr_t)(CGRA_TARGET_BASE + 0x0400u);
+    uint32_t i;
+    cgracc_target_gather_tiles(CGRA_TARGET_BASE, 16u, lanes);
+    __asm__ __volatile__("fence iorw, iorw" ::: "memory");
+    *ctrl = ((uint64_t)(uint32_t)(uintptr_t)buf << 32) | 1u |
+            ((dir & 1u) << 1) | (1u << 4) | ((lane_base & 0x3Fu) << 6) |
+            (1u << 13);
+    for (i = 0; i < 400000u; i++) {
+        uint32_t st = *(volatile uint32_t *)(uintptr_t)(CGRA_TARGET_BASE + 0x0400u);
+        if ((st & 2u) && !(st & 1u)) return;
+    }
+    cgracc_stub_err++;
 }
 #endif
 
@@ -2666,123 +2722,290 @@ rx_block:
             const int32_t *ax = s_fx_axq[m2];
             int64_t invs = (s2d_q20 < ((int64_t)1 << 28))
                 ? (int64_t)(((uint32_t)1 << 28) / (uint32_t)s2d_q20) : 1;
-
-        /* 8) 逐符号：ZF 均衡（y*conj(h)/|h|^2）+ max-log 解调 + 统计 */
-        for (sym2 = 0; sym2 < n_sym; sym2++) {
-            int is_dmrs = (sym2 == dmrs_sym[0] || sym2 == dmrs_sym[1]);
-            if (is_dmrs) continue;
-            nb2 = n_sc * qm;
-            nleft2 = coded_cap - bp;
-            if (nb2 > nleft2) nb2 = nleft2;
-            if (nb2 <= 0) break;
-            nsym2 = nb2 / qm;
-
-            RX5_T0(_t5eq);
-            for (ii = 0; ii < n_sc; ii++) {
-                int32_t hr = s_fxhe_re[ii], hi = s_fxhe_im[ii];
-                int32_t yr = s_fxg_re[sym2][ii], yi = s_fxg_im[sym2][ii];
-                uint32_t invp = s_fx_invp[ii];
-                int32_t eqr = 0, eqi = 0;
-                if (invp != 0) {
-                    int64_t nr = (int64_t)yr * hr + (int64_t)yi * hi;
-                    int64_t ni = (int64_t)yi * hr - (int64_t)yr * hi;
-                    eqr = (int32_t)((nr * (int64_t)invp) >> 30);
-                    eqi = (int32_t)((ni * (int64_t)invp) >> 30);
-                    if (eqr > 16384) eqr = 16384;
-                    if (eqr < -16384) eqr = -16384;
-                    if (eqi > 16384) eqi = 16384;
-                    if (eqi < -16384) eqi = -16384;
+            int dm_cgra = 0;
+#if defined(WL_CGRA_TILED) && defined(WL_PHY_FX_FFT)
+            /* P3.1：64QAM 且 CGRA 开启（运行期开关 bit0=0）时 demap 下沉；
+             * 1 PRB/14 符号 12 数据符号 × 12 SC = 144 SC = 9 批 × 16 tile
+             * （数组容量 10 批 = 160 SC），超出容量退回 CPU。 */
+            if (m2 == 3 && (g_wl_rt_cgra_off & 1u) == 0u) {
+                int nt = 0, bpt = 0;
+                for (sym2 = 0; sym2 < n_sym; sym2++) {
+                    int is_dmrs = (sym2 == dmrs_sym[0] || sym2 == dmrs_sym[1]);
+                    if (is_dmrs) continue;
+                    nb2 = n_sc * qm;
+                    nleft2 = coded_cap - bpt;
+                    if (nb2 > nleft2) nb2 = nleft2;
+                    if (nb2 <= 0) break;
+                    nt += nb2 / qm;
+                    bpt += nb2;
                 }
-                s_fxeq_re[ii] = eqr;
-                s_fxeq_im[ii] = eqi;
+                if (nt > 0 && nt <= 160) dm_cgra = 1;
             }
-            RX5_ACC(_t5eq, 0);
+#endif
+            if (dm_cgra) {
+#if defined(WL_CGRA_TILED) && defined(WL_PHY_FX_FFT)
+                /* ---- P3.1：64QAM demap 三组 tslice 核（16 SC/批）----
+                 * 两遍循环：先全部符号 EQ（同时按 16-SC 批填充转置输入），
+                 * 再 CGRA 批量 demap（核主序 g0→g1→g2），最后硬判/EVM 统计。
+                 * LLR 数值与 fx_demap_axis3 + fx_llr_d2 逐位一致。 */
+                int ntot = 0, nbatch, b, t, k2;
+                int32_t i1 = (int32_t)(invs >> 14), i0 = (int32_t)(invs & 16383);
+                RX5_T0(_t5eq);
+                for (sym2 = 0; sym2 < n_sym; sym2++) {
+                    int is_dmrs = (sym2 == dmrs_sym[0] || sym2 == dmrs_sym[1]);
+                    if (is_dmrs) continue;
+                    nb2 = n_sc * qm;
+                    nleft2 = coded_cap - bp;
+                    if (nb2 > nleft2) nb2 = nleft2;
+                    if (nb2 <= 0) break;
+                    nsym2 = nb2 / qm;
+                    for (ii = 0; ii < n_sc; ii++) {
+                        int32_t hr = s_fxhe_re[ii], hi = s_fxhe_im[ii];
+                        int32_t yr = s_fxg_re[sym2][ii], yi = s_fxg_im[sym2][ii];
+                        uint32_t invp = s_fx_invp[ii];
+                        int32_t eqr = 0, eqi = 0;
+                        if (invp != 0) {
+                            int64_t nr = (int64_t)yr * hr + (int64_t)yi * hi;
+                            int64_t ni = (int64_t)yi * hr - (int64_t)yr * hi;
+                            eqr = (int32_t)((nr * (int64_t)invp) >> 30);
+                            eqi = (int32_t)((ni * (int64_t)invp) >> 30);
+                            if (eqr > 16384) eqr = 16384;
+                            if (eqr < -16384) eqr = -16384;
+                            if (eqi > 16384) eqi = 16384;
+                            if (eqi < -16384) eqi = -16384;
+                        }
+                        s_fxeq_re[ii] = eqr;
+                        s_fxeq_im[ii] = eqi;
+                    }
+                    for (si2 = 0; si2 < nsym2; si2++) {
+                        int bb = ntot >> 4, tt = ntot & 15;
+                        s_dm_in[bb][tt] = s_fxeq_re[si2];
+                        s_dm_in[bb][16 + tt] = s_fxeq_im[si2];
+                        s_dm_in[bb][32 + tt] = i1;
+                        s_dm_in[bb][48 + tt] = i0;
+                        s_fxdm_yr[ntot] = s_fxeq_re[si2];
+                        s_fxdm_yi[ntot] = s_fxeq_im[si2];
+                        s_fxdm_dst[ntot] = lp + si2 * qm;
+                        ntot++;
+                    }
+                    lp += nb2;
+                    bp += nb2;
+                }
+                RX5_ACC(_t5eq, 0);
+                nbatch = (ntot + 15) >> 4;
+                for (b = 0; b < nbatch; b++) {
+                    int lo = b * 16;
+                    for (t = 0; t < 16; t++)
+                        if (lo + t >= ntot) {
+                            s_dm_in[b][t] = 0;
+                            s_dm_in[b][16 + t] = 0;
+                        }
+                }
+                /* pass 2：CGRA 批量 demap（gather 4 lane → run → scatter 2 lane） */
+                {
+                    RX5_T0(_ts);
+                    ph_dm_agu_setup();
+                    cgracc_spad_invalidate();
+                    RX5_ACC(_ts, 5);
+                }
+                RX5_T0(_t5dm);
+                for (k2 = 0; k2 < 3; k2++) {
+                    for (b = 0; b < nbatch; b++) {
+                        ph_dm_agu_go(0, s_dm_in[b], 4u, 0u);
+                        if (k2 == 0) wl_tslice_demap64_g0_spad();
+                        else if (k2 == 1) wl_tslice_demap64_g1_spad();
+                        else wl_tslice_demap64_g2_spad();
+                        ph_dm_agu_go(1, s_dm_out[b], 2u, (uint32_t)(8 + 2 * k2));
+                    }
+                }
+                RX5_ACC(_t5dm, 1);
+                {
+                    RX5_T0(_ts);
+                    (void)cgracc_target_dcache_sync(CGRA_TARGET_BASE);
+                    s_fch_cfg_valid = 0;
+                    s_fx_fft_agu_valid = 0;
+                    RX5_ACC(_ts, 5);
+                }
+                /* 解包：转置输出 [word][tile] → p->llr（real 3 bit | imag 3 bit） */
+                RX5_T0(_t5up);
+                for (b = 0; b < nbatch; b++) {
+                    for (t = 0; t < 16; t++) {
+                        int nn = b * 16 + t;
+                        int16_t *o;
+                        if (nn >= ntot) break;
+                        o = &p->llr[s_fxdm_dst[nn]];
+                        o[0] = (int16_t)s_dm_out[b][0 * 16 + t];
+                        o[1] = (int16_t)s_dm_out[b][2 * 16 + t];
+                        o[2] = (int16_t)s_dm_out[b][4 * 16 + t];
+                        o[3] = (int16_t)s_dm_out[b][1 * 16 + t];
+                        o[4] = (int16_t)s_dm_out[b][3 * 16 + t];
+                        o[5] = (int16_t)s_dm_out[b][5 * 16 + t];
+                    }
+                }
+                RX5_ACC(_t5up, 4);
+                /* pass 3：硬判决统计 + EVM（与原逐符号循环同口径） */
+                lp = 0;
+                bp = 0;
+                ntot = 0;
+                for (sym2 = 0; sym2 < n_sym; sym2++) {
+                    int is_dmrs = (sym2 == dmrs_sym[0] || sym2 == dmrs_sym[1]);
+                    if (is_dmrs) continue;
+                    nb2 = n_sc * qm;
+                    nleft2 = coded_cap - bp;
+                    if (nb2 > nleft2) nb2 = nleft2;
+                    if (nb2 <= 0) break;
+                    nsym2 = nb2 / qm;
+                    RX5_T0(_t5st);
+                    for (si2 = 0; si2 < nb2; si2++) {
+                        int hard = p->llr[lp + si2] < 0 ? 1 : 0;
+                        if (hard != (p->coded[bp + si2] & 1)) raw_err++;
+                        raw_bits++;
+                    }
+                    for (si2 = 0; si2 < nsym2; si2++) {
+                        int kq, er, ei, rr, ri;
+                        int64_t tq;
+                        int32_t eqr = s_fxdm_yr[ntot + si2];
+                        int32_t eqi = s_fxdm_yi[ntot + si2];
+                        tq = (int64_t)eqr * s_fx_nrmq[m2];
+                        kq = (int)((tq + ((int64_t)M2 << 24)) >> 25);
+                        if (kq < 0) kq = 0;
+                        if (kq >= M2) kq = M2 - 1;
+                        rr = s_fx_axq[m2][kq];
+                        er = (int)eqr - rr;
+                        tq = (int64_t)eqi * s_fx_nrmq[m2];
+                        kq = (int)((tq + ((int64_t)M2 << 24)) >> 25);
+                        if (kq < 0) kq = 0;
+                        if (kq >= M2) kq = M2 - 1;
+                        ri = s_fx_axq[m2][kq];
+                        ei = (int)eqi - ri;
+                        evm_err2 += (int64_t)er * er + (int64_t)ei * ei;
+                        evm_ref2 += (int64_t)rr * rr + (int64_t)ri * ri;
+                    }
+                    RX5_ACC(_t5st, 2);
+                    ntot += nsym2;
+                    lp += nb2;
+                    bp += nb2;
+                    PROF_MARK(5);
+                }
+#endif
+            } else {
+            /* 8) 逐符号：ZF 均衡（y*conj(h)/|h|^2）+ max-log 解调 + 统计 */
+            for (sym2 = 0; sym2 < n_sym; sym2++) {
+                int is_dmrs = (sym2 == dmrs_sym[0] || sym2 == dmrs_sym[1]);
+                if (is_dmrs) continue;
+                nb2 = n_sc * qm;
+                nleft2 = coded_cap - bp;
+                if (nb2 > nleft2) nb2 = nleft2;
+                if (nb2 <= 0) break;
+                nsym2 = nb2 / qm;
 
-            /* max-log：逐轴逐 bit 求两类最近星座点平方距离差 */
-            RX5_T0(_t5dm);
-            {
-                if (m2 == 3) {
-                    for (si2 = 0; si2 < nsym2; si2++) {
-                        int16_t *out = &p->llr[lp + si2 * qm];
-                        fx_demap_axis3(s_fxeq_re[si2], ax, out, invs);
-                        fx_demap_axis3(s_fxeq_im[si2], ax, out + 3, invs);
+                RX5_T0(_t5eq);
+                for (ii = 0; ii < n_sc; ii++) {
+                    int32_t hr = s_fxhe_re[ii], hi = s_fxhe_im[ii];
+                    int32_t yr = s_fxg_re[sym2][ii], yi = s_fxg_im[sym2][ii];
+                    uint32_t invp = s_fx_invp[ii];
+                    int32_t eqr = 0, eqi = 0;
+                    if (invp != 0) {
+                        int64_t nr = (int64_t)yr * hr + (int64_t)yi * hi;
+                        int64_t ni = (int64_t)yi * hr - (int64_t)yr * hi;
+                        eqr = (int32_t)((nr * (int64_t)invp) >> 30);
+                        eqi = (int32_t)((ni * (int64_t)invp) >> 30);
+                        if (eqr > 16384) eqr = 16384;
+                        if (eqr < -16384) eqr = -16384;
+                        if (eqi > 16384) eqi = 16384;
+                        if (eqi < -16384) eqi = -16384;
                     }
-                } else if (m2 == 2) {
-                    for (si2 = 0; si2 < nsym2; si2++) {
-                        int16_t *out = &p->llr[lp + si2 * qm];
-                        fx_demap_axis2(s_fxeq_re[si2], ax, out, invs);
-                        fx_demap_axis2(s_fxeq_im[si2], ax, out + 2, invs);
-                    }
-                } else if (m2 == 1) {
-                    for (si2 = 0; si2 < nsym2; si2++) {
-                        int16_t *out = &p->llr[lp + si2 * qm];
-                        fx_demap_axis1(s_fxeq_re[si2], ax, out, invs);
-                        fx_demap_axis1(s_fxeq_im[si2], ax, out + 1, invs);
-                    }
-                } else {
-                    /* 256QAM（m=4）：通用循环（不在常规门禁工作点内） */
-                    for (si2 = 0; si2 < nsym2; si2++) {
-                        int axis, j, lv;
-                        int32_t yv[2];
-                        int16_t *out = &p->llr[lp + si2 * qm];
-                        yv[0] = s_fxeq_re[si2];
-                        yv[1] = s_fxeq_im[si2];
-                        for (axis = 0; axis < 2; axis++) {
-                            int32_t y = yv[axis];
-                            int32_t d2v[16];
-                            for (lv = 0; lv < M2; lv++)
-                                d2v[lv] = fx_d2(y, ax[lv]);
-                            for (j = 0; j < m2; j++) {
-                                int32_t best0 = 0x7fffffff, best1 = 0x7fffffff;
-                                uint32_t mask = s_fx_bmask[m2][j];
-                                for (lv = 0; lv < M2; lv++) {
-                                    int32_t v = d2v[lv];
-                                    if ((mask >> lv) & 1u) {
-                                        if (v < best1) best1 = v;
-                                    } else {
-                                        if (v < best0) best0 = v;
+                    s_fxeq_re[ii] = eqr;
+                    s_fxeq_im[ii] = eqi;
+                }
+                RX5_ACC(_t5eq, 0);
+
+                /* max-log：逐轴逐 bit 求两类最近星座点平方距离差 */
+                RX5_T0(_t5dm);
+                {
+                    if (m2 == 3) {
+                        for (si2 = 0; si2 < nsym2; si2++) {
+                            int16_t *out = &p->llr[lp + si2 * qm];
+                            fx_demap_axis3(s_fxeq_re[si2], ax, out, invs);
+                            fx_demap_axis3(s_fxeq_im[si2], ax, out + 3, invs);
+                        }
+                    } else if (m2 == 2) {
+                        for (si2 = 0; si2 < nsym2; si2++) {
+                            int16_t *out = &p->llr[lp + si2 * qm];
+                            fx_demap_axis2(s_fxeq_re[si2], ax, out, invs);
+                            fx_demap_axis2(s_fxeq_im[si2], ax, out + 2, invs);
+                        }
+                    } else if (m2 == 1) {
+                        for (si2 = 0; si2 < nsym2; si2++) {
+                            int16_t *out = &p->llr[lp + si2 * qm];
+                            fx_demap_axis1(s_fxeq_re[si2], ax, out, invs);
+                            fx_demap_axis1(s_fxeq_im[si2], ax, out + 1, invs);
+                        }
+                    } else {
+                        /* 256QAM（m=4）：通用循环（不在常规门禁工作点内） */
+                        for (si2 = 0; si2 < nsym2; si2++) {
+                            int axis, j, lv;
+                            int32_t yv[2];
+                            int16_t *out = &p->llr[lp + si2 * qm];
+                            yv[0] = s_fxeq_re[si2];
+                            yv[1] = s_fxeq_im[si2];
+                            for (axis = 0; axis < 2; axis++) {
+                                int32_t y = yv[axis];
+                                int32_t d2v[16];
+                                for (lv = 0; lv < M2; lv++)
+                                    d2v[lv] = fx_d2(y, ax[lv]);
+                                for (j = 0; j < m2; j++) {
+                                    int32_t best0 = 0x7fffffff, best1 = 0x7fffffff;
+                                    uint32_t mask = s_fx_bmask[m2][j];
+                                    for (lv = 0; lv < M2; lv++) {
+                                        int32_t v = d2v[lv];
+                                        if ((mask >> lv) & 1u) {
+                                            if (v < best1) best1 = v;
+                                        } else {
+                                            if (v < best0) best0 = v;
+                                        }
                                     }
+                                    out[axis * m2 + j] =
+                                        fx_llr_d2(best0, best1, invs);
                                 }
-                                out[axis * m2 + j] =
-                                    fx_llr_d2(best0, best1, invs);
                             }
                         }
                     }
                 }
-            }
-            RX5_ACC(_t5dm, 1);
+                RX5_ACC(_t5dm, 1);
 
-            /* 硬判决统计 */
-            RX5_T0(_t5st);
-            for (si2 = 0; si2 < nb2; si2++) {
-                int hard = p->llr[lp + si2] < 0 ? 1 : 0;
-                if (hard != (p->coded[bp + si2] & 1)) raw_err++;
-                raw_bits++;
+                /* 硬判决统计 */
+                RX5_T0(_t5st);
+                for (si2 = 0; si2 < nb2; si2++) {
+                    int hard = p->llr[lp + si2] < 0 ? 1 : 0;
+                    if (hard != (p->coded[bp + si2] & 1)) raw_err++;
+                    raw_bits++;
+                }
+                /* EVM：slice 到最近星座点（Q12），误差/参考功率 Q24 累计 */
+                for (si2 = 0; si2 < nsym2; si2++) {
+                    int kq, er, ei, rr, ri;
+                    int64_t t;
+                    t = (int64_t)s_fxeq_re[si2] * s_fx_nrmq[m2];
+                    kq = (int)((t + ((int64_t)M2 << 24)) >> 25);
+                    if (kq < 0) kq = 0;
+                    if (kq >= M2) kq = M2 - 1;
+                    rr = s_fx_axq[m2][kq];
+                    er = (int)s_fxeq_re[si2] - rr;
+                    t = (int64_t)s_fxeq_im[si2] * s_fx_nrmq[m2];
+                    kq = (int)((t + ((int64_t)M2 << 24)) >> 25);
+                    if (kq < 0) kq = 0;
+                    if (kq >= M2) kq = M2 - 1;
+                    ri = s_fx_axq[m2][kq];
+                    ei = (int)s_fxeq_im[si2] - ri;
+                    evm_err2 += (int64_t)er * er + (int64_t)ei * ei;
+                    evm_ref2 += (int64_t)rr * rr + (int64_t)ri * ri;
+                }
+                RX5_ACC(_t5st, 2);
+                lp += nb2;
+                bp += nb2;
+                PROF_MARK(5);
             }
-            /* EVM：slice 到最近星座点（Q12），误差/参考功率 Q24 累计 */
-            for (si2 = 0; si2 < nsym2; si2++) {
-                int kq, er, ei, rr, ri;
-                int64_t t;
-                t = (int64_t)s_fxeq_re[si2] * s_fx_nrmq[m2];
-                kq = (int)((t + ((int64_t)M2 << 24)) >> 25);
-                if (kq < 0) kq = 0;
-                if (kq >= M2) kq = M2 - 1;
-                rr = s_fx_axq[m2][kq];
-                er = (int)s_fxeq_re[si2] - rr;
-                t = (int64_t)s_fxeq_im[si2] * s_fx_nrmq[m2];
-                kq = (int)((t + ((int64_t)M2 << 24)) >> 25);
-                if (kq < 0) kq = 0;
-                if (kq >= M2) kq = M2 - 1;
-                ri = s_fx_axq[m2][kq];
-                ei = (int)s_fxeq_im[si2] - ri;
-                evm_err2 += (int64_t)er * er + (int64_t)ei * ei;
-                evm_ref2 += (int64_t)rr * rr + (int64_t)ri * ri;
-            }
-            RX5_ACC(_t5st, 2);
-            lp += nb2;
-            bp += nb2;
-            PROF_MARK(5);
-        }
+            } /* else: CPU demap */
         } /* precomputed ax/invs block */
         llr_pos = lp;
         if (evm_ref2 > 0) {

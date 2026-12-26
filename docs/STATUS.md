@@ -1,4 +1,4 @@
-# GPCP 项目状态总览（2026-12-26 13:00）
+# GPCP 项目状态总览（2026-12-26 16:25）
 
 > 一页纸看全项目。所有数字以 `docs/TRUTH.md` 为准；本文只做索引与状态汇总。
 
@@ -10,14 +10,15 @@
 | **P1 基线 + LDPC + C1 + B2** | ✅ 完成（9/9） | `bash tools/p1_accept.sh` → PASS 9/9 |
 | **P2 FFT 族** | ✅ R2.2 完成（**专用参考，封存**） | `bash tools/p2_accept.sh` → PASS 5/5；R2.2 的 151,126 为 `G_BFP` 专用配置，不计入通用基线；见 `docs/P2-GENERALITY-PLAN.md` |
 | **P2.G 通用性专项** | ✅ **完成（G0–G4）** | held-out **35/48 = 72.9%**（门 ≥60%）；G3 `docs/reports/P2.G3-KERNELS.md`；G4 `docs/reports/P2.G4.md`；`G_BFP` 默认关闭（`CGRA_DSP_EXT`） |
-| **P3 EQ/demap/位域** | 🟡 **进行中（P3.0/P3.1 原型完成）** | P3.0：[5] 细分 demap 44,005 / 硬判+EVM 16,758 / EQ 7,184；P3.1：demap 三组 tslice 核 **1536/1536 bit-exact、275 拍/核**（待 AGU 接链）；`docs/reports/P3.0-RX5-PROFILE.md`、`docs/reports/P3.1-DEMAP-PROTO.md` |
+| **P3 EQ/demap/位域** | 🟡 **进行中（P3.1 接链完成）** | P3.0：[5] 细分 demap 44,005；P3.1：三核 1536/1536 + AGU burst 接链，smoke 296/296、893,952 拍；[5] 70,029→**58,688**、demap 44,005→**19,028**（−56.8%）；`docs/reports/P3.1-DEMAP-CHAIN.md` |
 
 ## 2. 当前主指标（口径：NR 1 PRB / 1 slot / seed=1）
 
 | 指标 | 值 | 证据 |
 |---|---:|---|
-| 严格同二进制 A/B（CGRA vs CPU） | **3.502×** | `docs/reports/P1.0c-samebin-ab.md` |
-| CGRA 整链拍数 | **906,518** | `run-wlbench-cgra-tiled-smoke`（R2.2） |
+| 严格同二进制 A/B（CGRA vs CPU） | **3.553×**（893,952 vs 3,175,962） | `docs/reports/P1.0c-samebin-ab.md` |
+| CGRA 整链拍数 | **893,952** | `run-wlbench-cgra-tiled-smoke`（P3.1，通用基线） |
+| [5] 均衡+解调（含 demap 接链） | **58,688**（demap 19,028） | `docs/reports/P3.1-chain-profile.log` |
 | CPU 整链拍数 | **3,174,816** | 同 ELF 开关 bit0+bit1=1 |
 | FFT 段 [2]+[9] | **151,126** | `docs/reports/P2.R2.2-profile.log`（专用扩展参考，G_BFP） |
 | FFT 链核心（通用基线，G_BFP 关闭） | **1333 拍/2 符号**（1047+286） | `docs/reports/P2.G3-KERNELS.md` |
@@ -63,9 +64,11 @@
    （门 ≥60% PASS）；覆盖矩阵 `COVERAGE-MATRIX-P1.md` §5、`generality-matrix.md` §3.2
    与 TRUTH C-21 已更新；剩余 13 失败主 blocker：CONTROL 6 / ANALYSIS-Q 2 / SHAPE 1 /
    MEMORY 全局指针 1 / RESOURCE 1 / OTHER 1 / Q 格式 1。见 `docs/reports/P2.G4.md`。
-   **P3 已启动（2026-12-26）**：P3.0 完成 [5] 细分 profile —— max-log demap **44,005 拍
-   （占 [5] 62.8%）**、硬判+EVM 16,758、EQ 7,184、预计算 638；P3.1 主目标为 demap 上阵列
-   （16 tile 并行）。见 `docs/reports/P3.0-RX5-PROFILE.md`、`docs/P3-STATUS.md`。
+   **P3.0/P3.1 已完成（2026-12-26）**：[5] 细分 max-log demap 44,005 拍（62.8%）；
+   P3.1 三组 tslice 核（275 拍/核、1536/1536 bit-exact）经 AGU burst 核主序接链，
+   [5] 70,029 → **58,688 拍**、demap 44,005 → **19,028 拍（−56.8%）**，
+   smoke 296/296、893,952 拍、samebin **3.553×**。见 `docs/reports/P3.1-DEMAP-CHAIN.md`、
+   `docs/P3-STATUS.md`；下一步 P3.1b（硬判+EVM 17.6k）与 P3.2（LLR 解扰）。
 3. **P3 机会明确**：[5] EQ/demap 69.8k、[6b] LLR 解扰 38.5k、[0] 位域 40.9k、
    [8] QAM map 20.7k，合计约 170k 的 CPU 段可逐步下沉（`docs/P3-STATUS.md`）。
 

@@ -29,7 +29,7 @@
 | P-07 | 性能 | WiFi 11be 整链 tiled | 7 sym / 256 点 OFDM / MCS0 | 932,002 | cycles | E3 | active | a86c8df | make -C GPCP_RTL/sim/soc run-wlbench-wifi-11be | GPCP_RTL/sim/soc/build_tiled/wifi_11be_dump.txt |
 | P-08 | 性能 | WiFi 11be 整链加速比 | 7 sym / 256 点 OFDM / MCS0 | 1.37 | × | E3 | active | a86c8df | python3 GPCP_RTL/tools/checks/check_wifi_11be.py <dump> | GPCP_RTL/sim/soc/build_tiled/wifi_11be_dump.txt |
 | P-09 | 性能 | NR 1 PRB 净基带 cycles（W1） | NR 1 PRB / 1 slot / 1 LDPC iter / seed=1 | 641,195 | cycles | E3 | candidate | a86c8df | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | GPCP_RTL/sim/soc/build_tiled/wlbench_cgra_tiled_prof_dump.txt |
-| P-10 | 性能 | NR 1 PRB 整链 smoke 总拍 | NR 1 PRB / 1 slot / 1 LDPC iter / seed=1（R2.2 硬件串链） | 906,518 | cycles | E3 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-smoke | GPCP_RTL/sim/soc/build_tiled/wlbench_cgra_tiled_dump.txt（运行间噪声 ±0.4%） |
+| P-10 | 性能 | NR 1 PRB 整链 smoke 总拍 | NR 1 PRB / 1 slot / 1 LDPC iter / seed=1（P3.1 64QAM demap 接链后，通用基线） | 893,952 | cycles | E3 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-smoke | GPCP_RTL/sim/soc/build_tiled/wlbench_cgra_tiled_dump.txt（运行间噪声 ±0.4%） |
 | P-11 | 性能 | NR W2 稳态估算 | NR 1 PRB / 8 LDPC iter | 1,239,378 | cycles | E3 | derived | a86c8df | python3 tools/check_coverage_ledger.py（由 P-09 + P-02 合成） | docs/COVERAGE-LEDGER.md |
 | P-12 | 性能 | NR CPU 参考 V1c 总拍 | tiled 软件结构 / CGRA off / 1 iter | 3,548,350 | cycles | E3 | candidate | a86c8df | make -C GPCP_RTL/sim/soc run-wlbench-cgra-v1c-cpu-profile | GPCP_RTL/sim/soc/build_tiled/wlbench_cgra_v1c_cpu_prof_dump.txt |
 | P-13 | 性能 | NR CPU 参考 V1c 净基带 | tiled 软件结构 / CGRA off / 1 iter | 3,083,830 | cycles | E3 | candidate | a86c8df | make -C GPCP_RTL/sim/soc run-wlbench-cgra-v1c-cpu-profile | GPCP_RTL/sim/soc/build_tiled/wlbench_cgra_v1c_cpu_prof_dump.txt |
@@ -40,9 +40,9 @@
 | P-18 | 性能 | 位域子系统 E2（CGRA tiled） | 1 PRB / CRC+LDPC enc+RM+加扰+QAM map/demap+LLR 解扰 | 563,888 | cycles | E2 | active | 22bbe9d | make -C GPCP_RTL/sim/soc run-wlbench-bitdomain | docs/reports/P1.3-bitdomain-ab.md |
 | P-19 | 性能 | 位域子系统 E2（CPU） | 同 P-18 负载 | 1,043,082 | cycles | E2 | active | 22bbe9d | make -C GPCP_RTL/sim/soc run-wlbench-bitdomain-cpu | docs/reports/P1.3-bitdomain-ab.md |
 | P-20 | 性能 | 位域子系统 E2 加速比 | 同 P-18 / P-19 | 1.85 | × | E2 | active | 22bbe9d | python3 tools/bitdomain_ab.py <tiled> <cpu> | docs/reports/P1.3-bitdomain-ab.md |
-| P-21 | 性能 | 严格同二进制 A/B（CGRA 模式） | NR 1 PRB / 同 ELF / 运行期开关 bit0+bit1=0 | 906,518 | cycles | E3 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-samebin-ab | docs/reports/P1.0c-samebin-ab.md |
-| P-22 | 性能 | 严格同二进制 A/B（CPU 模式） | 同 P-21 ELF / 开关字 bit0+bit1=1 | 3,174,816 | cycles | E3 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-samebin-ab | docs/reports/P1.0c-samebin-ab.md |
-| P-23 | 性能 | 严格同二进制加速比（CGRA/CPU） | 同 P-21 / P-22；309 结果字指纹一致 | 3.502 | × | E3 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-samebin-ab | docs/reports/P1.0c-samebin-ab.md |
+| P-21 | 性能 | 严格同二进制 A/B（CGRA 模式） | NR 1 PRB / 同 ELF / 运行期开关 bit0+bit1=0 | 893,952 | cycles | E3 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-samebin-ab | docs/reports/P1.0c-samebin-ab.md |
+| P-22 | 性能 | 严格同二进制 A/B（CPU 模式） | 同 P-21 ELF / 开关字 bit0+bit1=1 | 3,175,962 | cycles | E3 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-samebin-ab | docs/reports/P1.0c-samebin-ab.md |
+| P-23 | 性能 | 严格同二进制加速比（CGRA/CPU） | 同 P-21 / P-22；309 结果字指纹一致 | 3.553 | × | E3 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-samebin-ab | docs/reports/P1.0c-samebin-ab.md |
 | P-24 | 性能 | FFT 族 [2]+[9]（P2.0 倒数表优化后） | NR 1 PRB / Q12 / 1 slot | 347,069 | cycles | E3 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | docs/P2.0-FFT-GLUE.md |
 | P-25 | 性能 | AGU SPAD shuffle 8×8 复转置 | dual_bank=1 / 8 tile × 8 复点 | 66 | cycles | E1 | active | 8fa3bbd | make -C GPCP_RTL/sim/soc run-fft-shuffle | GPCP_RTL/sim/soc/build_tiled/wl_fft_shuffle_dump.txt |
 | P-26 | 性能 | FFT64 R2.0 全流水数据面 | 2 符号/批 / stage1→copy→shuffle→cmul→stage2 | 995 | cycles/2sym | E2 | active | n/a | make -C GPCP_RTL/sim/soc run-fft-pipeline | docs/reports/P2.R2.0-PIPELINE.md |
@@ -54,6 +54,8 @@
 | P-32 | 性能 | [5] EQ(ZF) 拍数（P3.0 细分） | 同上 | 7,184 | cycles | E2 | candidate | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | docs/reports/P3.0-rx5-profile.log |
 | P-33 | 性能 | [5] sigma2+invp 预计算拍数（P3.0 细分） | 同上 | 638 | cycles | E2 | candidate | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | docs/reports/P3.0-rx5-profile.log |
 | P-34 | 性能 | P3.1 demap64 tslice 核单核拍数（16 SC/调用） | 64QAM / 2 轴 × 1 组 / 235 节点 / 3 段 | 275 | cycles | E1 | active | n/a | make -C GPCP_RTL/sim/soc run-demap64 | docs/reports/P3.1-DEMAP-PROTO.md |
+| P-35 | 性能 | P3.1 [5] 均衡+解调整段拍数（接链后） | NR 1 PRB / 1 slot / 64QAM / WL_PROFILE（含计时开销） | 58,688 | cycles | E2 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | docs/reports/P3.1-chain-profile.log |
+| P-36 | 性能 | P3.1 [5] demap 子段拍数（CGRA AGU burst + 三核） | 同 P-35；144 SC = 9 批 × 16 tile，核主序 27 次调用 | 19,028 | cycles | E2 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | docs/reports/P3.1-DEMAP-CHAIN.md |
 
 > 注：P-01 的 T 按当前 PPA fmax `51,621 / 531.84 MHz = 97.1 µs`；历史 101.7 µs 对应 507.62MHz、93.39 µs 对应 552.74MHz，不再用于当前主表。P-02 的 8 迭代约 1.18 ms。两者共用同一 LDPC 工作点，不得与 W1 整链混报。
 
@@ -91,6 +93,8 @@
 | C-20 | 覆盖 | P2.G3 FIR8 运行期增益跨算子（SHRV） | 8 批 × 16 tile × 8 输出 | 1024/1024 | 检查 | E0 | active | n/a | make -C GPCP_RTL/sim/soc run-fir8-var | docs/reports/P2.G3-KERNELS.md |
 | C-21 | 覆盖 | P2.G4 held-out 编译成功率（通用性验收） | 冻结 48 函数 / ISA v2 + G3 后重测 | 35/48 = 72.9 | % | E0 | active | n/a | python3 tools/p2g0_generality_audit.py --label P2.G4 | docs/reports/P2.G4.md |
 | C-22 | 覆盖 | P3.1 demap64 原型 tslice 核等价性（g0/g1/g2） | 16 批 × 16 tile × 6 LLR（64QAM） | 1536/1536 | 检查 | E1 | active | n/a | make -C GPCP_RTL/sim/soc run-demap64 | docs/reports/P3.1-DEMAP-PROTO.md |
+| C-23 | 覆盖 | P3.1 demap 接链整链逐字门（296 字） | NR 1 PRB / 1 slot / 64QAM；stub_err/sat=0、exit 0x600D | 296/296 | 检查 | E0 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-smoke | docs/reports/P3.1-DEMAP-CHAIN.md |
+| C-24 | 覆盖 | P3.1 AGU burst 三流程微基准（核主序 A / C / 批主序 B） | 3 flow × 720 输出（120 SC），stub_err/sat=0 | 2160/2160 | 检查 | E1 | active | n/a | make -C GPCP_RTL/sim/soc run-demap64-spad | docs/reports/P3.1-DEMAP-CHAIN.md |
 
 ## 4. PPA
 

@@ -2,8 +2,9 @@
 
 > 来源：`docs/development-plan-2027.md` v3.3 §10.3；前置 P2 决策见 `docs/P2-DECISION.md`。
 > 基线：NR 1 PRB W1 净基带 **641,195 拍**（`docs/reports/P2.0-final-profile.log`）。
-> **更新（2026-12-26）**：P2.R2.2 后 [5] 仍为 69,416 拍（R2.2 profile）；P3.0 细分完成，
-> max-log demap 占 44,005 拍（62.8%）为 P3.1 主目标。见 §5。
+> **更新（2026-12-26）**：P2.R2.2 后 [5] 仍为 69,416 拍；P3.0 细分 max-log demap
+> 44,005 拍（62.8%）；**P3.1 接链完成**：[5] 70,029 → **58,688 拍（−16.2%）**、
+> demap 44,005 → **19,028 拍（−56.8%）**，整链 **893,952 拍**、samebin **3.553×**。见 §5–§7。
 
 ## 1. 当前候选清单（按 W1 墙钟占比）
 
@@ -46,7 +47,7 @@
 | 项 | 状态 |
 |---|---|
 | P3.0 [5] 细分 profile | ✅ 完成（2026-12-26）：e1 demap 44,005 / e2 硬判+EVM 16,758 / e0 EQ 7,184 / e3 预计算 638（`docs/reports/P3.0-RX5-PROFILE.md`） |
-| P3.1 demap 批量 | 🟡 原型完成（2026-12-26）：三组 tslice 核 g0/g1/g2 bit-exact **1536/1536**、每核 **275 拍**/3 段；待 AGU 接链（`docs/reports/P3.1-DEMAP-PROTO.md`） |
+| P3.1 demap 批量 | ✅ **接链完成（2026-12-26）**：三核 + AGU burst 核主序接链，smoke 296/296、893,952 拍；[5] 70,029→58,688、demap 44,005→19,028；samebin 3.553×（`docs/reports/P3.1-DEMAP-CHAIN.md`） |
 | P3.2 LLR 解扰/rate matching | ⬜ 未开始 |
 | P3.3 CE/h_fft | ⬜ 未开始 |
 | P3.4 位域小批 | ⬜ 未开始 |
@@ -70,7 +71,7 @@
 - 证据：`docs/reports/P3.0-RX5-PROFILE.md` / `docs/reports/P3.0-rx5-profile.log`；
   工具：`parse_chain_prof.py`（`pr[44..47]`）＋ `wl_phy.c` 的 `g_wl_prof_rx5[4]`。
 
-## 6. P3.1 结果（2026-12-26，原型 PASS，待接链）
+## 6. P3.1 原型结果（2026-12-26，PASS；已接链，见 §7）
 
 - 三组 tslice 核 `wl_tslice_demap64_g0/g1/g2`（每核实+虚两轴、每 tile 1 SC、
   16 tile = 16 SC）：**275 拍 / 3 段 / 235 节点**；`run-demap64` **1536/1536**
@@ -81,3 +82,29 @@
 - 接链预估：27 调用/slot（144 SC）→ 核执行 7,425 拍；AGU 搬运估 ~17–22k；需重排
   [5] 两遍循环（EQ 先全算 → 批量 demap → 硬判/EVM）。
 - 证据：`docs/reports/P3.1-DEMAP-PROTO.md`；TRUTH C-22 / P-34。
+
+## 7. P3.1 接链结果（2026-12-26，PASS）
+
+- 方案：`wl_phy.c` [5] 三遍重排（EQ+转置打包 → 核主序批量 demap → 解包+硬判/EVM），
+  144 SC = 9 批 × 16 tile，27 次 `_spad` 核调用 + AGU gather(4 lane)/scatter(2 lane)。
+  核源迁入 `wlbench_cgra/core/wl_tslice_demap.c` 并纳入 tiled emit。
+- profile（`docs/reports/P3.1-chain-profile.log`）：
+
+| [5] 子段 | P3.0 | P3.1 | Δ |
+|---|---:|---:|---:|
+| e[0] EQ(ZF)+打包 | 7,184 | 13,368 | +6,184 |
+| e[1] demap（CGRA/CPU） | 44,005 | **19,028** | **−24,977（−56.8%）** |
+| e[2] 硬判+EVM | 16,758 | 17,591 | +833 |
+| e[3] sigma2+invp | 638 | 658 | +20 |
+| e[4] 解包 / e[5] AGU 建立+同步 | — | 4,719 / 401 | 新增 |
+| **[5] 合计** | **70,029** | **58,688** | **−11,341（−16.2%）** |
+
+- 整链：`run-wlbench-cgra-tiled-smoke` **296/296**、stub_err/sat=0、exit 0x600D、
+  **893,952 拍**（vs G1b 906,674，−1.40%）；`run-wlbench-cgra-samebin-ab` **3.553×**
+  （893,952 vs 3,175,962）；`run-demap64-spad` 2160/2160，核主序 A **17,774 拍/120 SC**
+  明显优于批主序 B（33,247）和每次重装 C（36,862）。
+- 回归：tiled-ops / tiled-phy-ops / wifi-ldpc / ldpc-layers / demap64 / ldpc kernel map /
+  TRUTH 全 PASS；cgracc pytest 11F/222P（无新增失败）。
+- 下一步：**P3.1b** 压缩 e[2] 硬判+EVM（17.6k）与 pass1/pass3 数组往返；
+  然后 **P3.2** LLR 解扰 + rate matching（[6] 92k）。
+- 证据：`docs/reports/P3.1-DEMAP-CHAIN.md`；TRUTH C-23/C-24、P-35/P-36。

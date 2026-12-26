@@ -1,8 +1,8 @@
-/* P3.1 原型：64QAM max-log demap 三组 tslice 核（wl_tslice_demap64_g0/g1/g2）。
+/* P3.1：64QAM max-log demap 三组 tslice 核（wl_tslice_demap64_g0/g1/g2）。
  * 每个核：每 tile 1 个 SC 的 1 组 LLR（实轴+虚轴各 1 个），16 tile = 16 SC。
  *   - 输入（每 tile 同址）：data[0]=yr, data[1]=yi (Q12, |.|<=16384),
  *                            data[2]=i1=invs>>14 (<=16384), data[3]=i0=invs&16383
- *   - 输出：data[4+k*2]=实轴 LLR、data[5+k*2]=虚轴 LLR（k=0/1/2 → 组 0/1/2），
+ *   - 输出：g0→data[4,5]、g1→data[6,7]、g2→data[8,9]（实轴/虚轴各 1 个），
  *           int32，|v|<=4096；与 wl_phy.c FX 路径 fx_demap_axis3 + fx_llr_d2 逐位一致。
  *   - 组（与 fx_demap_axis3 相同）：
  *       g0: {0,1,2,3} vs {4,5,6,7}
@@ -10,8 +10,9 @@
  *       g2: {0,3,5,6} vs {1,2,4,7}
  *   - 星座电平 Q12：[-4424,-3160,-1896,-632,632,1896,3160,4424]
  * LLR 的 int64 乘法（diff*invs±2^25 >> 26）用 14-bit 分肢在 32-bit 上精确实现
- * （Python 30 万随机 + 边界对拍 0 失配；SoC g0 512/512 逐字 PASS）。
- * 每核 2 条独立 LLR 链（16 寄存器内可 3 段完成，235 节点 / 275 拍）。 */
+ * （Python 30 万随机 + 边界对拍 0 失配；SoC 逐字 PASS）。
+ * 每核 2 条独立 LLR 链（16 寄存器内可 3 段完成，235 节点 / 275 拍）。
+ * 接链用法（wl_phy.c [5]）：_spad 直通版 + AGU burst gather(4 lane)/scatter(2 lane)。 */
 #include <stdint.h>
 
 static inline int32_t dm_d2(int32_t y, int32_t a) { int32_t d = y - a; return d * d; }

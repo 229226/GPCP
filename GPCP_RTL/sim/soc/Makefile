@@ -1495,7 +1495,7 @@ run-wlbench-cgra-tiled-profile:
 	    WL_BSS_CLEAR=0 WL_BM_SLOTS=1 WL_BM_SEED=1 wlbench_cgra_bm
 	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(WCC_TILED_PROF_BUILD)/wlbench_cgra_bm.bin@0x80000000 \
-	    --results 0x81E00000 --nwords 240 \
+	    --results 0x81E00000 --nwords 248 \
 	    --max-cycles 30000000 \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_tiled_prof_dump.txt
 	python3 $(ROOT)/tools/checks/parse_chain_prof.py \
@@ -2045,7 +2045,7 @@ run-demap64:
 	cd $(ROOT)/../cgracc && env -u LD_LIBRARY_PATH PYTHONPATH=. CGRACC_EMIT_ASYNC=0 python3 -m cgracc compile-c \
 	    --auto --arch gpcp_4x4_tiled --target-path $(abspath $(ROOT))/compiler/targets \
 	    -I $(abspath $(ROOT))/../wlbench_cgra/include -I $(abspath $(ROOT))/../wlbench_cgra/core \
-	    --src $(abspath $(ROOT))/../wlbench_cgra/heldout/wl_tslice_demap64_probe.c \
+	    --src $(abspath $(ROOT))/../wlbench_cgra/core/wl_tslice_demap.c \
 	    --outline-bound wl_tslice_demap64_g0:%0=-16384:16384 \
 	    --outline-bound wl_tslice_demap64_g1:%0=-16384:16384 \
 	    --outline-bound wl_tslice_demap64_g2:%0=-16384:16384 \
@@ -2060,3 +2060,17 @@ run-demap64:
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wl_demap64_dump.txt
 	python3 $(ROOT)/tools/checks/check_demap64.py \
 	    $(ROOT)/$(WCC_TILED_OBJ)/wl_demap64_dump.txt
+
+# ---- P3.1 接链微基准：_spad + AGU burst，核主序 A / 批主序 B 拍数对照 ----
+.PHONY: run-demap64-spad
+run-demap64-spad:
+	env -u LD_LIBRARY_PATH $(MAKE) all CGRA_TILED=1 OBJ=$(WCC_TILED_OBJ)
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 WL_BSS_CLEAR=0 wl_demap64_spad
+	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	    --load $(WCC_TILED_BUILD)/wl_demap64_spad.bin@0x80000000 \
+	    --results 0x81E00000 --nwords 18 \
+	    --max-cycles 3000000 \
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wl_demap64_spad_dump.txt
+	python3 $(ROOT)/tools/checks/check_demap64_spad.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wl_demap64_spad_dump.txt

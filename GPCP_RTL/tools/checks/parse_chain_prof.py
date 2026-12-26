@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """解析 tiled 整链 profile dump（wlbench_cgra_bm -DWL_PROFILE=1）。
 
-dump 为 64-bit word 序列（--nwords 240）。bench 在 32-bit 偏移 384 起写：
+dump 为 64-bit word 序列（--nwords 248）。bench 在 32-bit 偏移 384 起写：
   pr[0] wl_state_init（含 12MB .bss 清零）
   pr[1] wl_run_to_end（MAC 调度 + PHY 全链）
   pr[2] wl_result_pack
   pr[3..14] g_wl_prof[0..11]（wl_phy.c PROF_MARK 分段，单位 cycle）
   pr[15..22] g_wl_prof_tx[0..7]  pr[23..26] g_wl_prof_enc[0..3]
   pr[27..34] g_wl_prof_fx[0..7]（64 点定点 FFT 子阶段）
-  pr[44..47] g_wl_prof_rx5[0..3]（P3.0 [5] 均衡+解调细分）
+  pr[44..51] g_wl_prof_rx5[0..7]（P3.0/P3.1 [5] 均衡+解调细分）
 """
 from __future__ import annotations
 
@@ -54,7 +54,7 @@ def main() -> int:
     enc = [words[base + 23 + i] for i in range(4)]
     fx = [words[base + 27 + i] for i in range(8)]
     mac = [words[base + 35 + i] for i in range(9)]
-    rx5 = [words[base + 44 + i] for i in range(4)] if len(words) >= base + 48 else [0, 0, 0, 0]
+    rx5 = [words[base + 44 + i] for i in range(8)] if len(words) >= base + 52 else [0] * 8
     total = init + run + pack
     phy_sum = sum(prof[:11])
 
@@ -96,9 +96,12 @@ def main() -> int:
     print("  64 点定点 FFT 子阶段（core2，TX+RX 合计）:")
     for i, lab in enumerate(fx_labels):
         print(f"    f[{i}] {lab:<20} {fx[i]:>9d}  run {fx[i] / run * 100 if run else 0:5.2f}%")
-    rx5_labels = ["EQ(ZF 均衡)", "max-log demap", "硬判+EVM 统计", "sigma2+invp 预计算"]
-    print("  [5] 均衡+解调细分（P3.0，累计=分段内计时，不含循环零头）:")
+    rx5_labels = ["EQ(ZF 均衡)+打包", "demap（CGRA/CPU）", "硬判+EVM 统计", "sigma2+invp 预计算",
+                  "  └ 解包(转置→llr)", "  └ AGU 建立+同步"]
+    print("  [5] 均衡+解调细分（P3.1，累计=分段内计时，不含循环零头）:")
     for i, lab in enumerate(rx5_labels):
+        if i >= len(rx5):
+            break
         print(f"    e[{i}] {lab:<20} {rx5[i]:>9d}  run {rx5[i] / run * 100 if run else 0:5.2f}%")
     if args.json:
         Path(args.json).write_text(json.dumps({

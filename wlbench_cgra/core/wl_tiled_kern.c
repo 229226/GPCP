@@ -4,6 +4,8 @@
  * tiled 切片核（wl_tslice.c）同时编进同一份产物；这里用 #include 合并。
  * 切片核（wl_tslice_*）在共享架构上不可用（共享 spad 没有 tile 私有模型，
  * hostgen 的切片桩会拒绝），所以不能并进 wl_crc.c。
+ * P3.1：64QAM demap 三核（wl_tslice_demap.c）同属 tiled 专用，一并合并。
  */
 #include "wl_crc.c"
 #include "wl_tslice.c"
+#include "wl_tslice_demap.c"

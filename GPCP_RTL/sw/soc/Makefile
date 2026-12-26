@@ -553,6 +553,9 @@ WLKB_EMIT_ARGS := compile-c --auto \
        --outline-bound "wl_tslice_cmul16x8_w64lo:%0=-8192:8192" \
        --outline-bound "wl_tslice_cmul16x8_w64m:%0=-8192:8192" \
        --outline-bound "wl_tslice_fir8:%0=-8192:8192" \
+       --outline-bound "wl_tslice_demap64_g0:%0=-16384:16384" \
+       --outline-bound "wl_tslice_demap64_g1:%0=-16384:16384" \
+       --outline-bound "wl_tslice_demap64_g2:%0=-16384:16384" \
        --outline-bound "wl_tslice_viterbi_acs:%0=-1000000000:1000000000") \
     --max-prog-words 16384 \
     -I $(abspath $(WC_INC_DIR)) -I $(abspath $(WC_CORE_DIR)) \
@@ -603,6 +606,7 @@ WLKB_EMIT_CC_SRCS := ../../../cgracc/cgracc/hostgen.py \
 # 的 .c 不会改合并源本身——必须单独进依赖和签名，否则改了核源码不重 emit。
 WLKB_EMIT_INCLUDED_SRCS := $(WC_CORE_DIR)/wl_crc.c \
     $(if $(filter 1,$(WCC_TILED)),$(WC_CORE_DIR)/wl_tslice.c) \
+    $(if $(filter 1,$(WCC_TILED)),$(WC_CORE_DIR)/wl_tslice_demap.c) \
     $(WC_CORE_DIR)/wl_tslice_scrllr.inc \
     $(WC_CORE_DIR)/wl_tslice_map.inc
 
@@ -2015,3 +2019,23 @@ $(DM64_BIN): $(DM64_ELF)
 
 .PHONY: wl_demap64
 wl_demap64: $(DM64_BIN)
+
+# ---- P3.1 接链微基准（_spad + AGU burst，核主序 A / 批主序 B 对照）----
+DM64S_OBJ       := $(BUILD)/wl_demap64_spad_bm.o
+DM64S_ELF       := $(BUILD)/wl_demap64_spad.elf
+DM64S_BIN       := $(BUILD)/wl_demap64_spad.bin
+
+$(DM64S_OBJ): $(BENCH)/wl_demap64_spad_bm.c $(DM64_DIR)/cgracc_target.h
+	env -u LD_LIBRARY_PATH $(CC) -I$(DM64_DIR) $(WCC_CFLAGS) -c $< -o $@
+
+$(DM64S_ELF): start.S link_wlbench.ld $(DM64S_OBJ) $(WCC_RUNTIME_OBJ) $(BUILD)/wl_fast_zero.o
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(LDFLAGS_WB) start.S \
+	    $(DM64S_OBJ) $(WCC_RUNTIME_OBJ) $(BUILD)/wl_fast_zero.o -o $@
+	env -u LD_LIBRARY_PATH $(OBJDUMP) -d $@ > $(BUILD)/wl_demap64_spad.dis
+
+$(DM64S_BIN): $(DM64S_ELF)
+	env -u LD_LIBRARY_PATH $(OBJCOPY) -O binary $< $@
+	@ls -l $@
+
+.PHONY: wl_demap64_spad
+wl_demap64_spad: $(DM64S_BIN)
