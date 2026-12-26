@@ -11,7 +11,7 @@
 | `run-parallel`（已移出 suite） | “CPU 计算期间 DMA 仍在推进”断言结构性不可观测：DMA 64 字仅 ~49 拍，一次 MMIO perf 快照 + array_start 固定开销已超过 DMA 窗口，`cpu_overlap_dma` 恒 0 | 不阻塞 E4；目标仍可单独跑 | 共享架构冻结不修；若恢复需重设计 bench（拉长 DMA 或事务级计数） |
 | 共享架构旧门 `run-wlbench-cgra-smoke` | 超时 | 共享 4×4 对照冻结，不日常跑 | 保持 `gate=false`（E1 legacy） |
 | `run-wl-ldpc-cgra` / `run-wl-crc-probe` / `run-wl-crc-errata` | FAIL（2026-12-24 首跑） | 旧共享通道 | 同上，已归档失败日志 |
-| `run-new-kernels` | 已知 red（stale gen vs 新 ISA） | 共享阵列 | 不在 E0；P4 重新生成 |
+| `run-new-kernels` | 2026-12-26 重新生成 64-bit 后：QAM×3/LDPC-ACC/Turbo/WiFi-CN 全过（574→63 errors）；**WiFi-VN 63/400 汇值错**，缺 O8/O9/O19/O20（疑同拍同 bank 多写冲突调度，模型未建模） | 共享阵列 E1 legacy | 不在 E0/E4；WiFi-VN 需生成器加 bank 写冲突约束，暂标 known_partial |
 | **`verify.sh smart`** | 2026-12-25 复跑在 `wifi_vn` 独立黄金处失败（392/48 值不一致），随后 `unsupported op 'mac'` 中止 | 87 门 smart 验收不绿 | 先修 wifi_vn 黄金/支持 mac op；在修复前不得引用 verify smart PASS |
 
 ## 2. 口径差异（容易误引）

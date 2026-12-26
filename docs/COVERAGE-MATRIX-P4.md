@@ -19,16 +19,32 @@
 | 13 | 通用 | FIR8 / Viterbi ACS | ✅ | E1 | — | `run-fir8-var`<br>`run-wlbench-tiled-ops` | FIR8 运行期增益 190 拍；Viterbi ACS 24×64 |
 | 14 | 通用 | LDPC encode / rate matching | 🟠 | E1 | — | `run-ldpc-enc`<br>`run-ldpc-enc-cgra` | 编码有 RTL 证据；rate matching 仍 CPU |
 | 15 | 通用 | MMSE / demap / CE | 🟡 | E2 | — | `run-demap64`<br>`run-demap64-spad` | 64QAM demap 已接链；EQ/CE 仍 host |
+| 16 | NR | PDSCH QPSK 全链 | ✅ | E3 | — | `run-pdsch-full` | P1 E3 门禁 |
+| 17 | NR | PDSCH 16QAM 全链 | ✅ | E3 | — | `run-pdsch-16qam` | P1 E3 门禁 |
+| 18 | NR | PDSCH 64QAM 全链 | ✅ | E3 | — | `run-pdsch-64qam` | P1 E3 门禁 |
+| 19 | NR | PDSCH HARQ 重传 | ✅ | E3 | — | `run-pdsch-harq` | P1 E3 门禁 |
+| 20 | NR | PDCCH | ✅ | E3 | — | `run-pdcch`<br>`run-proto-nr_pdcch` | P1 E3 门禁 |
+| 21 | NR | PUSCH / PUSCH-TP | ✅ | E3 | — | `run-pusch`<br>`run-pusch-tp` | P1 E3 门禁 |
+| 22 | NR | PUCCH | ✅ | E3 | — | `run-pucch` | P1 E3 门禁 |
+| 23 | NR | CSI | ✅ | E3 | — | `run-csi` | P1 E3 门禁 |
+| 24 | NR | MIMO / MIMO-CE | ✅ | E3 | — | `run-mimo`<br>`run-mimo-ce` | P1 E3 门禁 |
+| 25 | NR | PRACH | ✅ | E3 | — | `run-prach`<br>`run-prach-cgra` | P1 E3 门禁 |
+| 26 | NR | SSB / PBCH | ✅ | E2 | — | `run-ssb`<br>`run-pbch-pack` | P1 E2 门禁 |
+| 27 | 通用 | 位域链（加扰/CRC/LLR mask） | ✅ | E2 | — | `run-wlbench-bitdomain` | P1.3 E2 1.85× |
+| 28 | LTE | PDSCH 协议链 | ✅ | E3 | — | `run-proto-lte_pdsch` | proto 场景门禁 |
+| 29 | LTE | PUSCH 协议链 | ✅ | E3 | — | `run-proto-lte_pusch` | proto 场景门禁 |
+| 30 | LTE | PRACH 协议链 | ✅ | E3 | — | `run-proto-lte_prach` | proto 场景门禁 |
+| 31 | LTE | 小区搜索 | ✅ | E3 | — | `run-proto-lte_cell_search` | proto 场景门禁 |
 
 ## 汇总
 
 | 状态 | 数量 |
 |---|---:|
-| ✅ | 7 |
+| ✅ | 23 |
 | 🟡 | 3 |
 | 🟠 | 1 |
 | ❌ | 4 |
-| **合计** | **15** |
+| **合计** | **31** |
 
-- ✅ 格数：**7**（P4 出口目标 ≥20）
+- ✅ 格数：**23**（P4 出口目标 ≥20）
 

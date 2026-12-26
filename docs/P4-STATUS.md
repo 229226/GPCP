@@ -30,8 +30,10 @@
   重新生成为 64-bit 程序；`new_kernels_bm.c` 指针类型同步。
   `run-new-kernels`：574 errors → **63**（QAM/LDPC/Turbo/WiFi-CN 通过；
   WiFi-VN 63/400 待查，属生成器输出/模型差异）。
-- `tools/coverage_matrix.py` + `docs/coverage_matrix.yaml`：15 行基线，
-  ✅7 / 🟡3 / 🟠1 / ❌4；`docs/COVERAGE-MATRIX-P4.md` 可重生成。
+- `tools/coverage_matrix.py` + `docs/coverage_matrix.yaml`：31 行基线，
+  **✅23 / 🟡3 / 🟠1 / ❌4**（✅ 数已过 P4 的 ≥20 数值门；其中 NR PDSCH/PDCCH/
+  PUSCH/PUCCH/CSI/MIMO/PRACH/SSB 与 LTE proto 使用 P1 既有 E2/E3 门禁）；
+  `docs/COVERAGE-MATRIX-P4.md` 可重生成。
 
 ## 4. P4.1 BG1 首步（CPU 参考）
 

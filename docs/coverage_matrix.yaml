@@ -157,6 +157,171 @@
         "run-demap64-spad"
       ],
       "note": "64QAM demap 已接链；EQ/CE 仍 host"
+    },
+    {
+      "standard": "NR",
+      "config": "PDSCH QPSK 全链",
+      "status": "✅",
+      "level": "E3",
+      "targets": [
+        "run-pdsch-full"
+      ],
+      "note": "P1 E3 门禁"
+    },
+    {
+      "standard": "NR",
+      "config": "PDSCH 16QAM 全链",
+      "status": "✅",
+      "level": "E3",
+      "targets": [
+        "run-pdsch-16qam"
+      ],
+      "note": "P1 E3 门禁"
+    },
+    {
+      "standard": "NR",
+      "config": "PDSCH 64QAM 全链",
+      "status": "✅",
+      "level": "E3",
+      "targets": [
+        "run-pdsch-64qam"
+      ],
+      "note": "P1 E3 门禁"
+    },
+    {
+      "standard": "NR",
+      "config": "PDSCH HARQ 重传",
+      "status": "✅",
+      "level": "E3",
+      "targets": [
+        "run-pdsch-harq"
+      ],
+      "note": "P1 E3 门禁"
+    },
+    {
+      "standard": "NR",
+      "config": "PDCCH",
+      "status": "✅",
+      "level": "E3",
+      "targets": [
+        "run-pdcch",
+        "run-proto-nr_pdcch"
+      ],
+      "note": "P1 E3 门禁"
+    },
+    {
+      "standard": "NR",
+      "config": "PUSCH / PUSCH-TP",
+      "status": "✅",
+      "level": "E3",
+      "targets": [
+        "run-pusch",
+        "run-pusch-tp"
+      ],
+      "note": "P1 E3 门禁"
+    },
+    {
+      "standard": "NR",
+      "config": "PUCCH",
+      "status": "✅",
+      "level": "E3",
+      "targets": [
+        "run-pucch"
+      ],
+      "note": "P1 E3 门禁"
+    },
+    {
+      "standard": "NR",
+      "config": "CSI",
+      "status": "✅",
+      "level": "E3",
+      "targets": [
+        "run-csi"
+      ],
+      "note": "P1 E3 门禁"
+    },
+    {
+      "standard": "NR",
+      "config": "MIMO / MIMO-CE",
+      "status": "✅",
+      "level": "E3",
+      "targets": [
+        "run-mimo",
+        "run-mimo-ce"
+      ],
+      "note": "P1 E3 门禁"
+    },
+    {
+      "standard": "NR",
+      "config": "PRACH",
+      "status": "✅",
+      "level": "E3",
+      "targets": [
+        "run-prach",
+        "run-prach-cgra"
+      ],
+      "note": "P1 E3 门禁"
+    },
+    {
+      "standard": "NR",
+      "config": "SSB / PBCH",
+      "status": "✅",
+      "level": "E2",
+      "targets": [
+        "run-ssb",
+        "run-pbch-pack"
+      ],
+      "note": "P1 E2 门禁"
+    },
+    {
+      "standard": "通用",
+      "config": "位域链（加扰/CRC/LLR mask）",
+      "status": "✅",
+      "level": "E2",
+      "targets": [
+        "run-wlbench-bitdomain"
+      ],
+      "note": "P1.3 E2 1.85×"
+    },
+    {
+      "standard": "LTE",
+      "config": "PDSCH 协议链",
+      "status": "✅",
+      "level": "E3",
+      "targets": [
+        "run-proto-lte_pdsch"
+      ],
+      "note": "proto 场景门禁"
+    },
+    {
+      "standard": "LTE",
+      "config": "PUSCH 协议链",
+      "status": "✅",
+      "level": "E3",
+      "targets": [
+        "run-proto-lte_pusch"
+      ],
+      "note": "proto 场景门禁"
+    },
+    {
+      "standard": "LTE",
+      "config": "PRACH 协议链",
+      "status": "✅",
+      "level": "E3",
+      "targets": [
+        "run-proto-lte_prach"
+      ],
+      "note": "proto 场景门禁"
+    },
+    {
+      "standard": "LTE",
+      "config": "小区搜索",
+      "status": "✅",
+      "level": "E3",
+      "targets": [
+        "run-proto-lte_cell_search"
+      ],
+      "note": "proto 场景门禁"
     }
   ]
 }
