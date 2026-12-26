@@ -15,7 +15,7 @@
 |---|---|---|
 | **P4.0 入口清理** | ✅ 完成 | `run-soc-suite` **PASS（5 gates + 14 cases，102s）**；`run-parallel` 移出并登记；`run-new-kernels` 重新生成后 4/7 核通过（WiFi-VN 63/400 待修） |
 | **P4.1 NR BG1** | 🟡 hybrid tiled 已通 | CPU 参考 4 Zc bit-exact；**hybrid tiled Zc80**（32 小行 +10 big 行走阵列，4 行 deg19 CPU）5,440 bit 0 diff，6/6 配置，1.54M 拍/2 iter；全 46 行 tiled 待 degree-20 核 |
-| **P4.2 LTE Turbo** | 🟡 首步 CPU 参考完成 | `wl_turbo.c` 解速率匹配 + max-log-MAP/QPP 译码与 proto 模型 108 hard bit 0 diff（3 组 sigma/iters，SoC 3.20M/8iter）；tiled/整链未接（`docs/reports/P4.2-LTE-TURBO-REF.md`） |
+| **P4.2 LTE Turbo** | 🟡 首步 CPU 参考完成 | `wl_turbo.c` 解速率匹配 + max-log-MAP/QPP 译码与 proto 模型 108 hard bit 0 diff（3 组 sigma/iters，SoC 3.20M/8iter；`f2f2035`）；tiled/整链未接（`docs/reports/P4.2-LTE-TURBO-REF.md`） |
 | **P4.3 WiFi 11be** | ✅ **完成（2026-12-27）** | `run-wlbench-wifi-11be` PASS：整链 **931,698 拍**（CPU LDPC 1,285,287），tiled LDPC **7.24×**、整链 **1.38×**；含 256 FFT/估计/均衡/解调/Viterbi K=7/LDPC |
 | P4.4 覆盖矩阵 | 🟡 基线 7 ✅ / 15 格 | `docs/COVERAGE-MATRIX-P4.md`、`docs/coverage_matrix.yaml` |
 
