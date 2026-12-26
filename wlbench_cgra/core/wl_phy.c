@@ -2864,6 +2864,7 @@ rx_block:
                         s_fxeq_im[ii] = eqi;
                         /* EVM：slice 到最近星座点（Q12），32-bit 精确切片
                          * |eq|<=16384、s_fx_nrmq[3]=26545，乘积+偏置均在 int32 内 */
+                        RX5_T0(_t5ev);
                         if (ii < nsym2) {
                             int32_t tq;
                             int kq, rr, ri, er, ei;
@@ -2882,7 +2883,9 @@ rx_block:
                             evm_err2 += (int64_t)er * er + (int64_t)ei * ei;
                             evm_ref2 += (int64_t)rr * rr + (int64_t)ri * ri;
                         }
+                        RX5_ACC(_t5ev, 6);
                     }
+                    RX5_T0(_t5pk);
                     for (si2 = 0; si2 < nsym2; si2++) {
                         int bb = ntot >> 4, tt = ntot & 15;
                         s_dm_in[bb][tt] = s_fxeq_re[si2];
@@ -2891,6 +2894,7 @@ rx_block:
                         s_dm_in[bb][48 + tt] = i0;
                         ntot++;
                     }
+                    RX5_ACC(_t5pk, 7);
                     lp += nb2;
                     bp += nb2;
                 }
