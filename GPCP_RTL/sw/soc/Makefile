@@ -1994,3 +1994,24 @@ $(FVAR_BIN): $(FVAR_ELF)
 
 .PHONY: wl_fir8_var
 wl_fir8_var: $(FVAR_BIN)
+
+# ---- P3.1 demap64 原型（64QAM max-log tslice，16 tile = 16 SC）----
+DM64_DIR        := ../../../cgracc/build/wb_demap64
+DM64_OBJ        := $(BUILD)/wl_demap64_bm.o
+DM64_ELF        := $(BUILD)/wl_demap64.elf
+DM64_BIN        := $(BUILD)/wl_demap64.bin
+
+$(DM64_OBJ): $(BENCH)/wl_demap64_bm.c $(DM64_DIR)/cgracc_target.h
+	env -u LD_LIBRARY_PATH $(CC) -I$(DM64_DIR) $(WCC_CFLAGS) -c $< -o $@
+
+$(DM64_ELF): start.S link_wlbench.ld $(DM64_OBJ) $(WCC_RUNTIME_OBJ) $(BUILD)/wl_fast_zero.o
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(LDFLAGS_WB) start.S \
+	    $(DM64_OBJ) $(WCC_RUNTIME_OBJ) $(BUILD)/wl_fast_zero.o -o $@
+	env -u LD_LIBRARY_PATH $(OBJDUMP) -d $@ > $(BUILD)/wl_demap64.dis
+
+$(DM64_BIN): $(DM64_ELF)
+	env -u LD_LIBRARY_PATH $(OBJCOPY) -O binary $< $@
+	@ls -l $@
+
+.PHONY: wl_demap64
+wl_demap64: $(DM64_BIN)

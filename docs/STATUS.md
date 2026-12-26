@@ -10,7 +10,7 @@
 | **P1 基线 + LDPC + C1 + B2** | ✅ 完成（9/9） | `bash tools/p1_accept.sh` → PASS 9/9 |
 | **P2 FFT 族** | ✅ R2.2 完成（**专用参考，封存**） | `bash tools/p2_accept.sh` → PASS 5/5；R2.2 的 151,126 为 `G_BFP` 专用配置，不计入通用基线；见 `docs/P2-GENERALITY-PLAN.md` |
 | **P2.G 通用性专项** | ✅ **完成（G0–G4）** | held-out **35/48 = 72.9%**（门 ≥60%）；G3 `docs/reports/P2.G3-KERNELS.md`；G4 `docs/reports/P2.G4.md`；`G_BFP` 默认关闭（`CGRA_DSP_EXT`） |
-| **P3 EQ/demap/位域** | 🟡 **进行中（P3.0 完成）** | P3.0：[5] 细分 demap 44,005 / 硬判+EVM 16,758 / EQ 7,184（`docs/reports/P3.0-RX5-PROFILE.md`）；候选见 `docs/P3-STATUS.md` |
+| **P3 EQ/demap/位域** | 🟡 **进行中（P3.0/P3.1 原型完成）** | P3.0：[5] 细分 demap 44,005 / 硬判+EVM 16,758 / EQ 7,184；P3.1：demap 三组 tslice 核 **1536/1536 bit-exact、275 拍/核**（待 AGU 接链）；`docs/reports/P3.0-RX5-PROFILE.md`、`docs/reports/P3.1-DEMAP-PROTO.md` |
 
 ## 2. 当前主指标（口径：NR 1 PRB / 1 slot / seed=1）
 

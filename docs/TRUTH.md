@@ -53,6 +53,7 @@
 | P-31 | 性能 | [5] 硬判+EVM 统计拍数（P3.0 细分） | 同上 | 16,758 | cycles | E2 | candidate | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | docs/reports/P3.0-rx5-profile.log |
 | P-32 | 性能 | [5] EQ(ZF) 拍数（P3.0 细分） | 同上 | 7,184 | cycles | E2 | candidate | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | docs/reports/P3.0-rx5-profile.log |
 | P-33 | 性能 | [5] sigma2+invp 预计算拍数（P3.0 细分） | 同上 | 638 | cycles | E2 | candidate | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | docs/reports/P3.0-rx5-profile.log |
+| P-34 | 性能 | P3.1 demap64 tslice 核单核拍数（16 SC/调用） | 64QAM / 2 轴 × 1 组 / 235 节点 / 3 段 | 275 | cycles | E1 | active | n/a | make -C GPCP_RTL/sim/soc run-demap64 | docs/reports/P3.1-DEMAP-PROTO.md |
 
 > 注：P-01 的 T 按当前 PPA fmax `51,621 / 531.84 MHz = 97.1 µs`；历史 101.7 µs 对应 507.62MHz、93.39 µs 对应 552.74MHz，不再用于当前主表。P-02 的 8 迭代约 1.18 ms。两者共用同一 LDPC 工作点，不得与 W1 整链混报。
 
@@ -89,6 +90,7 @@
 | C-19 | 覆盖 | P2.G3 BFP16 纯 CGRA 等价性（ISA v2 通用 op） | 8 批 × 16 tile × 17 字（max+apply） | 136/136 | 检查 | E0 | active | n/a | make -C GPCP_RTL/sim/soc run-bfp16-pure | docs/reports/P2.G3-KERNELS.md |
 | C-20 | 覆盖 | P2.G3 FIR8 运行期增益跨算子（SHRV） | 8 批 × 16 tile × 8 输出 | 1024/1024 | 检查 | E0 | active | n/a | make -C GPCP_RTL/sim/soc run-fir8-var | docs/reports/P2.G3-KERNELS.md |
 | C-21 | 覆盖 | P2.G4 held-out 编译成功率（通用性验收） | 冻结 48 函数 / ISA v2 + G3 后重测 | 35/48 = 72.9 | % | E0 | active | n/a | python3 tools/p2g0_generality_audit.py --label P2.G4 | docs/reports/P2.G4.md |
+| C-22 | 覆盖 | P3.1 demap64 原型 tslice 核等价性（g0/g1/g2） | 16 批 × 16 tile × 6 LLR（64QAM） | 1536/1536 | 检查 | E1 | active | n/a | make -C GPCP_RTL/sim/soc run-demap64 | docs/reports/P3.1-DEMAP-PROTO.md |
 
 ## 4. PPA
 

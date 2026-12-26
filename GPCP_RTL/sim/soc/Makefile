@@ -2037,3 +2037,26 @@ run-fir8-var:
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wl_fir8_var_dump.txt
 	python3 $(ROOT)/tools/checks/check_fir8_var.py \
 	    $(ROOT)/$(WCC_TILED_OBJ)/wl_fir8_var_dump.txt
+
+# ---- P3.1 demap64 原型（64QAM max-log，16 tile = 16 SC）----
+.PHONY: run-demap64
+run-demap64:
+	env -u LD_LIBRARY_PATH $(MAKE) all CGRA_TILED=1 OBJ=$(WCC_TILED_OBJ)
+	cd $(ROOT)/../cgracc && env -u LD_LIBRARY_PATH PYTHONPATH=. CGRACC_EMIT_ASYNC=0 python3 -m cgracc compile-c \
+	    --auto --arch gpcp_4x4_tiled --target-path $(abspath $(ROOT))/compiler/targets \
+	    -I $(abspath $(ROOT))/../wlbench_cgra/include -I $(abspath $(ROOT))/../wlbench_cgra/core \
+	    --src $(abspath $(ROOT))/../wlbench_cgra/heldout/wl_tslice_demap64_probe.c \
+	    --outline-bound wl_tslice_demap64_g0:%0=-16384:16384 \
+	    --outline-bound wl_tslice_demap64_g1:%0=-16384:16384 \
+	    --outline-bound wl_tslice_demap64_g2:%0=-16384:16384 \
+	    --spad-addressing replicate --route --max-prog-words 16384 \
+	    --emit-host build/wb_demap64 --emit-build build/wb_demap64
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 WL_BSS_CLEAR=0 wl_demap64
+	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	    --load $(WCC_TILED_BUILD)/wl_demap64.bin@0x80000000 \
+	    --results 0x81E00000 --nwords 10 \
+	    --max-cycles 3000000 \
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wl_demap64_dump.txt
+	python3 $(ROOT)/tools/checks/check_demap64.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wl_demap64_dump.txt

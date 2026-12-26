@@ -46,7 +46,7 @@
 | 项 | 状态 |
 |---|---|
 | P3.0 [5] 细分 profile | ✅ 完成（2026-12-26）：e1 demap 44,005 / e2 硬判+EVM 16,758 / e0 EQ 7,184 / e3 预计算 638（`docs/reports/P3.0-RX5-PROFILE.md`） |
-| P3.1 demap 批量 | 🟡 进行中：主目标为 max-log demap（44.0k，62.8%）；按 16 tile 并行（16 SC/符号）设计 |
+| P3.1 demap 批量 | 🟡 原型完成（2026-12-26）：三组 tslice 核 g0/g1/g2 bit-exact **1536/1536**、每核 **275 拍**/3 段；待 AGU 接链（`docs/reports/P3.1-DEMAP-PROTO.md`） |
 | P3.2 LLR 解扰/rate matching | ⬜ 未开始 |
 | P3.3 CE/h_fft | ⬜ 未开始 |
 | P3.4 位域小批 | ⬜ 未开始 |
@@ -69,3 +69,15 @@
   硬判/EVM 统计合并或随后；EQ/预计算暂留 host。
 - 证据：`docs/reports/P3.0-RX5-PROFILE.md` / `docs/reports/P3.0-rx5-profile.log`；
   工具：`parse_chain_prof.py`（`pr[44..47]`）＋ `wl_phy.c` 的 `g_wl_prof_rx5[4]`。
+
+## 6. P3.1 结果（2026-12-26，原型 PASS，待接链）
+
+- 三组 tslice 核 `wl_tslice_demap64_g0/g1/g2`（每核实+虚两轴、每 tile 1 SC、
+  16 tile = 16 SC）：**275 拍 / 3 段 / 235 节点**；`run-demap64` **1536/1536**
+  逐字 bit-exact（对 `fx_demap_axis3` + `fx_llr_d2`），stub_err/sat=0。
+- 数值实现：int64 LLR 用 14-bit 分肢在 32-bit 上精确复刻（Python 30 万 + 边界 0 失配）。
+- 约束：PE 16 寄存器下每个核最多 2 条独立 LLR 链（3 条链会耗尽→16 段 spill 结果错误）；
+  IMEM 512 行硬限；桩逐 tile 搬运 ~14.7k 拍/调用（必须换 AGU burst）。
+- 接链预估：27 调用/slot（144 SC）→ 核执行 7,425 拍；AGU 搬运估 ~17–22k；需重排
+  [5] 两遍循环（EQ 先全算 → 批量 demap → 硬判/EVM）。
+- 证据：`docs/reports/P3.1-DEMAP-PROTO.md`；TRUTH C-22 / P-34。
