@@ -1952,3 +1952,45 @@ $(ISA_V2_BIN): $(ISA_V2_ELF)
 
 .PHONY: wl_isa_v2
 wl_isa_v2: $(ISA_V2_BIN)
+
+# ---- G3 纯 CGRA BFP16（max + apply 两核，ISA v2 通用指令）----
+BFP16_DIR       := ../../../cgracc/build/wb_bfp16_pure
+BFP16_OBJ       := $(BUILD)/wl_bfp16_pure_bm.o
+BFP16_ELF       := $(BUILD)/wl_bfp16_pure.elf
+BFP16_BIN       := $(BUILD)/wl_bfp16_pure.bin
+
+$(BFP16_OBJ): $(BENCH)/wl_bfp16_pure_bm.c $(BFP16_DIR)/cgracc_target.h
+	env -u LD_LIBRARY_PATH $(CC) -I$(BFP16_DIR) $(WCC_CFLAGS) -c $< -o $@
+
+$(BFP16_ELF): start.S link_wlbench.ld $(BFP16_OBJ) $(WCC_RUNTIME_OBJ) $(BUILD)/wl_fast_zero.o
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(LDFLAGS_WB) start.S \
+	    $(BFP16_OBJ) $(WCC_RUNTIME_OBJ) $(BUILD)/wl_fast_zero.o -o $@
+	env -u LD_LIBRARY_PATH $(OBJDUMP) -d $@ > $(BUILD)/wl_bfp16_pure.dis
+
+$(BFP16_BIN): $(BFP16_ELF)
+	env -u LD_LIBRARY_PATH $(OBJCOPY) -O binary $< $@
+	@ls -l $@
+
+.PHONY: wl_bfp16_pure
+wl_bfp16_pure: $(BFP16_BIN)
+
+# ---- G3 跨算子：FIR8 运行期增益（wl_tslice_fir8_var，ISA v2 SHRV）----
+FVAR_DIR        := ../../../cgracc/build/wb_fir8_var
+FVAR_OBJ        := $(BUILD)/wl_fir8_var_bm.o
+FVAR_ELF        := $(BUILD)/wl_fir8_var.elf
+FVAR_BIN        := $(BUILD)/wl_fir8_var.bin
+
+$(FVAR_OBJ): $(BENCH)/wl_fir8_var_bm.c $(FVAR_DIR)/cgracc_target.h
+	env -u LD_LIBRARY_PATH $(CC) -I$(FVAR_DIR) $(WCC_CFLAGS) -c $< -o $@
+
+$(FVAR_ELF): start.S link_wlbench.ld $(FVAR_OBJ) $(WCC_RUNTIME_OBJ) $(BUILD)/wl_fast_zero.o
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(LDFLAGS_WB) start.S \
+	    $(FVAR_OBJ) $(WCC_RUNTIME_OBJ) $(BUILD)/wl_fast_zero.o -o $@
+	env -u LD_LIBRARY_PATH $(OBJDUMP) -d $@ > $(BUILD)/wl_fir8_var.dis
+
+$(FVAR_BIN): $(FVAR_ELF)
+	env -u LD_LIBRARY_PATH $(OBJCOPY) -O binary $< $@
+	@ls -l $@
+
+.PHONY: wl_fir8_var
+wl_fir8_var: $(FVAR_BIN)

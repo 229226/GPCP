@@ -1824,6 +1824,16 @@ def lower_function(sig: str, body: list[str], name: str,
             return
         if expr.startswith("bitcast "):
             return              # 只为 memset 识别来源；本身不产生数值
+        if expr.startswith("ptrtoint "):
+            # 指针转整数只用于对齐判定（(uintptr_t)p & 7/3）。cgracc 的
+            # i8/i16 数组是「1 元素 1 个 SPAD 字」的展开布局，不存在
+            # 8/4 字节紧凑打包，因此恒返回 1（奇数）强制逐元素路径，
+            # 避免 64-bit/32-bit 合并访问读到相邻元素。
+            pm = re.match(r"ptrtoint (?:i8|i16|i32|double)\* (%[\w.]+) to i(32|64)$", expr)
+            if pm:
+                vals[dst] = em.const_at(1.0, 0)
+                return
+            raise RuntimeError("不支持的 ptrtoint：%s" % expr[:60])
         if expr.startswith("getelementptr"):
             # 常量偏移：select 指针只改候选地址；普通指针现场登记成固定地址
             # （循环展开把归纳变量替换成常量后，这里才会出现常量下标）
@@ -2026,7 +2036,8 @@ def lower_function(sig: str, body: list[str], name: str,
                         raise RuntimeError("i%d 整数运算的操作数区间未知，暂不支持" % bits)
                     if v.lo < -(1 << 31) or v.hi > (1 << 31) - 1:
                         raise RuntimeError(
-                            "i%d 整数运算超出 32 位机器字，暂不支持" % bits)
+                            "i%d 整数运算超出 32 位机器字，暂不支持：%s"
+                            % (bits, expr[:70]))
             if wide and im.group(1) == "mul":
                 # i64 乘法里的超大常量（如 Q16 的 49152）先拆成 c'<<j，
                 # 让硬件乘法两侧都落进 sx16；拆不动就退回原路径报错。
@@ -2036,7 +2047,8 @@ def lower_function(sig: str, body: list[str], name: str,
                     return
             r = {"add": em.add, "sub": em.sub, "mul": em.mul}[im.group(1)](a, b)
             if wide and (r.lo < -(1 << 31) or r.hi > (1 << 31) - 1):
-                raise RuntimeError("i%d 整数运算结果超出 32 位机器字" % bits)
+                raise RuntimeError("i%d 整数运算结果超出 32 位机器字：%s"
+                                   % (bits, expr[:70]))
             vals[dst] = r
             return
         if expr.startswith(("sdiv ", "udiv ", "srem ", "urem ")):
@@ -2083,8 +2095,10 @@ def lower_function(sig: str, body: list[str], name: str,
             if not bm:
                 raise RuntimeError("无法解析位运算：%s" % expr[:60])
             bits = int(bm.group(2))
-            if bits > 32:
+            if bits > 64:
                 raise RuntimeError("i%d 位运算暂不支持（机器字是 32 位）" % bits)
+            # i64 位运算只用于 ptrtoint 的对齐掩码（(uintptr_t)p & 7/3）：
+            # 只取低 32 位即可，高位在上传/比较中恒 0。
             a, b = _int_operand(bm.group(3), vals), _int_operand(bm.group(4), vals)
             fn = {"and": em.bit_and, "or": em.bit_or, "xor": em.bit_xor}[bm.group(1)]
             vals[dst] = fn(a, b)

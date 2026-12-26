@@ -1,6 +1,6 @@
 # GPCP 真相表（TRUTH）
 
-> 更新时间：2026-12-25 05:30
+> 更新时间：2026-12-26 13:00
 > **本文件是主指标的唯一真相源**。`README.md §7.0`、`GPCP_RTL/docs/master-roadmap.md`、`GPCP_RTL/docs/performance-timeline.md` 与本文件冲突时，一律以本文件为准；旧数字必须标 `stale`。
 >
 > 状态定义：`active` = 可直接引用；`candidate` = 已测量但还需 strict same-binary/A-B 定稿；`derived` = 由其他记录计算得出；`pending` = 待补；`stale` = 旧口径，不得引用。
@@ -48,12 +48,17 @@
 | P-26 | 性能 | FFT64 R2.0 全流水数据面 | 2 符号/批 / stage1→copy→shuffle→cmul→stage2 | 995 | cycles/2sym | E2 | active | n/a | make -C GPCP_RTL/sim/soc run-fft-pipeline | docs/reports/P2.R2.0-PIPELINE.md |
 | P-27 | 性能 | FFT64 R2.1 硬件串链核心（0x0540，一笔描述符/批） | 2 符号/批 / 12 条 uop | 1047 | cycles/2sym | E2 | active | n/a | make -C GPCP_RTL/sim/soc run-fft-chain | docs/reports/P2.R2.1-CHAIN.md |
 | P-28 | 性能 | FFT 族 [2]+[9]（R2.2 硬件串链 + BFP） | NR 1 PRB / Q12 / 29 符号 / **R2.2 专用扩展配置（G_BFP）** | 151,126 | cycles | E2 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | docs/reports/P2.R2.2-profile.log |
+| P-29 | 性能 | FFT 链核心拍数（通用基线，`G_BFP` 关闭） | 2 符号/批 / ISA v2 通用 BFP（max 67 + apply 219） | 1333 | cycles/2sym | E2 | derived | n/a | make -C GPCP_RTL/sim/soc run-bfp16-pure ; run-fft-chain | docs/reports/P2.G3-KERNELS.md |
 
 > 注：P-01 的 T 按当前 PPA fmax `51,621 / 531.84 MHz = 97.1 µs`；历史 101.7 µs 对应 507.62MHz、93.39 µs 对应 552.74MHz，不再用于当前主表。P-02 的 8 迭代约 1.18 ms。两者共用同一 LDPC 工作点，不得与 W1 整链混报。
 
 > **v3.9 口径注（2026-12-25 19:34）**：P-10 / P-21..23 / P-28 的当前构建启用 R2.2 `G_BFP`
 > 专用扩展。按 v3.9 决策，该配置封存为“专用扩展参考”，不作为通用基线；通用基线
-> （`G_BFP` 默认关闭）待 P2.G3 重测后另行登记，论文/main 表不得混用两者。
+> 待 P2.G3 重测后另行登记，论文/main 表不得混用两者。
+>
+> **P2.G3 口径（2026-12-26）**：`G_BFP` 与 ISA v2 纯 CGRA BFP 差距 1.03×（≤1.15×
+> 门槛），决策为 **`G_BFP` 默认关闭**（封存 `CGRA_DSP_EXT` 可选参考）。通用基线
+> FFT 链核心见 **P-29（1333 拍/2 符号 = 1047+286）**；P-28（151,126）仍为专用参考。
 
 ## 3. 覆盖与正确性（Coverage / Correctness）
 
@@ -77,6 +82,8 @@
 | C-16 | 覆盖 | P2.G1a T6 held-out 编译成功率 | 48 函数 / T1–T6 后复测（含 `h_dotn_q15:n=8`） | 29/48 = 60.4 | % | E0 | active | n/a | python3 tools/p2g0_generality_audit.py --label P2.G1a-T6 | docs/reports/P2.G1a-T6.md |
 | C-17 | 覆盖 | P2.G1b ISA v2 E0 定向向量 | 7 op（ABS/SHLV/SHRV/CLZ/POPC/BSWAP/OR）× 16 例，共 208 检查 | 208/208 bit-exact | 检查 | E0 | active | n/a | make -C GPCP_RTL/sim/soc run-isa-v2 | docs/reports/P2.G1b-REGRESSION.md |
 | C-18 | 覆盖 | P2.G1b held-out 编译成功率 | 48 函数 / ISA v2 后复测 | 35/48 = 72.9 | % | E0 | active | n/a | python3 tools/p2g0_generality_audit.py --label P2.G1b-ISA | docs/reports/P2.G1b-ISA.md |
+| C-19 | 覆盖 | P2.G3 BFP16 纯 CGRA 等价性（ISA v2 通用 op） | 8 批 × 16 tile × 17 字（max+apply） | 136/136 | 检查 | E0 | active | n/a | make -C GPCP_RTL/sim/soc run-bfp16-pure | docs/reports/P2.G3-KERNELS.md |
+| C-20 | 覆盖 | P2.G3 FIR8 运行期增益跨算子（SHRV） | 8 批 × 16 tile × 8 输出 | 1024/1024 | 检查 | E0 | active | n/a | make -C GPCP_RTL/sim/soc run-fir8-var | docs/reports/P2.G3-KERNELS.md |
 
 ## 4. PPA
 

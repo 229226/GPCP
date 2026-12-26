@@ -76,11 +76,27 @@ held-out **35/48 = 72.9%**（+12.5pp vs G1a），6 个 ISA blocker 函数全部�
 - `cgra_pe_p3.sv` / `cgra_pkg.sv` 实现新 op 与译码；cgracc emitter/后端支持；每 op 加 E0 定向向量。
 - **门**：新 op E0 全过；E0 7/7；全量回归 bit-exact；PPA 不退化（面积/频率按 G1 预算）。
 
+**G2 结果（2026-12-25，ISA v2 部分）**：7 条新 op 在 RTL/cgracc 全链路落地，E0
+`run-isa-v2` 208/208；全量回归（tiled-ops/smoke/LDPC/WiFi/phy-ops/fft-chain）PASS；
+PPA 240,043 cells / 361,966 µm² / 543.61 MHz（+4.57%，≤+5%；fmax ≥500MHz）。
+证据 `docs/P2.G1b-ISA-V2.md`、`docs/reports/P2.G1b-REGRESSION.md`。
+
 ### G3 通用核迁移验证（1–2 周）
 
 - **BFP 纯 CGRA kernel**：只用通用 `MAX/ABS/CLZ/变量移位` 在每 tile 内实现 16 字归一化，与 `G_BFP` 对比 cycles/面积；目标 ≤1.15×（若超过，记录为“专用扩展候选”，不直接回退）。
 - 另选 1 个 LDPC 或 FIR kernel 用新 op 重写，验证跨算子收益。
 - **门**：2 个参考核 bit-exact；给出“通用基线”的 FFT 链拍数；形成 G_BFP 去留决策备忘。
+
+**G3 结果（2026-12-26，已完成，PASS）**：`docs/reports/P2.G3-KERNELS.md`
+- **BFP16 纯 CGRA**（`wl_tslice_bfp16_max` 67 拍 + `_apply` 219 拍 = **286 拍/批**，
+  16 tile 并行，仅 ABS/MAX/CLZ/SHLV/SHRV）：8 批 **136/136 PASS**；vs `G_BFP`
+  277/278 拍 = **1.03× ≤ 1.15×**（专用面积 +9,631 µm² 可省）。
+- **跨算子 FIR**（`wl_tslice_fir8_var`，输出右移量 `data[24]&15` 运行期 / SHRV）：
+  旧 ISA（临时去掉 7 条 ISA v2 op 的 target）**0 内核**（`运行期位移量 [0,15] 无法特化`）
+  → ISA v2 **190 拍 / 2 段**、**1024/1024 PASS**（固定 `>>12` FIR8 182 拍，+4.4%）。
+- **通用基线 FFT 链核心**：1047 + 286 = **1333 拍/2 符号**（vs 专用 `G_BFP` 1324，
+  +0.68%）；整链 `[2]+[9]` 通用化接入留待后续。
+- **`G_BFP` 去留**：差距 1.03× < 15% → 默认关闭，封存 `CGRA_DSP_EXT` 可选参考。
 
 ### G4 通用性验收（1 周）
 

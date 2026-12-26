@@ -36,6 +36,7 @@
 | **P2.G0 通用性审计（48 函数 / 45.8%）** | `docs/reports/P2.G0-GENERALITY-AUDIT.md` / `.csv` / `.json` |
 | **P2.G1a 存储/ABI 设计与原型（T6 后 60.4%）** | `docs/P2.G1a-MEMORY-ABI.md` / `docs/reports/P2.G1a-PROTOTYPE.md` / `P2.G1a-T5.md` / `P2.G1a-T6.md` |
 | **P2.G1b 通用 ISA v2（ABS/变量移位/CLZ/POPCNT/BSWAP/OR，72.9%）** | `docs/P2.G1b-ISA-V2.md` / `docs/reports/P2.G1b-REGRESSION.md` / `P2.G1b-ISA.md` |
+| **P2.G3 通用核迁移（BFP16 纯 CGRA 1.03× / FIR8 运行期增益 / G_BFP 去留）** | `docs/reports/P2.G3-KERNELS.md` |
 | P3 进度/候选清单 | `docs/P3-STATUS.md` |
 | LDPC 内核布局校验 | `tools/check_ldpc_kernel_map.py` |
 
@@ -56,7 +57,7 @@
 | 严格同二进制 A/B（tiled CGRA vs CPU） | **3.502×**（906,518 vs 3,174,816，R2.2 专用扩展配置） | `docs/reports/P1.0c-samebin-ab.md` |
 | 位域子系统 E2 | **1.85×**（563,888 vs 1,043,082） | `docs/P1.3-BITDOMAIN.md` |
 | LDPC 编码标准向量 | **8/8**（BG1/BG2 × Zc20/64） | `docs/reports/P1.3-ldpc-stdvectors.log` |
-| FFT 族 [2]+[9] | **151,126 拍**（R2.2 专用参考；通用基线待 P2.G3） | `docs/reports/P2.R2.2-profile.log` |
+| FFT 族 [2]+[9] | **151,126 拍**（R2.2 专用参考，`G_BFP` 已封存）；通用基线链核心 **1333 拍/2 符号**（`docs/reports/P2.G3-KERNELS.md`） | `docs/reports/P2.R2.2-profile.log` / `P2.G3-KERNELS.md` |
 | LDPC 稳态 | 82,868 拍/iter（目标 ≤60k） | `docs/P1.1-LDPC-BACKLOG.md` |
 | PPA | 226,839 cells / 346,133 µm² / 531.84 MHz | `docs/TRUTH.md` |
 

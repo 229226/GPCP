@@ -1641,7 +1641,7 @@ run-wlbench-ldpc-iter:
 	    wlbench_ldpc_iter_bm
 	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(WCC_TILED_BUILD)/wlbench_ldpc_iter_bm.bin@0x80000000 \
-	    --results 0x81E00000 --nwords 8 \
+	    --results 0x81E00000 --nwords 10 \
 	    --max-cycles 30000000 \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_ldpc_iter_dump.txt
 	python3 $(ROOT)/tools/checks/check_ldpc_iter.py \
@@ -1658,7 +1658,7 @@ run-wlbench-ldpc-iter-nosign:
 	    wlbench_ldpc_iter_bm
 	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(ROOT)/build/sw_ldpc_nosign/wlbench_ldpc_iter_bm.bin@0x80000000 \
-	    --results 0x81E00000 --nwords 8 \
+	    --results 0x81E00000 --nwords 10 \
 	    --max-cycles 30000000 \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_ldpc_iter_nosign_dump.txt
 	python3 $(ROOT)/tools/checks/check_ldpc_iter.py \
@@ -1675,7 +1675,7 @@ run-wlbench-bitdomain:
 	    wlbench_bitdomain_bm
 	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(ROOT)/build/sw_cgra_tiled_smoke/wlbench_bitdomain_bm.bin@0x80000000 \
-	    --results 0x81E00000 --nwords 8 \
+	    --results 0x81E00000 --nwords 10 \
 	    --max-cycles 30000000 \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_bitdomain_dump.txt
 	python3 $(ROOT)/tools/checks/parse_bitdomain.py \
@@ -1690,7 +1690,7 @@ run-wlbench-bitdomain-cpu:
 	    wlbench_bitdomain_cpu_bm
 	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(ROOT)/build/sw_bitdomain_cpu/wlbench_bitdomain_cpu_bm.bin@0x80000000 \
-	    --results 0x81E00000 --nwords 8 \
+	    --results 0x81E00000 --nwords 10 \
 	    --max-cycles 30000000 \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_bitdomain_cpu_dump.txt
 	python3 $(ROOT)/tools/checks/parse_bitdomain.py \
@@ -1994,3 +1994,46 @@ run-isa-v2:
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wl_isa_v2_dump.txt
 	python3 $(ROOT)/tools/checks/check_isa_v2.py \
 	    $(ROOT)/$(WCC_TILED_OBJ)/wl_isa_v2_dump.txt
+
+# ---- G3 纯 CGRA BFP16（max + apply）----
+.PHONY: run-bfp16-pure
+run-bfp16-pure:
+	env -u LD_LIBRARY_PATH $(MAKE) all CGRA_TILED=1 OBJ=$(WCC_TILED_OBJ)
+	cd $(ROOT)/../cgracc && env -u LD_LIBRARY_PATH PYTHONPATH=. CGRACC_EMIT_ASYNC=0 python3 -m cgracc compile-c \
+	    --auto --arch gpcp_4x4_tiled --target-path $(abspath $(ROOT))/compiler/targets \
+	    -I $(abspath $(ROOT))/../wlbench_cgra/include -I $(abspath $(ROOT))/../wlbench_cgra/core \
+	    --src $(abspath $(ROOT))/../wlbench_cgra/heldout/wl_tslice_bfp16_probe.c \
+	    --outline-bound wl_tslice_bfp16_max:%0=-8192:8192 \
+	    --outline-bound wl_tslice_bfp16_apply:%0=-8192:8192 \
+	    --spad-addressing replicate --route --max-prog-words 16384 \
+	    --emit-host build/wb_bfp16_pure --emit-build build/wb_bfp16_pure
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 WL_BSS_CLEAR=0 wl_bfp16_pure
+	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	    --load $(WCC_TILED_BUILD)/wl_bfp16_pure.bin@0x80000000 \
+	    --results 0x81E00000 --nwords 10 \
+	    --max-cycles 3000000 \
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wl_bfp16_pure_dump.txt
+	python3 $(ROOT)/tools/checks/check_bfp16_pure.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wl_bfp16_pure_dump.txt
+
+# ---- G3 跨算子：FIR8 运行期增益（ISA v2 SHRV）----
+.PHONY: run-fir8-var
+run-fir8-var:
+	env -u LD_LIBRARY_PATH $(MAKE) all CGRA_TILED=1 OBJ=$(WCC_TILED_OBJ)
+	cd $(ROOT)/../cgracc && env -u LD_LIBRARY_PATH PYTHONPATH=. CGRACC_EMIT_ASYNC=0 python3 -m cgracc compile-c \
+	    --auto --arch gpcp_4x4_tiled --target-path $(abspath $(ROOT))/compiler/targets \
+	    -I $(abspath $(ROOT))/../wlbench_cgra/include -I $(abspath $(ROOT))/../wlbench_cgra/core \
+	    --src $(abspath $(ROOT))/../wlbench_cgra/heldout/wl_fir8_var_probe.c \
+	    --outline-bound wl_tslice_fir8_var:%0=-8192:8192 \
+	    --spad-addressing replicate --route --max-prog-words 16384 \
+	    --emit-host build/wb_fir8_var --emit-build build/wb_fir8_var
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 WL_BSS_CLEAR=0 wl_fir8_var
+	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	    --load $(WCC_TILED_BUILD)/wl_fir8_var.bin@0x80000000 \
+	    --results 0x81E00000 --nwords 10 \
+	    --max-cycles 3000000 \
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wl_fir8_var_dump.txt
+	python3 $(ROOT)/tools/checks/check_fir8_var.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wl_fir8_var_dump.txt

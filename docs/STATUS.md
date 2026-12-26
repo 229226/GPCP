@@ -1,4 +1,4 @@
-# GPCP 项目状态总览（2026-12-25 19:40）
+# GPCP 项目状态总览（2026-12-26 13:00）
 
 > 一页纸看全项目。所有数字以 `docs/TRUTH.md` 为准；本文只做索引与状态汇总。
 
@@ -8,7 +8,8 @@
 |---|---|---|
 | **P0 口径/账本/阶梯/契约** | ✅ 完成 | `bash tools/p0_accept.sh` → PASS 7/7；tag `baseline-2026-12-24` |
 | **P1 基线 + LDPC + C1 + B2** | ✅ 完成（9/9） | `bash tools/p1_accept.sh` → PASS 9/9 |
-| **P2 FFT 族** | ✅ R2.2 完成（**专用参考，封存**）；**P2.G 通用性专项待启动** | `bash tools/p2_accept.sh` → PASS 5/5；R2.2 的 151,126 为 `G_BFP` 专用配置，不计入通用基线；见 `docs/P2-GENERALITY-PLAN.md` |
+| **P2 FFT 族** | ✅ R2.2 完成（**专用参考，封存**） | `bash tools/p2_accept.sh` → PASS 5/5；R2.2 的 151,126 为 `G_BFP` 专用配置，不计入通用基线；见 `docs/P2-GENERALITY-PLAN.md` |
+| **P2.G 通用性专项** | 🟡 **G0/G1a/G1b/G2/G3 完成，G4 待启动** | held-out **35/48 = 72.9%**（门 ≥60%）；G3 `docs/reports/P2.G3-KERNELS.md` |
 | **P3 EQ/demap/位域** | ⬜ 待启动 | 候选见 `docs/P3-STATUS.md` |
 
 ## 2. 当前主指标（口径：NR 1 PRB / 1 slot / seed=1）
@@ -18,7 +19,8 @@
 | 严格同二进制 A/B（CGRA vs CPU） | **3.502×** | `docs/reports/P1.0c-samebin-ab.md` |
 | CGRA 整链拍数 | **906,518** | `run-wlbench-cgra-tiled-smoke`（R2.2） |
 | CPU 整链拍数 | **3,174,816** | 同 ELF 开关 bit0+bit1=1 |
-| FFT 段 [2]+[9] | **151,126** | `docs/reports/P2.R2.2-profile.log` |
+| FFT 段 [2]+[9] | **151,126** | `docs/reports/P2.R2.2-profile.log`（专用扩展参考，G_BFP） |
+| FFT 链核心（通用基线，G_BFP 关闭） | **1333 拍/2 符号**（1047+286） | `docs/reports/P2.G3-KERNELS.md` |
 | LDPC 1 iter / 8 iter 稳态 | 51,621 / 82,803~82,890 拍 | `docs/TRUTH.md` |
 | 位域 E2 加速比 | **1.85×**（563,888 vs 1,043,082） | `docs/P1.3-BITDOMAIN.md` |
 | PPA（cgra_top_tiled，含 ISA v2） | 240,043 cells / 361,966 µm² / 543.61 MHz（vs R2.2 +4.57%，WNS +0.1605ns） | `docs/TRUTH.md` |
@@ -51,6 +53,13 @@
    E0 `run-isa-v2` **208/208**；held-out **35/48 = 72.9%**；tiled-ops/smoke/LDPC/WiFi
    全 PASS；PPA 240,043 cells / 361,966 µm² / 543.61 MHz。见 `docs/P2.G1b-ISA-V2.md`、
    `docs/reports/P2.G1b-REGRESSION.md`。
+   **G3 通用核迁移已完成（2026-12-26）**：BFP16 纯 CGRA（ISA v2 通用 op，max 67 +
+   apply 219 = **286 拍/批**）**136/136 PASS**，vs `G_BFP` 277/278 拍 = **1.03×**
+   （≤1.15× 门槛）；跨算子 FIR8 运行期增益（SHRV）：旧 ISA 不可编译 → ISA v2
+   **190 拍、1024/1024 PASS**；**通用基线 FFT 链核心 1333 拍/2 符号**（1047+286，
+   vs 专用 1324 +0.68%）；**`G_BFP` 默认关闭**（封存 `CGRA_DSP_EXT` 可选参考）。
+   见 `docs/reports/P2.G3-KERNELS.md`。**下一步：G4 通用性验收**（重跑 held-out、
+   更新覆盖矩阵/TRUTH，形成报告）。
 3. **P3 机会明确**：[5] EQ/demap 69.8k、[6b] LLR 解扰 38.5k、[0] 位域 40.9k、
    [8] QAM map 20.7k，合计约 170k 的 CPU 段可逐步下沉（`docs/P3-STATUS.md`）。
 
