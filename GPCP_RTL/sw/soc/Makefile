@@ -1461,6 +1461,38 @@ $(WCC_V1C_BIN): $(WCC_V1C_ELF)
 .PHONY: wlbench_cgra_v1c_cpu_bm
 wlbench_cgra_v1c_cpu_bm: $(WCC_V1C_BIN)
 
+# ---- V1c-FX CPU 基线：WL_PHY_FX_FFT 保留但 FFT8 强制 CPU、LDPC CPU ----
+# 用于 P3.5 同源码同算法 CPU-only 分母；runtime switch bit0=1、bit1=1。
+WCC_V1CFX_CFLAGS := $(WCC_CFLAGS) -DWL_CGRA_LEAF=1 -DWL_LDPC_CPU_ONLY=1 \
+                    -DWL_TSLICE_CPU_FFT8=1
+WCC_V1CFX_OBJS := $(WCC_CPU_SRCS:$(WCC_CORE_DIR)/%.c=$(BUILD)/wcccore_v1cfx/%.o) \
+                  $(BUILD)/wcccore_v1cfx/wl_tslice.o
+WCC_V1CFX_BM_OBJ := $(BUILD)/wlbench_cgra_v1cfx_cpu_bm.o
+WCC_V1CFX_ELF    := $(BUILD)/wlbench_cgra_v1cfx_cpu_bm.elf
+WCC_V1CFX_BIN    := $(BUILD)/wlbench_cgra_v1cfx_cpu_bm.bin
+
+$(BUILD)/wcccore_v1cfx/%.o: $(WCC_CORE_DIR)/%.c $(WCC_HDR) $(WCC_FLAGS_STAMP)
+	@mkdir -p $(dir $@)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_V1CFX_CFLAGS) -c $< -o $@
+
+$(WCC_V1CFX_BM_OBJ): $(BENCH)/wlbench_cgra_bm.c $(WCC_INC_DIR)/wlbench.h $(WCC_FLAGS_STAMP)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_V1CFX_CFLAGS) -DWL_CPU_ONLY=1 \
+	    -DWL_BM_SLOTS=$(WL_BM_SLOTS) -DWL_BM_SEED=$(WL_BM_SEED) -c $< -o $@
+
+$(WCC_V1CFX_ELF): start.S link_wlbench.ld $(WCC_V1CFX_BM_OBJ) $(WCC_V1CFX_OBJS) \
+                  $(WCC_STUB_OBJ) $(WCC_RUNTIME_OBJ)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_V1CFX_CFLAGS) $(LDFLAGS_WB) -Wl,--allow-multiple-definition \
+	    start.S $(WCC_V1CFX_BM_OBJ) $(WCC_V1CFX_OBJS) $(WCC_STUB_OBJ) \
+	    $(WCC_RUNTIME_OBJ) -o $@
+	env -u LD_LIBRARY_PATH $(OBJDUMP) -d $@ > $(BUILD)/wlbench_cgra_v1cfx_cpu_bm.dis
+
+$(WCC_V1CFX_BIN): $(WCC_V1CFX_ELF)
+	env -u LD_LIBRARY_PATH $(OBJCOPY) -O binary $< $@
+	@ls -l $@
+
+.PHONY: wlbench_cgra_v1cfx_cpu_bm
+wlbench_cgra_v1cfx_cpu_bm: $(WCC_V1CFX_BIN)
+
 # ---- LDPC-only 性能基准（wlbench_ldpc_perf.c）----
 # 只跑一次 wl_ldpc_decode_cgra(1 iter)，采集硬件计数器 + HAL/分核统计。
 # 仅 tiled 构建使用（WCC_TILED=1）；共享架构冻结，不提供共享版。

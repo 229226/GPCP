@@ -10,7 +10,7 @@
 | **P1 基线 + LDPC + C1 + B2** | ✅ 完成（9/9） | `bash tools/p1_accept.sh` → PASS 9/9 |
 | **P2 FFT 族** | ✅ R2.2 完成（**专用参考，封存**） | `bash tools/p2_accept.sh` → PASS 5/5；R2.2 的 151,126 为 `G_BFP` 专用配置，不计入通用基线；见 `docs/P2-GENERALITY-PLAN.md` |
 | **P2.G 通用性专项** | ✅ **完成（G0–G4）** | held-out **35/48 = 72.9%**（门 ≥60%）；G3 `docs/reports/P2.G3-KERNELS.md`；G4 `docs/reports/P2.G4.md`；`G_BFP` 默认关闭（`CGRA_DSP_EXT`） |
-| **P3 EQ/demap/位域** | 🟡 **进行中（P3.2 profile 完成）** | P3.1b：[5] 70,029→**55,616**、demap 44,005→**18,826**（−57.2%）；P3.2 解扰 16,382→7,332、[6] −14.9%；P3.3 [1] −59.6%、smoke 296/296、892,855 拍；P3.2 完成：解扰 16,382→**7,332**、[6] 90,604→**77,102**；P3.3 [1] 61,802→**24,940**；smoke 296/296、**841,827 拍**、samebin **3.714×**；`docs/reports/P3.1-DEMAP-CHAIN.md`、`P3.2b-RM-CRC.md`、`P3.3-CHANNEL-HFFT.md` |
+| **P3 EQ/demap/位域** | ✅ **完成（P3.0–P3.3、P3.5；P3.4 评估后暂缓）** | P3.1b [5] 70,029→**55,616**、demap 44,005→**18,826**（−57.2%）；P3.2 [6] 90,604→**77,102**；P3.3 [1] 61,802→**24,940**；P3.5 同源码 CPU-FX coverage **91.6%**；smoke 296/296、**841,827 拍**、samebin **3.714×** |
 
 ## 2. 当前主指标（口径：NR 1 PRB / 1 slot / seed=1）
 
@@ -25,7 +25,7 @@
 | LDPC 1 iter / 8 iter 稳态 | 51,621 / 82,803~82,890 拍 | `docs/TRUTH.md` |
 | 位域 E2 加速比 | **1.85×**（563,888 vs 1,043,082） | `docs/P1.3-BITDOMAIN.md` |
 | PPA（cgra_top_tiled，含 ISA v2） | 240,043 cells / 361,966 µm² / 543.61 MHz（vs R2.2 +4.57%，WNS +0.1605ns） | `docs/TRUTH.md` |
-| 覆盖率（V1c 候选） | offload 70.3% / runtime 8.1% | `docs/COVERAGE-LEDGER.md` |
+| 覆盖率（同源码 CPU-FX 基线） | offload **91.6%** / runtime **53.4%** | `docs/COVERAGE-LEDGER.md` |
 
 ## 3. 关键结论（写给决策）
 

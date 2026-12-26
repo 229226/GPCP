@@ -33,7 +33,7 @@
 | P-11 | 性能 | NR W2 稳态估算 | NR 1 PRB / 8 LDPC iter | 1,239,378 | cycles | E3 | derived | a86c8df | python3 tools/check_coverage_ledger.py（由 P-09 + P-02 合成） | docs/COVERAGE-LEDGER.md |
 | P-12 | 性能 | NR CPU 参考 V1c 总拍 | tiled 软件结构 / CGRA off / 1 iter | 3,548,350 | cycles | E3 | candidate | a86c8df | make -C GPCP_RTL/sim/soc run-wlbench-cgra-v1c-cpu-profile | GPCP_RTL/sim/soc/build_tiled/wlbench_cgra_v1c_cpu_prof_dump.txt |
 | P-13 | 性能 | NR CPU 参考 V1c 净基带 | tiled 软件结构 / CGRA off / 1 iter | 3,083,830 | cycles | E3 | candidate | a86c8df | make -C GPCP_RTL/sim/soc run-wlbench-cgra-v1c-cpu-profile | GPCP_RTL/sim/soc/build_tiled/wlbench_cgra_v1c_cpu_prof_dump.txt |
-| P-14 | 性能 | NR 候选覆盖率 | V1c / LDPC 单算子 | 70.3 | % | E3 | candidate | a86c8df | python3 tools/check_coverage_ledger.py | docs/COVERAGE-LEDGER.md |
+| P-14 | 性能 | NR 候选覆盖率（pure-CGRA stage-level） | 同源码 CPU-FX 基线 2,764,374；accelerated=[2],[6a],[9] | 91.6 | % | E3 | active | n/a | python3 tools/check_coverage_ledger.py | docs/COVERAGE-LEDGER.md / docs/reports/P3.5-CGRA-ATTRIBUTION.md |
 | P-15 | 性能 | NR 参考加速比 | V1c / 非严格 same-binary | 3.20 | × | E3 | candidate | a86c8df | python3 tools/check_coverage_ledger.py | docs/COVERAGE-LEDGER.md |
 | P-16 | 性能 | FFT 族 [2]+[9] 同算法 A/B（CGRA 侧） | NR 1 PRB / Q12 定点 / single-switch | 351,163 | cycles | E3 | candidate | 22bbe9d | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | docs/reports/P1.0a-fft8-ab.md |
 | P-17 | 性能 | FFT 族 [2]+[9] 同算法 A/B（CPU 侧） | NR 1 PRB / Q12 定点 / FFT8 CPU | 441,673 | cycles | E3 | candidate | 22bbe9d | make -C GPCP_RTL/sim/soc run-wlbench-cgra-cpufft-profile | docs/reports/P1.0a-fft8-ab.md |

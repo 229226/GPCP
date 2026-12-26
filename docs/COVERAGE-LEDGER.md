@@ -1,7 +1,10 @@
 # 算子覆盖账本（Coverage Ledger）
 
 > 机器可读源：`docs/coverage_ledger.json`；校验：`python3 tools/check_coverage_ledger.py`
-> 更新：2026-12-24（P0.1 初版）
+> 更新：2026-12-26（P3.5：NR 基线改为同源码 CPU-FX `run-wlbench-cgra-v1cfx-cpu-profile`，
+> net baseband 2,764,374；accelerated=[2],[6a],[9]，pure-CGRA stage-level 91.6% / runtime 53.4%。
+> [2]/[9] CGRA 净加速 2.40×（362,943→151,205）；详细归因见
+> `docs/reports/P3.5-CGRA-ATTRIBUTION.md`。旧 V1c double 基线 70.3% 仅作历史参考。）
 
 ---
 

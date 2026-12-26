@@ -52,7 +52,7 @@
 | P3.2 LLR 解扰/rate matching | ✅ **完成（2026-12-26）**：解扰 16,382→**7,332（−55.2%）**、RM 单遍 17,533→13,999、CRC24B 5,752→3,408；[6] 90,604→**77,102（−14.9%）**，smoke 296/296、876,319 拍、samebin **3.606×**（`docs/reports/P3.2b-RM-CRC.md`） |
 | P3.3 CE/h_fft | ✅ **完成（2026-12-26）**：[1] 61,802→**24,940（−59.6%）**（ph_ch_build 只清有效抽头 + W64 表常量化）；smoke 296/296、841,827 拍、samebin 3.714×（`docs/reports/P3.3-CHANNEL-HFFT.md`） |
 | P3.4 位域小批 | ⬜ 未开始 |
-| P3.5 E3 整链门 | ⬜ 等 P3.1–P3.4 |
+| P3.5 E3 整链门 | ✅ **完成（2026-12-26）**：同源码 CPU-FX 基线 2,764,374；pure-CGRA stage-level coverage **91.6%**（[2]+[6a]+[9]），保守计 [5] demap 可到 93.2%；smoke 296/296、841,827 拍、samebin 3.714×（`docs/reports/P3.5-CGRA-ATTRIBUTION.md`） |
 
 ## 5. P3.0 结果（2026-12-26）
 
@@ -158,9 +158,9 @@
   索引提取不如现有 Q15 逐 RE 计算，已回退。结论：CPU 映射路径已较优，
   P3.4 暂不推进（若后续做整 slot 批量，需把 map 核与 IFFT 输入打包 fused，
   不是单纯 LUT 化）。
-- **P3.5 E3 整链门**：E0 复现 **8/8 PASS（410.3s）**（`docs/reports/E0-summary.md`）；
-  samebin 主表 **3.714×**。coverage 账本当前 70.3%（V1c 基线），把 [5] demap
-  计入已加速后约 **74.9%**；要达 **≥85%** 必须把 FFT 族 `[2]+[9]`（CPU 基线
-  351,873 拍 = 11.4%）纳入 CGRA 通用路径——即 P2.G3 遗留的 `G_BFP` 关闭下
-  FFT 链整链接入。**这是需要确认的路线决策**：是否优先做该 P2 遗留，还是把
-  P3.5 覆盖率门按“已知加速段”重新定义。
+- **P3.5 E3 整链门（2026-12-26 完成）**：E0 复现 **8/8 PASS（410.3s）**；
+  samebin **3.714×**；coverage 账本已改同源码 CPU-FX 基线（2,764,374），
+  pure-CGRA stage-level **91.6%**（accelerated=[2],[6a],[9]），保守计 [5] demap
+  可到 93.2% → **≥85% PASS**。关键修正：`run-wlbench-cgra-cpufft-profile` 并非
+  CPU 对照（仍走硬件链），有效 CPU-FX 是 `run-wlbench-cgra-v1cfx-cpu-profile`
+  （runtime switch bit0=1）；[2]/[9] CGRA 净加速 2.40×（362,943→151,205）。

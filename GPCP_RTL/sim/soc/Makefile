@@ -1568,6 +1568,24 @@ run-wlbench-cgra-v1c-cpu-profile:
 	python3 $(ROOT)/tools/checks/parse_chain_prof.py \
 	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_v1c_cpu_prof_dump.txt
 
+# ---- V1c-FX：同源码同算法 CPU-only 基线（FX FFT 在 CPU、LDPC CPU）----
+WCC_V1CFX_PROF_BUILD := $(ROOT)/build/sw_cgra_v1cfx_prof
+.PHONY: run-wlbench-cgra-v1cfx-cpu-profile
+run-wlbench-cgra-v1cfx-cpu-profile:
+	env -u LD_LIBRARY_PATH $(MAKE) all CGRA_TILED=1 OBJ=$(WCC_TILED_OBJ)
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_v1cfx_prof WCC_TILED=1 WL_PROFILE=1 \
+	    WL_BSS_CLEAR=0 WL_BM_SLOTS=1 WL_BM_SEED=1 wlbench_cgra_v1cfx_cpu_bm
+	python3 -c "import struct,pathlib; pathlib.Path(r'$(ROOT)/build/rt_switch_cpu.bin').write_bytes(struct.pack('<I', 0x0FF10003))"
+	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	    --load $(WCC_V1CFX_PROF_BUILD)/wlbench_cgra_v1cfx_cpu_bm.bin@0x80000000 \
+	    --load $(ROOT)/build/rt_switch_cpu.bin@0x81E00800 \
+	    --results 0x81E00000 --nwords 264 \
+	    --max-cycles 100000000 \
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_v1cfx_cpu_prof_dump.txt
+	python3 $(ROOT)/tools/checks/parse_chain_prof.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_v1cfx_cpu_prof_dump.txt
+
 # ---- PHY 链真实数据算子门禁（FFT8/FIR8）----
 .PHONY: run-wlbench-tiled-phy-ops
 run-wlbench-tiled-phy-ops:
