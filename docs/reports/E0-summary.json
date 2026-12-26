@@ -1,14 +1,14 @@
 {
   "level": "E0",
-  "started_at": "2026-12-25 23:18:07",
-  "elapsed_s": 354.58,
+  "started_at": "2026-12-26 22:41:34",
+  "elapsed_s": 410.35,
   "max_seconds": 600.0,
   "targets": [
     {
       "target": "run-wlbench-tiled-ops",
       "status": "PASS",
       "rc": 0,
-      "elapsed_s": 13.89,
+      "elapsed_s": 13.21,
       "budget_s": 20.0,
       "log": "docs/reports/E0-logs/run-wlbench-tiled-ops.log",
       "note": "",
@@ -18,7 +18,7 @@
       "target": "run-wlbench-tiled-phy-ops",
       "status": "PASS",
       "rc": 0,
-      "elapsed_s": 122.89,
+      "elapsed_s": 104.18,
       "budget_s": 180.0,
       "log": "docs/reports/E0-logs/run-wlbench-tiled-phy-ops.log",
       "note": "",
@@ -28,7 +28,7 @@
       "target": "run-wifi-kernels",
       "status": "PASS",
       "rc": 0,
-      "elapsed_s": 2.54,
+      "elapsed_s": 2.64,
       "budget_s": 20.0,
       "log": "docs/reports/E0-logs/run-wifi-kernels.log",
       "note": "",
@@ -38,9 +38,19 @@
       "target": "run-smoke-ops",
       "status": "PASS",
       "rc": 0,
-      "elapsed_s": 55.48,
-      "budget_s": 90.0,
+      "elapsed_s": 67.31,
+      "budget_s": 85.0,
       "log": "docs/reports/E0-logs/run-smoke-ops.log",
+      "note": "",
+      "group": "e0_kernel_unit"
+    },
+    {
+      "target": "run-isa-v2",
+      "status": "PASS",
+      "rc": 0,
+      "elapsed_s": 9.41,
+      "budget_s": 10.0,
+      "log": "docs/reports/E0-logs/run-isa-v2.log",
       "note": "",
       "group": "e0_kernel_unit"
     },
@@ -48,7 +58,7 @@
       "target": "run-wlbench-ldpc-layers",
       "status": "PASS",
       "rc": 0,
-      "elapsed_s": 107.14,
+      "elapsed_s": 139.22,
       "budget_s": 120.0,
       "log": "docs/reports/E0-logs/run-wlbench-ldpc-layers.log",
       "note": "",
@@ -58,7 +68,7 @@
       "target": "run-wlbench-wifi-ldpc",
       "status": "PASS",
       "rc": 0,
-      "elapsed_s": 36.54,
+      "elapsed_s": 51.18,
       "budget_s": 90.0,
       "log": "docs/reports/E0-logs/run-wlbench-wifi-ldpc.log",
       "note": "",
@@ -68,14 +78,14 @@
       "target": "run-pbch-pack",
       "status": "PASS",
       "rc": 0,
-      "elapsed_s": 16.09,
+      "elapsed_s": 23.2,
       "budget_s": 30.0,
       "log": "docs/reports/E0-logs/run-pbch-pack.log",
       "note": "",
       "group": "e0_soc_kernel_selfcheck"
     }
   ],
-  "passed": 7,
+  "passed": 8,
   "failed": 0,
-  "total": 7
+  "total": 8
 }

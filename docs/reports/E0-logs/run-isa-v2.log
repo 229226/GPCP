@@ -1,0 +1,89 @@
+make: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+env -u LD_LIBRARY_PATH make all CGRA_TILED=1 OBJ=sim/soc/build_tiled
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+cd ../../../cgracc && env -u LD_LIBRARY_PATH PYTHONPATH=. CGRACC_EMIT_ASYNC=0 python3 -m cgracc compile-c \
+    --auto --arch gpcp_4x4_tiled --target-path /mnt/d/Data/GPCP/GPCP_RTL/compiler/targets \
+    -I /mnt/d/Data/GPCP/GPCP_RTL/../wlbench_cgra/include -I /mnt/d/Data/GPCP/GPCP_RTL/../wlbench_cgra/core \
+    --src /mnt/d/Data/GPCP/GPCP_RTL/../wlbench_cgra/heldout/wl_isa_v2_probe.c \
+    --spad-addressing replicate --route --max-prog-words 16384 \
+    --emit-host build/wb_isa_v2 --emit-build build/wb_isa_v2
+compile-c --auto: /mnt/d/Data/GPCP/GPCP_RTL/../wlbench_cgra/heldout/wl_isa_v2_probe.c
+  扫描   内核 7 个，主机函数 0 个
+  内核 isa_abs16()            48 节点    19 拍  微码   304 字  Q0…Q0  输入 16 字 @0，输出 0 字 @0，标量 0
+  内核 isa_shl16()            49 节点    20 拍  微码   320 字  Q0…Q0  输入 16 字 @0，输出 0 字 @0，标量 1
+  内核 isa_shr16()            49 节点    20 拍  微码   320 字  Q0…Q0  输入 16 字 @0，输出 0 字 @0，标量 1
+  内核 isa_clz32()             3 节点     4 拍  微码    64 字  Q0…Q0  输入 0 字 @0，输出 1 字 @0，标量 1
+  内核 isa_popc32()            3 节点     4 拍  微码    64 字  Q0…Q0  输入 0 字 @0，输出 1 字 @0，标量 1
+  内核 isa_bswap32()           3 节点     4 拍  微码    64 字  Q0…Q0  输入 0 字 @0，输出 1 字 @0，标量 1
+  内核 isa_or16()             64 节点    35 拍  微码   560 字  Q0…Q0  输入 32 字 @0，输出 16 字 @32，标量 0
+  构建   -> build/wb_isa_v2/partition.mk
+  主机桩 -> build/wb_isa_v2/host_stubs.c（7 个内核，同名同签名）
+  微码   -> build/wb_isa_v2/kernels.h
+env -u LD_LIBRARY_PATH make -C ../../sw/soc \
+    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 WL_BSS_CLEAR=0 wl_isa_v2
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+make[1]: Warning: File '../../../cgracc/build/wb_isa_v2/cgracc_target.h' has modification time 0.49 s in the future
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -I../../../cgracc/build/wb_isa_v2 -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -c bench/wl_isa_v2_bm.c -o ../../build/sw_cgra_tiled_smoke/wl_isa_v2_bm.o
+In file included from bench/wl_isa_v2_bm.c:9:
+../../../cgracc/build/wb_isa_v2/host_stubs.c:154:17: warning: ‘q_rd_u64’ defined but not used [-Wunused-function]
+  154 | static uint64_t q_rd_u64(const void *p)
+      |                 ^~~~~~~~
+../../../cgracc/build/wb_isa_v2/host_stubs.c:147:15: warning: ‘q_rd_f64’ defined but not used [-Wunused-function]
+  147 | static double q_rd_f64(const void *p)
+      |               ^~~~~~~~
+../../../cgracc/build/wb_isa_v2/host_stubs.c:140:15: warning: ‘q_dec’ defined but not used [-Wunused-function]
+  140 | static double q_dec(uint32_t u, int q)
+      |               ^~~~~
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -march=rv64gc -mabi=lp64d -mcmodel=medany -no-pie -nostdlib -nostartfiles -Wl,-T,link_wlbench.ld -Wl,--build-id=none start.S \
+    ../../build/sw_cgra_tiled_smoke/wl_isa_v2_bm.o ../../build/sw_cgra_tiled_smoke/cgracc_target_tiled.o \
+    ../../build/sw_cgra_tiled_smoke/wl_fast_zero.o -o ../../build/sw_cgra_tiled_smoke/wl_isa_v2.elf
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-objdump -d ../../build/sw_cgra_tiled_smoke/wl_isa_v2.elf > ../../build/sw_cgra_tiled_smoke/wl_isa_v2.dis
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-objcopy -O binary ../../build/sw_cgra_tiled_smoke/wl_isa_v2.elf ../../build/sw_cgra_tiled_smoke/wl_isa_v2.bin
+-rwxrwxrwx 1 root root 22360 Dec 26  2026 ../../build/sw_cgra_tiled_smoke/wl_isa_v2.bin
+make[1]: warning:  Clock skew detected.  Your build may be incomplete.
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH ../../sim/soc/build_tiled/Vgpcp_soc \
+    --load ../../build/sw_cgra_tiled_smoke/wl_isa_v2.bin@0x80000000 \
+    --results 0x81E00000 --nwords 16 \
+    --max-cycles 3000000 \
+    --dump ../../sim/soc/build_tiled/wl_isa_v2_dump.txt
+[tb] loaded ../../build/sw_cgra_tiled_smoke/wl_isa_v2.bin    22360 bytes @ 0x80000000
+
+[tb] exit after 283659 cycles
+word 0 0x0000000149534132
+word 1 0x000000d000000000
+word 2 0x0000000000000000
+word 3 0x0000000000000000
+word 4 0x0000000000000000
+word 5 0x49534145000000d0
+word 6 0x0000000000000000
+word 7 0x0000000000000000
+word 8 0x0000000000000000
+word 9 0x0000000000000000
+word 10 0x0000000000000000
+word 11 0x0000000000000000
+word 12 0x0000000000000000
+word 13 0x0000000000000000
+word 14 0x0000000000000000
+word 15 0x0000000000000000
+python3 ../../tools/checks/check_isa_v2.py \
+    ../../sim/soc/build_tiled/wl_isa_v2_dump.txt
+ISA v2 (G1b) directed vectors: ABS / SHLV / SHRV / CLZ / POPC / BSWAP
+  PASS  MAGIC
+  PASS  schema
+  PASS  fail count = 0
+  PASS  pass count
+  PASS  EPI
+  PASS  stub_err=0
+  PASS  stub_sat=0
+  PASS  ABS all bit-exact
+  PASS  SHLV all bit-exact
+  PASS  SHRV all bit-exact
+  PASS  CLZ all bit-exact
+  PASS  POPC all bit-exact
+  PASS  BSWAP all bit-exact
+  PASS  OR all bit-exact
+  checks=208 fails=0 passes=208 first_bad=[0,0,0,0,0,0]
+RESULT: PASS
+make: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
