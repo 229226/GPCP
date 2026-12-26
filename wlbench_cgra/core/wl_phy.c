@@ -37,6 +37,8 @@ uint64_t g_wl_prof_rx6[8];
 /* P3.3：[1] 信道构建 + h_fft 细分 0=ph_ch_build 1=h_fft 补零 2=64 点 double FFT
  * 3=h_true 拷贝 + hpow/nstd */
 uint64_t g_wl_prof_p1[4];
+/* P3.5：[2]/[9] FFT8 硬件串链细分 0=gather 1=descriptor/array 2=scatter+sync */
+uint64_t g_wl_prof_p2[4];
 static inline uint32_t ph_fx_now(void)
 {
     uint32_t x;
@@ -49,6 +51,8 @@ static inline uint32_t ph_fx_now(void)
 #define RX6_ACC(v, i) do { g_wl_prof_rx6[(i)] += (uint64_t)(ph_fx_now() - (v)); } while (0)
 #define P1_T0(v) uint32_t v = ph_fx_now()
 #define P1_ACC(v, i) do { g_wl_prof_p1[(i)] += (uint64_t)(ph_fx_now() - (v)); } while (0)
+#define P2_T0(v) uint32_t v = ph_fx_now()
+#define P2_ACC(v, i) do { g_wl_prof_p2[(i)] += (uint64_t)(ph_fx_now() - (v)); } while (0)
 #else
 #define RX5_T0(v) do { } while (0)
 #define RX5_ACC(v, i) do { } while (0)
@@ -56,6 +60,8 @@ static inline uint32_t ph_fx_now(void)
 #define RX6_ACC(v, i) do { } while (0)
 #define P1_T0(v) do { } while (0)
 #define P1_ACC(v, i) do { } while (0)
+#define P2_T0(v) do { } while (0)
+#define P2_ACC(v, i) do { } while (0)
 #endif
 
 /* 加扰参数（38.211 §5.2.1）：固定取值，保证 host/SoC/VP 三处可复现。
@@ -196,6 +202,11 @@ static void ph_cgra_fft(wl_ph_c *x, int inverse)
         x[i] = ph_mk(s_cgra_re[i], s_cgra_im[i]);
 }
 
+/* P1.0c 严格同二进制 A/B：运行期开关（由 bench 从 0x81F00000 读入）。
+ * bit0 = FFT8 走 CPU；bit1 = LDPC 走 CPU。0 = 全 CGRA（默认）。
+ * 所有构建都定义（V1c CPU profile 的 bench 结果字也会回读）。 */
+uint32_t g_wl_rt_cgra_off;
+
 #if defined(WL_CGRA_TILED) && defined(WL_PHY_FX_FFT)
 /* ---------------------------------------------------------------- 定点 FFT64（CGRA）
  * 1 PRB 的 64 点 FFT/IFFT 走两级 8 点 FFT8 切片核（wl_tslice_fft8，16 tile）。
@@ -206,9 +217,6 @@ static void ph_cgra_fft(wl_ph_c *x, int inverse)
  * （见 run-wlbench-tiled-ops）。 */
 extern void wl_tslice_fft8(int32_t *data);
 extern void wl_tslice_fft8_spad(void);
-/* P1.0c 严格同二进制 A/B：运行期开关（由 bench 从 0x81F00000 读入）。
- * bit0 = FFT8 走 CPU；bit1 = LDPC 走 CPU。0 = 全 CGRA（默认）。 */
-uint32_t g_wl_rt_cgra_off;
 
 static int32_t s_fx_fft_blk[256] __attribute__((aligned(8)));
 static int32_t s_fx_fft_blk2[256] __attribute__((aligned(8))); /* stage2 独立输入/输出区 */
@@ -519,11 +527,14 @@ static void ph_fx_chain_run(int32_t *in, int32_t *out)
     uint32_t i;
     ph_fx_chain_init();
     if (!s_fch_cfg_valid) ph_fx_chain_reload();
+    P2_T0(_p2g);
     /* gather：8-lane × 2 遍（行 0..7 → SPAD 字 0..7；行 8..15 → 字 8..15） */
     PH_CH_REG64(0x0408u) = ((uint64_t)8u << 32) | 16u;   /* lanes=8, tiles=16 */
     PH_CH_REG64(0x0410u) = 1ull;                         /* tstep=1, mod=0 */
     ph_fch_agu_go(0, (uint32_t)(uintptr_t)in, 0u);
     ph_fch_agu_go(0, (uint32_t)(uintptr_t)(in + 128), 8u);
+    P2_ACC(_p2g, 0);
+    P2_T0(_p2r);
     PH_CH_REG32(0x055Cu) = 1u;
     __asm__ __volatile__("fence iorw, iorw" ::: "memory");
     PH_CH_REG64(0x0540u) = (1ull << 62);
@@ -532,6 +543,8 @@ static void ph_fx_chain_run(int32_t *in, int32_t *out)
         if ((st & 2u) && !(st & 1u)) break;
     }
     PH_CH_REG32(0x055Cu) = 0u;
+    P2_ACC(_p2r, 1);
+    P2_T0(_p2s);
     {
         uint32_t w0 = PH_CH_REG32(0x05E0u), w1 = PH_CH_REG32(0x05E4u);
         uint32_t w2 = PH_CH_REG32(0x05E8u), w3 = PH_CH_REG32(0x05ECu);
@@ -558,6 +571,7 @@ static void ph_fx_chain_run(int32_t *in, int32_t *out)
     s_fx_fft_agu_valid = 0;
     cgracc_spad_invalidate();
     (void)cgracc_target_dcache_sync(CGRA_TARGET_BASE);
+    P2_ACC(_p2s, 2);
 }
 #endif
 

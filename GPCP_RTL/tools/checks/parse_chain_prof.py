@@ -11,6 +11,7 @@ dump 为 64-bit word 序列（--nwords 256）。bench 在 32-bit 偏移 384 起�
   pr[44..51] g_wl_prof_rx5[0..7]（P3.0/P3.1 [5] 均衡+解调细分）
   pr[52..59] g_wl_prof_rx6[0..7]（P3.2 [6] 解扰/解速率匹配/CB 细分）
   pr[60..63] g_wl_prof_p1[0..3]（P3.3 [1] 信道构建 + h_fft 细分）
+  pr[64..67] g_wl_prof_p2[0..3]（P3.5 [2]/[9] FFT8 串链细分）
 """
 from __future__ import annotations
 
@@ -59,6 +60,7 @@ def main() -> int:
     rx5 = [words[base + 44 + i] for i in range(8)] if len(words) >= base + 52 else [0] * 8
     rx6 = [words[base + 52 + i] for i in range(8)] if len(words) >= base + 60 else [0] * 8
     p1 = [words[base + 60 + i] for i in range(4)] if len(words) >= base + 64 else [0] * 4
+    p2 = [words[base + 64 + i] for i in range(4)] if len(words) >= base + 68 else [0] * 4
     total = init + run + pack
     phy_sum = sum(prof[:11])
 
@@ -102,6 +104,10 @@ def main() -> int:
     print("  [1] 信道构建 + h_fft 细分（p1[0..3]）:")
     for i, lab in enumerate(p1_labels):
         print(f"    c[{i}] {lab:<24} {p1[i]:>9d}  run {p1[i] / run * 100 if run else 0:5.2f}%")
+    p2_labels = ["FFT8 链 gather(2×8 lane)", "FFT8 链 descriptor/array", "FFT8 链 scatter+sync"]
+    print("  [2]/[9] FFT8 硬件串链细分（p2[0..2]）:")
+    for i, lab in enumerate(p2_labels):
+        print(f"    h[{i}] {lab:<26} {p2[i]:>9d}  run {p2[i] / run * 100 if run else 0:5.2f}%")
     print("  64 点定点 FFT 子阶段（core2，TX+RX 合计）:")
     for i, lab in enumerate(fx_labels):
         print(f"    f[{i}] {lab:<20} {fx[i]:>9d}  run {fx[i] / run * 100 if run else 0:5.2f}%")
@@ -124,7 +130,7 @@ def main() -> int:
         Path(args.json).write_text(json.dumps({
             "cycles": st.get("cycles"),
             "init": init, "run": run, "pack": pack, "total": total,
-            "phy_prof": prof, "tx_prof": tx, "rx5_prof": rx5, "rx6_prof": rx6, "p1_prof": p1,
+            "phy_prof": prof, "tx_prof": tx, "rx5_prof": rx5, "rx6_prof": rx6, "p1_prof": p1, "p2_prof": p2,
         }, indent=1))
     return 0
 
