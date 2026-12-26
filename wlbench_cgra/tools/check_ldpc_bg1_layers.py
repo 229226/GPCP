@@ -36,7 +36,7 @@ def main() -> int:
             errs.append(f"duplicate src row {src}")
         seen.add(src)
         exp_cols = [c for c in range(68) if table[src][c] >= 0]
-        exp_shs = [int(table[src][c]) for c in exp_cols]
+        exp_shs = [int(table[src][c]) % 80 for c in exp_cols]
         real = len(exp_cols)
         if real != rows[src][2]:
             errs.append(f"row {src}: real_deg {rows[src][2]} != {real}")

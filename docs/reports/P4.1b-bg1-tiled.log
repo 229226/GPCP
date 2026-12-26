@@ -196,36 +196,36 @@ env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=
     ../../build/sw_cgra_tiled_smoke/cgracc_target_tiled.o ../../build/sw_cgra_tiled_smoke/wl_fast_zero.o -o ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.elf
 env -u LD_LIBRARY_PATH riscv64-linux-gnu-objdump -d ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.elf > ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.dis
 env -u LD_LIBRARY_PATH riscv64-linux-gnu-objcopy -O binary ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.elf ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.bin
--rwxrwxrwx 1 root root 408004 Dec 27  2026 ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.bin
+-rwxrwxrwx 1 root root 407980 Dec 27 03:14 ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.bin
 make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
 ==== BG1 tiled Zc=80 iters=1 ====
 wrote ../../build/ldpc/wlbench_bg1_zc80_tiled_i1.td: BG1 Zc=80 rows=46 cols=68 iters=1 snr=3.0 dB sigma=3.00, 5440 LLR + 1760 info words
-[tb] loaded ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.bin   408008 bytes @ 0x80000000
+[tb] loaded ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.bin   407984 bytes @ 0x80000000
 [tb] loaded ../../build/ldpc/wlbench_bg1_zc80_tiled_i1.td    28832 bytes @ 0x80400000
 
-[tb] exit after 979873 cycles
+[tb] exit after 915964 cycles
 word 0 0x000000003142474c
 word 1 0x0000000100000050
 word 2 0x05c6b01300000000
-word 3 0x000b32c705157b3b
+word 3 0x000a394a05157b3b
 word 4 0xb40725830000600d
 word 5 0x97e640bf073b0811
 word 6 0x4f1300078f1b87e5
 word 7 0xf7b343ff5f13ffff
-[ OK ] BG1 tiled hybrid zc=80: 5440 bits bit-exact, iters=1, cycles=733895
+[ OK ] BG1 tiled hybrid zc=80: 5440 bits bit-exact, iters=1, cycles=670026
 ==== BG1 tiled Zc=80 iters=2 ====
 wrote ../../build/ldpc/wlbench_bg1_zc80_tiled_i2.td: BG1 Zc=80 rows=46 cols=68 iters=2 snr=3.0 dB sigma=3.00, 5440 LLR + 1760 info words
-[tb] loaded ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.bin   408008 bytes @ 0x80000000
+[tb] loaded ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.bin   407984 bytes @ 0x80000000
 [tb] loaded ../../build/ldpc/wlbench_bg1_zc80_tiled_i2.td    28832 bytes @ 0x80400000
 
-[tb] exit after 2461969 cycles
+[tb] exit after 2271122 cycles
 word 0 0x000000003142474c
 word 1 0x0000000200000050
 word 2 0x19a7caeb00000001
-word 3 0x001a5fce05157b3b
+word 3 0x001776a405157b3b
 word 4 0xb40725830000600d
 word 5 0x97e640bf073b0811
 word 6 0x4f1300078f1b87e5
 word 7 0xf7b343ff5f13ffff
-[ OK ] BG1 tiled hybrid zc=80: 5440 bits bit-exact, iters=2, cycles=1728462
+[ OK ] BG1 tiled hybrid zc=80: 5440 bits bit-exact, iters=2, cycles=1537700
 make: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'

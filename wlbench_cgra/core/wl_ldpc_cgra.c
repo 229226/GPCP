@@ -1838,13 +1838,15 @@ static void wl_bg1_cpu_layer(const wl_bg1_layer_t *L, int32_t *post,
         int32_t v2c[WL_BG1_MAXD];
         int32_t min1 = 0x7fffffff, min2 = 0x7fffffff;
         int idx1 = -1, sm = 0;
+        int pos_k[WL_BG1_MAXD];
         const int mrow = lbase + ((r >> 4) * deg) * 16 + (r & 15);
         for (k = 0; k < deg; k++) {
             int col = (int)L->col[k];
-            int pos = r + ((int)L->sh[k] % WL_BG1_TILED_ZC);
+            int pos = r + (int)L->sh[k];
             int32_t x, a;
             int32_t old;
             if (pos >= WL_BG1_TILED_ZC) pos -= WL_BG1_TILED_ZC;
+            pos_k[k] = pos;
             old = zero_msg ? 0 : msg[mrow + k * 16];
             x = post[col * WL_BG1_TILED_ZC + pos] - old;
             if (x > 32000) x = 32000;
@@ -1857,9 +1859,8 @@ static void wl_bg1_cpu_layer(const wl_bg1_layer_t *L, int32_t *post,
         }
         for (k = 0; k < deg; k++) {
             int col = (int)L->col[k];
-            int pos = r + ((int)L->sh[k] % WL_BG1_TILED_ZC);
+            int pos = pos_k[k];
             int32_t mag, mask, e, old;
-            if (pos >= WL_BG1_TILED_ZC) pos -= WL_BG1_TILED_ZC;
             mag = (k == idx1) ? min2 : min1;
             if (mag == 0x7fffffff) mag = 0;
             mag = mag - ((mag + 3) >> 2);       /* floor(3*mag/4) */
@@ -1880,7 +1881,7 @@ static int wl_bg1_tiled_syndrome_ok(const uint8_t *cw)
         for (i = 0; i < WL_BG1_TILED_ZC; i++) {
             int par = 0;
             for (k = 0; k < (int)L->real_deg; k++) {
-                int pos = i + ((int)L->sh[k] % WL_BG1_TILED_ZC);
+                int pos = i + (int)L->sh[k];
                 if (pos >= WL_BG1_TILED_ZC) pos -= WL_BG1_TILED_ZC;
                 par ^= (cw[(int)L->col[k] * WL_BG1_TILED_ZC + pos] & 1);
             }

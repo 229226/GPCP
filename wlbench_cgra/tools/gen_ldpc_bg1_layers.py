@@ -31,7 +31,8 @@ def main() -> int:
     layers = []
     for r in range(ROWS):
         cols = [c for c in range(COLS) if table[r][c] >= 0]
-        shs = [int(table[r][c]) for c in cols]
+        # Zc=80 descriptor: store shifts already reduced mod Zc (max 79)
+        shs = [int(table[r][c]) % 80 for c in cols]
         real = len(cols)
         # Big-layer slice kernels consume 8 or 10 edges.  Pad deg7/9 to
         # 8/10 with the identity edge (post=32000, msg=0); min-sum result is
