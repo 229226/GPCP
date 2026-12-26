@@ -42,6 +42,7 @@ WL_EXTERN_C_BEGIN
 #define WL_MAX_CB           80
 
 #define WL_PHY_MAX_CODED    320000                  /* 速率匹配后的比特 */
+#define WL_PHY_SCR_WORDS    (WL_PHY_MAX_CODED / 64) /* 位打包扰码（P3.2） */
 #define WL_PHY_MAX_ENC      (WL_MAX_CB * WL_LDPC_N_HOST)  /* 332800 */
 #define WL_PHY_MAX_INFO     (WL_MAX_CB * WL_LDPC_K_HOST)  /* 64000  */
 
@@ -155,7 +156,7 @@ typedef struct {
      * 真实调制解调器不会重复生成刚用过的序列；数值与重新生成逐位相同） */
     double  dmrs_re[2][WL_PHY_MAX_SC];     /* DMRS QPSK 参考（偶数子载波有效） */
     double  dmrs_im[2][WL_PHY_MAX_SC];
-    uint8_t scr[WL_PHY_MAX_CODED];         /* 加扰比特 */
+    uint64_t scr[WL_PHY_SCR_WORDS];        /* 位打包加扰比特（bit k = c(k)） */
 
     int16_t llr[WL_PHY_MAX_CODED];         /* 解扰后的传输比特 LLR */
     int32_t llr_cb[WL_LDPC_N_HOST];        /* 单个 CB 的译码输入（含打孔位） */
@@ -179,7 +180,7 @@ typedef struct {
     wl_ph_c h_true[WL_PHY_MAX_FFT];
     uint8_t info[WL_PHY_MAX_INFO];
     uint8_t coded[WL_PHY_MAX_CODED];
-    uint8_t scr[WL_PHY_MAX_CODED];
+    uint64_t scr[WL_PHY_SCR_WORDS];
     wl_cb_meta cb_meta[WL_MAX_CB];
     int     n_sym, n_data_sym, prb, n_sc, n_fft, off, cp;
     int     coded_cap, info_len, enc_len, qm, n_cb;

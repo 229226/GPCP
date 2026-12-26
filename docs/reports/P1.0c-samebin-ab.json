@@ -4,16 +4,16 @@
   "comparison_mode": "strict",
   "a": {
     "label": "same ELF: CGRA (FFT8+LDPC)",
-    "cycles": 892855,
+    "cycles": 886679,
     "result_fingerprint": "33b5de11a8deb786"
   },
   "b": {
     "label": "same ELF: CPU (FFT8+LDPC)",
-    "cycles": 3173311,
+    "cycles": 3169089,
     "result_fingerprint": "33b5de11a8deb786"
   },
   "same_results": true,
-  "ratio_b_over_a": 3.554,
-  "speedup_cgra_over_cpu": 3.554,
-  "delta_cycles": 2280456
+  "ratio_b_over_a": 3.574,
+  "speedup_cgra_over_cpu": 3.574,
+  "delta_cycles": 2282410
 }

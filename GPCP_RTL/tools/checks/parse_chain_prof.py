@@ -105,7 +105,7 @@ def main() -> int:
         if i >= len(rx5):
             break
         print(f"    e[{i}] {lab:<20} {rx5[i]:>9d}  run {rx5[i] / run * 100 if run else 0:5.2f}%")
-    rx6_labels = ["LLR 解扰(wl_scr_llr_mask_blk)", "llr_cb 清零",
+    rx6_labels = ["LLR 解扰(位打包)", "llr_cb 清零",
                   "速率匹配合并+限幅", "LDPC 译码", "CRC24B+info 回写",
                   "  └ ph_cb_rx 总", "  └ AGU/flags 清除"]
     print("  [6] 解扰+解速率匹配+CB 细分（P3.2，累计=分段内计时）:")

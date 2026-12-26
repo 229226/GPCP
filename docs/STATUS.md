@@ -10,14 +10,14 @@
 | **P1 基线 + LDPC + C1 + B2** | ✅ 完成（9/9） | `bash tools/p1_accept.sh` → PASS 9/9 |
 | **P2 FFT 族** | ✅ R2.2 完成（**专用参考，封存**） | `bash tools/p2_accept.sh` → PASS 5/5；R2.2 的 151,126 为 `G_BFP` 专用配置，不计入通用基线；见 `docs/P2-GENERALITY-PLAN.md` |
 | **P2.G 通用性专项** | ✅ **完成（G0–G4）** | held-out **35/48 = 72.9%**（门 ≥60%）；G3 `docs/reports/P2.G3-KERNELS.md`；G4 `docs/reports/P2.G4.md`；`G_BFP` 默认关闭（`CGRA_DSP_EXT`） |
-| **P3 EQ/demap/位域** | 🟡 **进行中（P3.2 profile 完成）** | P3.1b：[5] 70,029→**55,616**、demap 44,005→**18,826**（−57.2%）、smoke 296/296、892,855 拍；P3.2：[6] 90,604 = LDPC 51,164（已在阵列）+ host 39,440（解扰 16,382 / RM 11,534 / CRC 6,597 / 清零 4,272）；`docs/reports/P3.1-DEMAP-CHAIN.md`、`P3.2-RX6-PROFILE.md` |
+| **P3 EQ/demap/位域** | 🟡 **进行中（P3.2 profile 完成）** | P3.1b：[5] 70,029→**55,616**、demap 44,005→**18,826**（−57.2%）；P3.2a 解扰 16,382→7,341、smoke 296/296、892,855 拍；P3.2a：位打包解扰 16,382→**7,341**、[6] 90,604→**82,796**、smoke 296/296、**886,679 拍**、samebin **3.574×**；`docs/reports/P3.1-DEMAP-CHAIN.md`、`P3.2a-DESCRAMBLE-PACKED.md` |
 
 ## 2. 当前主指标（口径：NR 1 PRB / 1 slot / seed=1）
 
 | 指标 | 值 | 证据 |
 |---|---:|---|
-| 严格同二进制 A/B（CGRA vs CPU） | **3.554×**（892,855 vs 3,173,311） | `docs/reports/P1.0c-samebin-ab.md` |
-| CGRA 整链拍数 | **892,855** | `run-wlbench-cgra-tiled-smoke`（P3.1，通用基线） |
+| 严格同二进制 A/B（CGRA vs CPU） | **3.574×**（886,679 vs 3,169,089） | `docs/reports/P1.0c-samebin-ab.md` |
+| CGRA 整链拍数 | **886,679** | `run-wlbench-cgra-tiled-smoke`（P3.1，通用基线） |
 | [5] 均衡+解调（含 demap 接链） | **55,616**（demap 18,826） | `docs/reports/P3.1-chain-profile.log` |
 | CPU 整链拍数 | **3,174,816** | 同 ELF 开关 bit0+bit1=1 |
 | FFT 段 [2]+[9] | **151,126** | `docs/reports/P2.R2.2-profile.log`（专用扩展参考，G_BFP） |
@@ -67,7 +67,7 @@
    **P3.0/P3.1 已完成（2026-12-26）**：[5] 细分 max-log demap 44,005 拍（62.8%）；
    P3.1 三组 tslice 核（275 拍/核、1536/1536 bit-exact）经 AGU burst 核主序接链，
    [5] 70,029 → **58,688 拍**、demap 44,005 → **19,028 拍（−56.8%）**，
-   smoke 296/296、892,855 拍、samebin **3.554×**；P3.1b 主机合并再降 [5] 至 55,616。见 `docs/reports/P3.1-DEMAP-CHAIN.md`、
+   smoke 296/296、**886,679 拍**、samebin **3.574×**（含 P3.2a 位打包解扰）。见 `docs/reports/P3.1-DEMAP-CHAIN.md`、
    `docs/P3-STATUS.md`；下一步 P3.1b（硬判+EVM 17.6k）与 P3.2（LLR 解扰）。
 3. **P3 机会明确**：[5] EQ/demap 69.8k、[6b] LLR 解扰 38.5k、[0] 位域 40.9k、
    [8] QAM map 20.7k，合计约 170k 的 CPU 段可逐步下沉（`docs/P3-STATUS.md`）。

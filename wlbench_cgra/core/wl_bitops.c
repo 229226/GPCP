@@ -169,16 +169,23 @@ static inline __attribute__((always_inline)) uint32_t gold_jump8(uint32_t s,
  * 同时把两条 LFSR 各推进 8 步。c(k) = (x1_k ^ x2_k)&1，k=0..7 时反馈
  * 尚未回到 bit0，故 8 位恰为 (x1 ^ x2)&0xFF；推进用 GF(2) 线性跳转表。 */
 static inline __attribute__((always_inline)) uint64_t
-gold_next8_bytes(uint32_t *x1, uint32_t *x2)
+gold_next8_bytes_b(uint32_t *x1, uint32_t *x2, uint8_t *out8)
 {
     uint32_t m = (*x1 ^ *x2) & 0xFFu;
-    uint64_t v = (uint64_t)m;
+    uint64_t v;
+    if (out8) *out8 = (uint8_t)m;
+    v = (uint64_t)m;
     v = (v | (v << 28)) & 0x0000000F0000000FULL;
     v = (v | (v << 14)) & 0x0003000300030003ULL;
     v = (v | (v << 7)) & 0x0101010101010101ULL;
     *x1 = gold_jump8(*x1, gold_j8_dx1);
     *x2 = gold_jump8(*x2, gold_j8_dx2);
     return v;
+}
+static inline __attribute__((always_inline)) uint64_t
+gold_next8_bytes(uint32_t *x1, uint32_t *x2)
+{
+    return gold_next8_bytes_b(x1, x2, NULL);
 }
 
 int wl_scr_bits_blk(uint8_t *bits, int n, uint32_t c_init)
@@ -307,6 +314,100 @@ int wl_scr_llr_mask_blk(int16_t *llr, const uint8_t *mask, int n)
         int32_t nx = -x - (int32_t)((x + 32768) == 0);
         int32_t m = -(int32_t)(mask[i] != 0);
         llr[i] = (int16_t)(x ^ ((x ^ nx) & m));
+    }
+    return 0;
+}
+
+/* P3.2：位打包扰码（每 64 元素 1 个 uint64，bit k = c(k)）。
+ * TX 加扰时直接收集 gold_next8_bytes_b 的低 8 位紧凑掩码，无额外打包遍历；
+ * RX 解扰时一次取 4 个 int16（64-bit 对齐写）+ 4-bit 查表展开 16-bit 掩码，
+ * 无分支 sat16 取负（-32768→32767），与 wl_scr_llr_mask_blk 逐位一致。 */
+int wl_scr_bits_mask_packed_blk(uint8_t *bits, uint64_t *mask, int n, uint32_t c_init)
+{
+    uint32_t x1, x2;
+    uint8_t c, b8;
+    int i = 0, k, nw = (n + 63) >> 6;
+
+    if (!bits || !mask || n < 0)
+        return -1;
+    x1 = WL_GOLD_X1_1600;
+    x2 = wl_gold_x2_1600(c_init);
+    for (k = 0; k < nw; k++) mask[k] = 0;
+
+    if ((((uintptr_t)bits | (uintptr_t)mask) & 7u) == 0u) {
+        typedef uint64_t __attribute__((may_alias)) wl_u64a;
+        for (; i + 64 <= n; i += 64) {
+            uint64_t pm = 0, mb;
+            int g;
+            for (g = 0; g < 8; g++) {
+                mb = gold_next8_bytes_b(&x1, &x2, &b8);
+                *(wl_u64a *)(void *)(bits + i + 8 * g) ^= mb;
+                pm |= (uint64_t)b8 << (8 * g);
+            }
+            mask[i >> 6] = pm;
+        }
+    }
+    for (; i < n; i++) {
+        gold_step(&x1, &x2, &c);
+        bits[i] ^= c;
+        if (c) mask[i >> 6] |= (uint64_t)1 << (i & 63);
+    }
+    return 0;
+}
+
+/* 4-bit 扰码子集 → 4 个 16-bit 通道掩码（bit0 → 低半字）。 */
+static const uint64_t s_scr_m4[16] = {
+    0x0000000000000000ULL, 0x000000000000FFFFULL,
+    0x00000000FFFF0000ULL, 0x00000000FFFFFFFFULL,
+    0x0000FFFF00000000ULL, 0x0000FFFF0000FFFFULL,
+    0x0000FFFFFFFF0000ULL, 0x0000FFFFFFFFFFFFULL,
+    0xFFFF000000000000ULL, 0xFFFF00000000FFFFULL,
+    0xFFFF0000FFFF0000ULL, 0xFFFF0000FFFFFFFFULL,
+    0xFFFFFFFF00000000ULL, 0xFFFFFFFF0000FFFFULL,
+    0xFFFFFFFFFFFF0000ULL, 0xFFFFFFFFFFFFFFFFULL,
+};
+
+/* 4 通道无分支 sat16 取负（SWAR，64-bit 寄存器一次处理 4 个 int16）：
+ * -x mod 2^16 = ((~x & 0x7FFF) + 1) ^ (~x & 0x8000)（低 15 位 +1 不跨道）；
+ * 仅 x=0x8000 时结果为 0x8000，需 -1 饱和到 0x7FFF，按各道零检测生成减 1 掩码。 */
+static inline __attribute__((always_inline)) uint64_t wl_neg4_sat16(uint64_t v)
+{
+    uint64_t nv = (((~v & 0x7FFF7FFF7FFF7FFFULL) + 0x0001000100010001ULL) ^
+                   (~v & 0x8000800080008000ULL));
+    uint64_t d = v ^ 0x8000800080008000ULL;
+    uint64_t nz = ((((d & 0x7FFF7FFF7FFF7FFFULL) + 0x7FFF7FFF7FFF7FFFULL) | d) &
+                   0x8000800080008000ULL);
+    uint64_t sub = (~nz >> 15) & 0x0001000100010001ULL;
+    return nv - sub;
+}
+
+int wl_scr_llr_mask_packed_blk(int16_t *llr, const uint64_t *mask, int n)
+{
+    int i, w, lim, nw = (n + 63) >> 6;
+
+    if (!llr || !mask || n < 0)
+        return -1;
+    for (w = 0; w < nw; w++) {
+        uint64_t mw = mask[w];
+        int base = w << 6;
+        lim = base + 64;
+        if (lim > n) lim = n;
+        i = base;
+        if (((uintptr_t)(llr + i) & 7u) == 0u) {
+            typedef uint64_t __attribute__((may_alias)) wl_u64a;
+            for (; i + 4 <= lim; i += 4) {
+                uint64_t v = *(const wl_u64a *)(const void *)(llr + i);
+                uint64_t mm = s_scr_m4[(mw >> (i - base)) & 15u];
+                uint64_t nv = wl_neg4_sat16(v);
+                *(wl_u64a *)(void *)(llr + i) = v ^ ((v ^ nv) & mm);
+            }
+        }
+        for (; i < lim; i++) {
+            int32_t x = (int32_t)llr[i];
+            int32_t nx = -x - (int32_t)((x + 32768) == 0);
+            int32_t m = -(int32_t)((mw >> (i - base)) & 1u);
+            llr[i] = (int16_t)(x ^ ((x ^ nx) & m));
+        }
     }
     return 0;
 }

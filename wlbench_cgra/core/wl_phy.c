@@ -2224,10 +2224,10 @@ int phy_run(wl_phy_ctx *p, const wl_phy_cfg *c, double snr_db,
             p->h_true[i] = stim->h_true[i];
         for (i = 0; i < WL_PHY_MAX_INFO; i++)
             p->info[i] = stim->info[i];
-        for (i = 0; i < WL_PHY_MAX_CODED; i++) {
+        for (i = 0; i < WL_PHY_MAX_CODED; i++)
             p->coded[i] = stim->coded[i];
+        for (i = 0; i < WL_PHY_SCR_WORDS; i++)
             p->scr[i] = stim->scr[i];
-        }
         for (i = 0; i < WL_MAX_CB; i++)
             p->cb_meta[i] = stim->cb_meta[i];
         goto rx_block;
@@ -2327,8 +2327,8 @@ int phy_run(wl_phy_ctx *p, const wl_phy_cfg *c, double snr_db,
 #ifdef WL_PROFILE
     { uint64_t _pt = wl_rdcycle();
 #endif
-    wl_scr_bits_mask_blk(p->coded, p->scr, coded_cap,
-                         (uint32_t)(seed ^ 0x5A5Au));
+    wl_scr_bits_mask_packed_blk(p->coded, p->scr, coded_cap,
+                                (uint32_t)(seed ^ 0x5A5Au));
 #ifdef WL_PROFILE
     g_wl_prof_tx[2] += wl_rdcycle() - _pt; }
 #endif
@@ -2593,10 +2593,10 @@ int phy_run(wl_phy_ctx *p, const wl_phy_cfg *c, double snr_db,
             stim->h_true[i] = p->h_true[i];
         for (i = 0; i < WL_PHY_MAX_INFO; i++)
             stim->info[i] = p->info[i];
-        for (i = 0; i < WL_PHY_MAX_CODED; i++) {
+        for (i = 0; i < WL_PHY_MAX_CODED; i++)
             stim->coded[i] = p->coded[i];
+        for (i = 0; i < WL_PHY_SCR_WORDS; i++)
             stim->scr[i] = p->scr[i];
-        }
         for (i = 0; i < WL_MAX_CB; i++)
             stim->cb_meta[i] = p->cb_meta[i];
     }
@@ -3177,7 +3177,7 @@ rx_block:
 fx_rx_done: ;
 #endif
     RX6_T0(_t6scr);
-    wl_scr_llr_mask_blk(p->llr, p->scr, llr_pos);
+    wl_scr_llr_mask_packed_blk(p->llr, p->scr, llr_pos);
     RX6_ACC(_t6scr, 0);
 
     /* ---- 解速率匹配 + LDPC 译码：逐 CB 合并到该码块的 LLR 向量 ---- */

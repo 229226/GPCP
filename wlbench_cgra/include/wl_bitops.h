@@ -91,6 +91,11 @@ int wl_scr_llr_blk(int16_t *llr, int n, uint32_t c_init);
 /* 用扰码位掩码解扰（TX 已缓存 mask 时用，省一次 LFSR 重生成）。 */
 int wl_scr_llr_mask_blk(int16_t *llr, const uint8_t *mask, int n);
 
+/* P3.2 位打包版：mask[i>>6] 的第 (i&63) 位 = c(i)，TX 加扰时直接生成，
+ * 省去每比特 1 字节的存储/加载；语义与 wl_scr_llr_mask_blk 逐位一致。 */
+int wl_scr_bits_mask_packed_blk(uint8_t *bits, uint64_t *mask, int n, uint32_t c_init);
+int wl_scr_llr_mask_packed_blk(int16_t *llr, const uint64_t *mask, int n);
+
 /* ---------------- HARQ 软合并 ---------------- */
 #define WL_BITOPS_LLR_MAX 0x3FFFFF   /* 4M，留出多次重传的累加余量 */
 

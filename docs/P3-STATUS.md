@@ -4,7 +4,8 @@
 > 基线：NR 1 PRB W1 净基带 **641,195 拍**（`docs/reports/P2.0-final-profile.log`）。
 > **更新（2026-12-26）**：P2.R2.2 后 [5] 仍为 69,416 拍；P3.0 细分 max-log demap
 > 44,005 拍（62.8%）；**P3.1 接链完成**：[5] 70,029 → **55,616 拍（−20.6%）**、
-> demap 44,005 → **18,826 拍（−57.2%）**，整链 **892,855 拍**、samebin **3.554×**。见 §5–§7。
+> demap 44,005 → **18,826 拍（−57.2%）**；P3.2a 位打包解扰 16,382→**7,341**，
+> [6] 90,604→**82,796**，整链 **886,679 拍**、samebin **3.574×**。见 §5–§8。
 
 ## 1. 当前候选清单（按 W1 墙钟占比）
 
@@ -48,7 +49,7 @@
 |---|---|
 | P3.0 [5] 细分 profile | ✅ 完成（2026-12-26）：e1 demap 44,005 / e2 硬判+EVM 16,758 / e0 EQ 7,184 / e3 预计算 638（`docs/reports/P3.0-RX5-PROFILE.md`） |
 | P3.1 demap 批量 | ✅ **接链完成（2026-12-26）**：三核 + AGU burst 核主序接链，smoke 296/296、892,855 拍；[5] 70,029→55,616、demap 44,005→18,826；samebin 3.554×（`docs/reports/P3.1-DEMAP-CHAIN.md`） |
-| P3.2 LLR 解扰/rate matching | 🟡 细分 profile 完成（2026-12-26）：[6] 90,604 = LDPC 51,164（56.5%，已在阵列）+ host 39,440（解扰 16,382 / RM 11,534 / CRC 6,597 / 清零 4,272）；下一步 host 打包优化（`docs/reports/P3.2-RX6-PROFILE.md`） |
+| P3.2 LLR 解扰/rate matching | 🟡 第 1 项完成（2026-12-26）：位打包 + SWAR sat16 解扰 16,382→**7,341（−55.2%）**，[6] 90,604→**82,796**，smoke 296/296、886,679 拍、samebin 3.574×；待 RM 合并/CRC 查表（`docs/reports/P3.2a-DESCRAMBLE-PACKED.md`） |
 | P3.3 CE/h_fft | ⬜ 未开始 |
 | P3.4 位域小批 | ⬜ 未开始 |
 | P3.5 E3 整链门 | ⬜ 等 P3.1–P3.4 |
@@ -108,7 +109,7 @@
 - P3.1b：EVM 贴近 pass1 EQ（32-bit 精确切片）+ pass3 解包与 6-bit 展开硬判，
   删去 yr/yi/dst 三数组，[5] 再降 3,072 拍（58,688→55,616）；负结果：把 EVM 推迟
   到 pass3 与硬判合并反而回升到 63,569 拍。
-- 下一步：**P3.2** LLR 解扰 + rate matching（[6] 92k）。
+- 下一步：**P3.2 第 2/3 项**（见 §8）：RM 合并+清零单遍、CRC24B 查表。
 - 证据：`docs/reports/P3.1-DEMAP-CHAIN.md`；TRUTH C-23/C-24、P-35/P-36。
 
 ## 8. P3.2 [6] 内细分 profile（2026-12-26，完成）
@@ -126,9 +127,9 @@
 | s[1] `llr_cb` 清零 | 4,272 | 4.71% | host |
 | s[6] AGU/flags + 循环零头 | 520 | 0.57% | host |
 
-- 结论：LDPC 译码已在阵列，P3.2 主目标是 **host 非 LDPC 39,440 拍（43.5%）**：
-  解扰 16.4k（864 LLR ≈ 19 拍/元素，p->scr 每比特 1 字节 → 位打包可降 5–8k）、
-  RM 合并+清零合并单遍 + 64-bit 双元素钳位（15.8k）、CRC24B 查表（6.6k → ~1–2k）。
-  先前 tslice 解扰核上阵列因搬运开销已否决，继续留 host。
-- 证据：`docs/reports/P3.2-RX6-PROFILE.md`、`docs/reports/P3.2-rx6-profile.log`；
-  TRUTH P-37/P-38/P-39。
+- P3.2a（第 1 项）已完成：位打包扰码 `p->scr` 320 KB→40 KB + `wl_neg4_sat16` 4 通道
+  SWAR 取负，解扰 **16,382→7,341（−55.2%）**，[6] 90,604→**82,796**；
+  smoke 296/296、886,679 拍、samebin **3.574×**；中间负结果：32-bit 双通道逐元素
+  取负只降到 13,487（−17.7%）。证据 `docs/reports/P3.2a-DESCRAMBLE-PACKED.md`。
+- 剩余 host 开销：RM 合并 13,261 + CRC24B 6,581 + `llr_cb` 清零 4,267（P3.2 第 2/3 项）。
+- 证据：`docs/reports/P3.2-RX6-PROFILE.md`、`P3.2-rx6-profile.log`、TRUTH P-37..39。
