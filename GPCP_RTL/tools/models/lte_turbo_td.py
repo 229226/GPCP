@@ -37,7 +37,7 @@ def make_td(seed=0x1234, sigma=2.0, amp=8.0, iters=8):
     hard = M.turbo_decode((ed0, ep1, ep2), iters=iters)
     header = [MAGIC, M.K, M.NPOL, iters, M.E_BITS, 0, 0, 0]
     blob = struct.pack("<8I", *header)
-    blob += struct.pack("<%dd" % (3 * M.NPOL), *(ed0 + ep1 + ep2))
+    blob += struct.pack("<%dd" % M.E_BITS, *llr)
     blob += struct.pack("<%dI" % M.NPOL, *[int(b) for b in hard])
     return blob, hard, tb, info
 

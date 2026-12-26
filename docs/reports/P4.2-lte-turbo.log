@@ -1,5 +1,4 @@
 make: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
-make: Warning: File 'Makefile' has modification time 0.86 s in the future
 env -u LD_LIBRARY_PATH make -C ../../sw/soc ../../build/sw/wlbench_lte_turbo_bm.bin
 make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
 env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -I. -I../include -Igen -Istages -Iops -Ilib -I../../../wlbench/include -I../../../wlbench/core -DWL_PHY_FIXED=0 -I../../../wlbench_cgra/include -c bench/wlbench_lte_turbo_bm.c -o ../../build/sw/wlbench_lte_turbo.o
@@ -11,7 +10,7 @@ env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=
     ../../build/sw/wlbench_lte_turbo.o ../../build/sw/wl_turbo.o -o ../../build/sw/wlbench_lte_turbo_bm.elf
 env -u LD_LIBRARY_PATH riscv64-linux-gnu-objdump -d ../../build/sw/wlbench_lte_turbo_bm.elf > ../../build/sw/wlbench_lte_turbo_bm.dis
 env -u LD_LIBRARY_PATH riscv64-linux-gnu-objcopy -O binary ../../build/sw/wlbench_lte_turbo_bm.elf ../../build/sw/wlbench_lte_turbo_bm.bin
--rwxrwxrwx 1 root root 2328 Dec 27  2026 ../../build/sw/wlbench_lte_turbo_bm.bin
+-rwxrwxrwx 1 root root 2944 Dec 27  2026 ../../build/sw/wlbench_lte_turbo_bm.bin
 make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
 python3 ../../tools/models/lte_turbo_td.py ../../build/ldpc/lte_turbo.td 0x1234 2.0 8
 wrote ../../build/ldpc/lte_turbo.td: K=104 NPOL=108 iters=8 sigma=2.0 TB_match=True crc_ok=True
@@ -21,20 +20,19 @@ env -u LD_LIBRARY_PATH ../../sim/soc/build/Vgpcp_soc \
     --results 0x80010000 --nwords 8 \
     --max-cycles 20000000 \
     --dump ../../sim/soc/build/wlbench_lte_turbo_dump.txt
-[tb] loaded ../../build/sw/wlbench_lte_turbo_bm.bin      2328 bytes @ 0x80000000
-[tb] loaded ../../build/ldpc/lte_turbo.td                3056 bytes @ 0x80400000
+[tb] loaded ../../build/sw/wlbench_lte_turbo_bm.bin      2944 bytes @ 0x80000000
+[tb] loaded ../../build/ldpc/lte_turbo.td                6864 bytes @ 0x80400000
 
-[tb] exit after 3187347 cycles
+[tb] exit after 3202655 cycles
 word 0 0x000000005255544c
 word 1 0x000000080000006c
 word 2 0x61b03e6f61b03e6f
-word 3 0x0000600d003086de
+word 3 0x0000600d0030c31b
 word 4 0x0000000000000000
 word 5 0x0000000000000000
 word 6 0x0000000000000000
 word 7 0x0000000000000000
 python3 ../../tools/checks/check_wlbench_lte_turbo.py \
     ../../sim/soc/build/wlbench_lte_turbo_dump.txt ../../build/ldpc/lte_turbo.td
-[ OK ] LTE Turbo K=104 NPOL=108 iters=8: 108 hard bits bit-exact (cycles=3180254, TB_prefix_ones=38)
-make: warning:  Clock skew detected.  Your build may be incomplete.
+[ OK ] LTE Turbo K=104 NPOL=108 iters=8: 108 hard bits bit-exact (cycles=3195675, TB_prefix_ones=38)
 make: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'

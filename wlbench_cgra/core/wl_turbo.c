@@ -15,6 +15,45 @@ static double s_beta[N + 1][8];
 static double s_ext[N];
 static uint8_t s_hard[N];
 
+
+static const int s_sub_p[32] = {
+    0, 16, 8, 24, 4, 20, 12, 28, 2, 18, 10, 26, 6, 22, 14, 30,
+    1, 17, 9, 25, 5, 21, 13, 29, 3, 19, 11, 27, 7, 23, 15, 31
+};
+
+/* 10-bit 子块列置换（32 列 x 4 行）的原下标→输出位置 */
+static void subblock_pos(int *pos)
+{
+    int mat[4][32];
+    int out_i = 0, p, r, i;
+    for (i = 0; i < 4 * 32; i++) mat[i / 32][i % 32] = -1;
+    for (i = 0; i < WL_TURBO_NPOL; i++) mat[i / 32][i % 32] = i;
+    for (p = 0; p < 32; p++)
+        for (r = 0; r < 4; r++) {
+            int orig = mat[r][s_sub_p[p]];
+            if (orig >= 0) pos[orig] = out_i++;
+        }
+}
+
+void wl_turbo_de_rate_match(const double *e_llr, double *d0, double *p1,
+                            double *p2)
+{
+    int pos[WL_TURBO_NPOL];
+    double acc[3 * WL_TURBO_NPOL];
+    int kw = 3 * WL_TURBO_NPOL;
+    int k, i;
+
+    for (i = 0; i < kw; i++) acc[i] = 0.0;
+    for (k = 0; k < WL_TURBO_E; k++)
+        acc[k % kw] += e_llr[k];
+    subblock_pos(pos);
+    for (i = 0; i < WL_TURBO_NPOL; i++) {
+        d0[i] = acc[pos[i]];
+        p1[i] = acc[WL_TURBO_NPOL + 2 * pos[i]];
+        p2[i] = acc[WL_TURBO_NPOL + 2 * pos[i] + 1];
+    }
+}
+
 static void rsc(int state, int u, int *ns, int *pk)
 {
     int a1 = (state >> 2) & 1;

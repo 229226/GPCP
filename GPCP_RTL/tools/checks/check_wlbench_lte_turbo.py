@@ -41,13 +41,13 @@ def main():
     if hdr[0] != TD_MAGIC:
         print("[FAIL] TD magic")
         return 1
-    k, npol, iters, e = hdr[1], hdr[2], hdr[3], hdr[4]
-    d = struct.unpack("<%dd" % (3 * npol), data[32:32 + 24 * npol])
-    expected = list(struct.unpack("<%dI" % npol,
-                                  data[32 + 24 * npol:32 + 24 * npol + npol * 4]))
-    # independent re-derivation from the stored LLR triple via proto model
-    py_hard = M.turbo_decode((list(d[:npol]), list(d[npol:2 * npol]),
-                              list(d[2 * npol:])), iters=iters)
+    k, npol, iters, e_bits = hdr[1], hdr[2], hdr[3], hdr[4]
+    e_llr = struct.unpack("<%dd" % e_bits, data[32:32 + 8 * e_bits])
+    off = 32 + 8 * e_bits
+    expected = list(struct.unpack("<%dI" % npol, data[off:off + npol * 4]))
+    # independent re-derivation: proto de-rate-match + turbo_decode
+    d0, p1, p2 = M.de_rate_match(list(e_llr))
+    py_hard = M.turbo_decode((d0, p1, p2), iters=iters)
     exp_hash = fnv_bits(py_hard)
     errs = []
     if w[0] != MARKER:

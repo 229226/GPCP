@@ -19,6 +19,10 @@ extern "C" {
 #define WL_TURBO_F2       26
 #define WL_TURBO_E        800
 
+/* 解速率匹配（RV=0, E=800）：E 个 LLR -> d0/p1/p2 各 NPOL 个 double。 */
+void wl_turbo_de_rate_match(const double *e_llr, double *d0, double *p1,
+                            double *p2);
+
 /* d0/p1/p2 各 NPOL 个 double LLR（e 经解速率匹配后的三元组）；
  * hard 输出 NPOL 个 0/1（前 K 为信息位，再 3 个尾位，第 4 尾位固定 0）。
  * 返回使用的迭代次数（=iters）。 */

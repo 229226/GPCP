@@ -1,7 +1,8 @@
 /* GPCP SoC — LTE Turbo K=104 CPU reference decode gate (P4.2 first step).
  *
  * TD loaded at 0x80400000 by tools/models/lte_turbo_td.py:
- *   header 32B (magic/K/NPOL/iters/E/...), 3*NPOL doubles, NPOL expected bits.
+ *   header 32B (magic/K/NPOL/iters/E/...), E doubles (rate-matched LLR),
+ *   NPOL expected bits.
  * Results 0x80010000:
  *   [0] marker 0x5255544C ('LTUR')  [1] mismatches  [2] NPOL [3] iters
  *   [4] FNV(hard)  [5] FNV(expected)  [6] cycles  [7] 0x600D
@@ -40,10 +41,11 @@ static uint32_t rdcycles(void)
 int main(void)
 {
     const volatile uint32_t *hdr = (const volatile uint32_t *)TD_BASE;
-    const double *d = (const double *)(uintptr_t)(TD_BASE + 32u);
+    const double *e_llr = (const double *)(uintptr_t)(TD_BASE + 32u);
     const volatile uint32_t *exp;
-    int npol, iters, i, bad = 0, ret;
+    int npol, iters, e_bits, i, bad = 0, ret;
     uint32_t t0, t1, f_dec, f_exp;
+    double d0[WL_TURBO_NPOL], p1[WL_TURBO_NPOL], p2[WL_TURBO_NPOL];
 
     if (hdr[0] != TD_MAGIC) {
         RESULT_BASE[0] = MARKER;
@@ -54,9 +56,10 @@ int main(void)
     }
     npol = (int)hdr[2];
     iters = (int)hdr[3];
+    e_bits = (int)hdr[4];
     exp = (const volatile uint32_t *)(uintptr_t)(TD_BASE + 32u +
-                                                  (uint32_t)npol * 24u);
-    if (npol != WL_TURBO_NPOL) {
+                                                  (uint32_t)e_bits * 8u);
+    if (npol != WL_TURBO_NPOL || e_bits != WL_TURBO_E) {
         RESULT_BASE[0] = MARKER;
         RESULT_BASE[1] = 0xFFFFFFFEu;
         RESULT_BASE[7] = EXIT_MAGIC;
@@ -65,7 +68,8 @@ int main(void)
     }
 
     t0 = rdcycles();
-    ret = wl_turbo_decode(iters, d, d + npol, d + 2 * npol, s_hard);
+    wl_turbo_de_rate_match(e_llr, d0, p1, p2);
+    ret = wl_turbo_decode(iters, d0, p1, p2, s_hard);
     t1 = rdcycles();
 
     for (i = 0; i < npol; i++)
