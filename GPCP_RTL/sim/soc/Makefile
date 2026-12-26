@@ -198,6 +198,31 @@ run-pdsch-bg1-zc64: all
 		--max-cycles 100000000
 	python3 $(ROOT)/tools/checks/check_pdsch_zc64.py $(ROOT)/$(OBJ)/pdsch_bg1_zc64_dump.txt $(BG1_TD)
 
+# ---- P4.1b：NR BG1/Zc=80 hybrid tiled（32 small 行阵列 + 14 大行 CPU）----
+.PHONY: run-wlbench-ldpc-bg1-tiled
+run-wlbench-ldpc-bg1-tiled:
+	env -u LD_LIBRARY_PATH $(MAKE) all CGRA_TILED=1 OBJ=$(WCC_TILED_OBJ)
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 cgra-stubs-tiled
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 WL_BSS_CLEAR=0 \
+	    wlbench_ldpc_bg1_tiled
+	@mkdir -p $(ROOT)/build/ldpc
+	@for it in 1 2; do \
+	    td=$(ROOT)/build/ldpc/wlbench_bg1_zc80_tiled_i$$it.td; \
+	    echo "==== BG1 tiled Zc=80 iters=$$it ===="; \
+	    python3 $(ROOT)/tools/models/nr_ldpc.py dump --out $$td \
+	        --bg 1 --zc 80 --snr 3.0 --iters $$it --sigma 3.0 || exit 1; \
+	    env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	        --load $(WCC_TILED_BUILD)/wlbench_ldpc_bg1_tiled.bin@0x80000000 \
+	        --load $$td@0x80400000 \
+	        --results 0x80010000 --nwords 8 \
+	        --max-cycles 30000000 \
+	        --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_bg1_zc80_tiled_i$$it_dump.txt || exit 1; \
+	    python3 $(ROOT)/tools/checks/check_wlbench_ldpc_bg1_tiled.py \
+	        $(ROOT)/$(WCC_TILED_OBJ)/wlbench_bg1_zc80_tiled_i$$it_dump.txt $$td || exit 1; \
+	done
+
 # ---- P4.1：NR BG1 CPU 参考译码（Zc 20/64/80/128，nr_ldpc.py 生成 TD）----
 .PHONY: run-wlbench-ldpc-bg1
 run-wlbench-ldpc-bg1: all

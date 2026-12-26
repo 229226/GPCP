@@ -248,6 +248,10 @@
         {
           "name": "run-wlbench-ldpc-bg1",
           "runtime_budget_s": 1800
+        },
+        {
+          "name": "run-wlbench-ldpc-bg1-tiled",
+          "runtime_budget_s": 600
         }
       ],
       "gate": true

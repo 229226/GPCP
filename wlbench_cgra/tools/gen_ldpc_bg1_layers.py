@@ -35,13 +35,14 @@ def main() -> int:
         layers.append({"src": r, "deg": len(cols),
                        "cols": cols + [0] * (MAXD - len(cols)),
                        "shs": shs + [0] * (MAXD - len(shs))})
-    order = ([l for l in layers if l["deg"] > 10]
-             + [l for l in layers if 6 < l["deg"] <= 10]
-             + [l for l in layers if l["deg"] <= 6])
+    # P4.1b hybrid: keep the original 38.212 row order (0..45) so layered
+    # min-sum matches nr_ldpc.py row-by-row; CPU rows and tiled small rows
+    # are dispatched per row by degree.
+    order = layers
     out = [
         "/* 自动生成：BG1 / Zc=80 tiled 层描述（P4.1b-1）。勿手改。",
         " * 生成脚本：wlbench_cgra/tools/gen_ldpc_bg1_layers.py",
-        " * 顺序：host-fallback(deg>10) -> big(7..10) -> small(<=6)；",
+        " * 顺序 = 38.212 原行序 0..45（layered 结果依赖行序）；",
         " * lbase 按 deg*80 累加；shift 表取 i_LS=2。 */",
         "#ifndef WLBENCH_LDPC_BG1_LAYERS_H",
         "#define WLBENCH_LDPC_BG1_LAYERS_H",
@@ -57,7 +58,7 @@ def main() -> int:
         "    uint8_t host_fallback;",
         "    uint16_t lbase;",
         "    uint8_t col[WL_BG1_MAXD];",
-        "    uint8_t sh[WL_BG1_MAXD];",
+        "    uint16_t sh[WL_BG1_MAXD];",
         "} wl_bg1_layer_t;",
         "",
         "#define WL_BG1_HOST_COUNT 4",

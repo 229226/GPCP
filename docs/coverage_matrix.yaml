@@ -30,9 +30,10 @@
       "level": "E1",
       "targets": [
         "run-ldpc-enc",
-        "run-wlbench-ldpc-bg1"
+        "run-wlbench-ldpc-bg1",
+        "run-wlbench-ldpc-bg1-tiled"
       ],
-      "note": "CPU 参考 4 Zc bit-exact（run-wlbench-ldpc-bg1）；tiled 46 层未接"
+      "note": "Zc80 hybrid：32 小行 tiled +14 大行 CPU，5,440 bit-exact；全 46 行 tiled 待 degree-20 核"
     },
     {
       "standard": "NR",

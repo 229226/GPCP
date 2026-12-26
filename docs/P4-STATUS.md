@@ -14,7 +14,7 @@
 | 项 | 状态 | 证据 |
 |---|---|---|
 | **P4.0 入口清理** | ✅ 完成 | `run-soc-suite` **PASS（5 gates + 14 cases，102s）**；`run-parallel` 移出并登记；`run-new-kernels` 重新生成后 4/7 核通过（WiFi-VN 63/400 待修） |
-| **P4.1 NR BG1** | 🟡 进行中 | BG1 CPU 参考译码 `wl_ldpc_bg1.c`：Zc 20/64/80/128 与 `nr_ldpc.py` **bit-exact**；SoC 门 `run-wlbench-ldpc-bg1`（4 Zc，~13min）；tiled 46 层未接 |
+| **P4.1 NR BG1** | 🟡 hybrid tiled 已通 | CPU 参考 4 Zc bit-exact；**hybrid tiled Zc80**（32 小行阵列 +14 大行 CPU）5,440 bit 0 diff，6/6 配置，3.04M 拍/2 iter；全 46 行 tiled 待 degree-20 核 |
 | P4.2 LTE Turbo | ⬜ 未开始 | — |
 | P4.3 WiFi 11be | 🟡 已有基础 | LDPC 三码长 ✅、11be 整链 ✅；256 FFT/Viterbi 全 PHY 待补 |
 | P4.4 覆盖矩阵 | 🟡 基线 7 ✅ / 15 格 | `docs/COVERAGE-MATRIX-P4.md`、`docs/coverage_matrix.yaml` |
@@ -44,8 +44,11 @@
   layered_decode(bg=1)` 逐 bit 对拍。
 - 门禁：`make -C GPCP_RTL/sim/soc run-wlbench-ldpc-bg1`
   （Zc 20/64/80/128，TD 由 nr_ldpc.py 生成，SoC 上跑参考译码并比 info 位）。
-- 下一步（P4.1b）：生成 BG1 46 层 tiled 描述符/切片核，接
-  `wl_ldpc_cgra` 通用层循环；复用 BG2 的 AGU burst + ldpc6 模板。
+- P4.1b 首版：46 行原序描述符 + 小层 AGU lane 表（`wl_ldpc_bg1_layers.h`、
+  `wl_ldpc_bg1_lanes.h`）；`wl_ldpc_bg1_decode_tiled_hybrid`：32 小行走既有
+  `wl_tiled_layer`，14 大行走 CPU 层（共用转置 msg 布局 + fence/D$ flush）。
+  `run-wlbench-ldpc-bg1-tiled`：iters=1/2 PASS；矩阵 6 配置 0 diff；
+  对照 CPU 参考 6.24M→3.04M/3.83M（1.63–2.05×）。下一步做 degree-20 合并核消 CPU 行。
 
 ## 5. 关键风险
 

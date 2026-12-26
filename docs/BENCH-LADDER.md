@@ -114,6 +114,8 @@
 | `run-pdsch-bn1` | 120 | active |
 | `run-pdsch-gather` | 120 | active |
 | `run-pdsch-iter` | 120 | active |
+| `run-wlbench-ldpc-bg1` | 120 | active (P4.1 BG1 CPU ref, 4 Zc) |
+| `run-wlbench-ldpc-bg1-tiled` | 600 | active (P4.1b BG1/Zc80 hybrid tiled: 32 small tiles + 14 CPU rows) |
 | `run-pdsch-zc64` | 120 | active |
 | `run-wlbench-wifi-ldpc-1296` | 120 | active |
 | `run-wlbench-wifi-ldpc-1944` | 120 | active |

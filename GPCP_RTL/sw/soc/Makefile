@@ -1676,6 +1676,36 @@ $(LDPC_LAY_BIN): $(LDPC_LAY_ELF)
 .PHONY: wlbench_ldpc_layers
 wlbench_ldpc_layers: $(LDPC_LAY_BIN)
 
+# ---- P4.1b：BG1/Zc=80 hybrid tiled decode 自检（wlbench_ldpc_bg1_tiled_bm.c）----
+WLBG1_OBJ  := $(BUILD)/wlbench_ldpc_bg1_tiled.o
+WLBG1_CORE := $(BUILD)/wlldpcbg1/wl_ldpc_bg1.o
+WLBG1_ELF  := $(BUILD)/wlbench_ldpc_bg1_tiled.elf
+WLBG1_BIN  := $(BUILD)/wlbench_ldpc_bg1_tiled.bin
+
+$(WLBG1_OBJ): $(BENCH)/wlbench_ldpc_bg1_tiled_bm.c \
+              $(WCC_INC_DIR)/wl_ldpc_bg1_cgra.h $(WCC_INC_DIR)/wl_ldpc_bg1.h \
+              $(WCC_FLAGS_STAMP)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) -c $< -o $@
+
+$(WLBG1_CORE): $(WCC_CORE_DIR)/wl_ldpc_bg1.c \
+               $(WCC_INC_DIR)/wl_ldpc_bg1.h $(WCC_INC_DIR)/wl_ldpc_bg1_tables.h
+	@mkdir -p $(dir $@)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) -c $< -o $@
+
+$(WLBG1_ELF): start.S link_wlbench.ld $(WLBG1_OBJ) $(WLBG1_CORE) \
+              $(WCC_CHAIN_OBJ) $(WCC_STUB_OBJ) $(WCC_RUNTIME_OBJ) $(BUILD)/wl_fast_zero.o
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(LDFLAGS_WB) start.S \
+	    $(WLBG1_OBJ) $(WLBG1_CORE) $(WCC_CHAIN_OBJ) $(WCC_STUB_OBJ) \
+	    $(WCC_RUNTIME_OBJ) $(BUILD)/wl_fast_zero.o -o $@
+	env -u LD_LIBRARY_PATH $(OBJDUMP) -d $@ > $(BUILD)/wlbench_ldpc_bg1_tiled.dis
+
+$(WLBG1_BIN): $(WLBG1_ELF)
+	env -u LD_LIBRARY_PATH $(OBJCOPY) -O binary $< $@
+	@ls -l $@
+
+.PHONY: wlbench_ldpc_bg1_tiled
+wlbench_ldpc_bg1_tiled: $(WLBG1_BIN)
+
 # ---- WiFi LDPC（N648_R12, Z=27）tiled 差分门（wlbench_wifi_ldpc.c）----
 # 复用 LTE 大层 DEG8 五核链；核心源 wl_wifi_ldpc.c（金标准宏版）+
 # wl_wifi_ldpc_cgra.c（tiled 驱动）编进 WCC_CHAIN_OBJ 同款 core 对象。

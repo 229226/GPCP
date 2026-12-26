@@ -48,14 +48,9 @@ def main() -> int:
         lb += deg * ZC
     if seen != set(range(46)):
         errs.append("missing source rows")
-    # expected order: host (deg>10) -> big (7..10) -> small (<=6)
-    degs = [r[1] for r in rows]
-    if degs != sorted(degs, key=lambda d: (0 if d > 10 else (1 if d > 6 else 2), 0)):
-        # order groups must be contiguous; stability check below is enough
-        pass
-    groups = [0 if d > 10 else (1 if d > 6 else 2) for d in degs]
-    if any(groups[i] > groups[i + 1] for i in range(len(groups) - 1)):
-        errs.append("group order not host->big->small")
+    # hybrid keeps the original 38.212 row order 0..45 (layered depends on it)
+    if [r[0] for r in rows] != list(range(46)):
+        errs.append("row order is not original 0..45")
     if errs:
         for e in errs:
             print("[FAIL]", e)
