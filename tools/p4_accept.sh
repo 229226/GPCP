@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# P4 验收入口（当前阶段：P4.0/P4.1/P4.2 首步/P4.3；P4 尚未全部收口）。
+# 用法：
+#   bash tools/p4_accept.sh          # 读已保存证据 + 校验器（秒级）
+#   bash tools/p4_accept.sh --full   # 重跑较快的 P4 门（soc-suite/BG1 tiled/LTE/WiFi）
+set -u
+cd "$(dirname "$0")/.." || exit 2
+ROOT="$(pwd)"
+TMP="${TMPDIR:-/tmp}/gpcp_p4_accept"
+mkdir -p "$TMP"
+FULL=0
+[ "${1:-}" = "--full" ] && FULL=1
+declare -a IDS=() STATUS=() LABELS=()
+
+run() {
+    local id="$1" label="$2"
+    shift 2
+    local log="$TMP/${id}.log"
+    printf '\n[%s] %s\n' "$id" "$label"
+    if "$@" >"$log" 2>&1; then
+        IDS+=("$id"); STATUS+=("PASS"); LABELS+=("$label")
+        echo "[PASS] $id $label"
+        tail -n 2 "$log" | sed 's/^/    /'
+    else
+        IDS+=("$id"); STATUS+=("FAIL"); LABELS+=("$label")
+        echo "[FAIL] $id $label"
+        tail -n 12 "$log" | sed 's/^/    /'
+    fi
+}
+
+# ---- offline evidence checks ----
+check_socs() {
+    grep -q "RESULT: PASS (5 gates + 14 cases)" \
+        docs/reports/E4-soc-suite-2026-12-26.log
+}
+check_bg1_cpu() {
+    [ "$(grep -c '^\[ OK \] BG1 zc=' docs/reports/P4.1-bg1-soc.log)" -ge 4 ]
+}
+check_bg1_tiled() {
+    [ "$(grep -c '^\[ OK \] BG1 tiled hybrid' docs/reports/P4.1b-bg1-tiled.log)" -ge 2 ]
+}
+check_lte() {
+    grep -q "LTE Turbo K=104.*hard bits bit-exact" docs/reports/P4.2-lte-turbo.log
+}
+check_wifi() {
+    grep -q "\[PASS\]" docs/reports/P4.3-wifi-11be.log &&
+    grep -q "931698" docs/reports/P4.3-wifi-11be.log
+}
+check_matrix() {
+    python3 tools/coverage_matrix.py --strict >/dev/null || return 1
+    python3 -c 'import json,sys; d=json.load(open("docs/coverage_matrix.yaml")); n=sum(1 for r in d["rows"] if r["status"]=="✅"); print("OK cells",n); sys.exit(0 if n>=23 else 1)'
+}
+
+run "P4.0-socs" "E4 run-soc-suite PASS (5 gates + 14 cases)" check_socs
+run "P4.1-bg1-cpu" "BG1 CPU ref 4 Zc bit-exact evidence" check_bg1_cpu
+run "P4.1b-bg1-tiled" "BG1 hybrid tiled 42 rows + 4 CPU evidence" check_bg1_tiled
+run "P4.2-lte" "LTE Turbo K=104 CPU ref evidence" check_lte
+run "P4.3-wifi" "WiFi 11be full PHY PASS evidence" check_wifi
+run "P4.matrix" "coverage matrix 31 cells / >=23 OK" check_matrix
+run "P4.ladder" "bench ladder P0.2 PASS" python3 tools/check_bench_ladder.py
+run "P4.truth" "TRUTH P0.4 PASS" python3 tools/check_truth.py
+run "P4.ledger" "coverage ledger P0.1 PASS" python3 tools/check_coverage_ledger.py
+
+if [ "$FULL" -eq 1 ]; then
+    run "P4.full.socs" "rerun run-soc-suite" \
+        make -C GPCP_RTL/sim/soc run-soc-suite
+    run "P4.full.bg1t" "rerun run-wlbench-ldpc-bg1-tiled" \
+        make -C GPCP_RTL/sim/soc run-wlbench-ldpc-bg1-tiled
+    run "P4.full.lte" "rerun run-wlbench-lte-turbo" \
+        make -C GPCP_RTL/sim/soc run-wlbench-lte-turbo
+    run "P4.full.wifi" "rerun run-wlbench-wifi-11be" \
+        make -C GPCP_RTL/sim/soc run-wlbench-wifi-11be
+fi
+
+echo
+echo "==== P4 acceptance summary ===="
+for i in "${!IDS[@]}"; do
+    printf '%-4s %-18s %s\n' "${STATUS[$i]}" "${IDS[$i]}" "${LABELS[$i]}"
+done
+if printf '%s\n' "${STATUS[@]}" | grep -q FAIL; then
+    echo "RESULT: FAIL"
+    exit 1
+fi
+echo "RESULT: PASS (${#IDS[@]} checks; P4.1 deg19 / P4.2 tiled 仍为后续)"
+exit 0
