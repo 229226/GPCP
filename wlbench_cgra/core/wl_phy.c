@@ -336,22 +336,28 @@ static const double ph_fx_invp2[27] = {
 };
 static int     s_fx_w64_ready;
 
+/* 与 wl_sin_cos(-2πk/64) 逐位一致的 Q15 表（gcc -O2 -ffp-contract=off 生成，
+ * 数值已按原逻辑做 ±32767 钳位；k=32..63 由 k=0..31 取负得到）。 */
+static const int32_t s_w64r_tab[32] = {
+     32767, 32610, 32138, 31357, 30274, 28899, 27246, 25330,
+     23170, 20788, 18205, 15447, 12540,  9512,  6393,  3212,
+         0, -3212, -6393, -9512,-12540,-15447,-18205,-20788,
+    -23170,-25330,-27246,-28899,-30274,-31357,-32138,-32610,
+};
+static const int32_t s_w64i_tab[32] = {
+         0, -3212, -6393, -9512,-12540,-15447,-18205,-20788,
+    -23170,-25330,-27246,-28899,-30274,-31357,-32138,-32610,
+    -32768,-32610,-32138,-31357,-30274,-28899,-27246,-25330,
+    -23170,-20788,-18205,-15447,-12540, -9512, -6393, -3212,
+};
+
 static void ph_fx_w64_init(void)
 {
     int k;
     if (s_fx_w64_ready) return;
     for (k = 0; k < 32; k++) {
-        double si, co;
-        wl_sin_cos(-2.0 * WL_PI * (double)k / 64.0, &si, &co);
-        s_fx_w64r[k] = (int32_t)(co >= 0.0 ? co * 32768.0 + 0.5 : co * 32768.0 - 0.5);
-        s_fx_w64i[k] = (int32_t)(si >= 0.0 ? si * 32768.0 + 0.5 : si * 32768.0 - 0.5);
-        /* PE 乘法操作数是 sx16：+32768 会变 -32768。cos(0)=1 时 32768 与
-         * 32767 对 |z|<16384 都是精确恒等（(z*32767+16384)>>15 == z），
-         * 主机 int32 路径结果逐位不变；硬件 cmul 才能与主机一致。 */
-        if (s_fx_w64r[k] > 32767) s_fx_w64r[k] = 32767;
-        if (s_fx_w64r[k] < -32768) s_fx_w64r[k] = -32768;
-        if (s_fx_w64i[k] > 32767) s_fx_w64i[k] = 32767;
-        if (s_fx_w64i[k] < -32768) s_fx_w64i[k] = -32768;
+        s_fx_w64r[k] = s_w64r_tab[k];
+        s_fx_w64i[k] = s_w64i_tab[k];
         s_fx_w64r[k + 32] = -s_fx_w64r[k];
         s_fx_w64i[k + 32] = -s_fx_w64i[k];
     }
@@ -1743,8 +1749,12 @@ int ph_ch_build(wl_ph_c *h, int n_fft, const wl_phy_cfg *c, ph_rng *r)
     double amp[WL_PHY_MAX_TAPS], dly[WL_PHY_MAX_TAPS];
     double sum = 0.0;
     int l, L = 1;
-
-    ph_zero(h, (uint32_t)sizeof(wl_ph_c) * WL_PHY_MAX_FFT);
+    /* 只有 h[0..L) 会被 h_fft 填充/信道卷积读取；按最大时延上界只清这一段，
+     * 不再每 slot 清 4096 个复数（64 KB）。上界与下面 i0 的计算同口径。 */
+    int lmax = (int)((double)(WL_PHY_MAX_TAPS - 1) * 1.5 * ds * 1e-9 * fs) + 2;
+    if (lmax > WL_PHY_MAX_FFT) lmax = WL_PHY_MAX_FFT;
+    if (lmax < 4) lmax = 4;
+    ph_zero(h, (uint32_t)sizeof(wl_ph_c) * lmax);
 
     for (l = 0; l < WL_PHY_MAX_TAPS; l++) {
         dly[l] = (double)l * 1.5 * ds;          /* ns */
