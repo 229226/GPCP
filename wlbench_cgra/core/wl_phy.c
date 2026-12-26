@@ -541,18 +541,18 @@ static void ph_fx_chain_run(int32_t *in, int32_t *out)
 #endif
 
 #if defined(WL_CGRA_TILED) && defined(WL_PHY_FX_FFT)
-/* ---- P3.1：64QAM max-log demap 下沉（三组 tslice 核 + AGU burst 搬运）----
+/* ---- P3.1/P3.1b：64QAM max-log demap 下沉（三组 tslice 核 + AGU burst 搬运）----
  * 三核 wl_tslice_demap64_g0/g1/g2：每 tile 1 SC，16 tile = 16 SC/批；输入
  * spad[0..3]=yr,yi,i1,i0，输出 g0→spad[4,5]、g1→spad[6,7]、g2→spad[8,9]
  * （实轴/虚轴各 1 个 LLR）。结果与 fx_demap_axis3 + fx_llr_d2 逐位一致。
  * 主机缓冲转置存放：s_dm_in[b][lane*16+tile]（lane 0..3），
  * s_dm_out[b][word*16+tile]（word 0..5 = g0r,g0i,g1r,g1i,g2r,g2i）。
  * 核主序（g0×nbatch → g1×nbatch → g2×nbatch）：IMEM 每槽只切 2 次；
- * 每批 gather 4 lane / scatter 2 lane 均走 AGU burst（16-beat）。 */
+ * 每批 gather 4 lane / scatter 2 lane 均走 AGU burst（16-beat）。
+ * P3.1b：EVM 在 pass1 贴近 EQ 用 32-bit 精确切片计算；pass3 合并解包 + 6-bit 展开硬判，
+ * 删去 yr/yi/dst 三数组与 pass3 对转置输入的二次读取。 */
 static int32_t s_dm_in[10][64] __attribute__((aligned(8)));
 static int32_t s_dm_out[10][96] __attribute__((aligned(8)));
-static int32_t s_fxdm_yr[160], s_fxdm_yi[160];
-static int32_t s_fxdm_dst[160];
 static uint64_t s_dm_lane_in[4], s_dm_lane_out[6];
 extern void wl_tslice_demap64_g0_spad(void);
 extern void wl_tslice_demap64_g1_spad(void);
@@ -2776,6 +2776,26 @@ rx_block:
                         }
                         s_fxeq_re[ii] = eqr;
                         s_fxeq_im[ii] = eqi;
+                        /* EVM：slice 到最近星座点（Q12），32-bit 精确切片
+                         * |eq|<=16384、s_fx_nrmq[3]=26545，乘积+偏置均在 int32 内 */
+                        if (ii < nsym2) {
+                            int32_t tq;
+                            int kq, rr, ri, er, ei;
+                            tq = eqr * s_fx_nrmq[m2];
+                            kq = (tq + (M2 << 24)) >> 25;
+                            if (kq < 0) kq = 0;
+                            if (kq >= M2) kq = M2 - 1;
+                            rr = ax[kq];
+                            er = eqr - rr;
+                            tq = eqi * s_fx_nrmq[m2];
+                            kq = (tq + (M2 << 24)) >> 25;
+                            if (kq < 0) kq = 0;
+                            if (kq >= M2) kq = M2 - 1;
+                            ri = ax[kq];
+                            ei = eqi - ri;
+                            evm_err2 += (int64_t)er * er + (int64_t)ei * ei;
+                            evm_ref2 += (int64_t)rr * rr + (int64_t)ri * ri;
+                        }
                     }
                     for (si2 = 0; si2 < nsym2; si2++) {
                         int bb = ntot >> 4, tt = ntot & 15;
@@ -2783,9 +2803,6 @@ rx_block:
                         s_dm_in[bb][16 + tt] = s_fxeq_im[si2];
                         s_dm_in[bb][32 + tt] = i1;
                         s_dm_in[bb][48 + tt] = i0;
-                        s_fxdm_yr[ntot] = s_fxeq_re[si2];
-                        s_fxdm_yi[ntot] = s_fxeq_im[si2];
-                        s_fxdm_dst[ntot] = lp + si2 * qm;
                         ntot++;
                     }
                     lp += nb2;
@@ -2826,24 +2843,7 @@ rx_block:
                     s_fx_fft_agu_valid = 0;
                     RX5_ACC(_ts, 5);
                 }
-                /* 解包：转置输出 [word][tile] → p->llr（real 3 bit | imag 3 bit） */
-                RX5_T0(_t5up);
-                for (b = 0; b < nbatch; b++) {
-                    for (t = 0; t < 16; t++) {
-                        int nn = b * 16 + t;
-                        int16_t *o;
-                        if (nn >= ntot) break;
-                        o = &p->llr[s_fxdm_dst[nn]];
-                        o[0] = (int16_t)s_dm_out[b][0 * 16 + t];
-                        o[1] = (int16_t)s_dm_out[b][2 * 16 + t];
-                        o[2] = (int16_t)s_dm_out[b][4 * 16 + t];
-                        o[3] = (int16_t)s_dm_out[b][1 * 16 + t];
-                        o[4] = (int16_t)s_dm_out[b][3 * 16 + t];
-                        o[5] = (int16_t)s_dm_out[b][5 * 16 + t];
-                    }
-                }
-                RX5_ACC(_t5up, 4);
-                /* pass 3：硬判决统计 + EVM（与原逐符号循环同口径） */
+                /* pass 3：解包 + 6-bit 展开硬判（EVM 已在 pass1 完成） */
                 lp = 0;
                 bp = 0;
                 ntot = 0;
@@ -2855,33 +2855,27 @@ rx_block:
                     if (nb2 > nleft2) nb2 = nleft2;
                     if (nb2 <= 0) break;
                     nsym2 = nb2 / qm;
-                    RX5_T0(_t5st);
-                    for (si2 = 0; si2 < nb2; si2++) {
-                        int hard = p->llr[lp + si2] < 0 ? 1 : 0;
-                        if (hard != (p->coded[bp + si2] & 1)) raw_err++;
-                        raw_bits++;
-                    }
+                    RX5_T0(_t5up);
                     for (si2 = 0; si2 < nsym2; si2++) {
-                        int kq, er, ei, rr, ri;
-                        int64_t tq;
-                        int32_t eqr = s_fxdm_yr[ntot + si2];
-                        int32_t eqi = s_fxdm_yi[ntot + si2];
-                        tq = (int64_t)eqr * s_fx_nrmq[m2];
-                        kq = (int)((tq + ((int64_t)M2 << 24)) >> 25);
-                        if (kq < 0) kq = 0;
-                        if (kq >= M2) kq = M2 - 1;
-                        rr = s_fx_axq[m2][kq];
-                        er = (int)eqr - rr;
-                        tq = (int64_t)eqi * s_fx_nrmq[m2];
-                        kq = (int)((tq + ((int64_t)M2 << 24)) >> 25);
-                        if (kq < 0) kq = 0;
-                        if (kq >= M2) kq = M2 - 1;
-                        ri = s_fx_axq[m2][kq];
-                        ei = (int)eqi - ri;
-                        evm_err2 += (int64_t)er * er + (int64_t)ei * ei;
-                        evm_ref2 += (int64_t)rr * rr + (int64_t)ri * ri;
+                        int nn = ntot + si2;
+                        int b3 = nn >> 4, tt = nn & 15;
+                        int16_t *o = &p->llr[lp + si2 * qm];
+                        const uint8_t *cp = &p->coded[bp + si2 * qm];
+                        int h;
+                        o[0] = (int16_t)s_dm_out[b3][0 * 16 + tt];
+                        o[1] = (int16_t)s_dm_out[b3][2 * 16 + tt];
+                        o[2] = (int16_t)s_dm_out[b3][4 * 16 + tt];
+                        o[3] = (int16_t)s_dm_out[b3][1 * 16 + tt];
+                        o[4] = (int16_t)s_dm_out[b3][3 * 16 + tt];
+                        o[5] = (int16_t)s_dm_out[b3][5 * 16 + tt];
+                        h = o[0] < 0 ? 1 : 0; if (h != (cp[0] & 1)) raw_err++; raw_bits++;
+                        h = o[1] < 0 ? 1 : 0; if (h != (cp[1] & 1)) raw_err++; raw_bits++;
+                        h = o[2] < 0 ? 1 : 0; if (h != (cp[2] & 1)) raw_err++; raw_bits++;
+                        h = o[3] < 0 ? 1 : 0; if (h != (cp[3] & 1)) raw_err++; raw_bits++;
+                        h = o[4] < 0 ? 1 : 0; if (h != (cp[4] & 1)) raw_err++; raw_bits++;
+                        h = o[5] < 0 ? 1 : 0; if (h != (cp[5] & 1)) raw_err++; raw_bits++;
                     }
-                    RX5_ACC(_t5st, 2);
+                    RX5_ACC(_t5up, 4);
                     ntot += nsym2;
                     lp += nb2;
                     bp += nb2;

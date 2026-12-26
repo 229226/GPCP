@@ -96,8 +96,8 @@ def main() -> int:
     print("  64 点定点 FFT 子阶段（core2，TX+RX 合计）:")
     for i, lab in enumerate(fx_labels):
         print(f"    f[{i}] {lab:<20} {fx[i]:>9d}  run {fx[i] / run * 100 if run else 0:5.2f}%")
-    rx5_labels = ["EQ(ZF 均衡)+打包", "demap（CGRA/CPU）", "硬判+EVM 统计", "sigma2+invp 预计算",
-                  "  └ 解包(转置→llr)", "  └ AGU 建立+同步"]
+    rx5_labels = ["EQ(ZF)+打包+EVM", "demap（CGRA/CPU）", "硬判+EVM（CPU 路径）", "sigma2+invp 预计算",
+                  "  └ 解包+硬判（CGRA 合并）", "  └ AGU 建立+同步"]
     print("  [5] 均衡+解调细分（P3.1，累计=分段内计时，不含循环零头）:")
     for i, lab in enumerate(rx5_labels):
         if i >= len(rx5):
