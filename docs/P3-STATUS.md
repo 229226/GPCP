@@ -48,7 +48,7 @@
 |---|---|
 | P3.0 [5] 细分 profile | ✅ 完成（2026-12-26）：e1 demap 44,005 / e2 硬判+EVM 16,758 / e0 EQ 7,184 / e3 预计算 638（`docs/reports/P3.0-RX5-PROFILE.md`） |
 | P3.1 demap 批量 | ✅ **接链完成（2026-12-26）**：三核 + AGU burst 核主序接链，smoke 296/296、892,855 拍；[5] 70,029→55,616、demap 44,005→18,826；samebin 3.554×（`docs/reports/P3.1-DEMAP-CHAIN.md`） |
-| P3.2 LLR 解扰/rate matching | ⬜ 未开始 |
+| P3.2 LLR 解扰/rate matching | 🟡 细分 profile 完成（2026-12-26）：[6] 90,604 = LDPC 51,164（56.5%，已在阵列）+ host 39,440（解扰 16,382 / RM 11,534 / CRC 6,597 / 清零 4,272）；下一步 host 打包优化（`docs/reports/P3.2-RX6-PROFILE.md`） |
 | P3.3 CE/h_fft | ⬜ 未开始 |
 | P3.4 位域小批 | ⬜ 未开始 |
 | P3.5 E3 整链门 | ⬜ 等 P3.1–P3.4 |
@@ -110,3 +110,25 @@
   到 pass3 与硬判合并反而回升到 63,569 拍。
 - 下一步：**P3.2** LLR 解扰 + rate matching（[6] 92k）。
 - 证据：`docs/reports/P3.1-DEMAP-CHAIN.md`；TRUTH C-23/C-24、P-35/P-36。
+
+## 8. P3.2 [6] 内细分 profile（2026-12-26，完成）
+
+- 方法：`wl_phy.c` 加 `g_wl_prof_rx6[8]`（仅 `WL_PROFILE`），bench 导出 `pr[52..59]`，
+  tiled profile `--nwords 256`，`parse_chain_prof.py` 打印 s[0..6]。
+- 结果：[6] **90,604 拍**（P3.1b 整链，run 11.60%）：
+
+| 子段 | 拍数 | 占 [6] | 归属 |
+|---|---:|---:|---|
+| s[3] LDPC 译码 | **51,164** | **56.47%** | CGRA |
+| s[0] LLR 解扰 | 16,382 | 18.08% | host |
+| s[2] 速率匹配合并+限幅 | 11,534 | 12.73% | host |
+| s[4] CRC24B+info 回写 | 6,597 | 7.28% | host |
+| s[1] `llr_cb` 清零 | 4,272 | 4.71% | host |
+| s[6] AGU/flags + 循环零头 | 520 | 0.57% | host |
+
+- 结论：LDPC 译码已在阵列，P3.2 主目标是 **host 非 LDPC 39,440 拍（43.5%）**：
+  解扰 16.4k（864 LLR ≈ 19 拍/元素，p->scr 每比特 1 字节 → 位打包可降 5–8k）、
+  RM 合并+清零合并单遍 + 64-bit 双元素钳位（15.8k）、CRC24B 查表（6.6k → ~1–2k）。
+  先前 tslice 解扰核上阵列因搬运开销已否决，继续留 host。
+- 证据：`docs/reports/P3.2-RX6-PROFILE.md`、`docs/reports/P3.2-rx6-profile.log`；
+  TRUTH P-37/P-38/P-39。

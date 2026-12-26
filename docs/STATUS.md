@@ -10,7 +10,7 @@
 | **P1 基线 + LDPC + C1 + B2** | ✅ 完成（9/9） | `bash tools/p1_accept.sh` → PASS 9/9 |
 | **P2 FFT 族** | ✅ R2.2 完成（**专用参考，封存**） | `bash tools/p2_accept.sh` → PASS 5/5；R2.2 的 151,126 为 `G_BFP` 专用配置，不计入通用基线；见 `docs/P2-GENERALITY-PLAN.md` |
 | **P2.G 通用性专项** | ✅ **完成（G0–G4）** | held-out **35/48 = 72.9%**（门 ≥60%）；G3 `docs/reports/P2.G3-KERNELS.md`；G4 `docs/reports/P2.G4.md`；`G_BFP` 默认关闭（`CGRA_DSP_EXT`） |
-| **P3 EQ/demap/位域** | 🟡 **进行中（P3.1 接链完成）** | P3.0：[5] 细分 demap 44,005；P3.1：三核 1536/1536 + AGU burst 接链，smoke 296/296、893,952 拍；[5] 70,029→**55,616**、demap 44,005→**18,826**（−57.2%）；`docs/reports/P3.1-DEMAP-CHAIN.md` |
+| **P3 EQ/demap/位域** | 🟡 **进行中（P3.2 profile 完成）** | P3.1b：[5] 70,029→**55,616**、demap 44,005→**18,826**（−57.2%）、smoke 296/296、892,855 拍；P3.2：[6] 90,604 = LDPC 51,164（已在阵列）+ host 39,440（解扰 16,382 / RM 11,534 / CRC 6,597 / 清零 4,272）；`docs/reports/P3.1-DEMAP-CHAIN.md`、`P3.2-RX6-PROFILE.md` |
 
 ## 2. 当前主指标（口径：NR 1 PRB / 1 slot / seed=1）
 

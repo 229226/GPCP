@@ -56,6 +56,9 @@
 | P-34 | 性能 | P3.1 demap64 tslice 核单核拍数（16 SC/调用） | 64QAM / 2 轴 × 1 组 / 235 节点 / 3 段 | 275 | cycles | E1 | active | n/a | make -C GPCP_RTL/sim/soc run-demap64 | docs/reports/P3.1-DEMAP-PROTO.md |
 | P-35 | 性能 | P3.1b [5] 均衡+解调整段拍数（接链后） | NR 1 PRB / 1 slot / 64QAM / WL_PROFILE（含计时开销） | 55,616 | cycles | E2 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | docs/reports/P3.1-chain-profile.log |
 | P-36 | 性能 | P3.1b [5] demap 子段拍数（CGRA AGU burst + 三核） | 同 P-35；144 SC = 9 批 × 16 tile，核主序 27 次调用 | 18,826 | cycles | E2 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | docs/reports/P3.1-DEMAP-CHAIN.md |
+| P-37 | 性能 | [6] LLR 解扰拍数（P3.2 细分） | NR 1 PRB / 1 slot / 64QAM / WL_PROFILE；864 LLR | 16,382 | cycles | E2 | candidate | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | docs/reports/P3.2-rx6-profile.log |
+| P-38 | 性能 | [6] 非 LDPC host 开销（解扰+清零+RM+CRC） | 同 P-37；[6] 合计 90,604 去除 LDPC 51,164 | 39,440 | cycles | E2 | candidate | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | docs/reports/P3.2-RX6-PROFILE.md |
+| P-39 | 性能 | [6] LDPC CB 译码拍数（已在 CGRA） | 同 P-37；占 [6] 56.5% | 51,164 | cycles | E2 | candidate | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | docs/reports/P3.2-RX6-PROFILE.md |
 
 > 注：P-01 的 T 按当前 PPA fmax `51,621 / 531.84 MHz = 97.1 µs`；历史 101.7 µs 对应 507.62MHz、93.39 µs 对应 552.74MHz，不再用于当前主表。P-02 的 8 迭代约 1.18 ms。两者共用同一 LDPC 工作点，不得与 W1 整链混报。
 

@@ -30,6 +30,10 @@ uint64_t g_wl_prof_fx[8];
 /* P3.0/P3.1：[5] 均衡+解调细分
  * 0=EQ(+打包) 1=demap 2=硬判+EVM 3=sigma2/invp 预计算 4=解包 5=AGU 建立 */
 uint64_t g_wl_prof_rx5[8];
+/* P3.2：[6] 解扰+解速率匹配+CB 译码细分
+ * 0=LLR 解扰 1=llr_cb 清零 2=速率匹配合并+限幅 3=LDPC 译码
+ * 4=CRC24B+info 回写 5=ph_cb_rx 总 6=AGU/flags 清除 */
+uint64_t g_wl_prof_rx6[8];
 static inline uint32_t ph_fx_now(void)
 {
     uint32_t x;
@@ -38,9 +42,13 @@ static inline uint32_t ph_fx_now(void)
 }
 #define RX5_T0(v) uint32_t v = ph_fx_now()
 #define RX5_ACC(v, i) do { g_wl_prof_rx5[(i)] += (uint64_t)(ph_fx_now() - (v)); } while (0)
+#define RX6_T0(v) uint32_t v = ph_fx_now()
+#define RX6_ACC(v, i) do { g_wl_prof_rx6[(i)] += (uint64_t)(ph_fx_now() - (v)); } while (0)
 #else
 #define RX5_T0(v) do { } while (0)
 #define RX5_ACC(v, i) do { } while (0)
+#define RX6_T0(v) do { } while (0)
+#define RX6_ACC(v, i) do { } while (0)
 #endif
 
 /* 加扰参数（38.211 §5.2.1）：固定取值，保证 host/SoC/VP 三处可复现。
@@ -1985,13 +1993,21 @@ static int ph_cb_rx(wl_phy_ctx *p, const wl_phy_cfg *c, wl_cb_meta *m,
 {
     int32_t rx = 0;
     int i, iters, ok;
+    RX6_T0(_t6cb);
 
 #if defined(WL_CGRA_TILED) && defined(WL_PHY_FX_FFT)
-    s_fx_fft_agu_valid = 0;   /* 随后的 LDPC 译码会重配 AGU */
-    s_fch_cfg_valid = 0;
+    {
+        RX6_T0(_t6f);
+        s_fx_fft_agu_valid = 0;   /* 随后的 LDPC 译码会重配 AGU */
+        s_fch_cfg_valid = 0;
+        RX6_ACC(_t6f, 6);
+    }
 #endif
 
+    RX6_T0(_t6z);
     ph_zero_i32_fast(p->llr_cb, WL_LDPC_N_HOST);
+    RX6_ACC(_t6z, 1);
+    RX6_T0(_t6rm);
     {
         const int start = WL_LDPC_PUNCT_HOST;
         const int ncb = WL_LDPC_N_HOST;
@@ -2013,14 +2029,18 @@ static int ph_cb_rx(wl_phy_ctx *p, const wl_phy_cfg *c, wl_cb_meta *m,
             p->llr_cb[idx] = v;
         }
     }
+    RX6_ACC(_t6rm, 2);
 
+    RX6_T0(_t6ld);
     iters = wl_ldpc_decode(WL_LDPC_Z_HOST, p->llr_cb, ph_ldpc_iter(c), 1,
                            p->cw_cb);
+    RX6_ACC(_t6ld, 3);
     m->iters = iters;
     p->st.ldpc_iters += iters;
     p->st.ldpc_ops += (int64_t)iters * (int64_t)WL_LDPC_E_HOST;
     p->st.cb_cnt++;
 
+    RX6_T0(_t6crc);
     for (i = 0; i < 24; i++)
         rx = (rx << 1) | (int32_t)(p->cw_cb[WL_LDPC_CB_INFO_MAX + i] & 1u);
     ok = (rx == (int32_t)ph_crc24b(p->cw_cb, WL_LDPC_CB_INFO_MAX));
@@ -2028,6 +2048,8 @@ static int ph_cb_rx(wl_phy_ctx *p, const wl_phy_cfg *c, wl_cb_meta *m,
     m->ok = ok;
 
     ph_store_info_bits(info_out, p->cw_cb, m->info_bits);
+    RX6_ACC(_t6crc, 4);
+    RX6_ACC(_t6cb, 5);
     return ok;
 }
 
@@ -3154,7 +3176,9 @@ rx_block:
 #if defined(WL_CGRA_TILED) && defined(WL_PHY_FX_FFT)
 fx_rx_done: ;
 #endif
+    RX6_T0(_t6scr);
     wl_scr_llr_mask_blk(p->llr, p->scr, llr_pos);
+    RX6_ACC(_t6scr, 0);
 
     /* ---- 解速率匹配 + LDPC 译码：逐 CB 合并到该码块的 LLR 向量 ---- */
     #if defined(WL_LDPC_CGRA_PAIR)

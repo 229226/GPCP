@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """解析 tiled 整链 profile dump（wlbench_cgra_bm -DWL_PROFILE=1）。
 
-dump 为 64-bit word 序列（--nwords 248）。bench 在 32-bit 偏移 384 起写：
+dump 为 64-bit word 序列（--nwords 256）。bench 在 32-bit 偏移 384 起写：
   pr[0] wl_state_init（含 12MB .bss 清零）
   pr[1] wl_run_to_end（MAC 调度 + PHY 全链）
   pr[2] wl_result_pack
@@ -9,6 +9,7 @@ dump 为 64-bit word 序列（--nwords 248）。bench 在 32-bit 偏移 384 起�
   pr[15..22] g_wl_prof_tx[0..7]  pr[23..26] g_wl_prof_enc[0..3]
   pr[27..34] g_wl_prof_fx[0..7]（64 点定点 FFT 子阶段）
   pr[44..51] g_wl_prof_rx5[0..7]（P3.0/P3.1 [5] 均衡+解调细分）
+  pr[52..59] g_wl_prof_rx6[0..7]（P3.2 [6] 解扰/解速率匹配/CB 细分）
 """
 from __future__ import annotations
 
@@ -55,6 +56,7 @@ def main() -> int:
     fx = [words[base + 27 + i] for i in range(8)]
     mac = [words[base + 35 + i] for i in range(9)]
     rx5 = [words[base + 44 + i] for i in range(8)] if len(words) >= base + 52 else [0] * 8
+    rx6 = [words[base + 52 + i] for i in range(8)] if len(words) >= base + 60 else [0] * 8
     total = init + run + pack
     phy_sum = sum(prof[:11])
 
@@ -103,11 +105,19 @@ def main() -> int:
         if i >= len(rx5):
             break
         print(f"    e[{i}] {lab:<20} {rx5[i]:>9d}  run {rx5[i] / run * 100 if run else 0:5.2f}%")
+    rx6_labels = ["LLR 解扰(wl_scr_llr_mask_blk)", "llr_cb 清零",
+                  "速率匹配合并+限幅", "LDPC 译码", "CRC24B+info 回写",
+                  "  └ ph_cb_rx 总", "  └ AGU/flags 清除"]
+    print("  [6] 解扰+解速率匹配+CB 细分（P3.2，累计=分段内计时）:")
+    for i, lab in enumerate(rx6_labels):
+        if i >= len(rx6):
+            break
+        print(f"    s[{i}] {lab:<28} {rx6[i]:>9d}  run {rx6[i] / run * 100 if run else 0:5.2f}%")
     if args.json:
         Path(args.json).write_text(json.dumps({
             "cycles": st.get("cycles"),
             "init": init, "run": run, "pack": pack, "total": total,
-            "phy_prof": prof, "tx_prof": tx, "rx5_prof": rx5,
+            "phy_prof": prof, "tx_prof": tx, "rx5_prof": rx5, "rx6_prof": rx6,
         }, indent=1))
     return 0
 
