@@ -45,7 +45,7 @@
 
 [P4.full.lte] rerun run-wlbench-lte-turbo
 [PASS] P4.full.lte rerun run-wlbench-lte-turbo
-    [ OK ] LTE Turbo K=104 NPOL=108 iters=8: 108 hard bits bit-exact (cycles=3180254, TB_prefix_ones=38)
+    [ OK ] LTE Turbo K=104 NPOL=108 iters=8: 108 hard bits bit-exact (cycles=3195675, TB_prefix_ones=38)
     make: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
 
 [P4.full.wifi] rerun run-wlbench-wifi-11be
