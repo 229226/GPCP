@@ -38,11 +38,15 @@ def main() -> int:
     for r in range(ROWS):
         cols = [c for c in range(COLS) if table[r][c] >= 0]
         sh = [int(table[r][c]) for c in cols]
-        layers.append((len(cols), lbase, cols, sh))
-        lbase += len(cols) * ZC
+        real = len(cols)
+        eff = 8 if real in (7, 8) else (10 if real in (9, 10) else real)
+        layers.append((eff, real, lbase, cols, sh))
+        lbase += eff * ZC
 
     small_post, small_msg = [], []
-    for deg, _lb, cols, sh in layers:
+    for deg, real, _lb, cols, sh in layers:
+        if deg > 6:
+            deg = 0   # small table unused for big/host rows
         pe, me = [], []
         for k in range(6):
             if deg <= 6 and k < deg:
@@ -57,6 +61,35 @@ def main() -> int:
         small_post.append(pe)
         small_msg.append(me)
 
+    def big_post_dst(k):
+        return k if k < 4 else (k + 7 if k < 8 else k + 14)
+
+    def big_msg_dst(k):
+        return 4 + k if k < 4 else (k + 11 if k < 8 else k + 16)
+
+    big_post, big_msg, big_msgz = [], [], []
+    for eff, real, _lb, cols, sh in layers:
+        pe, me, ze = [], [], []
+        for k in range(10):
+            dp = big_post_dst(k)
+            dm = big_msg_dst(k)
+            if not (7 <= real <= 10):
+                pe.append(0); me.append(0); ze.append(0); continue
+            if k < real:
+                pe.append(pack(cols[k] * ZC, dst_off=dp, shift=sh[k] % ZC))
+                me.append(pack(k * 16, dst_off=dm))
+                ze.append(pack(0, dst_off=dm, const=True))
+            else:
+                # padding edge (deg7/9) or unused C block (deg8): identity
+                # post=32000, msg=0 (const lanes keep x=+32000 every pass)
+                pe.append(pack(0, dst_off=dp, const=True, cval=32000))
+                me.append(pack(0, dst_off=dm, const=True))
+                ze.append(pack(0, dst_off=dm, const=True))
+        if 7 <= real <= 10:
+            big_post.append(pe); big_msg.append(me); big_msgz.append(ze)
+        else:
+            big_post.append([0] * 10); big_msg.append([0] * 10); big_msgz.append([0] * 10)
+
     out = [
         "/* 自动生成：BG1/Zc=80 tiled 小层 AGU lane 表（P4.1b）。勿手改。",
         " * 生成脚本：wlbench_cgra/tools/gen_ldpc_bg1_lanes.py",
@@ -69,12 +102,19 @@ def main() -> int:
         "    " + ", ".join(str(l[0]) for l in layers),
         "};",
         "static const uint16_t g_bg1_layer_lbase[46] = {",
-        "    " + ", ".join(str(l[1]) for l in layers),
+        "    " + ", ".join(str(l[2]) for l in layers),
         "};",
         "",
         emit_arr("g_bg1_small_post0", small_post, 6),
         "",
         emit_arr("g_bg1_small_msg", small_msg, 6),
+        "",
+        "/* 大层（deg7-10，有效 8/10）c=0 表；其余行全 0。 */",
+        emit_arr("g_bg1_big_post0", big_post, 10),
+        "",
+        emit_arr("g_bg1_big_msg", big_msg, 10),
+        "",
+        emit_arr("g_bg1_big_msgz", big_msgz, 10),
         "",
         "/* 首迭代 msg 全 0：6 条 const 0 lane，dst=6..11。 */",
         "static const uint64_t g_bg1_small_msgz[6] = {",

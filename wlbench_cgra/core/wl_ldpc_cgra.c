@@ -34,6 +34,9 @@ static const uint8_t *g_deg_tab = g_layer_deg;
 static const uint16_t *g_lbase_tab = g_layer_lbase;
 static const uint64_t (*g_spost_tab)[6] = g_small_post0;
 static const uint64_t (*g_smsg_tab)[6] = g_small_msg;
+static const uint64_t (*g_bpost_tab)[10] = g_big_post0;
+static const uint64_t (*g_bmsg_tab)[10] = g_big_msg;
+static const uint64_t (*g_bmsgz_tab)[10] = g_big_msgz;
 static int g_small_layer_count = WL_LDPC_CGRA_MB;
 
 /* -fno-inline 是弱符号替换要求，本文件内热点 helper 需显式强制内联。 */
@@ -1323,10 +1326,10 @@ static __attribute__((noinline)) void wl_tiled_layer_big(
     wl_agu_shape(big_lanes);
     /* msg 表与 c 无关常驻 lanes10..19；post gather/scatter 各装一张 c=0 表
      * 在 lanes0..9 / 20..29，由 CTRL[14] 自动 +16 mod 80 步进服务 c=0..4。 */
-    wl_agu_load(msg_lb, zero_msg ? g_big_msgz[li] : g_big_msg[li],
+    wl_agu_load(msg_lb, zero_msg ? g_bmsgz_tab[li] : g_bmsg_tab[li],
                 big_lanes);
-    wl_agu_load(0u, g_big_post0[li], big_lanes);
-    wl_agu_load(20u, g_big_post0[li], big_lanes);
+    wl_agu_load(0u, g_bpost_tab[li], big_lanes);
+    wl_agu_load(20u, g_bpost_tab[li], big_lanes);
     wl_agu_fence();           /* 表写先于本层所有 start 到达 AGU */
     WL_PROF_ADD(_t_load);
 
@@ -1392,14 +1395,14 @@ static __attribute__((noinline)) void wl_tiled_layer_big(
                  * 真 msg 表才能从 SPAD 读回 0 写进 RAM；成对下发前先装表
                  * 并 fence，两笔完成后再换回。 */
                 if (zero_msg) {
-                    wl_agu_load(msg_lb, g_big_msg[li], big_lanes);
+                    wl_agu_load(msg_lb, g_bmsg_tab[li], big_lanes);
                     wl_agu_fence();
                 }
                 wl_agu_post_tm(1, 20u | 0x80u | 0x100u, post_src, 1u, 80u);
                 wl_agu_post_next_tm(1, msg_lb | 0x80u, mscat, 1u, 0u);
                 wl_agu_wait_next();
                 if (zero_msg) {
-                    wl_agu_load(msg_lb, g_big_msgz[li], big_lanes);
+                    wl_agu_load(msg_lb, g_bmsgz_tab[li], big_lanes);
                     wl_agu_fence();
                 }
             } else {
@@ -1439,14 +1442,14 @@ static __attribute__((noinline)) void wl_tiled_layer_big(
     if (need_msg_out) {
         const uint32_t mscat = msg_src + 4u * (uint32_t)(lbase_i + 4 * 16 * deg);
         if (zero_msg) {
-            wl_agu_load(msg_lb, g_big_msg[li], big_lanes);
+            wl_agu_load(msg_lb, g_bmsg_tab[li], big_lanes);
             wl_agu_fence();
         }
         wl_agu_post_tm(1, 20u | 0x80u | 0x100u, post_src, 1u, 80u);
         wl_agu_post_next_tm(1, msg_lb | 0x80u, mscat, 1u, 0u);
         wl_agu_wait_next();
         if (zero_msg) {
-            wl_agu_load(msg_lb, g_big_msgz[li], big_lanes);
+            wl_agu_load(msg_lb, g_bmsgz_tab[li], big_lanes);
             wl_agu_fence();
         }
     } else {
@@ -1876,7 +1879,7 @@ static int wl_bg1_tiled_syndrome_ok(const uint8_t *cw)
         const wl_bg1_layer_t *L = &wl_bg1_tiled_layers[r];
         for (i = 0; i < WL_BG1_TILED_ZC; i++) {
             int par = 0;
-            for (k = 0; k < (int)L->deg; k++) {
+            for (k = 0; k < (int)L->real_deg; k++) {
                 int pos = i + ((int)L->sh[k] % WL_BG1_TILED_ZC);
                 if (pos >= WL_BG1_TILED_ZC) pos -= WL_BG1_TILED_ZC;
                 par ^= (cw[(int)L->col[k] * WL_BG1_TILED_ZC + pos] & 1);
@@ -1887,6 +1890,22 @@ static int wl_bg1_tiled_syndrome_ok(const uint8_t *cw)
     return 1;
 }
 
+static void wl_bg1_small_preheat(int zero_msg)
+{
+    cgracc_spad_invalidate_keep_imem();
+    if (zero_msg) {
+        wl_tslice_ldpc6_i0_spad();
+        wl_tslice_ldpc4_i0_spad();
+        wl_tslice_ldpc3_i0_spad();
+        wl_tslice_ldpc5_i0_spad();
+    } else {
+        wl_tslice_ldpc6_spad();
+    }
+    g_small_msg_id = -1;
+    g_small_tab_li = -1;
+    g_small_tab_buf = 0;
+}
+
 int wl_ldpc_bg1_decode_tiled_hybrid(const int32_t *llr, int max_iter,
                                     int32_t *post, int32_t *msg, uint8_t *cw)
 {
@@ -1894,6 +1913,9 @@ int wl_ldpc_bg1_decode_tiled_hybrid(const int32_t *llr, int max_iter,
     const uint8_t *sd = g_deg_tab;
     const uint64_t (*sp)[6] = g_spost_tab;
     const uint64_t (*sm)[6] = g_smsg_tab;
+    const uint64_t (*bp)[10] = g_bpost_tab;
+    const uint64_t (*bm)[10] = g_bmsg_tab;
+    const uint64_t (*bz)[10] = g_bmsgz_tab;
     int sc = g_small_layer_count;
     int ret = max_iter;
 
@@ -1914,22 +1936,16 @@ int wl_ldpc_bg1_decode_tiled_hybrid(const int32_t *llr, int max_iter,
     g_lbase_tab = g_bg1_layer_lbase;
     g_spost_tab = g_bg1_small_post0;
     g_smsg_tab = g_bg1_small_msg;
+    g_bpost_tab = g_bg1_big_post0;
+    g_bmsg_tab = g_bg1_big_msg;
+    g_bmsgz_tab = g_bg1_big_msgz;
     g_small_layer_count = WL_BG1_CGRA_MB;
 
     for (iter = 0; iter < max_iter; iter++) {
         const int zero_msg = (iter == 0);
         const int skip_msg_out = (iter == max_iter - 1);
         int dirty_hw = 0, dirty_cpu = 0;
-
-        cgracc_spad_invalidate_keep_imem();
-        if (zero_msg) {
-            wl_tslice_ldpc6_i0_spad();
-            wl_tslice_ldpc4_i0_spad();
-            wl_tslice_ldpc3_i0_spad();
-            wl_tslice_ldpc5_i0_spad();
-        } else {
-            wl_tslice_ldpc6_spad();
-        }
+        int small_ready = 0;
 
         for (li = 0; li < WL_BG1_CGRA_MB; li++) {
             const wl_bg1_layer_t *L = &wl_bg1_tiled_layers[li];
@@ -1938,8 +1954,21 @@ int wl_ldpc_bg1_decode_tiled_hybrid(const int32_t *llr, int max_iter,
                     __asm__ __volatile__("fence iorw, iorw" ::: "memory");
                     dirty_cpu = 0;
                 }
+                if (!small_ready) {
+                    wl_bg1_small_preheat(zero_msg);
+                    small_ready = 1;
+                }
                 wl_tiled_layer(li, (int)L->deg, (int)L->lbase,
                                post, msg, zero_msg, skip_msg_out);
+                dirty_hw = 1;
+            } else if (L->deg <= 10) {
+                if (dirty_cpu) {
+                    __asm__ __volatile__("fence iorw, iorw" ::: "memory");
+                    dirty_cpu = 0;
+                }
+                wl_tiled_layer_big(li, (int)L->deg, (int)L->lbase,
+                                   post, msg, zero_msg, skip_msg_out, 1);
+                small_ready = 0;
                 dirty_hw = 1;
             } else {
                 if (dirty_hw) {
@@ -1963,6 +1992,9 @@ int wl_ldpc_bg1_decode_tiled_hybrid(const int32_t *llr, int max_iter,
     g_deg_tab = sd;
     g_spost_tab = sp;
     g_smsg_tab = sm;
+    g_bpost_tab = bp;
+    g_bmsg_tab = bm;
+    g_bmsgz_tab = bz;
     g_small_layer_count = sc;
     g_small_msg_id = -1;
     g_small_tab_li = -1;

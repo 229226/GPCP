@@ -18,30 +18,34 @@ def main() -> int:
     text = (ROOT / "include" / "wl_ldpc_bg1_layers.h").read_text(encoding="utf-8")
     body = text.split("wl_bg1_tiled_layers[WL_BG1_TILED_ROWS] = {", 1)[1]
     body = body.split("};", 1)[0]
-    pat = re.compile(r"\{\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+),\s*\{([^}]*)\},\s*\{([^}]*)\}\s*\}")
+    pat = re.compile(r"\{\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+),\s*\{([^}]*)\},\s*\{([^}]*)\}\s*\}")
     rows = []
     for m in pat.finditer(body):
-        src, deg, hf, lbase = map(int, m.group(1, 2, 3, 4))
-        cols = [int(x) for x in m.group(5).split(",") if x.strip()]
-        shs = [int(x) for x in m.group(6).split(",") if x.strip()]
-        rows.append((src, deg, hf, lbase, cols, shs))
+        src, deg, real, hf, lbase = map(int, m.group(1, 2, 3, 4, 5))
+        cols = [int(x) for x in m.group(6).split(",") if x.strip()]
+        shs = [int(x) for x in m.group(7).split(",") if x.strip()]
+        rows.append((src, deg, real, hf, lbase, cols, shs))
     errs = []
     if len(rows) != 46:
         errs.append(f"rows={len(rows)} != 46")
     table = NR.load_table(1, 2)
     seen = set()
     lb = 0
-    for (src, deg, hf, lbase, cols, shs) in rows:
+    for (src, deg, real, hf, lbase, cols, shs) in rows:
         if src in seen:
             errs.append(f"duplicate src row {src}")
         seen.add(src)
         exp_cols = [c for c in range(68) if table[src][c] >= 0]
         exp_shs = [int(table[src][c]) for c in exp_cols]
-        if deg != len(exp_cols):
-            errs.append(f"row {src}: deg {deg} != {len(exp_cols)}")
-        if cols[:deg] != exp_cols:
+        real = len(exp_cols)
+        if real != rows[src][2]:
+            errs.append(f"row {src}: real_deg {rows[src][2]} != {real}")
+        eff = 8 if real in (7, 8) else (10 if real in (9, 10) else real)
+        if deg != eff:
+            errs.append(f"row {src}: eff deg {deg} != {eff} (real {real})")
+        if cols[:real] != exp_cols or any(cols[real:eff]):
             errs.append(f"row {src}: cols mismatch")
-        if shs[:deg] != exp_shs:
+        if shs[:real] != exp_shs or any(shs[real:eff]):
             errs.append(f"row {src}: shifts mismatch")
         if lbase != lb:
             errs.append(f"row {src}: lbase {lbase} != {lb}")

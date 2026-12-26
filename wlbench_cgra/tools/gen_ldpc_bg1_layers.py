@@ -32,7 +32,17 @@ def main() -> int:
     for r in range(ROWS):
         cols = [c for c in range(COLS) if table[r][c] >= 0]
         shs = [int(table[r][c]) for c in cols]
-        layers.append({"src": r, "deg": len(cols),
+        real = len(cols)
+        # Big-layer slice kernels consume 8 or 10 edges.  Pad deg7/9 to
+        # 8/10 with the identity edge (post=32000, msg=0); min-sum result is
+        # unchanged.  lbase/message layout uses the effective degree.
+        if real in (7, 8):
+            eff = 8
+        elif real in (9, 10):
+            eff = 10
+        else:
+            eff = real
+        layers.append({"src": r, "deg": eff, "real": real,
                        "cols": cols + [0] * (MAXD - len(cols)),
                        "shs": shs + [0] * (MAXD - len(shs))})
     # P4.1b hybrid: keep the original 38.212 row order (0..45) so layered
@@ -43,7 +53,8 @@ def main() -> int:
         "/* 自动生成：BG1 / Zc=80 tiled 层描述（P4.1b-1）。勿手改。",
         " * 生成脚本：wlbench_cgra/tools/gen_ldpc_bg1_layers.py",
         " * 顺序 = 38.212 原行序 0..45（layered 结果依赖行序）；",
-        " * lbase 按 deg*80 累加；shift 表取 i_LS=2。 */",
+        " * lbase 按有效 deg*80 累加（deg7/9 的 big 行补齐为 8/10，加恒等边）；",
+        " * shift 表取 i_LS=2。 */",
         "#ifndef WLBENCH_LDPC_BG1_LAYERS_H",
         "#define WLBENCH_LDPC_BG1_LAYERS_H",
         "#include <stdint.h>",
@@ -54,7 +65,8 @@ def main() -> int:
         "",
         "typedef struct {",
         "    uint8_t src_row;",
-        "    uint8_t deg;",
+        "    uint8_t deg;        /* effective degree (8/10 for big padding) */",
+        "    uint8_t real_deg;   /* 38.212 row degree */",
         "    uint8_t host_fallback;",
         "    uint16_t lbase;",
         "    uint8_t col[WL_BG1_MAXD];",
@@ -68,11 +80,11 @@ def main() -> int:
     ]
     lbase = 0
     for l in order:
-        hf = 1 if l["deg"] > 10 else 0
+        hf = 1 if l["real"] > 10 else 0
         cols = ", ".join(str(x) for x in l["cols"])
         shs = ", ".join(str(x) for x in l["shs"])
-        out.append("    {%2d, %2d, %d, %5d, {%s}, {%s}},"
-                   % (l["src"], l["deg"], hf, lbase, cols, shs))
+        out.append("    {%2d, %2d, %2d, %d, %5d, {%s}, {%s}},"
+                   % (l["src"], l["deg"], l["real"], hf, lbase, cols, shs))
         lbase += l["deg"] * ZC
     out += [
         "};",
@@ -82,9 +94,9 @@ def main() -> int:
     ]
     path = ROOT / "include" / "wl_ldpc_bg1_layers.h"
     path.write_text("\n".join(out), encoding="utf-8", newline="\n")
-    print(f"wrote {path}: {ROWS} layers, host={sum(1 for l in layers if l['deg']>10)} "
-          f"big={sum(1 for l in layers if 6<l['deg']<=10)} "
-          f"small={sum(1 for l in layers if l['deg']<=6)}, "
+    print(f"wrote {path}: {ROWS} layers, host={sum(1 for l in layers if l['real']>10)} "
+          f"big={sum(1 for l in layers if 6<l['real']<=10)} "
+          f"small={sum(1 for l in layers if l['real']<=6)}, "
           f"total edges*Zc={lbase}")
     return 0
 
