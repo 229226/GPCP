@@ -180,6 +180,32 @@
       "gate": true
     },
     {
+      "id": "e1_p3_kernels",
+      "level": "E1",
+      "family": "block-kernel",
+      "runtime_budget_s": 600,
+      "determinism": "逐 bit/逐字 golden diff=0；固定输入；cycles 计数器",
+      "targets": [
+        {
+          "name": "run-bfp16-pure",
+          "runtime_budget_s": 120
+        },
+        {
+          "name": "run-fir8-var",
+          "runtime_budget_s": 120
+        },
+        {
+          "name": "run-demap64",
+          "runtime_budget_s": 120
+        },
+        {
+          "name": "run-demap64-spad",
+          "runtime_budget_s": 180
+        }
+      ],
+      "gate": true
+    },
+    {
       "id": "e1_ldpc_blocks",
       "level": "E1",
       "family": "block-kernel",
@@ -525,6 +551,10 @@
         {
           "name": "run-wlbench-cgra-samebin-ab",
           "runtime_budget_s": 900
+        },
+        {
+          "name": "run-wlbench-cgra-v1cfx-cpu-profile",
+          "runtime_budget_s": 600
         }
       ],
       "gate": true
@@ -759,11 +789,12 @@
     "run-wl-ldpc-cgra-sym": "frozen (shared WLKB symbol check; passes but not mainline)",
     "run-wl-crc-probe": "frozen (shared CRC diagnostic; FAIL in P0.5)",
     "run-wl-crc-errata": "frozen (shared errata gate; FAIL in P0.5)",
-    "run-new-kernels": "known_red (README: stale gen vs new ISA; not daily)",
+    "run-new-kernels": "active regenerated 2026-12-26 (64-bit ISA headers rebuilt)",
     "run-wlbench-ldpc-iter-nosign": "ablation (CPU hard-decision control; slower, keep signpack)",
-    "run-wlbench-cgra-cpufft-profile": "ablation (FFT8 CPU vs CGRA, same Q12 algorithm)",
+    "run-wlbench-cgra-cpufft-profile": "ablation (NOT a valid CPU control: still runs hardware FFT chain; use run-wlbench-cgra-v1cfx-cpu-profile)",
     "run-wlbench-bitdomain": "active (P1.3 bit-domain E2)",
     "run-wlbench-bitdomain-cpu": "active (P1.3 bit-domain E2 CPU baseline)",
-    "run-wlbench-cgra-samebin-ab": "active (P1.0c strict same-binary A/B)"
+    "run-wlbench-cgra-samebin-ab": "active (P1.0c strict same-binary A/B)",
+    "run-parallel": "legacy (removed from E4 suite 2026-12-26: DMA busy window shorter than perf snapshot latency)"
   }
 }

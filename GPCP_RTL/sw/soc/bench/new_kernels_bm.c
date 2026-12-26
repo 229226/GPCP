@@ -67,7 +67,7 @@ static void clear_spad(void)
         spad_w(i, 0);
 }
 
-static void array_run(const uint32_t *prog, uint32_t cycles)
+static void array_run(const uint64_t *prog, uint32_t cycles)
 {
     if (gpcp_cgra_imem_load(CGRA_BASE, prog, cycles * NPES) != 0) {
         errors++;
@@ -109,7 +109,7 @@ static int branch_level(const uint8_t *b, uint32_t n)
     return (b[0] ? -1 : 1) * mag;
 }
 
-static void case_qam(const uint32_t *prog, uint32_t cycles,
+static void case_qam(const uint64_t *prog, uint32_t cycles,
                      uint32_t n, int32_t amp,
                      uint32_t leaf_b0, uint32_t leaf_b1, uint32_t leaf_b2,
                      uint32_t leaf_q0, uint32_t leaf_q1, uint32_t leaf_q2,

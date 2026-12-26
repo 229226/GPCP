@@ -1,0 +1,1491 @@
+make: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+SUITE_SKIP_GATES=0 bash ../../sim/soc/suite/runner.sh 
+==== system gates ====
+==== run-overhead (system gate) ====
++ make -C /mnt/d/Data/GPCP/GPCP_RTL/sim/soc run-overhead
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc
+make[2]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+make[2]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH ../../sim/soc/build/Vgpcp_soc \
+	--load ../../build/sw/overhead_bm.bin@0x80000000 \
+	--results 0x80010000 --nwords 24 \
+	--dump ../../sim/soc/build/overhead_dump.txt \
+	--max-cycles 10000000
+[tb] loaded ../../build/sw/overhead_bm.bin              57840 bytes @ 0x80000000
+
+[tb] exit after 125966 cycles
+word 0 0x000000400ff1c1a1
+word 1 0x000001c000000005
+word 2 0x0000002600000001
+word 3 0x0000000800000000
+word 4 0x0000000000000026
+word 5 0x0000003c00000020
+word 6 0x0000008000000000
+word 7 0x00000000000000a1
+word 8 0x000001e1000001c0
+word 9 0x0000000000000000
+word 10 0x0000000000000000
+word 11 0x0000600d00000000
+word 12 0x0000000000000000
+word 13 0x0000000000000000
+word 14 0x0000000000000000
+word 15 0x0000000000000000
+word 16 0x0000000000000000
+word 17 0x0000000000000000
+word 18 0x0000000000000000
+word 19 0x0000000000000000
+word 20 0x0000000000000000
+word 21 0x0000000000000000
+word 22 0x0000000000000000
+word 23 0x0000000000000000
+python3 ../../tools/checks/check_overhead.py ../../sim/soc/build/overhead_dump.txt
+[info] cycles=   1  measured=   38  fit=   32.9  overhead=   37
+[info] cycles=   8  measured=   38  fit=   39.9  overhead=   30
+[info] cycles=  32  measured=   60  fit=   64.0  overhead=   28
+[info] cycles= 128  measured=  161  fit=  160.2  overhead=   33
+[info] cycles= 448  measured=  481  fit=  480.9  overhead=   33
+[info] T(c) = 31.9 + 1.0022*c  (R^2=0.99968); run-ifft 990 cycles/run minus 32+1.00*448 for the stage image -> ~509 cycles/run of DMA + page orchestration
+[ OK ] T0: fixed overhead 32 cycles/run, 1.002 cycles per IMEM cycle, 64 repetitions x 5 points
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+PASS run-overhead (6271ms) rc=0
+==== run-ring (system gate) ====
++ make -C /mnt/d/Data/GPCP/GPCP_RTL/sim/soc run-ring
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc ../../build/sw/ring_bm.bin
+make[2]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+make[2]: '../../build/sw/ring_bm.bin' is up to date.
+make[2]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH ../../sim/soc/build/Vgpcp_soc --load ../../build/sw/ring_bm.bin@0x80000000 --results 0x80010000 --nwords 40 \
+	--dump ../../sim/soc/build/ring_dump.txt
+[tb] loaded ../../build/sw/ring_bm.bin                   3896 bytes @ 0x80000000
+
+[tb] exit after 38609 cycles
+word 0 0xfffffff300003722
+word 1 0xfffffff3000036c2
+word 2 0xfffffff300003661
+word 3 0xfffffff300003601
+word 4 0xfffffff3000035a1
+word 5 0xfffffff300003541
+word 6 0xfffffff3000034e1
+word 7 0xfffffff300003481
+word 8 0xfffffff300003420
+word 9 0xfffffff3000033c0
+word 10 0xfffffff300003360
+word 11 0xfffffff300003300
+word 12 0xfffffff3000032a0
+word 13 0xfffffff300003240
+word 14 0xfffffff3000031df
+word 15 0xfffffff30000317f
+word 16 0xfffffff3000036f6
+word 17 0xfffffff300003696
+word 18 0xfffffff300003636
+word 19 0xfffffff3000035d5
+word 20 0xfffffff300003575
+word 21 0xfffffff300003515
+word 22 0xfffffff3000034b5
+word 23 0xfffffff300003455
+word 24 0xfffffff3000033f5
+word 25 0xfffffff300003394
+word 26 0xfffffff300003334
+word 27 0xfffffff3000032d4
+word 28 0xfffffff300003274
+word 29 0xfffffff300003214
+word 30 0xfffffff3000031b4
+word 31 0xfffffff300003153
+word 32 0x00000005cafebabe
+word 33 0x0000000000000000
+word 34 0x0000600d00000004
+word 35 0xc0de0040c0de0040
+word 36 0xc0de0020c0de0020
+word 37 0x0000015f00000003
+word 38 0x000002b8000000b9
+word 39 0x0000000000000000
+python3 ../../tools/checks/check_ring.py ../../sim/soc/build/ring_dump.txt
+[info] cycles=38609 exit_code=0x0000600d irqs=5 head=4
+[info] copy timing: 2*64 word in = 351 cycles, 2*32 word out = 185 cycles, 1024 word linear = 696 cycles (0.68 cycles/word)
+[ OK ] descriptor ring + burst copy: 4 descriptors consumed, 5 interrupts, H values match the golden model
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+PASS run-ring (2420ms) rc=0
+==== run-dma (system gate) ====
++ make -C /mnt/d/Data/GPCP/GPCP_RTL/sim/soc run-dma
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc ../../build/sw/dma_bm.bin
+make[2]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+make[2]: '../../build/sw/dma_bm.bin' is up to date.
+make[2]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH ../../sim/soc/build/Vgpcp_soc --load ../../build/sw/dma_bm.bin@0x80000000 --results 0x80010000 --nwords 50 \
+	--dump ../../sim/soc/build/dma_dump.txt
+[tb] loaded ../../build/sw/dma_bm.bin                    3384 bytes @ 0x80000000
+
+[tb] exit after 10256 cycles
+word 0 0xfffffff300003722
+word 1 0xfffffff3000036c2
+word 2 0xfffffff300003661
+word 3 0xfffffff300003601
+word 4 0xfffffff3000035a1
+word 5 0xfffffff300003541
+word 6 0xfffffff3000034e1
+word 7 0xfffffff300003481
+word 8 0xfffffff300003420
+word 9 0xfffffff3000033c0
+word 10 0xfffffff300003360
+word 11 0xfffffff300003300
+word 12 0xfffffff3000032a0
+word 13 0xfffffff300003240
+word 14 0xfffffff3000031df
+word 15 0xfffffff30000317f
+word 16 0xfffffff3000036f6
+word 17 0xfffffff300003696
+word 18 0xfffffff300003636
+word 19 0xfffffff3000035d5
+word 20 0xfffffff300003575
+word 21 0xfffffff300003515
+word 22 0xfffffff3000034b5
+word 23 0xfffffff300003455
+word 24 0xfffffff3000033f5
+word 25 0xfffffff300003394
+word 26 0xfffffff300003334
+word 27 0xfffffff3000032d4
+word 28 0xfffffff300003274
+word 29 0xfffffff300003214
+word 30 0xfffffff3000031b4
+word 31 0xfffffff300003153
+word 32 0xfffffff3000036ca
+word 33 0xfffffff30000366a
+word 34 0xfffffff30000360a
+word 35 0xfffffff3000035aa
+word 36 0xfffffff300003549
+word 37 0xfffffff3000034e9
+word 38 0xfffffff300003489
+word 39 0xfffffff300003429
+word 40 0xfffffff3000033c9
+word 41 0xfffffff300003369
+word 42 0xfffffff300003308
+word 43 0xfffffff3000032a8
+word 44 0xfffffff300003248
+word 45 0xfffffff3000031e8
+word 46 0xfffffff300003188
+word 47 0xfffffff300003128
+word 48 0x00000000cafebabe
+word 49 0x0000600d00000003
+python3 ../../tools/checks/check_dma.py ../../sim/soc/build/dma_dump.txt
+[info] cycles=10256 exit_code=0x0000600d
+[ OK ] DMA + double buffering: 3 slots of 32 H values match the golden model
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+PASS run-dma (1270ms) rc=0
+==== run-irq (system gate) ====
++ make -C /mnt/d/Data/GPCP/GPCP_RTL/sim/soc run-irq
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc ../../build/sw/irq_bm.bin
+make[2]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+make[2]: '../../build/sw/irq_bm.bin' is up to date.
+make[2]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH ../../sim/soc/build/Vgpcp_soc --load ../../build/sw/irq_bm.bin@0x80000000 --results 0x80010000 --nwords 35 \
+	--dump ../../sim/soc/build/irq_dump.txt
+[tb] loaded ../../build/sw/irq_bm.bin                    3640 bytes @ 0x80000000
+
+[tb] exit after 12005 cycles
+word 0 0xfffffff300003722
+word 1 0xfffffff3000036c2
+word 2 0xfffffff300003661
+word 3 0xfffffff300003601
+word 4 0xfffffff3000035a1
+word 5 0xfffffff300003541
+word 6 0xfffffff3000034e1
+word 7 0xfffffff300003481
+word 8 0xfffffff300003420
+word 9 0xfffffff3000033c0
+word 10 0xfffffff300003360
+word 11 0xfffffff300003300
+word 12 0xfffffff3000032a0
+word 13 0xfffffff300003240
+word 14 0xfffffff3000031df
+word 15 0xfffffff30000317f
+word 16 0xfffffff3000036f6
+word 17 0xfffffff300003696
+word 18 0xfffffff300003636
+word 19 0xfffffff3000035d5
+word 20 0xfffffff300003575
+word 21 0xfffffff300003515
+word 22 0xfffffff3000034b5
+word 23 0xfffffff300003455
+word 24 0xfffffff3000033f5
+word 25 0xfffffff300003394
+word 26 0xfffffff300003334
+word 27 0xfffffff3000032d4
+word 28 0xfffffff300003274
+word 29 0xfffffff300003214
+word 30 0xfffffff3000031b4
+word 31 0xfffffff300003153
+word 32 0x00000004cafebabe
+word 33 0x0000000000000000
+word 34 0x0000600d00000002
+python3 ../../tools/checks/check_irq.py ../../sim/soc/build/irq_dump.txt
+[info] cycles=12005 exit_code=0x0000600d irqs=4
+[ OK ] interrupt-driven DMA + double buffering: 2 slots, 4 completion interrupt(s), H values match the golden model
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+PASS run-irq (1323ms) rc=0
+==== run-cgracc-dot (system gate) ====
++ make -C /mnt/d/Data/GPCP/GPCP_RTL/sim/soc run-cgracc-dot
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc ../../build/sw/cgracc_dot_bm.bin
+make[2]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+make[2]: '../../build/sw/cgracc_dot_bm.bin' is up to date.
+make[2]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH ../../sim/soc/build/Vgpcp_soc \
+	--load ../../build/sw/cgracc_dot_bm.bin@0x80000000 \
+	--results 0x80010000 --nwords 8 \
+	--dump ../../sim/soc/build/cgracc_dot_dump.txt \
+	--max-cycles 2000000
+[tb] loaded ../../build/sw/cgracc_dot_bm.bin              792 bytes @ 0x80000000
+
+[tb] exit after 1158 cycles
+word 0 0x000000030ff1c1a1
+word 1 0x0000004b00020002
+word 2 0x0000600d00000002
+word 3 0x0000000000000000
+word 4 0x0000000000000000
+word 5 0x0000000000000000
+word 6 0x0000000000000000
+word 7 0x0000000000000000
+python3 ../../tools/checks/check_cgracc_dot.py ../../sim/soc/build/cgracc_dot_dump.txt
+[OK] exit code 0x600D: 0x600d
+[OK] marker: 0xff1c1a1
+[OK] IMEM cycles: 3
+[OK] STATUS.done: 0x20002
+[OK] spad[0,1] == 75: 75
+[OK] CYCLE_CNT == cycles-1: 2
+[OK] epilogue 0x600D: 0x600d
+[OK] no timeout: 0
+cgracc hardware loopback: PASS
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+PASS run-cgracc-dot (923ms) rc=0
+==== dot8 ====
+-- cgracc hybrid build
++ python3 -m cgracc compile-c --src /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/dot8.c --arch gpcp_4x4 --target-path /mnt/d/Data/GPCP/GPCP_RTL/compiler/targets --max-prog-words 16384 --auto --route -I /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite --emit-host /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot8 --emit-build /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot8
+compile-c --auto: /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/dot8.c
+  扫描   内核 1 个，主机函数 0 个
+  内核 dot8()                 32 节点    32 拍  微码   512 字  Q0…Q0  输入 16 字 @0，输出 1 字 @16，标量 0
+  构建   -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot8/partition.mk
+  主机桩 -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot8/host_stubs.c（1 个内核，同名同签名）
+  微码   -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot8/kernels.h
+-- verify generated hybrid artifacts
+-- compile kernel + objcopy weaken + link
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -Wno-unknown-pragmas -fno-inline -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot8 -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/dot8.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot8/dot8.o
++ riscv64-linux-gnu-objcopy --globalize-symbol=dot8 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot8/dot8.host.o
++ riscv64-linux-gnu-objcopy --weaken-symbol=dot8 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot8/dot8.host.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -Wno-unused-function -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot8 -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot8/host_stubs.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot8/host_stubs.o
+/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot8/host_stubs.c:35:23: warning: ‘cgracc_imem_base_row’ defined but not used [-Wunused-const-variable=]
+   35 | static const uint16_t cgracc_imem_base_row[1] = {0};
+      |                       ^~~~~~~~~~~~~~~~~~~~
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot8 -c /mnt/d/Data/GPCP/GPCP_RTL/compiler/targets/gpcp_4x4/runtime/cgracc_target.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot8/cgracc_target.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot8 -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/dot8_bm.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot8/dot8_bm.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -no-pie -nostdlib -nostartfiles -Wl,-T,/mnt/d/Data/GPCP/GPCP_RTL/sw/soc/link.ld -Wl,--build-id=none /mnt/d/Data/GPCP/GPCP_RTL/sw/soc/start.S /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot8/dot8_bm.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot8/dot8.host.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot8/host_stubs.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot8/cgracc_target.o -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot8/dot8.elf
++ riscv64-linux-gnu-objcopy -O binary /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot8/dot8.elf /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot8/dot8.bin
+-- run on Verilator SoC
++ /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/Vgpcp_soc --load /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot8/dot8.bin@0x80000000 --results 0x80010000 --nwords 40 --dump /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot8/dot8_dump.txt --max-cycles 2000000
+[tb] loaded /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot8/dot8.bin     7816 bytes @ 0x80000000
+
+[tb] exit after 2054 cycles
+word 0 0x0000000153554954
+word 1 0x000000f000000000
+word 2 0x00000001000000f0
+word 3 0x000000000000600d
+word 4 0x0000000000000000
+word 5 0x0000000000000000
+word 6 0x0000000000000000
+word 7 0x0000000000000000
+word 8 0x0000000000000000
+word 9 0x0000000000000000
+word 10 0x0000000000000000
+word 11 0x0000000000000000
+word 12 0x0000000000000000
+word 13 0x0000000000000000
+word 14 0x0000000000000000
+word 15 0x0000000000000000
+word 16 0x0000000000000000
+word 17 0x0000000000000000
+word 18 0x0000000000000000
+word 19 0x0000000000000000
+word 20 0x0000000000000000
+word 21 0x0000000000000000
+word 22 0x0000000000000000
+word 23 0x0000000000000000
+word 24 0x0000000000000000
+word 25 0x0000000000000000
+word 26 0x0000000000000000
+word 27 0x0000000000000000
+word 28 0x0000000000000000
+word 29 0x0000000000000000
+word 30 0x0000000000000000
+word 31 0x0000000000000000
+word 32 0x0000000000000000
+word 33 0x0000000000000000
+word 34 0x0000000000000000
+word 35 0x0000000000000000
+word 36 0x0000000000000000
+word 37 0x0000000000000000
+word 38 0x0000000000000000
+word 39 0x0000000000000000
+-- numeric check
++ python3 /mnt/d/Data/GPCP/GPCP_RTL/tools/checks/check_suite.py dot8 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot8/dot8_dump.txt
+[OK] exit code 0x600D: 0x600d
+[OK] no timeout: 0
+[OK] marker: 0x53554954
+[OK] result count: 1
+[OK] cgracc_stub_err == 0: 0
+[OK] array_runs: 1 (expect 1)
+[OK] actual[0] == 240: 240
+[OK] bench expected == python expected: [240]
+[OK] epilogue 0x600D: 0x600d
+[dot8] PASS
+PASS dot8 (3755ms) rc=0
+==== vadd8 ====
+-- cgracc hybrid build
++ python3 -m cgracc compile-c --src /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/vadd8.c --arch gpcp_4x4 --target-path /mnt/d/Data/GPCP/GPCP_RTL/compiler/targets --max-prog-words 16384 --auto --route -I /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite --emit-host /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/vadd8 --emit-build /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/vadd8
+compile-c --auto: /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/vadd8.c
+  扫描   内核 1 个，主机函数 0 个
+  内核 vadd8()                32 节点     4 拍  微码    64 字  Q0…Q0  输入 16 字 @0，输出 8 字 @16，标量 0
+  构建   -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/vadd8/partition.mk
+  主机桩 -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/vadd8/host_stubs.c（1 个内核，同名同签名）
+  微码   -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/vadd8/kernels.h
+-- verify generated hybrid artifacts
+-- compile kernel + objcopy weaken + link
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -Wno-unknown-pragmas -fno-inline -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/vadd8 -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/vadd8.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/vadd8/vadd8.o
++ riscv64-linux-gnu-objcopy --globalize-symbol=vadd8 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/vadd8/vadd8.host.o
++ riscv64-linux-gnu-objcopy --weaken-symbol=vadd8 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/vadd8/vadd8.host.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -Wno-unused-function -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/vadd8 -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/vadd8/host_stubs.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/vadd8/host_stubs.o
+/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/vadd8/host_stubs.c:35:23: warning: ‘cgracc_imem_base_row’ defined but not used [-Wunused-const-variable=]
+   35 | static const uint16_t cgracc_imem_base_row[1] = {0};
+      |                       ^~~~~~~~~~~~~~~~~~~~
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/vadd8 -c /mnt/d/Data/GPCP/GPCP_RTL/compiler/targets/gpcp_4x4/runtime/cgracc_target.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/vadd8/cgracc_target.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/vadd8 -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/vadd8_bm.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/vadd8/vadd8_bm.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -no-pie -nostdlib -nostartfiles -Wl,-T,/mnt/d/Data/GPCP/GPCP_RTL/sw/soc/link.ld -Wl,--build-id=none /mnt/d/Data/GPCP/GPCP_RTL/sw/soc/start.S /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/vadd8/vadd8_bm.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/vadd8/vadd8.host.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/vadd8/host_stubs.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/vadd8/cgracc_target.o -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/vadd8/vadd8.elf
++ riscv64-linux-gnu-objcopy -O binary /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/vadd8/vadd8.elf /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/vadd8/vadd8.bin
+-- run on Verilator SoC
++ /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/Vgpcp_soc --load /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/vadd8/vadd8.bin@0x80000000 --results 0x80010000 --nwords 40 --dump /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/vadd8/vadd8_dump.txt --max-cycles 2000000
+[tb] loaded /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/vadd8/vadd8.bin     4368 bytes @ 0x80000000
+
+[tb] exit after 1920 cycles
+word 0 0x0000000853554954
+word 1 0x0000000b00000000
+word 2 0x0000002100000016
+word 3 0x000000370000002c
+word 4 0x0000004d00000042
+word 5 0x0000000b00000058
+word 6 0x0000002100000016
+word 7 0x000000370000002c
+word 8 0x0000004d00000042
+word 9 0x0000000100000058
+word 10 0x000000000000600d
+word 11 0x0000000000000000
+word 12 0x0000000000000000
+word 13 0x0000000000000000
+word 14 0x0000000000000000
+word 15 0x0000000000000000
+word 16 0x0000000000000000
+word 17 0x0000000000000000
+word 18 0x0000000000000000
+word 19 0x0000000000000000
+word 20 0x0000000000000000
+word 21 0x0000000000000000
+word 22 0x0000000000000000
+word 23 0x0000000000000000
+word 24 0x0000000000000000
+word 25 0x0000000000000000
+word 26 0x0000000000000000
+word 27 0x0000000000000000
+word 28 0x0000000000000000
+word 29 0x0000000000000000
+word 30 0x0000000000000000
+word 31 0x0000000000000000
+word 32 0x0000000000000000
+word 33 0x0000000000000000
+word 34 0x0000000000000000
+word 35 0x0000000000000000
+word 36 0x0000000000000000
+word 37 0x0000000000000000
+word 38 0x0000000000000000
+word 39 0x0000000000000000
+-- numeric check
++ python3 /mnt/d/Data/GPCP/GPCP_RTL/tools/checks/check_suite.py vadd8 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/vadd8/vadd8_dump.txt
+[OK] exit code 0x600D: 0x600d
+[OK] no timeout: 0
+[OK] marker: 0x53554954
+[OK] result count: 8
+[OK] cgracc_stub_err == 0: 0
+[OK] array_runs: 1 (expect 1)
+[OK] actual[0] == 11: 11
+[OK] actual[1] == 22: 22
+[OK] actual[2] == 33: 33
+[OK] actual[3] == 44: 44
+[OK] actual[4] == 55: 55
+[OK] actual[5] == 66: 66
+[OK] actual[6] == 77: 77
+[OK] actual[7] == 88: 88
+[OK] bench expected == python expected: [11, 22, 33, 44, 55, 66, 77, 88]
+[OK] epilogue 0x600D: 0x600d
+[vadd8] PASS
+PASS vadd8 (3324ms) rc=0
+==== scale8 ====
+-- cgracc hybrid build
++ python3 -m cgracc compile-c --src /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/scale8.c --arch gpcp_4x4 --target-path /mnt/d/Data/GPCP/GPCP_RTL/compiler/targets --max-prog-words 16384 --auto --route -I /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite --emit-host /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/scale8 --emit-build /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/scale8
+compile-c --auto: /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/scale8.c
+  扫描   内核 1 个，主机函数 0 个
+  内核 scale8()               25 节点     4 拍  微码    64 字  Q0…Q0  输入 8 字 @0，输出 8 字 @8，标量 0
+  构建   -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/scale8/partition.mk
+  主机桩 -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/scale8/host_stubs.c（1 个内核，同名同签名）
+  微码   -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/scale8/kernels.h
+-- verify generated hybrid artifacts
+-- compile kernel + objcopy weaken + link
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -Wno-unknown-pragmas -fno-inline -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/scale8 -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/scale8.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/scale8/scale8.o
++ riscv64-linux-gnu-objcopy --globalize-symbol=scale8 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/scale8/scale8.host.o
++ riscv64-linux-gnu-objcopy --weaken-symbol=scale8 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/scale8/scale8.host.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -Wno-unused-function -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/scale8 -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/scale8/host_stubs.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/scale8/host_stubs.o
+/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/scale8/host_stubs.c:35:23: warning: ‘cgracc_imem_base_row’ defined but not used [-Wunused-const-variable=]
+   35 | static const uint16_t cgracc_imem_base_row[1] = {0};
+      |                       ^~~~~~~~~~~~~~~~~~~~
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/scale8 -c /mnt/d/Data/GPCP/GPCP_RTL/compiler/targets/gpcp_4x4/runtime/cgracc_target.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/scale8/cgracc_target.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/scale8 -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/scale8_bm.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/scale8/scale8_bm.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -no-pie -nostdlib -nostartfiles -Wl,-T,/mnt/d/Data/GPCP/GPCP_RTL/sw/soc/link.ld -Wl,--build-id=none /mnt/d/Data/GPCP/GPCP_RTL/sw/soc/start.S /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/scale8/scale8_bm.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/scale8/scale8.host.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/scale8/host_stubs.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/scale8/cgracc_target.o -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/scale8/scale8.elf
++ riscv64-linux-gnu-objcopy -O binary /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/scale8/scale8.elf /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/scale8/scale8.bin
+-- run on Verilator SoC
++ /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/Vgpcp_soc --load /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/scale8/scale8.bin@0x80000000 --results 0x80010000 --nwords 40 --dump /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/scale8/scale8_dump.txt --max-cycles 2000000
+[tb] loaded /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/scale8/scale8.bin     4456 bytes @ 0x80000000
+
+[tb] exit after 1880 cycles
+word 0 0x0000000853554954
+word 1 0x0000000300000000
+word 2 0x0000000900000006
+word 3 0x0000000f0000000c
+word 4 0x0000001500000012
+word 5 0x0000000300000018
+word 6 0x0000000900000006
+word 7 0x0000000f0000000c
+word 8 0x0000001500000012
+word 9 0x0000000100000018
+word 10 0x000000000000600d
+word 11 0x0000000000000000
+word 12 0x0000000000000000
+word 13 0x0000000000000000
+word 14 0x0000000000000000
+word 15 0x0000000000000000
+word 16 0x0000000000000000
+word 17 0x0000000000000000
+word 18 0x0000000000000000
+word 19 0x0000000000000000
+word 20 0x0000000000000000
+word 21 0x0000000000000000
+word 22 0x0000000000000000
+word 23 0x0000000000000000
+word 24 0x0000000000000000
+word 25 0x0000000000000000
+word 26 0x0000000000000000
+word 27 0x0000000000000000
+word 28 0x0000000000000000
+word 29 0x0000000000000000
+word 30 0x0000000000000000
+word 31 0x0000000000000000
+word 32 0x0000000000000000
+word 33 0x0000000000000000
+word 34 0x0000000000000000
+word 35 0x0000000000000000
+word 36 0x0000000000000000
+word 37 0x0000000000000000
+word 38 0x0000000000000000
+word 39 0x0000000000000000
+-- numeric check
++ python3 /mnt/d/Data/GPCP/GPCP_RTL/tools/checks/check_suite.py scale8 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/scale8/scale8_dump.txt
+[OK] exit code 0x600D: 0x600d
+[OK] no timeout: 0
+[OK] marker: 0x53554954
+[OK] result count: 8
+[OK] cgracc_stub_err == 0: 0
+[OK] array_runs: 1 (expect 1)
+[OK] actual[0] == 3: 3
+[OK] actual[1] == 6: 6
+[OK] actual[2] == 9: 9
+[OK] actual[3] == 12: 12
+[OK] actual[4] == 15: 15
+[OK] actual[5] == 18: 18
+[OK] actual[6] == 21: 21
+[OK] actual[7] == 24: 24
+[OK] bench expected == python expected: [3, 6, 9, 12, 15, 18, 21, 24]
+[OK] epilogue 0x600D: 0x600d
+[scale8] PASS
+PASS scale8 (3238ms) rc=0
+==== relu8 ====
+-- cgracc hybrid build
++ python3 -m cgracc compile-c --src /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/relu8.c --arch gpcp_4x4 --target-path /mnt/d/Data/GPCP/GPCP_RTL/compiler/targets --max-prog-words 16384 --auto --route -I /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite --emit-host /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/relu8 --emit-build /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/relu8
+compile-c --auto: /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/relu8.c
+  扫描   内核 1 个，主机函数 0 个
+  内核 relu8()                25 节点     4 拍  微码    64 字  Q0…Q30  输入 8 字 @0，输出 8 字 @8，标量 0
+  构建   -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/relu8/partition.mk
+  主机桩 -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/relu8/host_stubs.c（1 个内核，同名同签名）
+  微码   -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/relu8/kernels.h
+-- verify generated hybrid artifacts
+-- compile kernel + objcopy weaken + link
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -Wno-unknown-pragmas -fno-inline -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/relu8 -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/relu8.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/relu8/relu8.o
++ riscv64-linux-gnu-objcopy --globalize-symbol=relu8 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/relu8/relu8.host.o
++ riscv64-linux-gnu-objcopy --weaken-symbol=relu8 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/relu8/relu8.host.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -Wno-unused-function -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/relu8 -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/relu8/host_stubs.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/relu8/host_stubs.o
+/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/relu8/host_stubs.c:35:23: warning: ‘cgracc_imem_base_row’ defined but not used [-Wunused-const-variable=]
+   35 | static const uint16_t cgracc_imem_base_row[1] = {0};
+      |                       ^~~~~~~~~~~~~~~~~~~~
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/relu8 -c /mnt/d/Data/GPCP/GPCP_RTL/compiler/targets/gpcp_4x4/runtime/cgracc_target.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/relu8/cgracc_target.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/relu8 -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/relu8_bm.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/relu8/relu8_bm.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -no-pie -nostdlib -nostartfiles -Wl,-T,/mnt/d/Data/GPCP/GPCP_RTL/sw/soc/link.ld -Wl,--build-id=none /mnt/d/Data/GPCP/GPCP_RTL/sw/soc/start.S /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/relu8/relu8_bm.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/relu8/relu8.host.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/relu8/host_stubs.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/relu8/cgracc_target.o -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/relu8/relu8.elf
++ riscv64-linux-gnu-objcopy -O binary /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/relu8/relu8.elf /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/relu8/relu8.bin
+-- run on Verilator SoC
++ /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/Vgpcp_soc --load /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/relu8/relu8.bin@0x80000000 --results 0x80010000 --nwords 40 --dump /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/relu8/relu8_dump.txt --max-cycles 2000000
+[tb] loaded /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/relu8/relu8.bin     4464 bytes @ 0x80000000
+
+[tb] exit after 1861 cycles
+word 0 0x0000000853554954
+word 1 0x0000000000000000
+word 2 0x0000000000000003
+word 3 0x0000000000000007
+word 4 0x0000000900000000
+word 5 0x0000000000000000
+word 6 0x0000000000000003
+word 7 0x0000000000000007
+word 8 0x0000000900000000
+word 9 0x0000000100000000
+word 10 0x000000000000600d
+word 11 0x0000000000000000
+word 12 0x0000000000000000
+word 13 0x0000000000000000
+word 14 0x0000000000000000
+word 15 0x0000000000000000
+word 16 0x0000000000000000
+word 17 0x0000000000000000
+word 18 0x0000000000000000
+word 19 0x0000000000000000
+word 20 0x0000000000000000
+word 21 0x0000000000000000
+word 22 0x0000000000000000
+word 23 0x0000000000000000
+word 24 0x0000000000000000
+word 25 0x0000000000000000
+word 26 0x0000000000000000
+word 27 0x0000000000000000
+word 28 0x0000000000000000
+word 29 0x0000000000000000
+word 30 0x0000000000000000
+word 31 0x0000000000000000
+word 32 0x0000000000000000
+word 33 0x0000000000000000
+word 34 0x0000000000000000
+word 35 0x0000000000000000
+word 36 0x0000000000000000
+word 37 0x0000000000000000
+word 38 0x0000000000000000
+word 39 0x0000000000000000
+-- numeric check
++ python3 /mnt/d/Data/GPCP/GPCP_RTL/tools/checks/check_suite.py relu8 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/relu8/relu8_dump.txt
+[OK] exit code 0x600D: 0x600d
+[OK] no timeout: 0
+[OK] marker: 0x53554954
+[OK] result count: 8
+[OK] cgracc_stub_err == 0: 0
+[OK] array_runs: 1 (expect 1)
+[OK] actual[0] == 0: 0
+[OK] actual[1] == 3: 3
+[OK] actual[2] == 0: 0
+[OK] actual[3] == 7: 7
+[OK] actual[4] == 0: 0
+[OK] actual[5] == 0: 0
+[OK] actual[6] == 9: 9
+[OK] actual[7] == 0: 0
+[OK] bench expected == python expected: [0, 3, 0, 7, 0, 0, 9, 0]
+[OK] epilogue 0x600D: 0x600d
+[relu8] PASS
+PASS relu8 (2810ms) rc=0
+==== sum16 ====
+-- cgracc hybrid build
++ python3 -m cgracc compile-c --src /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/sum16.c --arch gpcp_4x4 --target-path /mnt/d/Data/GPCP/GPCP_RTL/compiler/targets --max-prog-words 16384 --auto --route -I /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite --emit-host /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/sum16 --emit-build /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/sum16
+compile-c --auto: /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/sum16.c
+  扫描   内核 1 个，主机函数 0 个
+  内核 sum16()                32 节点    35 拍  微码   560 字  Q0…Q0  输入 16 字 @0，输出 1 字 @16，标量 0
+  构建   -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/sum16/partition.mk
+  主机桩 -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/sum16/host_stubs.c（1 个内核，同名同签名）
+  微码   -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/sum16/kernels.h
+-- verify generated hybrid artifacts
+-- compile kernel + objcopy weaken + link
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -Wno-unknown-pragmas -fno-inline -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/sum16 -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/sum16.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/sum16/sum16.o
++ riscv64-linux-gnu-objcopy --globalize-symbol=sum16 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/sum16/sum16.host.o
++ riscv64-linux-gnu-objcopy --weaken-symbol=sum16 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/sum16/sum16.host.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -Wno-unused-function -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/sum16 -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/sum16/host_stubs.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/sum16/host_stubs.o
+/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/sum16/host_stubs.c:35:23: warning: ‘cgracc_imem_base_row’ defined but not used [-Wunused-const-variable=]
+   35 | static const uint16_t cgracc_imem_base_row[1] = {0};
+      |                       ^~~~~~~~~~~~~~~~~~~~
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/sum16 -c /mnt/d/Data/GPCP/GPCP_RTL/compiler/targets/gpcp_4x4/runtime/cgracc_target.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/sum16/cgracc_target.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/sum16 -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/sum16_bm.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/sum16/sum16_bm.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -no-pie -nostdlib -nostartfiles -Wl,-T,/mnt/d/Data/GPCP/GPCP_RTL/sw/soc/link.ld -Wl,--build-id=none /mnt/d/Data/GPCP/GPCP_RTL/sw/soc/start.S /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/sum16/sum16_bm.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/sum16/sum16.host.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/sum16/host_stubs.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/sum16/cgracc_target.o -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/sum16/sum16.elf
++ riscv64-linux-gnu-objcopy -O binary /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/sum16/sum16.elf /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/sum16/sum16.bin
+-- run on Verilator SoC
++ /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/Vgpcp_soc --load /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/sum16/sum16.bin@0x80000000 --results 0x80010000 --nwords 40 --dump /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/sum16/sum16_dump.txt --max-cycles 2000000
+[tb] loaded /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/sum16/sum16.bin     8160 bytes @ 0x80000000
+
+[tb] exit after 2057 cycles
+word 0 0x0000000153554954
+word 1 0x0000008800000000
+word 2 0x0000000100000088
+word 3 0x000000000000600d
+word 4 0x0000000000000000
+word 5 0x0000000000000000
+word 6 0x0000000000000000
+word 7 0x0000000000000000
+word 8 0x0000000000000000
+word 9 0x0000000000000000
+word 10 0x0000000000000000
+word 11 0x0000000000000000
+word 12 0x0000000000000000
+word 13 0x0000000000000000
+word 14 0x0000000000000000
+word 15 0x0000000000000000
+word 16 0x0000000000000000
+word 17 0x0000000000000000
+word 18 0x0000000000000000
+word 19 0x0000000000000000
+word 20 0x0000000000000000
+word 21 0x0000000000000000
+word 22 0x0000000000000000
+word 23 0x0000000000000000
+word 24 0x0000000000000000
+word 25 0x0000000000000000
+word 26 0x0000000000000000
+word 27 0x0000000000000000
+word 28 0x0000000000000000
+word 29 0x0000000000000000
+word 30 0x0000000000000000
+word 31 0x0000000000000000
+word 32 0x0000000000000000
+word 33 0x0000000000000000
+word 34 0x0000000000000000
+word 35 0x0000000000000000
+word 36 0x0000000000000000
+word 37 0x0000000000000000
+word 38 0x0000000000000000
+word 39 0x0000000000000000
+-- numeric check
++ python3 /mnt/d/Data/GPCP/GPCP_RTL/tools/checks/check_suite.py sum16 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/sum16/sum16_dump.txt
+[OK] exit code 0x600D: 0x600d
+[OK] no timeout: 0
+[OK] marker: 0x53554954
+[OK] result count: 1
+[OK] cgracc_stub_err == 0: 0
+[OK] array_runs: 1 (expect 1)
+[OK] actual[0] == 136: 136
+[OK] bench expected == python expected: [136]
+[OK] epilogue 0x600D: 0x600d
+[sum16] PASS
+PASS sum16 (3099ms) rc=0
+==== bitop ====
+-- cgracc hybrid build
++ python3 -m cgracc compile-c --src /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/bitop.c --arch gpcp_4x4 --target-path /mnt/d/Data/GPCP/GPCP_RTL/compiler/targets --max-prog-words 16384 --auto --route -I /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite --emit-host /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/bitop --emit-build /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/bitop
+compile-c --auto: /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/bitop.c
+  扫描   内核 1 个，主机函数 0 个
+  内核 bitop()                64 节点    13 拍  微码   208 字  Q0…Q0  输入 16 字 @0，输出 8 字 @16，标量 0
+  构建   -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/bitop/partition.mk
+  主机桩 -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/bitop/host_stubs.c（1 个内核，同名同签名）
+  微码   -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/bitop/kernels.h
+-- verify generated hybrid artifacts
+-- compile kernel + objcopy weaken + link
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -Wno-unknown-pragmas -fno-inline -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/bitop -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/bitop.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/bitop/bitop.o
++ riscv64-linux-gnu-objcopy --globalize-symbol=bitop /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/bitop/bitop.host.o
++ riscv64-linux-gnu-objcopy --weaken-symbol=bitop /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/bitop/bitop.host.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -Wno-unused-function -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/bitop -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/bitop/host_stubs.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/bitop/host_stubs.o
+/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/bitop/host_stubs.c:35:23: warning: ‘cgracc_imem_base_row’ defined but not used [-Wunused-const-variable=]
+   35 | static const uint16_t cgracc_imem_base_row[1] = {0};
+      |                       ^~~~~~~~~~~~~~~~~~~~
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/bitop -c /mnt/d/Data/GPCP/GPCP_RTL/compiler/targets/gpcp_4x4/runtime/cgracc_target.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/bitop/cgracc_target.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/bitop -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/bitop_bm.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/bitop/bitop_bm.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -no-pie -nostdlib -nostartfiles -Wl,-T,/mnt/d/Data/GPCP/GPCP_RTL/sw/soc/link.ld -Wl,--build-id=none /mnt/d/Data/GPCP/GPCP_RTL/sw/soc/start.S /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/bitop/bitop_bm.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/bitop/bitop.host.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/bitop/host_stubs.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/bitop/cgracc_target.o -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/bitop/bitop.elf
++ riscv64-linux-gnu-objcopy -O binary /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/bitop/bitop.elf /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/bitop/bitop.bin
+-- run on Verilator SoC
++ /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/Vgpcp_soc --load /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/bitop/bitop.bin@0x80000000 --results 0x80010000 --nwords 40 --dump /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/bitop/bitop_dump.txt --max-cycles 2000000
+[tb] loaded /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/bitop/bitop.bin     5536 bytes @ 0x80000000
+
+[tb] exit after 2083 cycles
+word 0 0x0000000853554954
+word 1 0x0000002800000000
+word 2 0x0000007b00000051
+word 3 0x000000ca000000a2
+word 4 0x0000011d000000f7
+word 5 0x0000002800000144
+word 6 0x0000007b00000051
+word 7 0x000000ca000000a2
+word 8 0x0000011d000000f7
+word 9 0x0000000100000144
+word 10 0x000000000000600d
+word 11 0x0000000000000000
+word 12 0x0000000000000000
+word 13 0x0000000000000000
+word 14 0x0000000000000000
+word 15 0x0000000000000000
+word 16 0x0000000000000000
+word 17 0x0000000000000000
+word 18 0x0000000000000000
+word 19 0x0000000000000000
+word 20 0x0000000000000000
+word 21 0x0000000000000000
+word 22 0x0000000000000000
+word 23 0x0000000000000000
+word 24 0x0000000000000000
+word 25 0x0000000000000000
+word 26 0x0000000000000000
+word 27 0x0000000000000000
+word 28 0x0000000000000000
+word 29 0x0000000000000000
+word 30 0x0000000000000000
+word 31 0x0000000000000000
+word 32 0x0000000000000000
+word 33 0x0000000000000000
+word 34 0x0000000000000000
+word 35 0x0000000000000000
+word 36 0x0000000000000000
+word 37 0x0000000000000000
+word 38 0x0000000000000000
+word 39 0x0000000000000000
+-- numeric check
++ python3 /mnt/d/Data/GPCP/GPCP_RTL/tools/checks/check_suite.py bitop /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/bitop/bitop_dump.txt
+[OK] exit code 0x600D: 0x600d
+[OK] no timeout: 0
+[OK] marker: 0x53554954
+[OK] result count: 8
+[OK] cgracc_stub_err == 0: 0
+[OK] array_runs: 1 (expect 1)
+[OK] actual[0] == 40: 40
+[OK] actual[1] == 81: 81
+[OK] actual[2] == 123: 123
+[OK] actual[3] == 162: 162
+[OK] actual[4] == 202: 202
+[OK] actual[5] == 247: 247
+[OK] actual[6] == 285: 285
+[OK] actual[7] == 324: 324
+[OK] bench expected == python expected: [40, 81, 123, 162, 202, 247, 285, 324]
+[OK] epilogue 0x600D: 0x600d
+[bitop] PASS
+PASS bitop (3156ms) rc=0
+==== clamp8 ====
+-- cgracc hybrid build
++ python3 -m cgracc compile-c --src /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/clamp8.c --arch gpcp_4x4 --target-path /mnt/d/Data/GPCP/GPCP_RTL/compiler/targets --max-prog-words 16384 --auto --route -I /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite --emit-host /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/clamp8 --emit-build /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/clamp8
+compile-c --auto: /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/clamp8.c
+  扫描   内核 1 个，主机函数 0 个
+  内核 clamp8()               48 节点     6 拍  微码    96 字  Q0…Q0  输入 24 字 @0，输出 8 字 @24，标量 0
+  构建   -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/clamp8/partition.mk
+  主机桩 -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/clamp8/host_stubs.c（1 个内核，同名同签名）
+  微码   -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/clamp8/kernels.h
+-- verify generated hybrid artifacts
+-- compile kernel + objcopy weaken + link
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -Wno-unknown-pragmas -fno-inline -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/clamp8 -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/clamp8.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/clamp8/clamp8.o
++ riscv64-linux-gnu-objcopy --globalize-symbol=clamp8 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/clamp8/clamp8.host.o
++ riscv64-linux-gnu-objcopy --weaken-symbol=clamp8 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/clamp8/clamp8.host.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -Wno-unused-function -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/clamp8 -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/clamp8/host_stubs.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/clamp8/host_stubs.o
+/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/clamp8/host_stubs.c:35:23: warning: ‘cgracc_imem_base_row’ defined but not used [-Wunused-const-variable=]
+   35 | static const uint16_t cgracc_imem_base_row[1] = {0};
+      |                       ^~~~~~~~~~~~~~~~~~~~
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/clamp8 -c /mnt/d/Data/GPCP/GPCP_RTL/compiler/targets/gpcp_4x4/runtime/cgracc_target.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/clamp8/cgracc_target.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/clamp8 -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/clamp8_bm.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/clamp8/clamp8_bm.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -no-pie -nostdlib -nostartfiles -Wl,-T,/mnt/d/Data/GPCP/GPCP_RTL/sw/soc/link.ld -Wl,--build-id=none /mnt/d/Data/GPCP/GPCP_RTL/sw/soc/start.S /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/clamp8/clamp8_bm.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/clamp8/clamp8.host.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/clamp8/host_stubs.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/clamp8/cgracc_target.o -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/clamp8/clamp8.elf
++ riscv64-linux-gnu-objcopy -O binary /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/clamp8/clamp8.elf /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/clamp8/clamp8.bin
+-- run on Verilator SoC
++ /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/Vgpcp_soc --load /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/clamp8/clamp8.bin@0x80000000 --results 0x80010000 --nwords 40 --dump /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/clamp8/clamp8_dump.txt --max-cycles 2000000
+[tb] loaded /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/clamp8/clamp8.bin     4872 bytes @ 0x80000000
+
+[tb] exit after 2353 cycles
+word 0 0x0000000853554954
+word 1 0x0000000000000000
+word 2 0x0000006400000032
+word 3 0x0000000000000064
+word 4 0x0000006300000000
+word 5 0x0000000000000064
+word 6 0x0000006400000032
+word 7 0x0000000000000064
+word 8 0x0000006300000000
+word 9 0x0000000100000064
+word 10 0x000000000000600d
+word 11 0x0000000000000000
+word 12 0x0000000000000000
+word 13 0x0000000000000000
+word 14 0x0000000000000000
+word 15 0x0000000000000000
+word 16 0x0000000000000000
+word 17 0x0000000000000000
+word 18 0x0000000000000000
+word 19 0x0000000000000000
+word 20 0x0000000000000000
+word 21 0x0000000000000000
+word 22 0x0000000000000000
+word 23 0x0000000000000000
+word 24 0x0000000000000000
+word 25 0x0000000000000000
+word 26 0x0000000000000000
+word 27 0x0000000000000000
+word 28 0x0000000000000000
+word 29 0x0000000000000000
+word 30 0x0000000000000000
+word 31 0x0000000000000000
+word 32 0x0000000000000000
+word 33 0x0000000000000000
+word 34 0x0000000000000000
+word 35 0x0000000000000000
+word 36 0x0000000000000000
+word 37 0x0000000000000000
+word 38 0x0000000000000000
+word 39 0x0000000000000000
+-- numeric check
++ python3 /mnt/d/Data/GPCP/GPCP_RTL/tools/checks/check_suite.py clamp8 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/clamp8/clamp8_dump.txt
+[OK] exit code 0x600D: 0x600d
+[OK] no timeout: 0
+[OK] marker: 0x53554954
+[OK] result count: 8
+[OK] cgracc_stub_err == 0: 0
+[OK] array_runs: 1 (expect 1)
+[OK] actual[0] == 0: 0
+[OK] actual[1] == 50: 50
+[OK] actual[2] == 100: 100
+[OK] actual[3] == 100: 100
+[OK] actual[4] == 0: 0
+[OK] actual[5] == 0: 0
+[OK] actual[6] == 99: 99
+[OK] actual[7] == 100: 100
+[OK] bench expected == python expected: [0, 50, 100, 100, 0, 0, 99, 100]
+[OK] epilogue 0x600D: 0x600d
+[clamp8] PASS
+PASS clamp8 (3322ms) rc=0
+==== maxmin8 ====
+-- cgracc hybrid build
++ python3 -m cgracc compile-c --src /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/maxmin8.c --arch gpcp_4x4 --target-path /mnt/d/Data/GPCP/GPCP_RTL/compiler/targets --max-prog-words 16384 --auto --route -I /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite --emit-host /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/maxmin8 --emit-build /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/maxmin8
+compile-c --auto: /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/maxmin8.c
+  扫描   内核 1 个，主机函数 0 个
+  内核 maxmin8()              48 节点     8 拍  微码   128 字  Q0…Q0  输入 16 字 @0，输出 8 字 @16，标量 0
+  构建   -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/maxmin8/partition.mk
+  主机桩 -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/maxmin8/host_stubs.c（1 个内核，同名同签名）
+  微码   -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/maxmin8/kernels.h
+-- verify generated hybrid artifacts
+-- compile kernel + objcopy weaken + link
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -Wno-unknown-pragmas -fno-inline -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/maxmin8 -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/maxmin8.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/maxmin8/maxmin8.o
++ riscv64-linux-gnu-objcopy --globalize-symbol=maxmin8 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/maxmin8/maxmin8.host.o
++ riscv64-linux-gnu-objcopy --weaken-symbol=maxmin8 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/maxmin8/maxmin8.host.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -Wno-unused-function -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/maxmin8 -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/maxmin8/host_stubs.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/maxmin8/host_stubs.o
+/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/maxmin8/host_stubs.c:35:23: warning: ‘cgracc_imem_base_row’ defined but not used [-Wunused-const-variable=]
+   35 | static const uint16_t cgracc_imem_base_row[1] = {0};
+      |                       ^~~~~~~~~~~~~~~~~~~~
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/maxmin8 -c /mnt/d/Data/GPCP/GPCP_RTL/compiler/targets/gpcp_4x4/runtime/cgracc_target.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/maxmin8/cgracc_target.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/maxmin8 -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/maxmin8_bm.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/maxmin8/maxmin8_bm.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -no-pie -nostdlib -nostartfiles -Wl,-T,/mnt/d/Data/GPCP/GPCP_RTL/sw/soc/link.ld -Wl,--build-id=none /mnt/d/Data/GPCP/GPCP_RTL/sw/soc/start.S /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/maxmin8/maxmin8_bm.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/maxmin8/maxmin8.host.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/maxmin8/host_stubs.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/maxmin8/cgracc_target.o -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/maxmin8/maxmin8.elf
++ riscv64-linux-gnu-objcopy -O binary /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/maxmin8/maxmin8.elf /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/maxmin8/maxmin8.bin
+-- run on Verilator SoC
++ /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/Vgpcp_soc --load /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/maxmin8/maxmin8.bin@0x80000000 --results 0x80010000 --nwords 40 --dump /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/maxmin8/maxmin8_dump.txt --max-cycles 2000000
+[tb] loaded /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/maxmin8/maxmin8.bin     5072 bytes @ 0x80000000
+
+[tb] exit after 2140 cycles
+word 0 0x0000000853554954
+word 1 0x0000000300000000
+word 2 0x0000000300000003
+word 3 0x0000000600000005
+word 4 0x0000000500000007
+word 5 0x0000000300000003
+word 6 0x0000000300000003
+word 7 0x0000000600000005
+word 8 0x0000000500000007
+word 9 0x0000000100000003
+word 10 0x000000000000600d
+word 11 0x0000000000000000
+word 12 0x0000000000000000
+word 13 0x0000000000000000
+word 14 0x0000000000000000
+word 15 0x0000000000000000
+word 16 0x0000000000000000
+word 17 0x0000000000000000
+word 18 0x0000000000000000
+word 19 0x0000000000000000
+word 20 0x0000000000000000
+word 21 0x0000000000000000
+word 22 0x0000000000000000
+word 23 0x0000000000000000
+word 24 0x0000000000000000
+word 25 0x0000000000000000
+word 26 0x0000000000000000
+word 27 0x0000000000000000
+word 28 0x0000000000000000
+word 29 0x0000000000000000
+word 30 0x0000000000000000
+word 31 0x0000000000000000
+word 32 0x0000000000000000
+word 33 0x0000000000000000
+word 34 0x0000000000000000
+word 35 0x0000000000000000
+word 36 0x0000000000000000
+word 37 0x0000000000000000
+word 38 0x0000000000000000
+word 39 0x0000000000000000
+-- numeric check
++ python3 /mnt/d/Data/GPCP/GPCP_RTL/tools/checks/check_suite.py maxmin8 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/maxmin8/maxmin8_dump.txt
+[OK] exit code 0x600D: 0x600d
+[OK] no timeout: 0
+[OK] marker: 0x53554954
+[OK] result count: 8
+[OK] cgracc_stub_err == 0: 0
+[OK] array_runs: 1 (expect 1)
+[OK] actual[0] == 3: 3
+[OK] actual[1] == 3: 3
+[OK] actual[2] == 3: 3
+[OK] actual[3] == 5: 5
+[OK] actual[4] == 6: 6
+[OK] actual[5] == 7: 7
+[OK] actual[6] == 5: 5
+[OK] actual[7] == 3: 3
+[OK] bench expected == python expected: [3, 3, 3, 5, 6, 7, 5, 3]
+[OK] epilogue 0x600D: 0x600d
+[maxmin8] PASS
+PASS maxmin8 (3632ms) rc=0
+==== div4 ====
+-- cgracc hybrid build
++ python3 -m cgracc compile-c --src /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/div4.c --arch gpcp_4x4 --target-path /mnt/d/Data/GPCP/GPCP_RTL/compiler/targets --max-prog-words 16384 --auto --route -I /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite --emit-host /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/div4 --emit-build /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/div4
+compile-c --auto: /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/div4.c
+  扫描   内核 1 个，主机函数 0 个
+  内核 div4()                 90 节点    19 拍  微码   304 字  Q0…Q0  输入 8 字 @0，输出 8 字 @8，标量 0
+  构建   -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/div4/partition.mk
+  主机桩 -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/div4/host_stubs.c（1 个内核，同名同签名）
+  微码   -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/div4/kernels.h
+-- verify generated hybrid artifacts
+-- compile kernel + objcopy weaken + link
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -Wno-unknown-pragmas -fno-inline -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/div4 -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/div4.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/div4/div4.o
++ riscv64-linux-gnu-objcopy --globalize-symbol=div4 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/div4/div4.host.o
++ riscv64-linux-gnu-objcopy --weaken-symbol=div4 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/div4/div4.host.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -Wno-unused-function -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/div4 -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/div4/host_stubs.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/div4/host_stubs.o
+/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/div4/host_stubs.c:35:23: warning: ‘cgracc_imem_base_row’ defined but not used [-Wunused-const-variable=]
+   35 | static const uint16_t cgracc_imem_base_row[1] = {0};
+      |                       ^~~~~~~~~~~~~~~~~~~~
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/div4 -c /mnt/d/Data/GPCP/GPCP_RTL/compiler/targets/gpcp_4x4/runtime/cgracc_target.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/div4/cgracc_target.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/div4 -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/div4_bm.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/div4/div4_bm.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -no-pie -nostdlib -nostartfiles -Wl,-T,/mnt/d/Data/GPCP/GPCP_RTL/sw/soc/link.ld -Wl,--build-id=none /mnt/d/Data/GPCP/GPCP_RTL/sw/soc/start.S /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/div4/div4_bm.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/div4/div4.host.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/div4/host_stubs.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/div4/cgracc_target.o -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/div4/div4.elf
++ riscv64-linux-gnu-objcopy -O binary /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/div4/div4.elf /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/div4/div4.bin
+-- run on Verilator SoC
++ /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/Vgpcp_soc --load /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/div4/div4.bin@0x80000000 --results 0x80010000 --nwords 40 --dump /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/div4/div4_dump.txt --max-cycles 2000000
+[tb] loaded /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/div4/div4.bin     6384 bytes @ 0x80000000
+
+[tb] exit after 2129 cycles
+word 0 0x0000000853554954
+word 1 0x0000000000000000
+word 2 0x0000000100000001
+word 3 0x0000000500000003
+word 4 0x0000000700000006
+word 5 0x0000000000000000
+word 6 0x0000000100000001
+word 7 0x0000000500000003
+word 8 0x0000000700000006
+word 9 0x0000000100000000
+word 10 0x000000000000600d
+word 11 0x0000000000000000
+word 12 0x0000000000000000
+word 13 0x0000000000000000
+word 14 0x0000000000000000
+word 15 0x0000000000000000
+word 16 0x0000000000000000
+word 17 0x0000000000000000
+word 18 0x0000000000000000
+word 19 0x0000000000000000
+word 20 0x0000000000000000
+word 21 0x0000000000000000
+word 22 0x0000000000000000
+word 23 0x0000000000000000
+word 24 0x0000000000000000
+word 25 0x0000000000000000
+word 26 0x0000000000000000
+word 27 0x0000000000000000
+word 28 0x0000000000000000
+word 29 0x0000000000000000
+word 30 0x0000000000000000
+word 31 0x0000000000000000
+word 32 0x0000000000000000
+word 33 0x0000000000000000
+word 34 0x0000000000000000
+word 35 0x0000000000000000
+word 36 0x0000000000000000
+word 37 0x0000000000000000
+word 38 0x0000000000000000
+word 39 0x0000000000000000
+-- numeric check
++ python3 /mnt/d/Data/GPCP/GPCP_RTL/tools/checks/check_suite.py div4 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/div4/div4_dump.txt
+[OK] exit code 0x600D: 0x600d
+[OK] no timeout: 0
+[OK] marker: 0x53554954
+[OK] result count: 8
+[OK] cgracc_stub_err == 0: 0
+[OK] array_runs: 1 (expect 1)
+[OK] actual[0] == 0: 0
+[OK] actual[1] == 1: 1
+[OK] actual[2] == 1: 1
+[OK] actual[3] == 3: 3
+[OK] actual[4] == 5: 5
+[OK] actual[5] == 6: 6
+[OK] actual[6] == 7: 7
+[OK] actual[7] == 0: 0
+[OK] bench expected == python expected: [0, 1, 1, 3, 5, 6, 7, 0]
+[OK] epilogue 0x600D: 0x600d
+[div4] PASS
+PASS div4 (4897ms) rc=0
+==== loop_scale8 ====
+-- cgracc hybrid build
++ python3 -m cgracc compile-c --src /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/loop_scale8.c --arch gpcp_4x4 --target-path /mnt/d/Data/GPCP/GPCP_RTL/compiler/targets --max-prog-words 16384 --auto --route --hw-loop -I /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite --emit-host /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/loop_scale8 --emit-build /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/loop_scale8
+compile-c --auto: /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/loop_scale8.c
+  扫描   内核 1 个，主机函数 0 个
+  内核 loop_scale8()           6 节点     9 拍  微码   144 字  Q0…Q11  输入 8 字 @0，输出 8 字 @8，标量 0
+  构建   -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/loop_scale8/partition.mk
+  主机桩 -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/loop_scale8/host_stubs.c（1 个内核，同名同签名）
+  微码   -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/loop_scale8/kernels.h
+-- verify generated hybrid artifacts
+-- compile kernel + objcopy weaken + link
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -Wno-unknown-pragmas -fno-inline -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/loop_scale8 -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/loop_scale8.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/loop_scale8/loop_scale8.o
++ riscv64-linux-gnu-objcopy --globalize-symbol=loop_scale8 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/loop_scale8/loop_scale8.host.o
++ riscv64-linux-gnu-objcopy --weaken-symbol=loop_scale8 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/loop_scale8/loop_scale8.host.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -Wno-unused-function -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/loop_scale8 -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/loop_scale8/host_stubs.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/loop_scale8/host_stubs.o
+/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/loop_scale8/host_stubs.c:35:23: warning: ‘cgracc_imem_base_row’ defined but not used [-Wunused-const-variable=]
+   35 | static const uint16_t cgracc_imem_base_row[1] = {0};
+      |                       ^~~~~~~~~~~~~~~~~~~~
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/loop_scale8 -c /mnt/d/Data/GPCP/GPCP_RTL/compiler/targets/gpcp_4x4/runtime/cgracc_target.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/loop_scale8/cgracc_target.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/loop_scale8 -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/loop_scale8_bm.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/loop_scale8/loop_scale8_bm.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -no-pie -nostdlib -nostartfiles -Wl,-T,/mnt/d/Data/GPCP/GPCP_RTL/sw/soc/link.ld -Wl,--build-id=none /mnt/d/Data/GPCP/GPCP_RTL/sw/soc/start.S /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/loop_scale8/loop_scale8_bm.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/loop_scale8/loop_scale8.host.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/loop_scale8/host_stubs.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/loop_scale8/cgracc_target.o -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/loop_scale8/loop_scale8.elf
++ riscv64-linux-gnu-objcopy -O binary /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/loop_scale8/loop_scale8.elf /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/loop_scale8/loop_scale8.bin
+-- run on Verilator SoC
++ /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/Vgpcp_soc --load /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/loop_scale8/loop_scale8.bin@0x80000000 --results 0x80010000 --nwords 40 --dump /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/loop_scale8/loop_scale8_dump.txt --max-cycles 2000000
+[tb] loaded /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/loop_scale8/loop_scale8.bin     5120 bytes @ 0x80000000
+
+[tb] exit after 2162 cycles
+word 0 0x0000000853554954
+word 1 0x0000000400000000
+word 2 0x0000000a00000007
+word 3 0x000000100000000d
+word 4 0x0000001600000013
+word 5 0x0000000400000019
+word 6 0x0000000a00000007
+word 7 0x000000100000000d
+word 8 0x0000001600000013
+word 9 0x0000000100000019
+word 10 0x000000000000600d
+word 11 0x0000000000000000
+word 12 0x0000000000000000
+word 13 0x0000000000000000
+word 14 0x0000000000000000
+word 15 0x0000000000000000
+word 16 0x0000000000000000
+word 17 0x0000000000000000
+word 18 0x0000000000000000
+word 19 0x0000000000000000
+word 20 0x0000000000000000
+word 21 0x0000000000000000
+word 22 0x0000000000000000
+word 23 0x0000000000000000
+word 24 0x0000000000000000
+word 25 0x0000000000000000
+word 26 0x0000000000000000
+word 27 0x0000000000000000
+word 28 0x0000000000000000
+word 29 0x0000000000000000
+word 30 0x0000000000000000
+word 31 0x0000000000000000
+word 32 0x0000000000000000
+word 33 0x0000000000000000
+word 34 0x0000000000000000
+word 35 0x0000000000000000
+word 36 0x0000000000000000
+word 37 0x0000000000000000
+word 38 0x0000000000000000
+word 39 0x0000000000000000
+-- numeric check
++ python3 /mnt/d/Data/GPCP/GPCP_RTL/tools/checks/check_suite.py loop_scale8 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/loop_scale8/loop_scale8_dump.txt
+[OK] exit code 0x600D: 0x600d
+[OK] no timeout: 0
+[OK] marker: 0x53554954
+[OK] result count: 8
+[OK] cgracc_stub_err == 0: 0
+[OK] array_runs: 1 (expect 1)
+[OK] actual[0] == 4: 4
+[OK] actual[1] == 7: 7
+[OK] actual[2] == 10: 10
+[OK] actual[3] == 13: 13
+[OK] actual[4] == 16: 16
+[OK] actual[5] == 19: 19
+[OK] actual[6] == 22: 22
+[OK] actual[7] == 25: 25
+[OK] bench expected == python expected: [4, 7, 10, 13, 16, 19, 22, 25]
+[OK] epilogue 0x600D: 0x600d
+[loop_scale8] PASS
+PASS loop_scale8 (3137ms) rc=0
+==== dot256 ====
+-- cgracc hybrid build
++ python3 -m cgracc compile-c --src /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/dot256.c --arch gpcp_4x4 --target-path /mnt/d/Data/GPCP/GPCP_RTL/compiler/targets --max-prog-words 16384 --auto --route -I /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite --emit-host /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot256 --emit-build /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot256
+compile-c --auto: /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/dot256.c
+  扫描   内核 1 个，主机函数 0 个
+  内核 dot256()             1024 节点   982 拍  微码 15712 字  Q0…Q0  输入 512 字 @0，输出 1 字 @512，标量 0
+  构建   -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot256/partition.mk
+  主机桩 -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot256/host_stubs.c（1 个内核，同名同签名）
+  微码   -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot256/kernels.h
+-- verify generated hybrid artifacts
+-- compile kernel + objcopy weaken + link
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -Wno-unknown-pragmas -fno-inline -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot256 -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/dot256.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot256/dot256.o
++ riscv64-linux-gnu-objcopy --globalize-symbol=dot256 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot256/dot256.host.o
++ riscv64-linux-gnu-objcopy --weaken-symbol=dot256 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot256/dot256.host.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -Wno-unused-function -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot256 -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot256/host_stubs.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot256/host_stubs.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot256 -c /mnt/d/Data/GPCP/GPCP_RTL/compiler/targets/gpcp_4x4/runtime/cgracc_target.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot256/cgracc_target.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot256 -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/dot256_bm.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot256/dot256_bm.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -no-pie -nostdlib -nostartfiles -Wl,-T,/mnt/d/Data/GPCP/GPCP_RTL/sw/soc/link.ld -Wl,--build-id=none /mnt/d/Data/GPCP/GPCP_RTL/sw/soc/start.S /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot256/dot256_bm.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot256/dot256.host.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot256/host_stubs.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot256/cgracc_target.o -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot256/dot256.elf
++ riscv64-linux-gnu-objcopy -O binary /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot256/dot256.elf /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot256/dot256.bin
+-- run on Verilator SoC
++ /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/Vgpcp_soc --load /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot256/dot256.bin@0x80000000 --results 0x80010000 --nwords 40 --dump /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot256/dot256_dump.txt --max-cycles 2000000
+[tb] loaded /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot256/dot256.bin   129408 bytes @ 0x80000000
+
+[tb] exit after 32853 cycles
+word 0 0x0000000153554954
+word 1 0x0055d58000000000
+word 2 0x000000010055d580
+word 3 0x000000000000600d
+word 4 0x0000000000000000
+word 5 0x0000000000000000
+word 6 0x0000000000000000
+word 7 0x0000000000000000
+word 8 0x0000000000000000
+word 9 0x0000000000000000
+word 10 0x0000000000000000
+word 11 0x00000003a94100bc
+word 12 0x00000003a9410377
+word 13 0x0000000000000000
+word 14 0x0000000000000000
+word 15 0x0000000000000000
+word 16 0x0000000000000000
+word 17 0x0000000000000000
+word 18 0x0000000000000000
+word 19 0x0000000000000000
+word 20 0x0000000000000000
+word 21 0x0000000000000000
+word 22 0x0000000000000000
+word 23 0x0000000000000000
+word 24 0x0000000000000000
+word 25 0x0000000000000000
+word 26 0x0000000000000000
+word 27 0x0000000100120000
+word 28 0x0000000080120000
+word 29 0x0000000000000000
+word 30 0x0000000000000000
+word 31 0x0000000000000000
+word 32 0x0000000000000000
+word 33 0x0000000000000000
+word 34 0x0000000000000000
+word 35 0x0000000000000000
+word 36 0x0000000000000000
+word 37 0x0000000000000000
+word 38 0x0000000000000000
+word 39 0x0000000000000000
+-- numeric check
++ python3 /mnt/d/Data/GPCP/GPCP_RTL/tools/checks/check_suite.py dot256 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/dot256/dot256_dump.txt
+[OK] exit code 0x600D: 0x600d
+[OK] no timeout: 0
+[OK] marker: 0x53554954
+[OK] result count: 1
+[OK] cgracc_stub_err == 0: 0
+[OK] array_runs: 1 (expect 1)
+[OK] actual[0] == 5625216: 5625216
+[OK] bench expected == python expected: [5625216]
+[OK] epilogue 0x600D: 0x600d
+[dot256] PASS
+PASS dot256 (24394ms) rc=0
+==== multi ====
+-- cgracc hybrid build
++ python3 -m cgracc compile-c --src /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/multi.c --arch gpcp_4x4 --target-path /mnt/d/Data/GPCP/GPCP_RTL/compiler/targets --max-prog-words 16384 --auto --route -I /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite --emit-host /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/multi --emit-build /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/multi
+compile-c --auto: /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/multi.c
+  扫描   内核 3 个，主机函数 0 个
+  内核 madd8()                25 节点     4 拍  微码    64 字  Q0…Q0  输入 8 字 @0，输出 8 字 @8，标量 0
+  内核 mneg8()                25 节点     4 拍  微码    64 字  Q0…Q0  输入 8 字 @0，输出 8 字 @8，标量 0
+  内核 msqr8()                24 节点     3 拍  微码    48 字  Q0…Q0  输入 8 字 @0，输出 8 字 @8，标量 0
+  构建   -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/multi/partition.mk
+  主机桩 -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/multi/host_stubs.c（3 个内核，同名同签名）
+  微码   -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/multi/kernels.h
+-- verify generated hybrid artifacts
+-- compile kernel + objcopy weaken + link
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -Wno-unknown-pragmas -fno-inline -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/multi -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/multi.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/multi/multi.o
++ riscv64-linux-gnu-objcopy --globalize-symbol=madd8 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/multi/multi.host.o
++ riscv64-linux-gnu-objcopy --weaken-symbol=madd8 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/multi/multi.host.o
++ riscv64-linux-gnu-objcopy --globalize-symbol=mneg8 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/multi/multi.host.o
++ riscv64-linux-gnu-objcopy --weaken-symbol=mneg8 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/multi/multi.host.o
++ riscv64-linux-gnu-objcopy --globalize-symbol=msqr8 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/multi/multi.host.o
++ riscv64-linux-gnu-objcopy --weaken-symbol=msqr8 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/multi/multi.host.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -Wno-unused-function -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/multi -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/multi/host_stubs.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/multi/host_stubs.o
+/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/multi/host_stubs.c:35:23: warning: ‘cgracc_imem_base_row’ defined but not used [-Wunused-const-variable=]
+   35 | static const uint16_t cgracc_imem_base_row[3] = {0, 4, 8};
+      |                       ^~~~~~~~~~~~~~~~~~~~
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/multi -c /mnt/d/Data/GPCP/GPCP_RTL/compiler/targets/gpcp_4x4/runtime/cgracc_target.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/multi/cgracc_target.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/multi -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/multi_bm.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/multi/multi_bm.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -no-pie -nostdlib -nostartfiles -Wl,-T,/mnt/d/Data/GPCP/GPCP_RTL/sw/soc/link.ld -Wl,--build-id=none /mnt/d/Data/GPCP/GPCP_RTL/sw/soc/start.S /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/multi/multi_bm.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/multi/multi.host.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/multi/host_stubs.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/multi/cgracc_target.o -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/multi/multi.elf
++ riscv64-linux-gnu-objcopy -O binary /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/multi/multi.elf /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/multi/multi.bin
+-- run on Verilator SoC
++ /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/Vgpcp_soc --load /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/multi/multi.bin@0x80000000 --results 0x80010000 --nwords 40 --dump /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/multi/multi_dump.txt --max-cycles 2000000
+[tb] loaded /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/multi/multi.bin     6120 bytes @ 0x80000000
+
+[tb] exit after 3904 cycles
+word 0 0x0000001853554954
+word 1 0x0000006500000000
+word 2 0x0000006700000066
+word 3 0x0000006900000068
+word 4 0x0000006b0000006a
+word 5 0xffffffff0000006c
+word 6 0xfffffffdfffffffe
+word 7 0xfffffffbfffffffc
+word 8 0xfffffff9fffffffa
+word 9 0x00000001fffffff8
+word 10 0x0000000900000004
+word 11 0x0000001900000010
+word 12 0x0000003100000024
+word 13 0x0000006500000040
+word 14 0x0000006700000066
+word 15 0x0000006900000068
+word 16 0x0000006b0000006a
+word 17 0xffffffff0000006c
+word 18 0xfffffffdfffffffe
+word 19 0xfffffffbfffffffc
+word 20 0xfffffff9fffffffa
+word 21 0x00000001fffffff8
+word 22 0x0000000900000004
+word 23 0x0000001900000010
+word 24 0x0000003100000024
+word 25 0x0000000300000040
+word 26 0x000000000000600d
+word 27 0x0000000000000000
+word 28 0x0000000000000000
+word 29 0x0000000000000000
+word 30 0x0000000000000000
+word 31 0x0000000000000000
+word 32 0x0000000000000000
+word 33 0x0000000000000000
+word 34 0x0000000000000000
+word 35 0x0000000000000000
+word 36 0x0000000000000000
+word 37 0x0000000000000000
+word 38 0x0000000000000000
+word 39 0x0000000000000000
+-- numeric check
++ python3 /mnt/d/Data/GPCP/GPCP_RTL/tools/checks/check_suite.py multi /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/multi/multi_dump.txt
+[OK] exit code 0x600D: 0x600d
+[OK] no timeout: 0
+[OK] marker: 0x53554954
+[OK] result count: 24
+[OK] cgracc_stub_err == 0: 0
+[OK] array_runs: 3 (expect 3)
+[OK] actual[0] == 101: 101
+[OK] actual[1] == 102: 102
+[OK] actual[2] == 103: 103
+[OK] actual[3] == 104: 104
+[OK] actual[4] == 105: 105
+[OK] actual[5] == 106: 106
+[OK] actual[6] == 107: 107
+[OK] actual[7] == 108: 108
+[OK] actual[8] == -1: -1
+[OK] actual[9] == -2: -2
+[OK] actual[10] == -3: -3
+[OK] actual[11] == -4: -4
+[OK] actual[12] == -5: -5
+[OK] actual[13] == -6: -6
+[OK] actual[14] == -7: -7
+[OK] actual[15] == -8: -8
+[OK] actual[16] == 1: 1
+[OK] actual[17] == 4: 4
+[OK] actual[18] == 9: 9
+[OK] actual[19] == 16: 16
+[OK] actual[20] == 25: 25
+[OK] actual[21] == 36: 36
+[OK] actual[22] == 49: 49
+[OK] actual[23] == 64: 64
+[OK] bench expected == python expected: [101, 102, 103, 104, 105, 106, 107, 108, -1, -2, -3, -4, -5, -6, -7, -8, 1, 4, 9, 16, 25, 36, 49, 64]
+[OK] epilogue 0x600D: 0x600d
+[multi] PASS
+PASS multi (4111ms) rc=0
+==== matvec4 ====
+-- cgracc hybrid build
++ python3 -m cgracc compile-c --src /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/matvec4.c --arch gpcp_4x4 --target-path /mnt/d/Data/GPCP/GPCP_RTL/compiler/targets --max-prog-words 16384 --auto --route -I /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite --emit-host /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/matvec4 --emit-build /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/matvec4
+compile-c --auto: /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/matvec4.c
+  扫描   内核 1 个，主机函数 0 个
+  内核 matvec4()              52 节点    16 拍  微码   256 字  Q0…Q0  输入 20 字 @0，输出 4 字 @20，标量 0
+  构建   -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/matvec4/partition.mk
+  主机桩 -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/matvec4/host_stubs.c（1 个内核，同名同签名）
+  微码   -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/matvec4/kernels.h
+-- verify generated hybrid artifacts
+-- compile kernel + objcopy weaken + link
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -Wno-unknown-pragmas -fno-inline -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/matvec4 -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/matvec4.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/matvec4/matvec4.o
++ riscv64-linux-gnu-objcopy --globalize-symbol=matvec4 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/matvec4/matvec4.host.o
++ riscv64-linux-gnu-objcopy --weaken-symbol=matvec4 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/matvec4/matvec4.host.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -Wno-unused-function -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/matvec4 -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/matvec4/host_stubs.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/matvec4/host_stubs.o
+/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/matvec4/host_stubs.c:35:23: warning: ‘cgracc_imem_base_row’ defined but not used [-Wunused-const-variable=]
+   35 | static const uint16_t cgracc_imem_base_row[1] = {0};
+      |                       ^~~~~~~~~~~~~~~~~~~~
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/matvec4 -c /mnt/d/Data/GPCP/GPCP_RTL/compiler/targets/gpcp_4x4/runtime/cgracc_target.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/matvec4/cgracc_target.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/matvec4 -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/matvec4_bm.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/matvec4/matvec4_bm.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -no-pie -nostdlib -nostartfiles -Wl,-T,/mnt/d/Data/GPCP/GPCP_RTL/sw/soc/link.ld -Wl,--build-id=none /mnt/d/Data/GPCP/GPCP_RTL/sw/soc/start.S /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/matvec4/matvec4_bm.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/matvec4/matvec4.host.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/matvec4/host_stubs.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/matvec4/cgracc_target.o -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/matvec4/matvec4.elf
++ riscv64-linux-gnu-objcopy -O binary /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/matvec4/matvec4.elf /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/matvec4/matvec4.bin
+-- run on Verilator SoC
++ /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/Vgpcp_soc --load /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/matvec4/matvec4.bin@0x80000000 --results 0x80010000 --nwords 40 --dump /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/matvec4/matvec4_dump.txt --max-cycles 2000000
+[tb] loaded /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/matvec4/matvec4.bin     5856 bytes @ 0x80000000
+
+[tb] exit after 1864 cycles
+word 0 0x0000000453554954
+word 1 0x0000001e00000000
+word 2 0x0000006e00000046
+word 3 0x0000001e00000096
+word 4 0x0000006e00000046
+word 5 0x0000000100000096
+word 6 0x000000000000600d
+word 7 0x0000000000000000
+word 8 0x0000000000000000
+word 9 0x0000000000000000
+word 10 0x0000000000000000
+word 11 0x0000000000000000
+word 12 0x0000000000000000
+word 13 0x0000000000000000
+word 14 0x0000000000000000
+word 15 0x0000000000000000
+word 16 0x0000000000000000
+word 17 0x0000000000000000
+word 18 0x0000000000000000
+word 19 0x0000000000000000
+word 20 0x0000000000000000
+word 21 0x0000000000000000
+word 22 0x0000000000000000
+word 23 0x0000000000000000
+word 24 0x0000000000000000
+word 25 0x0000000000000000
+word 26 0x0000000000000000
+word 27 0x0000000000000000
+word 28 0x0000000000000000
+word 29 0x0000000000000000
+word 30 0x0000000000000000
+word 31 0x0000000000000000
+word 32 0x0000000000000000
+word 33 0x0000000000000000
+word 34 0x0000000000000000
+word 35 0x0000000000000000
+word 36 0x0000000000000000
+word 37 0x0000000000000000
+word 38 0x0000000000000000
+word 39 0x0000000000000000
+-- numeric check
++ python3 /mnt/d/Data/GPCP/GPCP_RTL/tools/checks/check_suite.py matvec4 /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/matvec4/matvec4_dump.txt
+[OK] exit code 0x600D: 0x600d
+[OK] no timeout: 0
+[OK] marker: 0x53554954
+[OK] result count: 4
+[OK] cgracc_stub_err == 0: 0
+[OK] array_runs: 1 (expect 1)
+[OK] actual[0] == 30: 30
+[OK] actual[1] == 70: 70
+[OK] actual[2] == 110: 110
+[OK] actual[3] == 150: 150
+[OK] bench expected == python expected: [30, 70, 110, 150]
+[OK] epilogue 0x600D: 0x600d
+[matvec4] PASS
+PASS matvec4 (3850ms) rc=0
+==== crc24b_rep ====
+-- cgracc hybrid build
++ python3 -m cgracc compile-c --src /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/crc24b_rep.c --arch gpcp_4x4 --target-path /mnt/d/Data/GPCP/GPCP_RTL/compiler/targets --max-prog-words 16384 --auto --route -I /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite --emit-host /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/crc24b_rep --emit-build /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/crc24b_rep
+compile-c --auto: /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/crc24b_rep.c
+  扫描   内核 1 个，主机函数 0 个
+  内核 crc24b_rep()          563 节点   521 拍  微码  8336 字  Q0…Q30  输入 1 字 @0，输出 1 字 @1，标量 0
+  构建   -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/crc24b_rep/partition.mk
+  主机桩 -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/crc24b_rep/host_stubs.c（1 个内核，同名同签名）
+  微码   -> /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/crc24b_rep/kernels.h
+-- verify generated hybrid artifacts
+-- compile kernel + objcopy weaken + link
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -Wno-unknown-pragmas -fno-inline -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/crc24b_rep -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/crc24b_rep.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/crc24b_rep/crc24b_rep.o
++ riscv64-linux-gnu-objcopy --globalize-symbol=crc24b_rep /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/crc24b_rep/crc24b_rep.host.o
++ riscv64-linux-gnu-objcopy --weaken-symbol=crc24b_rep /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/crc24b_rep/crc24b_rep.host.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -Wno-unused-function -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/crc24b_rep -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/crc24b_rep/host_stubs.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/crc24b_rep/host_stubs.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/crc24b_rep -c /mnt/d/Data/GPCP/GPCP_RTL/compiler/targets/gpcp_4x4/runtime/cgracc_target.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/crc24b_rep/cgracc_target.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -DCGRACC_MMIO_UP_WORDS=1024 -I/mnt/d/Data/GPCP/GPCP_RTL/sw/include -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite -I/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/crc24b_rep -c /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/suite/crc24b_rep_bm.c -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/crc24b_rep/crc24b_rep_bm.o
++ riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -no-pie -nostdlib -nostartfiles -Wl,-T,/mnt/d/Data/GPCP/GPCP_RTL/sw/soc/link.ld -Wl,--build-id=none /mnt/d/Data/GPCP/GPCP_RTL/sw/soc/start.S /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/crc24b_rep/crc24b_rep_bm.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/crc24b_rep/crc24b_rep.host.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/crc24b_rep/host_stubs.o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/crc24b_rep/cgracc_target.o -o /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/crc24b_rep/crc24b_rep.elf
++ riscv64-linux-gnu-objcopy -O binary /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/crc24b_rep/crc24b_rep.elf /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/crc24b_rep/crc24b_rep.bin
+-- run on Verilator SoC
++ /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/Vgpcp_soc --load /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/crc24b_rep/crc24b_rep.bin@0x80000000 --results 0x80010000 --nwords 40 --dump /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/crc24b_rep/crc24b_rep_dump.txt --max-cycles 2000000
+[tb] loaded /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/crc24b_rep/crc24b_rep.bin    70808 bytes @ 0x80000000
+
+[tb] exit after 12868 cycles
+word 0 0x0000000353554954
+word 1 0x0084012100000000
+word 2 0x00a8803800804833
+word 3 0x0080483300840121
+word 4 0x0000000300a88038
+word 5 0x000000000000600d
+word 6 0x0000000000000000
+word 7 0x0000000000000000
+word 8 0x0000000000000000
+word 9 0x0000000000000000
+word 10 0x0000000000000000
+word 11 0x0000000000000000
+word 12 0x00000003c34000b0
+word 13 0x00000001cd40001f
+word 14 0x0000000000000000
+word 15 0x0000000000000000
+word 16 0x0000000000000000
+word 17 0x0000000000000000
+word 18 0x0000000000000000
+word 19 0x0000000000000000
+word 20 0x0000000000000000
+word 21 0x0000000000000000
+word 22 0x0000000000000000
+word 23 0x0000000000000000
+word 24 0x0000000000000000
+word 25 0x0000000000000000
+word 26 0x0000000000000000
+word 27 0x0000000000000000
+word 28 0x00000003c14000af
+word 29 0x0000000280460000
+word 30 0x0000000000000000
+word 31 0x0000000000000000
+word 32 0x0000000000000000
+word 33 0x0000000000000000
+word 34 0x0000000000000000
+word 35 0x0000000000000000
+word 36 0x0000000000000000
+word 37 0x0000000000000000
+word 38 0x0000000000000000
+word 39 0x0000000000000000
+-- numeric check
++ python3 /mnt/d/Data/GPCP/GPCP_RTL/tools/checks/check_suite.py crc24b_rep /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build/suite/crc24b_rep/crc24b_rep_dump.txt
+[OK] exit code 0x600D: 0x600d
+[OK] no timeout: 0
+[OK] marker: 0x53554954
+[OK] result count: 3
+[OK] cgracc_stub_err == 0: 0
+[OK] array_runs: 3 (expect 3)
+[OK] actual[0] == 8651041: 8651041
+[OK] actual[1] == 8407091: 8407091
+[OK] actual[2] == 11042872: 11042872
+[OK] bench expected == python expected: [8651041, 8407091, 11042872]
+[OK] epilogue 0x600D: 0x600d
+[crc24b_rep] PASS
+PASS crc24b_rep (22526ms) rc=0
+
+==== SoC suite summary ====
+PASS run-overhead 6271ms rc=0
+PASS run-ring 2420ms rc=0
+PASS run-dma 1270ms rc=0
+PASS run-irq 1323ms rc=0
+PASS run-cgracc-dot 923ms rc=0
+PASS dot8 3755ms rc=0
+PASS vadd8 3324ms rc=0
+PASS scale8 3238ms rc=0
+PASS relu8 2810ms rc=0
+PASS sum16 3099ms rc=0
+PASS bitop 3156ms rc=0
+PASS clamp8 3322ms rc=0
+PASS maxmin8 3632ms rc=0
+PASS div4 4897ms rc=0
+PASS loop_scale8 3137ms rc=0
+PASS dot256 24394ms rc=0
+PASS multi 4111ms rc=0
+PASS matvec4 3850ms rc=0
+PASS crc24b_rep 22526ms rc=0
+total: 102.141s
+RESULT: PASS (5 gates + 14 cases)
+make: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
