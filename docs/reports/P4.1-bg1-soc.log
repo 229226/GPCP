@@ -11,14 +11,14 @@ bench/wlbench_ldpc_bg1_bm.c:45:9: warning: variable ‘cols’ set but not used 
       |         ^~~~
 env -u LD_LIBRARY_PATH riscv64-linux-gnu-objdump -d ../../build/sw/wlbench_ldpc_bg1_bm.elf > ../../build/sw/wlbench_ldpc_bg1_bm.dis
 env -u LD_LIBRARY_PATH riscv64-linux-gnu-objcopy -O binary ../../build/sw/wlbench_ldpc_bg1_bm.elf ../../build/sw/wlbench_ldpc_bg1_bm.bin
--rwxrwxrwx 1 root root 14240 Dec 27  2026 ../../build/sw/wlbench_ldpc_bg1_bm.bin
+-rwxrwxrwx 1 root root 14320 Dec 27  2026 ../../build/sw/wlbench_ldpc_bg1_bm.bin
 make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
 ==== BG1 Zc=20 ====
 wrote ../../build/ldpc/wlbench_bg1_zc20.td: BG1 Zc=20 rows=46 cols=68 iters=8 snr=3.0 dB sigma=3.00, 1360 LLR + 440 info words
-[tb] loaded ../../build/sw/wlbench_ldpc_bg1_bm.bin      14240 bytes @ 0x80000000
+[tb] loaded ../../build/sw/wlbench_ldpc_bg1_bm.bin      14320 bytes @ 0x80000000
 [tb] loaded ../../build/ldpc/wlbench_bg1_zc20.td         7232 bytes @ 0x80400000
 
-[tb] exit after 2826550 cycles
+[tb] exit after 1731955 cycles
 word 0 0x000000003147424c
 word 1 0x0000000200000014
 word 2 0x7aae194300000001
@@ -26,10 +26,10 @@ word 3 0x0000600d7aae1943
 [ OK ] BG1 zc=20: 440 info bits bit-exact, syndrome=0, iters=2
 ==== BG1 Zc=64 ====
 wrote ../../build/ldpc/wlbench_bg1_zc64.td: BG1 Zc=64 rows=46 cols=68 iters=8 snr=3.0 dB sigma=3.00, 4352 LLR + 1408 info words
-[tb] loaded ../../build/sw/wlbench_ldpc_bg1_bm.bin      14240 bytes @ 0x80000000
+[tb] loaded ../../build/sw/wlbench_ldpc_bg1_bm.bin      14320 bytes @ 0x80000000
 [tb] loaded ../../build/ldpc/wlbench_bg1_zc64.td        23072 bytes @ 0x80400000
 
-[tb] exit after 8544676 cycles
+[tb] exit after 5034957 cycles
 word 0 0x000000003147424c
 word 1 0x0000000200000040
 word 2 0x5ebd043200000001
@@ -37,11 +37,10 @@ word 3 0x0000600d5ebd0432
 [ OK ] BG1 zc=64: 1408 info bits bit-exact, syndrome=0, iters=2
 ==== BG1 Zc=80 ====
 wrote ../../build/ldpc/wlbench_bg1_zc80.td: BG1 Zc=80 rows=46 cols=68 iters=8 snr=3.0 dB sigma=3.00, 5440 LLR + 1760 info words
-[tb] loaded ../../build/sw/wlbench_ldpc_bg1_bm.bin      14240 bytes @ 0x80000000
+[tb] loaded ../../build/sw/wlbench_ldpc_bg1_bm.bin      14320 bytes @ 0x80000000
 [tb] loaded ../../build/ldpc/wlbench_bg1_zc80.td        28832 bytes @ 0x80400000
-[tb] 10000000 cycles...
 
-[tb] exit after 10655025 cycles
+[tb] exit after 6241806 cycles
 word 0 0x000000003147424c
 word 1 0x0000000200000050
 word 2 0x05157b3b00000001
@@ -49,11 +48,10 @@ word 3 0x0000600d05157b3b
 [ OK ] BG1 zc=80: 1760 info bits bit-exact, syndrome=0, iters=2
 ==== BG1 Zc=128 ====
 wrote ../../build/ldpc/wlbench_bg1_zc128.td: BG1 Zc=128 rows=46 cols=68 iters=8 snr=3.0 dB sigma=3.00, 8704 LLR + 2816 info words
-[tb] loaded ../../build/sw/wlbench_ldpc_bg1_bm.bin      14240 bytes @ 0x80000000
+[tb] loaded ../../build/sw/wlbench_ldpc_bg1_bm.bin      14320 bytes @ 0x80000000
 [tb] loaded ../../build/ldpc/wlbench_bg1_zc128.td       46112 bytes @ 0x80400000
-[tb] 10000000 cycles...
 
-[tb] exit after 16782344 cycles
+[tb] exit after 9823823 cycles
 word 0 0x000000003147424c
 word 1 0x0000000200000080
 word 2 0x325d170f00000001

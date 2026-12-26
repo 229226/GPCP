@@ -14,7 +14,7 @@
 | 项 | 状态 | 证据 |
 |---|---|---|
 | **P4.0 入口清理** | ✅ 完成 | `run-soc-suite` **PASS（5 gates + 14 cases，102s）**；`run-parallel` 移出并登记；`run-new-kernels` 重新生成后 4/7 核通过（WiFi-VN 63/400 待修） |
-| **P4.1 NR BG1** | 🟡 进行中 | BG1 CPU 参考译码 `wl_ldpc_bg1.c`：Zc 20/64/80/128 与 `nr_ldpc.py` **bit-exact**；SoC 门 `run-wlbench-ldpc-bg1`；tiled 46 层未接 |
+| **P4.1 NR BG1** | 🟡 进行中 | BG1 CPU 参考译码 `wl_ldpc_bg1.c`：Zc 20/64/80/128 与 `nr_ldpc.py` **bit-exact**；SoC 门 `run-wlbench-ldpc-bg1`（4 Zc，~13min）；tiled 46 层未接 |
 | P4.2 LTE Turbo | ⬜ 未开始 | — |
 | P4.3 WiFi 11be | 🟡 已有基础 | LDPC 三码长 ✅、11be 整链 ✅；256 FFT/Viterbi 全 PHY 待补 |
 | P4.4 覆盖矩阵 | 🟡 基线 7 ✅ / 15 格 | `docs/COVERAGE-MATRIX-P4.md`、`docs/coverage_matrix.yaml` |

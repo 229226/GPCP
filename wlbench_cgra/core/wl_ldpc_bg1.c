@@ -41,21 +41,21 @@ int wl_ldpc_bg1_syndrome_ok(int zc, const uint8_t *cw)
     int r, c, i;
     if (!sh || zc <= 0 || zc > WL_BG1_MAX_ZC) return 0;
     for (r = 0; r < WL_BG1_ROWS; r++) {
-        int deg = 0;
-        for (c = 0; c < WL_BG1_COLS; c++)
-            if (sh[r][c] >= 0) deg++;
-        for (i = 0; i < zc; i++) {
-            int parity = 0;
-            int k = 0;
-            for (c = 0; c < WL_BG1_COLS; c++) {
-                int s = sh[r][c];
-                int idx;
-                if (s < 0) continue;
-                idx = c * zc + ((i + s) % zc);
-                parity ^= (cw[idx] & 1u);
-                k++;
+        int cols[BG1_MAXD], shs[BG1_MAXD], deg = 0;
+        for (c = 0; c < WL_BG1_COLS; c++) {
+            if (sh[r][c] >= 0) {
+                cols[deg] = c;
+                shs[deg] = (int)sh[r][c] % zc;
+                deg++;
             }
-            (void)k;
+        }
+        for (i = 0; i < zc; i++) {
+            int parity = 0, k;
+            for (k = 0; k < deg; k++) {
+                int pos = i + shs[k];
+                if (pos >= zc) pos -= zc;
+                parity ^= (cw[cols[k] * zc + pos] & 1u);
+            }
             if (parity) return 0;
         }
     }
@@ -94,7 +94,7 @@ int wl_ldpc_bg1_decode(int zc, const int32_t *llr, int max_iter, uint8_t *cw)
             for (c = 0; c < WL_BG1_COLS; c++) {
                 if (sh[r][c] >= 0) {
                     cols[deg] = c;
-                    shs[deg] = sh[r][c];
+                    shs[deg] = (int)sh[r][c] % zc;
                     deg++;
                 }
             }
@@ -105,7 +105,10 @@ int wl_ldpc_bg1_decode(int zc, const int32_t *llr, int max_iter, uint8_t *cw)
                 int32_t m1 = 0x7fffffff, m2 = 0x7fffffff;
                 int arg = 0, par = 0;
                 for (k = 0; k < deg; k++) {
-                    int idx = cols[k] * zc + ((i + shs[k]) % zc);
+                    int pos = i + shs[k];
+                    int idx;
+                    if (pos >= zc) pos -= zc;
+                    idx = cols[k] * zc + pos;
                     int32_t v = s_total[idx] - (int32_t)s_msg[ebase + k][i];
                     int32_t av;
                     if (v < 0) { par ^= 1; av = -v; }
@@ -124,7 +127,10 @@ int wl_ldpc_bg1_decode(int zc, const int32_t *llr, int max_iter, uint8_t *cw)
                 int col = cols[k];
                 int s = shs[k];
                 for (i = 0; i < zc; i++) {
-                    int idx = col * zc + ((i + s) % zc);
+                    int pos = i + s;
+                    int idx;
+                    if (pos >= zc) pos -= zc;
+                    idx = col * zc + pos;
                     int32_t old = (int32_t)s_msg[ebase + k][i];
                     int32_t v = s_total[idx] - old;
                     int32_t mag = (k == (int)s_arg[i]) ? s_min2[i] : s_min1[i];

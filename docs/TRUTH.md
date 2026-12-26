@@ -60,7 +60,7 @@
 | P-38 | 性能 | [6] 非 LDPC host 开销（P3.2b/c 后） | 同 P-37；[6] 合计 77,102 去除 LDPC 50,813 | 26,289 | cycles | E2 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | docs/reports/P3.2a-DESCRAMBLE-PACKED.md |
 | P-39 | 性能 | [6] LDPC CB 译码拍数（已在 CGRA） | 同 P-37；占 [6] 56.5% | 51,164 | cycles | E2 | candidate | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | docs/reports/P3.2-RX6-PROFILE.md |
 | P-40 | 性能 | [1] 信道构建 + h_fft 拍数（P3.3） | NR 1 PRB / 1 slot / 64QAM / WL_PROFILE；含 ch_build 8,264 + h_fft 13,782 | 24,940 | cycles | E2 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | docs/reports/P3.3-CHANNEL-HFFT.md |
-| P-41 | 性能 | NR BG1 CPU 参考译码 SoC 拍数（4 个 Zc） | BG1 46×68 / Zc 20=2,826,550；64=8,544,676；80=10,655,025；128=16,782,344 / sigma=3.0 / 8 iter 上限 | 16,782,344 | cycles | E1 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-ldpc-bg1 | docs/reports/P4.1-BG1-REF.md / P4.1-bg1-soc.log |
+| P-41 | 性能 | NR BG1 CPU 参考译码 SoC 拍数（4 个 Zc） | BG1 46×68 / Zc 20=1,731,955；64=5,034,957；80=6,241,806；128=9,823,823 / sigma=3.0 / 8 iter 上限 | 9,823,823 | cycles | E1 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-ldpc-bg1 | docs/reports/P4.1-BG1-REF.md / P4.1-bg1-soc.log |
 
 > 注：P-01 的 T 按当前 PPA fmax `51,621 / 531.84 MHz = 97.1 µs`；历史 101.7 µs 对应 507.62MHz、93.39 µs 对应 552.74MHz，不再用于当前主表。P-02 的 8 迭代约 1.18 ms。两者共用同一 LDPC 工作点，不得与 W1 整链混报。
 
