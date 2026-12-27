@@ -16,7 +16,7 @@
 | 覆盖矩阵 | ≥20 ✅ 格 | **26 ✅ / 31 格**（1🟡 / 1🟠 / 3❌） | ✅ |
 | E4 套件 | `run-soc-suite` 绿 | **PASS（5 gates + 14 cases）**（`E4-soc-suite-2026-12-26.log`） | ✅ |
 | coverage_matrix.py | 每格标注 | `--strict` PASS；ledger P0.1 PASS | ✅ |
-| 整链级（附加成果） | — | LTE PDSCH **9.73×**（2,188,483，P4.8 后）、WiFi 11be **4.59×**（275,138，P4.8 后）、smoke **3.71×** | ✅ |
+| 整链级（附加成果） | — | LTE PDSCH **9.91×**（2,148,232，P4.8 后）、WiFi 11be **4.59×**（275,138，P4.8 后）、smoke **3.71×** | ✅ |
 
 ## 2. 子项总览
 
@@ -27,14 +27,14 @@
 | **P4.2 LTE Turbo** | ✅ | Q256 定点 8 状态 max-log-MAP + tiled 核 `wl_tslice_turbo_fwd/bwd`（S=8，397/393 拍）；3 组 TD 108 bit 0 diff；**850,458 拍/8iter**（终树；原 854,055）vs CPU double 3,202,226 = **3.74×**（首版 1.12×）；LTE PDSCH 14 阶段整链 PASS（crc_ok=1 tb_ok=1） | `P4.2-TURBO-TILED.md`、`P4.2b-turbo-cgra.log` |
 | **P4.3 WiFi 11be** | ✅ | `run-wlbench-wifi-11be` PASS；P4.8 后 **275,138 拍（4.59×）**；旧 931,698/1.38× 为 `wifi_y` 双重 /256 缩放导致 LLR 全 0 的退化口径（stale，见 §5） | `P4.8-FUSED-FFT.md`、`P4.8-wifi.log` |
 | **P4.4 覆盖矩阵** | ✅（尾项未清） | 31 格：**26 ✅** / 1🟡 / 1🟠 / 3❌；数值门 ≥20 已过 | `COVERAGE-MATRIX-P4.md`、`coverage_matrix.yaml` |
-| **P4.5 LTE FFT4096 下沉** | ✅ | 8⁴ radix-8 DIF tiled 引擎（16 tile，`wl_tslice_fft8`+`cmul16x8`，AGU 原地，twiddle stride-2 表 18,688 words）：单次 **274,391 拍**（终树；原 274,415）vs CPU 4,483,607 = **16.2×**，max_abs 2 LSB；**LTE PDSCH 整链 19,357,558 → 2,656,646 → P4.7 2,383,632 → P4.8 后 2,188,483 拍**（−88.6%，**9.73×** vs CPU double 21,289,521） | `P4.5-FFT4096-TILED.md`、`P4.5-lte-fft.log`、`P4.5-fft4096-probe.log` |
+| **P4.5 LTE FFT4096 下沉** | ✅ | 8⁴ radix-8 DIF tiled 引擎（16 tile，`wl_tslice_fft8`+`cmul16x8`，AGU 原地，twiddle stride-2 表 18,688 words）：单次 **274,391 拍**（终树；原 274,415）vs CPU 4,483,607 = **16.2×**，max_abs 2 LSB；**LTE PDSCH 整链 19,357,558 → 2,656,646 → P4.7 2,383,632 → P4.8 后 2,148,232 拍**（−88.6%，**9.91×** vs CPU double 21,289,521） | `P4.5-FFT4096-TILED.md`、`P4.5-lte-fft.log`、`P4.5-fft4096-probe.log` |
 | **P4.6 WiFi FFT256+Viterbi** | ✅ | 4×8×8 DIF tiled 引擎（新核 `wl_tslice_fft4x2` 80 拍，CPU 预缩 `(x+16)>>5`，twiddle 表 2,304 字）+ Viterbi 接 `wl_tslice_viterbi_acs`（rev6 重标号/11+9 lane）：**WiFi 整链 349,590 拍 = 3.67×** → P4.6b **284,614 拍 = 4.43×** → P4.8 后 **275,138 拍 = 4.59×**（同源码 CPU 基线 1,261,552），Viterbi 70,693（3.98×）、tiled LDPC 59,362；修复 LLR 全 0 退化并加 `h_nz=234/llr_max=2048` 健全性门 | `P4.6-WIFI-TILED.md`、`P4.6-wifi-tiled.log`、`P4.6-wifi-cpu-baseline.log`、`P4.6-wifi-prof-2026-12-28.txt` |
 
 ## 3. 整链级基准（最终）
 
 | 整链（等级） | 当前拍数 | CPU 基线 | 加速比 | 关键下沉 |
 |---|---:|---:|---:|---|
-| **LTE PDSCH 整链**（E2，crc_ok=1 tb_ok=1） | **2,188,483** | 21,289,521（CPU double SISO） | **9.73×** | FFT4096×4（P4.5）+ Turbo 8iter（P4.2） |
+| **LTE PDSCH 整链**（E2，crc_ok=1 tb_ok=1） | **2,148,232** | 21,289,521（CPU double SISO） | **9.91×** | FFT4096×4（P4.5）+ Turbo 8iter（P4.2） |
 | **WiFi 11be 整链**（E3） | **275,138** | 1,261,552（同源码，全 CPU LDPC 口径） | **4.59×** | FFT256×7 + Viterbi K=7（P4.6）+ LDPC（P4.3） |
 | **tiled-smoke 296 字**（E3 通用） | **842,247**（终树；原 841,989） | 3,126,268 | **3.71×** | 数据面多算子链（P3） |
 
@@ -65,7 +65,7 @@
   42/42 0 diff、`run-wlbench-wifi-ldpc` PASS、`run-wlbench-cgra-tiled-smoke` 296 字 PASS
   （842,247 拍）、`run-demap64` 1536/1536 PASS、`run-wlbench-lte-turbo` 3,202,226 PASS、
   `run-wlbench-fft4096-probe` 274,391（max_abs 2）PASS、`run-wlbench-lte-turbo-cgra`
-  850,458（108 bit 0 diff）PASS、`run-wlbench-lte-pdsch-cgra` 2,188,483（crc_ok=1 tb_ok=1，P4.8 后）
+  850,458（108 bit 0 diff）PASS、`run-wlbench-lte-pdsch-cgra` 2,148,232（crc_ok=1 tb_ok=1，P4.8 后）
   PASS、`run-wlbench-wifi-11be` 275,138（h_nz=234/llr_max=2048，P4.8 后）PASS —— 见
   `docs/reports/P4.6-gates.log` 与 `P4.6-wifi-tiled.log`。
 - cgracc pytest：**11 failed + 222 passed + 98 subtests**（与既有基线一致，无新增失败；
@@ -104,7 +104,7 @@
 ```bash
 bash tools/p4_accept.sh                 # 11 checks 离线证据
 bash tools/p4_accept.sh --full          # 追加重跑 soc-suite / BG1 tiled / LTE / WiFi
-make -C GPCP_RTL/sim/soc run-wlbench-lte-pdsch-cgra   # 2,188,483 (9.73x)
+make -C GPCP_RTL/sim/soc run-wlbench-lte-pdsch-cgra   # 2,148,232 (9.91x)
 make -C GPCP_RTL/sim/soc run-wlbench-wifi-11be        # 275,138 (4.59x)
 make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-smoke # 842,247 (3.71x)
 ```

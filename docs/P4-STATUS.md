@@ -15,7 +15,7 @@
 |---|---|---|
 | **P4.0 入口清理** | ✅ 完成 | `run-soc-suite` **PASS（5 gates + 14 cases，102s）**；`run-parallel` 移出并登记；`run-new-kernels` 重新生成后 4/7 核通过（WiFi-VN 63/400 待修） |
 | **P4.1 NR BG1** | ✅ **Zc80 46/46 全阵列** | CPU 参考 4 Zc bit-exact；**tiled Zc80 全 46 行**（32 small + 10 big + 4 deg19 双 bank 两相位链）5,440 bit 0 diff，6/6 配置，**416k 拍/2iter**（vs CPU 参考 15.0×；cap8 early-stop 13.2×）；`docs/reports/P4.1b-DEG19-ARRAY.md` |
-| **P4.2 LTE Turbo** | ✅ **tiled CGRA + PDSCH 整链 + 3.74× 加速** | Q256 定点 8 状态递推核 `wl_tslice_turbo_fwd/bwd`（S=8，397/393 拍）；3 组 TD 108 bit 0 diff，**854,055 拍/8iter**（vs CPU double 3.20M = **3.74×**；初版 1.12×）；初值槽 SPAD 自续 + MMIO 自增上传 + 异步下载/阵列重叠 LLR + 无分支分组 LLR；LTE PDSCH 整链 **19,357,558 拍 → P4.5 FFT 下沉后 2,659,645 → P4.7 后 2,383,632 → P4.8 融合核/CPU 优化后 2,188,483（9.73×）**（crc_ok=1 tb_ok=1）；`docs/reports/P4.2-TURBO-TILED.md` |
+| **P4.2 LTE Turbo** | ✅ **tiled CGRA + PDSCH 整链 + 3.74× 加速** | Q256 定点 8 状态递推核 `wl_tslice_turbo_fwd/bwd`（S=8，397/393 拍）；3 组 TD 108 bit 0 diff，**854,055 拍/8iter**（vs CPU double 3.20M = **3.74×**；初版 1.12×）；初值槽 SPAD 自续 + MMIO 自增上传 + 异步下载/阵列重叠 LLR + 无分支分组 LLR；LTE PDSCH 整链 **19,357,558 拍 → P4.5 FFT 下沉后 2,659,645 → P4.7 后 2,383,632 → P4.8 融合核 2,188,483 → P4.9 Turbo S=10 后 2,148,232（9.91×）**（crc_ok=1 tb_ok=1）；`docs/reports/P4.2-TURBO-TILED.md` |
 | **P4.3 WiFi 11be** | ✅ **完成（2026-12-27）；P4.8 后整链 275,138** | `run-wlbench-wifi-11be` PASS：P4.6b 后 tiled FFT256+Viterbi 整链 **275,138 拍**（CPU 同源码基线 1,261,552 = **4.59×**）；旧 931,698/1.38× 为 LLR 缩放退化口径（stale，见 P4.6）；含 256 FFT/估计/均衡/解调/Viterbi K=7/LDPC |
 | P4.4 覆盖矩阵 | ✅ **26 ✅ / 31 格** | `docs/COVERAGE-MATRIX-P4.md`、`docs/coverage_matrix.yaml`（1🟡/1🟠/3❌） |
 | **P4.5 FFT4096 下沉** | ✅ **完成（2026-12-27）** | 8⁴ radix-8 DIF tiled 引擎（16 tile，`wl_tslice_fft8`+`wl_tslice_cmul16x8`，AGU 原地，twiddle stride-2 表）：单次 FFT4096 **274,415 拍（vs CPU 4,455,754 = 16.2×，max_abs 2 LSB）**；**LTE PDSCH 整链 19,357,558 → 2,659,645 拍（−86.3%，vs CPU double 21.29M = 8.0×）**，crc_ok=1 tb_ok=1；`docs/reports/P4.5-FFT4096-TILED.md` |
@@ -67,7 +67,7 @@
   **整链 275,138 拍（4.59×，CPU 同源码 1,261,552）**；同时修复 `wifi_y` 双重 /256 缩放
   使 LLR 全 0 的退化测试 bug（P4.3 旧数 931,698 标 stale）；报告 `docs/reports/P4.6-WIFI-TILED.md`。
 - **P4.5（2026-12-27 完成）**：整链最大瓶颈 = 未下沉的 FFT（LTE 93.35%）→ 已用 8⁴ radix-8
-  DIF tiled 引擎替换；LTE 整链 **19,357,558 → 2,659,645 → P4.7 后 2,383,632 → P4.8 后 2,188,483 拍（9.73× vs CPU double）**；
+  DIF tiled 引擎替换；LTE 整链 **19,357,558 → 2,659,645 → P4.7 后 2,383,632 → P4.8 2,188,483 → P4.9 后 2,148,232 拍（9.91× vs CPU double）**；
   报告 `docs/reports/P4.5-FFT4096-TILED.md`。
 
 ## 6. 关键风险

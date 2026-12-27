@@ -1,31 +1,31 @@
 /* 由 wlbench_cgra/tools/gen_turbo_tslice.py 生成，勿手改。
- * P4.2b：LTE Turbo 8 状态 max-log-MAP 前向/后向递推切片核，8 步/调用。
- * SPAD：data[0..63]=执行顺序输出 t=0..7；data[56..63]=初值（末步输出覆盖）；
- * data[64..79]=8 步 (sap,par)。总 80 字。
+ * P4.2b：LTE Turbo 8 状态 max-log-MAP 前向/后向递推切片核，10 步/调用。
+ * SPAD：data[0..79]=执行顺序输出 t=0..9；data[72..79]=初值（末步输出覆盖）；
+ * data[80..99]=10 步 (sap,par)。总 100 字。
  */
 #ifndef WL_TSLICE_TURBO_H
 #define WL_TSLICE_TURBO_H
-#define WL_TURBO_TSLICE_STEPS 8
-#define WL_TURBO_TSLICE_MEAS_BASE 64
+#define WL_TURBO_TSLICE_STEPS 10
+#define WL_TURBO_TSLICE_MEAS_BASE 80
 #define WL_TURBO_TSLICE_OUT_BASE 0
-#define WL_TURBO_TSLICE_INIT_BASE 56
-#define WL_TURBO_TSLICE_SPAN 80
+#define WL_TURBO_TSLICE_INIT_BASE 72
+#define WL_TURBO_TSLICE_SPAN 100
 
 void wl_tslice_turbo_fwd(int32_t *data)
 {
     int32_t a0, a1, a2, a3, a4, a5, a6, a7;
     int32_t n0, n1, n2, n3, n4, n5, n6, n7;
-    a0 = data[56];
-    a1 = data[57];
-    a2 = data[58];
-    a3 = data[59];
-    a4 = data[60];
-    a5 = data[61];
-    a6 = data[62];
-    a7 = data[63];
+    a0 = data[72];
+    a1 = data[73];
+    a2 = data[74];
+    a3 = data[75];
+    a4 = data[76];
+    a5 = data[77];
+    a6 = data[78];
+    a7 = data[79];
     { /* t=0 */
-        int32_t sap = data[64];
-        int32_t par = data[65];
+        int32_t sap = data[80];
+        int32_t par = data[81];
         int32_t v0, v1;
         v0 = a0 + (-sap) + (-par);
         v1 = a1 + (sap) + (par);
@@ -69,8 +69,8 @@ void wl_tslice_turbo_fwd(int32_t *data)
         a7 = n7;
     }
     { /* t=1 */
-        int32_t sap = data[66];
-        int32_t par = data[67];
+        int32_t sap = data[82];
+        int32_t par = data[83];
         int32_t v0, v1;
         v0 = a0 + (-sap) + (-par);
         v1 = a1 + (sap) + (par);
@@ -114,8 +114,8 @@ void wl_tslice_turbo_fwd(int32_t *data)
         a7 = n7;
     }
     { /* t=2 */
-        int32_t sap = data[68];
-        int32_t par = data[69];
+        int32_t sap = data[84];
+        int32_t par = data[85];
         int32_t v0, v1;
         v0 = a0 + (-sap) + (-par);
         v1 = a1 + (sap) + (par);
@@ -159,8 +159,8 @@ void wl_tslice_turbo_fwd(int32_t *data)
         a7 = n7;
     }
     { /* t=3 */
-        int32_t sap = data[70];
-        int32_t par = data[71];
+        int32_t sap = data[86];
+        int32_t par = data[87];
         int32_t v0, v1;
         v0 = a0 + (-sap) + (-par);
         v1 = a1 + (sap) + (par);
@@ -204,8 +204,8 @@ void wl_tslice_turbo_fwd(int32_t *data)
         a7 = n7;
     }
     { /* t=4 */
-        int32_t sap = data[72];
-        int32_t par = data[73];
+        int32_t sap = data[88];
+        int32_t par = data[89];
         int32_t v0, v1;
         v0 = a0 + (-sap) + (-par);
         v1 = a1 + (sap) + (par);
@@ -249,8 +249,8 @@ void wl_tslice_turbo_fwd(int32_t *data)
         a7 = n7;
     }
     { /* t=5 */
-        int32_t sap = data[74];
-        int32_t par = data[75];
+        int32_t sap = data[90];
+        int32_t par = data[91];
         int32_t v0, v1;
         v0 = a0 + (-sap) + (-par);
         v1 = a1 + (sap) + (par);
@@ -294,8 +294,8 @@ void wl_tslice_turbo_fwd(int32_t *data)
         a7 = n7;
     }
     { /* t=6 */
-        int32_t sap = data[76];
-        int32_t par = data[77];
+        int32_t sap = data[92];
+        int32_t par = data[93];
         int32_t v0, v1;
         v0 = a0 + (-sap) + (-par);
         v1 = a1 + (sap) + (par);
@@ -339,8 +339,8 @@ void wl_tslice_turbo_fwd(int32_t *data)
         a7 = n7;
     }
     { /* t=7 */
-        int32_t sap = data[78];
-        int32_t par = data[79];
+        int32_t sap = data[94];
+        int32_t par = data[95];
         int32_t v0, v1;
         v0 = a0 + (-sap) + (-par);
         v1 = a1 + (sap) + (par);
@@ -374,6 +374,96 @@ void wl_tslice_turbo_fwd(int32_t *data)
         data[61] = n5;
         data[62] = n6;
         data[63] = n7;
+        a0 = n0;
+        a1 = n1;
+        a2 = n2;
+        a3 = n3;
+        a4 = n4;
+        a5 = n5;
+        a6 = n6;
+        a7 = n7;
+    }
+    { /* t=8 */
+        int32_t sap = data[96];
+        int32_t par = data[97];
+        int32_t v0, v1;
+        v0 = a0 + (-sap) + (-par);
+        v1 = a1 + (sap) + (par);
+        n0 = v0 > v1 ? v0 : v1;
+        v0 = a2 + (sap) + (-par);
+        v1 = a3 + (-sap) + (par);
+        n1 = v0 > v1 ? v0 : v1;
+        v0 = a4 + (-sap) + (par);
+        v1 = a5 + (sap) + (-par);
+        n2 = v0 > v1 ? v0 : v1;
+        v0 = a6 + (sap) + (par);
+        v1 = a7 + (-sap) + (-par);
+        n3 = v0 > v1 ? v0 : v1;
+        v0 = a0 + (sap) + (par);
+        v1 = a1 + (-sap) + (-par);
+        n4 = v0 > v1 ? v0 : v1;
+        v0 = a2 + (-sap) + (par);
+        v1 = a3 + (sap) + (-par);
+        n5 = v0 > v1 ? v0 : v1;
+        v0 = a4 + (sap) + (-par);
+        v1 = a5 + (-sap) + (par);
+        n6 = v0 > v1 ? v0 : v1;
+        v0 = a6 + (-sap) + (-par);
+        v1 = a7 + (sap) + (par);
+        n7 = v0 > v1 ? v0 : v1;
+        data[64] = n0;
+        data[65] = n1;
+        data[66] = n2;
+        data[67] = n3;
+        data[68] = n4;
+        data[69] = n5;
+        data[70] = n6;
+        data[71] = n7;
+        a0 = n0;
+        a1 = n1;
+        a2 = n2;
+        a3 = n3;
+        a4 = n4;
+        a5 = n5;
+        a6 = n6;
+        a7 = n7;
+    }
+    { /* t=9 */
+        int32_t sap = data[98];
+        int32_t par = data[99];
+        int32_t v0, v1;
+        v0 = a0 + (-sap) + (-par);
+        v1 = a1 + (sap) + (par);
+        n0 = v0 > v1 ? v0 : v1;
+        v0 = a2 + (sap) + (-par);
+        v1 = a3 + (-sap) + (par);
+        n1 = v0 > v1 ? v0 : v1;
+        v0 = a4 + (-sap) + (par);
+        v1 = a5 + (sap) + (-par);
+        n2 = v0 > v1 ? v0 : v1;
+        v0 = a6 + (sap) + (par);
+        v1 = a7 + (-sap) + (-par);
+        n3 = v0 > v1 ? v0 : v1;
+        v0 = a0 + (sap) + (par);
+        v1 = a1 + (-sap) + (-par);
+        n4 = v0 > v1 ? v0 : v1;
+        v0 = a2 + (-sap) + (par);
+        v1 = a3 + (sap) + (-par);
+        n5 = v0 > v1 ? v0 : v1;
+        v0 = a4 + (sap) + (-par);
+        v1 = a5 + (-sap) + (par);
+        n6 = v0 > v1 ? v0 : v1;
+        v0 = a6 + (-sap) + (-par);
+        v1 = a7 + (sap) + (par);
+        n7 = v0 > v1 ? v0 : v1;
+        data[72] = n0;
+        data[73] = n1;
+        data[74] = n2;
+        data[75] = n3;
+        data[76] = n4;
+        data[77] = n5;
+        data[78] = n6;
+        data[79] = n7;
         a0 = n0;
         a1 = n1;
         a2 = n2;
@@ -389,17 +479,17 @@ void wl_tslice_turbo_bwd(int32_t *data)
 {
     int32_t a0, a1, a2, a3, a4, a5, a6, a7;
     int32_t n0, n1, n2, n3, n4, n5, n6, n7;
-    a0 = data[56];
-    a1 = data[57];
-    a2 = data[58];
-    a3 = data[59];
-    a4 = data[60];
-    a5 = data[61];
-    a6 = data[62];
-    a7 = data[63];
+    a0 = data[72];
+    a1 = data[73];
+    a2 = data[74];
+    a3 = data[75];
+    a4 = data[76];
+    a5 = data[77];
+    a6 = data[78];
+    a7 = data[79];
     { /* t=0 */
-        int32_t sap = data[64];
-        int32_t par = data[65];
+        int32_t sap = data[80];
+        int32_t par = data[81];
         int32_t v0, v1;
         v0 = a0 + (-sap) + (-par);
         v1 = a4 + (sap) + (par);
@@ -443,8 +533,8 @@ void wl_tslice_turbo_bwd(int32_t *data)
         a7 = n7;
     }
     { /* t=1 */
-        int32_t sap = data[66];
-        int32_t par = data[67];
+        int32_t sap = data[82];
+        int32_t par = data[83];
         int32_t v0, v1;
         v0 = a0 + (-sap) + (-par);
         v1 = a4 + (sap) + (par);
@@ -488,8 +578,8 @@ void wl_tslice_turbo_bwd(int32_t *data)
         a7 = n7;
     }
     { /* t=2 */
-        int32_t sap = data[68];
-        int32_t par = data[69];
+        int32_t sap = data[84];
+        int32_t par = data[85];
         int32_t v0, v1;
         v0 = a0 + (-sap) + (-par);
         v1 = a4 + (sap) + (par);
@@ -533,8 +623,8 @@ void wl_tslice_turbo_bwd(int32_t *data)
         a7 = n7;
     }
     { /* t=3 */
-        int32_t sap = data[70];
-        int32_t par = data[71];
+        int32_t sap = data[86];
+        int32_t par = data[87];
         int32_t v0, v1;
         v0 = a0 + (-sap) + (-par);
         v1 = a4 + (sap) + (par);
@@ -578,8 +668,8 @@ void wl_tslice_turbo_bwd(int32_t *data)
         a7 = n7;
     }
     { /* t=4 */
-        int32_t sap = data[72];
-        int32_t par = data[73];
+        int32_t sap = data[88];
+        int32_t par = data[89];
         int32_t v0, v1;
         v0 = a0 + (-sap) + (-par);
         v1 = a4 + (sap) + (par);
@@ -623,8 +713,8 @@ void wl_tslice_turbo_bwd(int32_t *data)
         a7 = n7;
     }
     { /* t=5 */
-        int32_t sap = data[74];
-        int32_t par = data[75];
+        int32_t sap = data[90];
+        int32_t par = data[91];
         int32_t v0, v1;
         v0 = a0 + (-sap) + (-par);
         v1 = a4 + (sap) + (par);
@@ -668,8 +758,8 @@ void wl_tslice_turbo_bwd(int32_t *data)
         a7 = n7;
     }
     { /* t=6 */
-        int32_t sap = data[76];
-        int32_t par = data[77];
+        int32_t sap = data[92];
+        int32_t par = data[93];
         int32_t v0, v1;
         v0 = a0 + (-sap) + (-par);
         v1 = a4 + (sap) + (par);
@@ -713,8 +803,8 @@ void wl_tslice_turbo_bwd(int32_t *data)
         a7 = n7;
     }
     { /* t=7 */
-        int32_t sap = data[78];
-        int32_t par = data[79];
+        int32_t sap = data[94];
+        int32_t par = data[95];
         int32_t v0, v1;
         v0 = a0 + (-sap) + (-par);
         v1 = a4 + (sap) + (par);
@@ -748,6 +838,96 @@ void wl_tslice_turbo_bwd(int32_t *data)
         data[61] = n5;
         data[62] = n6;
         data[63] = n7;
+        a0 = n0;
+        a1 = n1;
+        a2 = n2;
+        a3 = n3;
+        a4 = n4;
+        a5 = n5;
+        a6 = n6;
+        a7 = n7;
+    }
+    { /* t=8 */
+        int32_t sap = data[96];
+        int32_t par = data[97];
+        int32_t v0, v1;
+        v0 = a0 + (-sap) + (-par);
+        v1 = a4 + (sap) + (par);
+        n0 = v0 > v1 ? v0 : v1;
+        v0 = a4 + (-sap) + (-par);
+        v1 = a0 + (sap) + (par);
+        n1 = v0 > v1 ? v0 : v1;
+        v0 = a5 + (-sap) + (par);
+        v1 = a1 + (sap) + (-par);
+        n2 = v0 > v1 ? v0 : v1;
+        v0 = a1 + (-sap) + (par);
+        v1 = a5 + (sap) + (-par);
+        n3 = v0 > v1 ? v0 : v1;
+        v0 = a2 + (-sap) + (par);
+        v1 = a6 + (sap) + (-par);
+        n4 = v0 > v1 ? v0 : v1;
+        v0 = a6 + (-sap) + (par);
+        v1 = a2 + (sap) + (-par);
+        n5 = v0 > v1 ? v0 : v1;
+        v0 = a7 + (-sap) + (-par);
+        v1 = a3 + (sap) + (par);
+        n6 = v0 > v1 ? v0 : v1;
+        v0 = a3 + (-sap) + (-par);
+        v1 = a7 + (sap) + (par);
+        n7 = v0 > v1 ? v0 : v1;
+        data[64] = n0;
+        data[65] = n1;
+        data[66] = n2;
+        data[67] = n3;
+        data[68] = n4;
+        data[69] = n5;
+        data[70] = n6;
+        data[71] = n7;
+        a0 = n0;
+        a1 = n1;
+        a2 = n2;
+        a3 = n3;
+        a4 = n4;
+        a5 = n5;
+        a6 = n6;
+        a7 = n7;
+    }
+    { /* t=9 */
+        int32_t sap = data[98];
+        int32_t par = data[99];
+        int32_t v0, v1;
+        v0 = a0 + (-sap) + (-par);
+        v1 = a4 + (sap) + (par);
+        n0 = v0 > v1 ? v0 : v1;
+        v0 = a4 + (-sap) + (-par);
+        v1 = a0 + (sap) + (par);
+        n1 = v0 > v1 ? v0 : v1;
+        v0 = a5 + (-sap) + (par);
+        v1 = a1 + (sap) + (-par);
+        n2 = v0 > v1 ? v0 : v1;
+        v0 = a1 + (-sap) + (par);
+        v1 = a5 + (sap) + (-par);
+        n3 = v0 > v1 ? v0 : v1;
+        v0 = a2 + (-sap) + (par);
+        v1 = a6 + (sap) + (-par);
+        n4 = v0 > v1 ? v0 : v1;
+        v0 = a6 + (-sap) + (par);
+        v1 = a2 + (sap) + (-par);
+        n5 = v0 > v1 ? v0 : v1;
+        v0 = a7 + (-sap) + (-par);
+        v1 = a3 + (sap) + (par);
+        n6 = v0 > v1 ? v0 : v1;
+        v0 = a3 + (-sap) + (-par);
+        v1 = a7 + (sap) + (par);
+        n7 = v0 > v1 ? v0 : v1;
+        data[72] = n0;
+        data[73] = n1;
+        data[74] = n2;
+        data[75] = n3;
+        data[76] = n4;
+        data[77] = n5;
+        data[78] = n6;
+        data[79] = n7;
         a0 = n0;
         a1 = n1;
         a2 = n2;

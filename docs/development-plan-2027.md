@@ -578,10 +578,22 @@ FFT4096/FFT256 stage2 先 gather W 再单次融合核调用（省 owner 常量�
 LTE：CRC24A 半字节表（28k→4.5k）、rate_match 去 `%`、descramble 无分支、equalise int32、
 ofdm_mod 成对缓存行读（k 与 k+512 共用 D 行，写两顺序流 + CP）；WiFi：estimate 精确倒数乘移位、
 equalise 64-bit 读去死写。
-**结果（2026-12-28）**：**LTE 整链 2,383,632 → 2,188,483 拍（9.73×）**；**WiFi 284,614 → 275,138（4.59×）**；
+**结果（2026-12-28）**：**LTE 整链 2,383,632 → 2,148,232 拍（9.91×）**；**WiFi 284,614 → 275,138（4.59×）**；
 单次 FFT4096 274,391 → **244,236（18.17×，max_abs=2）**；`docs/reports/P4.8-FUSED-FFT.md`。
 **负结果**：fft4x2_tw 被 cgracc MUL_MAX 拒绝（原始 TD 需 ±1M bound 而乘操作数 ≤32767）；
 64×64 分块转置拷贝 868.9k（更慢）；Turbo 上传提前与下载重叠无收益（fill_meas 已盖住 DMA）。
+
+---
+
+### P4.9｜LTE Turbo 切片核 S=8 → S=10（2026-12-28 完成）
+
+> 触发：P4.8 后 LTE 2.188M 中 Turbo decode ~800k（37%）；S=8 每 SISO 14 块，搬运/启动每块固定开销大。
+
+**做法**：`gen_turbo_tslice.py` 默认 `TURBO_STEPS=10` 重生成 `wl_tslice_turbo.inc`
+（SPAD 100 字+6 常量，fwd 493 / bwd 489 行，≤512 上限；S=11 预计 >512 不可行）；
+驱动按 STEPS 泛化 `s_meas`/`fill_meas`/`upload_meas` 与 bwd 末尾 LLR 范围 `llr_range(0, k0-2)`。
+**结果（2026-12-28）**：Turbo 块级 **850,458 → 810,334 拍（3.94× vs CPU double 3,195,675，108 bit 0 diff）**；
+**LTE 整链 2,188,483 → 2,148,232 拍 = 9.91×**；`docs/reports/P4.9-TURBO-S10.md`。
 
 ---
 

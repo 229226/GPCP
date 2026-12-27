@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""P4.2b：生成 LTE Turbo max-log-MAP 前向/后向 tiled 切片核（默认 S=8 步/调用）。
+"""P4.2b：生成 LTE Turbo max-log-MAP 前向/后向 tiled 切片核（P4.9 默认 S=10 步/调用）。
 
 L4 布局（SPAD 数据共 10*S=80 字 + 常量 6 字 = 86 ≤ 128/tile）：
   data[0..8*S-9]      = 执行顺序历史输出 t=0..S-2，槽位 8*t（fwd: alpha[k0+1..]）
@@ -22,7 +22,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import os
-STEPS = int(os.environ.get("TURBO_STEPS", "8"))
+STEPS = int(os.environ.get("TURBO_STEPS", "10"))
 INIT_BASE = 8 * (STEPS - 1)     # 初值槽（末步输出覆盖）
 MEAS_BASE = 8 * STEPS           # 度量区
 OUT_BASE = 0

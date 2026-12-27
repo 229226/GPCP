@@ -1,0 +1,1649 @@
+==== GATE run-wlbench-tiled-ops ====
+env -u LD_LIBRARY_PATH make all CGRA_TILED=1 OBJ=sim/soc/build_tiled
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc \
+    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 cgra-stubs-tiled
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+[wlkb] emit stamp 未变，跳过 emit
+[wlkb] emit 落位 OK：../../../cgracc/build/wb_cgra_tiled 下 5 个产物齐全且不比 stamp 旧
+== 内核概览 ==
+  wl_tslice_ldpcbig_spad 链桩：8 核 462 拍（首行 0）
+  crc24_parity       段=1 行=37 run=1 装载=1
+  crc24_step         段=1 行=111 run=1 装载=1
+  crc24_tail         段=1 行=97 run=1 装载=1
+  crc24b_step        段=1 行=118 run=1 装载=1
+  crc24b_tail        段=1 行=95 run=1 装载=1
+  wl_llr_clip_64_blk 段=1 行=107 run=1 装载=1
+  wl_scr_llr_64_blk  段=1 行=113 run=1 装载=1
+  wl_scr_xor_64_blk  段=1 行=70 run=1 装载=1
+  wl_tslice_scrllr16 段=1 行=264 run=1 装载=1
+  wl_tslice_ldpc6    段=2 行=160 run=1 装载=2
+  wl_tslice_ldpcst4  段=1 行=66 run=1 装载=1
+  wl_tslice_ldpcst4_b 段=1 行=66 run=1 装载=1
+  wl_tslice_ldpcst2_c 段=1 行=26 run=1 装载=1
+  wl_tslice_ldpcap4  段=1 行=95 run=1 装载=1
+  wl_tslice_ldpcap4_b 段=1 行=95 run=1 装载=1
+  wl_tslice_ldpcap2_c 段=1 行=51 run=1 装载=1
+  wl_tslice_ldpcmerge_ab 段=1 行=26 run=1 装载=1
+  wl_tslice_ldpcmerge_abc 段=1 行=29 run=1 装载=1
+  wl_tslice_signpack 段=1 行=388 run=1 装载=1
+  wl_tslice_ldpc6_i0 段=2 行=148 run=1 装载=2
+  wl_tslice_ldpc4_i0 段=2 行=95 run=1 装载=2
+  wl_tslice_ldpc3_i0 段=1 行=48 run=1 装载=1
+  wl_tslice_ldpc5_i0 段=2 行=121 run=1 装载=2
+  wl_tslice_fft8     段=2 行=172 run=1 装载=2
+  wl_tslice_fir8     段=2 行=182 run=1 装载=2
+  wl_tslice_viterbi_acs 段=1 行=334 run=1 装载=1
+  wl_tslice_cmul16   段=1 行=18 run=1 装载=1
+  wl_tslice_map_qpsk 段=1 行=28 run=1 装载=1
+  wl_tslice_map_qam16 段=1 行=64 run=1 装载=1
+  wl_tslice_map_qam64 段=2 行=174 run=1 装载=2
+  wl_tslice_cmul16x8 段=1 行=129 run=1 装载=1
+  wl_tslice_copy16_hi48 段=1 行=32 run=1 装载=1
+  wl_tslice_cmul16x8_w64hi 段=1 行=129 run=1 装载=1
+  wl_tslice_cmul16x8_w64lo 段=1 行=129 run=1 装载=1
+  wl_tslice_cmul16x8_w64m 段=1 行=129 run=1 装载=1
+  wl_tslice_d19st0   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st1   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st2   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st3   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st4   段=1 行=66 run=1 装载=1
+  wl_tslice_d19ap0   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap1   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap2   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap3   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap4   段=1 行=95 run=1 装载=1
+  wl_tslice_d19mg01  段=1 行=23 run=1 装载=1
+  wl_tslice_d19mg23  段=1 行=23 run=1 装载=1
+  wl_tslice_d19mg0123 段=1 行=23 run=1 装载=1
+  wl_tslice_d19mg4   段=1 行=23 run=1 装载=1
+  wl_tslice_turbo_fwd 段=1 行=493 run=1 装载=1
+  wl_tslice_turbo_bwd 段=1 行=489 run=1 装载=1
+  wl_tslice_fft4x2   段=1 行=113 run=1 装载=1
+  wl_tslice_fft8_tw  段=3 行=308 run=1 装载=3
+  wl_tslice_demap64_g0 段=3 行=294 run=1 装载=3
+  wl_tslice_demap64_g1 段=3 行=294 run=1 装载=3
+  wl_tslice_demap64_g2 段=3 行=294 run=1 装载=3
+
+PASS: 调用序列满足硬件契约（57 个内核）
+[wlkb] tiled manifest OK: 56 kernels = crc24_parity,crc24_step,crc24_tail,crc24b_step,crc24b_tail,wl_llr_clip_64_blk,wl_scr_llr_64_blk,wl_scr_xor_64_blk,wl_tslice_scrllr16,wl_tslice_ldpc6,wl_tslice_ldpcst4,wl_tslice_ldpcst4_b,wl_tslice_ldpcst2_c,wl_tslice_ldpcap4,wl_tslice_ldpcap4_b,wl_tslice_ldpcap2_c,wl_tslice_ldpcmerge_ab,wl_tslice_ldpcmerge_abc,wl_tslice_signpack,wl_tslice_ldpc6_i0,wl_tslice_ldpc4_i0,wl_tslice_ldpc3_i0,wl_tslice_ldpc5_i0,wl_tslice_fft8,wl_tslice_fir8,wl_tslice_viterbi_acs,wl_tslice_cmul16,wl_tslice_map_qpsk,wl_tslice_map_qam16,wl_tslice_map_qam64,wl_tslice_cmul16x8,wl_tslice_copy16_hi48,wl_tslice_cmul16x8_w64hi,wl_tslice_cmul16x8_w64lo,wl_tslice_cmul16x8_w64m,wl_tslice_d19st0,wl_tslice_d19st1,wl_tslice_d19st2,wl_tslice_d19st3,wl_tslice_d19st4,wl_tslice_d19ap0,wl_tslice_d19ap1,wl_tslice_d19ap2,wl_tslice_d19ap3,wl_tslice_d19ap4,wl_tslice_d19mg01,wl_tslice_d19mg23,wl_tslice_d19mg0123,wl_tslice_d19mg4,wl_tslice_turbo_fwd,wl_tslice_turbo_bwd,wl_tslice_fft4x2,wl_tslice_fft8_tw,wl_tslice_demap64_g0,wl_tslice_demap64_g1,wl_tslice_demap64_g2
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc \
+    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 WL_BSS_CLEAR=0 \
+    wlbench_tiled_ops_bm
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -I../../../cgracc/build/wb_cgra_tiled \
+    -DWL_TOPS_STUBS=1 -c bench/wl_tiled_ops_bm.c -o ../../build/sw_cgra_tiled_smoke/wl_tiled_ops_bm.o
+[wlkb] emit stamp 未变，跳过 emit
+[wlkb] emit 落位 OK：../../../cgracc/build/wb_cgra_tiled 下 5 个产物齐全且不比 stamp 旧
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -march=rv64gc -mabi=lp64d -mcmodel=medany -no-pie -nostdlib -nostartfiles -Wl,-T,link_wlbench.ld -Wl,--build-id=none start.S \
+    ../../build/sw_cgra_tiled_smoke/wl_tiled_ops_bm.o ../../build/sw_cgra_tiled_smoke/wlbench_cgra_stubs.o ../../build/sw_cgra_tiled_smoke/cgracc_target_tiled.o \
+    ../../build/sw_cgra_tiled_smoke/wl_fast_zero.o -o ../../build/sw_cgra_tiled_smoke/wl_tiled_ops_bm.elf
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-objdump -d ../../build/sw_cgra_tiled_smoke/wl_tiled_ops_bm.elf > ../../build/sw_cgra_tiled_smoke/wl_tiled_ops_bm.dis
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-objcopy -O binary ../../build/sw_cgra_tiled_smoke/wl_tiled_ops_bm.elf ../../build/sw_cgra_tiled_smoke/wl_tiled_ops_bm.bin
+-rwxrwxrwx 1 root root 208464 Dec 28  2026 ../../build/sw_cgra_tiled_smoke/wl_tiled_ops_bm.bin
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH ../../sim/soc/build_tiled/Vgpcp_soc \
+    --load ../../build/sw_cgra_tiled_smoke/wl_tiled_ops_bm.bin@0x80000000 \
+    --results 0x81E00000 --nwords 36 \
+    --max-cycles 3000000 \
+    --dump ../../sim/soc/build_tiled/wl_tiled_ops_dump.txt
+[tb] loaded ../../build/sw_cgra_tiled_smoke/wl_tiled_ops_bm.bin   208464 bytes @ 0x80000000
+
+[tb] exit after 773648 cycles
+word 0 0x00000003574c4f50
+word 1 0x0000000000000024
+word 2 0x00000000ffffffff
+word 3 0x0000000000000000
+word 4 0xffffffff00000000
+word 5 0x0000000000000000
+word 6 0x0000008000000010
+word 7 0x0000000000000000
+word 8 0x0000000000000000
+word 9 0xffffffff00000018
+word 10 0x00000000ffffffff
+word 11 0x0000060000000000
+word 12 0xffffffff00000000
+word 13 0x0000000000000000
+word 14 0x0000006000000030
+word 15 0x0000000000000000
+word 16 0x0000000000000000
+word 17 0x0000600d00000020
+word 18 0x0000000000000000
+word 19 0x0000000000000000
+word 20 0x0000000000000000
+word 21 0x0000000000000000
+word 22 0x0000000000000000
+word 23 0x0000000000000000
+word 24 0x0000000000000000
+word 25 0x0000000000000000
+word 26 0x0000000000000000
+word 27 0x0000000000000000
+word 28 0x0000000000000000
+word 29 0x0000000000000000
+word 30 0x0000000000000000
+word 31 0x0000000000000000
+word 32 0x0000000000000000
+word 33 0x0000000000000000
+word 34 0x0000000000000000
+word 35 0x0000000000000000
+python3 ../../tools/checks/check_tiled_ops.py \
+    ../../sim/soc/build_tiled/wl_tiled_ops_dump.txt
+FFT8: 16 tile × 16 字 = 256 字，diff=0，解析锚点 diff=0
+FIR8: 16 tile × 8 输出 = 128 字，diff=0
+Viterbi ACS: 24 步 × 64 状态 = 1536 状态，pm_diff=0 dec_diff=0
+stub_err=0 stub_sat=0 cycles=773648
+QAM 映射: 3 模式 × 16 RE × I/Q = 96 个电平，diff=0
+复乘核: 16 tile × 1 复点 = 32 个字，diff=0
+[PASS] tiled 算子块核：FFT8 256/256 + 锚点、FIR8 128/128、Viterbi ACS 24 步 × 64 状态、QAM 映射 96 电平、复乘 32 字逐字一致
+PASS run-wlbench-tiled-ops
+==== GATE run-wlbench-tiled-phy-ops ====
+env -u LD_LIBRARY_PATH make all CGRA_TILED=1 OBJ=sim/soc/build_tiled
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc \
+    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 cgra-stubs-tiled
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+[wlkb] emit stamp 未变，跳过 emit
+[wlkb] emit 落位 OK：../../../cgracc/build/wb_cgra_tiled 下 5 个产物齐全且不比 stamp 旧
+== 内核概览 ==
+  wl_tslice_ldpcbig_spad 链桩：8 核 462 拍（首行 0）
+  crc24_parity       段=1 行=37 run=1 装载=1
+  crc24_step         段=1 行=111 run=1 装载=1
+  crc24_tail         段=1 行=97 run=1 装载=1
+  crc24b_step        段=1 行=118 run=1 装载=1
+  crc24b_tail        段=1 行=95 run=1 装载=1
+  wl_llr_clip_64_blk 段=1 行=107 run=1 装载=1
+  wl_scr_llr_64_blk  段=1 行=113 run=1 装载=1
+  wl_scr_xor_64_blk  段=1 行=70 run=1 装载=1
+  wl_tslice_scrllr16 段=1 行=264 run=1 装载=1
+  wl_tslice_ldpc6    段=2 行=160 run=1 装载=2
+  wl_tslice_ldpcst4  段=1 行=66 run=1 装载=1
+  wl_tslice_ldpcst4_b 段=1 行=66 run=1 装载=1
+  wl_tslice_ldpcst2_c 段=1 行=26 run=1 装载=1
+  wl_tslice_ldpcap4  段=1 行=95 run=1 装载=1
+  wl_tslice_ldpcap4_b 段=1 行=95 run=1 装载=1
+  wl_tslice_ldpcap2_c 段=1 行=51 run=1 装载=1
+  wl_tslice_ldpcmerge_ab 段=1 行=26 run=1 装载=1
+  wl_tslice_ldpcmerge_abc 段=1 行=29 run=1 装载=1
+  wl_tslice_signpack 段=1 行=388 run=1 装载=1
+  wl_tslice_ldpc6_i0 段=2 行=148 run=1 装载=2
+  wl_tslice_ldpc4_i0 段=2 行=95 run=1 装载=2
+  wl_tslice_ldpc3_i0 段=1 行=48 run=1 装载=1
+  wl_tslice_ldpc5_i0 段=2 行=121 run=1 装载=2
+  wl_tslice_fft8     段=2 行=172 run=1 装载=2
+  wl_tslice_fir8     段=2 行=182 run=1 装载=2
+  wl_tslice_viterbi_acs 段=1 行=334 run=1 装载=1
+  wl_tslice_cmul16   段=1 行=18 run=1 装载=1
+  wl_tslice_map_qpsk 段=1 行=28 run=1 装载=1
+  wl_tslice_map_qam16 段=1 行=64 run=1 装载=1
+  wl_tslice_map_qam64 段=2 行=174 run=1 装载=2
+  wl_tslice_cmul16x8 段=1 行=129 run=1 装载=1
+  wl_tslice_copy16_hi48 段=1 行=32 run=1 装载=1
+  wl_tslice_cmul16x8_w64hi 段=1 行=129 run=1 装载=1
+  wl_tslice_cmul16x8_w64lo 段=1 行=129 run=1 装载=1
+  wl_tslice_cmul16x8_w64m 段=1 行=129 run=1 装载=1
+  wl_tslice_d19st0   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st1   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st2   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st3   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st4   段=1 行=66 run=1 装载=1
+  wl_tslice_d19ap0   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap1   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap2   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap3   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap4   段=1 行=95 run=1 装载=1
+  wl_tslice_d19mg01  段=1 行=23 run=1 装载=1
+  wl_tslice_d19mg23  段=1 行=23 run=1 装载=1
+  wl_tslice_d19mg0123 段=1 行=23 run=1 装载=1
+  wl_tslice_d19mg4   段=1 行=23 run=1 装载=1
+  wl_tslice_turbo_fwd 段=1 行=493 run=1 装载=1
+  wl_tslice_turbo_bwd 段=1 行=489 run=1 装载=1
+  wl_tslice_fft4x2   段=1 行=113 run=1 装载=1
+  wl_tslice_fft8_tw  段=3 行=308 run=1 装载=3
+  wl_tslice_demap64_g0 段=3 行=294 run=1 装载=3
+  wl_tslice_demap64_g1 段=3 行=294 run=1 装载=3
+  wl_tslice_demap64_g2 段=3 行=294 run=1 装载=3
+
+PASS: 调用序列满足硬件契约（57 个内核）
+[wlkb] tiled manifest OK: 56 kernels = crc24_parity,crc24_step,crc24_tail,crc24b_step,crc24b_tail,wl_llr_clip_64_blk,wl_scr_llr_64_blk,wl_scr_xor_64_blk,wl_tslice_scrllr16,wl_tslice_ldpc6,wl_tslice_ldpcst4,wl_tslice_ldpcst4_b,wl_tslice_ldpcst2_c,wl_tslice_ldpcap4,wl_tslice_ldpcap4_b,wl_tslice_ldpcap2_c,wl_tslice_ldpcmerge_ab,wl_tslice_ldpcmerge_abc,wl_tslice_signpack,wl_tslice_ldpc6_i0,wl_tslice_ldpc4_i0,wl_tslice_ldpc3_i0,wl_tslice_ldpc5_i0,wl_tslice_fft8,wl_tslice_fir8,wl_tslice_viterbi_acs,wl_tslice_cmul16,wl_tslice_map_qpsk,wl_tslice_map_qam16,wl_tslice_map_qam64,wl_tslice_cmul16x8,wl_tslice_copy16_hi48,wl_tslice_cmul16x8_w64hi,wl_tslice_cmul16x8_w64lo,wl_tslice_cmul16x8_w64m,wl_tslice_d19st0,wl_tslice_d19st1,wl_tslice_d19st2,wl_tslice_d19st3,wl_tslice_d19st4,wl_tslice_d19ap0,wl_tslice_d19ap1,wl_tslice_d19ap2,wl_tslice_d19ap3,wl_tslice_d19ap4,wl_tslice_d19mg01,wl_tslice_d19mg23,wl_tslice_d19mg0123,wl_tslice_d19mg4,wl_tslice_turbo_fwd,wl_tslice_turbo_bwd,wl_tslice_fft4x2,wl_tslice_fft8_tw,wl_tslice_demap64_g0,wl_tslice_demap64_g1,wl_tslice_demap64_g2
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc \
+    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 WL_BSS_CLEAR=0 \
+    wlbench_cgra_tiled_phy_ops
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -I../../../cgracc/build/wb_cgra_tiled \
+    -DWL_TOPS_STUBS=1 -c bench/wlbench_cgra_tiled_phy_ops_bm.c -o ../../build/sw_cgra_tiled_smoke/wlbench_cgra_tiled_phy_ops.o
+[wlkb] emit stamp 未变，跳过 emit
+[wlkb] emit 落位 OK：../../../cgracc/build/wb_cgra_tiled 下 5 个产物齐全且不比 stamp 旧
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -march=rv64gc -mabi=lp64d -mcmodel=medany -no-pie -nostdlib -nostartfiles -Wl,-T,link_wlbench.ld -Wl,--build-id=none start.S \
+    ../../build/sw_cgra_tiled_smoke/wlbench_cgra_tiled_phy_ops.o ../../build/sw_cgra_tiled_smoke/wlbench_cgra_chain.o ../../build/sw_cgra_tiled_smoke/wlbench_cgra_stubs.o ../../build/sw_cgra_tiled_smoke/cgracc_target_tiled.o \
+    ../../build/sw_cgra_tiled_smoke/wl_fast_zero.o -o ../../build/sw_cgra_tiled_smoke/wlbench_cgra_tiled_phy_ops.elf
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-objdump -d ../../build/sw_cgra_tiled_smoke/wlbench_cgra_tiled_phy_ops.elf > ../../build/sw_cgra_tiled_smoke/wlbench_cgra_tiled_phy_ops.dis
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-objcopy -O binary ../../build/sw_cgra_tiled_smoke/wlbench_cgra_tiled_phy_ops.elf ../../build/sw_cgra_tiled_smoke/wlbench_cgra_tiled_phy_ops.bin
+-rwxrwxrwx 1 root root 447972 Dec 28  2026 ../../build/sw_cgra_tiled_smoke/wlbench_cgra_tiled_phy_ops.bin
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH ../../sim/soc/build_tiled/Vgpcp_soc \
+    --load ../../build/sw_cgra_tiled_smoke/wlbench_cgra_tiled_phy_ops.bin@0x80000000 \
+    --results 0x81E00000 --nwords 16 \
+    --max-cycles 30000000 \
+    --dump ../../sim/soc/build_tiled/wl_tiled_phy_ops_dump.txt
+[tb] loaded ../../build/sw_cgra_tiled_smoke/wlbench_cgra_tiled_phy_ops.bin   447976 bytes @ 0x80000000
+
+[tb] exit after 7470543 cycles
+word 0 0x0000000157545048
+word 1 0x0000000000000018
+word 2 0x0000004000000001
+word 3 0x0000000e0000000c
+word 4 0x0000000e000004b2
+word 5 0x0000000c00000042
+word 6 0x0000000000000000
+word 7 0x0000000000000000
+word 8 0x0000000000000000
+word 9 0x0000000000000000
+word 10 0x0000000000000000
+word 11 0x0000600d00000000
+word 12 0x0000000000000000
+word 13 0x0000000000000000
+word 14 0x0000000000000000
+word 15 0x0000000000000000
+python3 ../../tools/checks/check_tiled_phy_ops.py \
+    ../../sim/soc/build_tiled/wl_tiled_phy_ops_dump.txt
+PHY prepare_rc=0 rx_ok=1 n_fft=64 n_sc=12 n_sym=14
+FFT8→64pt: 14 符号，rel_rms=1202 ppm（门限 2000）
+FIR8 信道平滑: 12 子载波，rel_rms=66 ppm（门限 2000）
+stub_err=0 stub_sat=0 cycles=7470543
+[PASS] tiled PHY 算子路径：FFT8 两级 64 点 + FIR8 信道平滑均在 2e-3 内
+PASS run-wlbench-tiled-phy-ops
+==== GATE run-wlbench-ldpc-layers ====
+env -u LD_LIBRARY_PATH make all CGRA_TILED=1 OBJ=sim/soc/build_tiled
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc \
+    BUILD=../../build/sw_ldpc_layers WCC_TILED=1 WL_BSS_CLEAR=0 \
+    wlbench_ldpc_layers
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+[wlkb] emit stamp 未变，跳过 emit
+[wlkb] emit 落位 OK：../../../cgracc/build/wb_cgra_tiled 下 5 个产物齐全且不比 stamp 旧
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-ld -r -o ../../build/sw_ldpc_layers/wlbench_cgra_chain.o ../../build/sw_ldpc_layers/wcccore/wl_config.o ../../build/sw_ldpc_layers/wcccore/wl_rng.o ../../build/sw_ldpc_layers/wcccore/wl_channel.o ../../build/sw_ldpc_layers/wcccore/wl_mac.o ../../build/sw_ldpc_layers/wcccore/wl_result.o ../../build/sw_ldpc_layers/wcccore/wl_bench.o ../../build/sw_ldpc_layers/wcccore/wl_crc.o ../../build/sw_ldpc_layers/wcccore/wl_ldpc.o ../../build/sw_ldpc_layers/wcccore/wl_phy.o ../../build/sw_ldpc_layers/wcccore/wl_fixed.o ../../build/sw_ldpc_layers/wcccore/wl_fft_cgra.o ../../build/sw_ldpc_layers/wcccore/wl_ldpc_cgra.o ../../build/sw_ldpc_layers/wcccore/wl_mmse_cgra.o ../../build/sw_ldpc_layers/wcccore/wl_demap_cgra.o ../../build/sw_ldpc_layers/wcccore/wl_fft_blk.o ../../build/sw_ldpc_layers/wcccore/wl_scalar_blk.o ../../build/sw_ldpc_layers/wcccore/wl_map_blk.o ../../build/sw_ldpc_layers/wcccore/wl_bitops.o ../../build/sw_ldpc_layers/wcccore/wl_bitops_blk.o ../../build/sw_ldpc_layers/wcccore/wl_viterbi.o ../../build/sw_ldpc_layers/wcccore/wl_viterbi_blk.o ../../build/sw_ldpc_layers/wcccore/wl_tslice.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -I../../../cgracc/build/wb_cgra_tiled -c ../../../cgracc/build/wb_cgra_tiled/host_stubs.c -o ../../build/sw_ldpc_layers/wlbench_cgra_stubs.o
+../../../cgracc/build/wb_cgra_tiled/host_stubs.c:160:17: warning: ‘q_rd_u64’ defined but not used [-Wunused-function]
+  160 | static uint64_t q_rd_u64(const void *p)
+      |                 ^~~~~~~~
+../../../cgracc/build/wb_cgra_tiled/host_stubs.c:153:15: warning: ‘q_rd_f64’ defined but not used [-Wunused-function]
+  153 | static double q_rd_f64(const void *p)
+      |               ^~~~~~~~
+../../../cgracc/build/wb_cgra_tiled/host_stubs.c:146:15: warning: ‘q_dec’ defined but not used [-Wunused-function]
+  146 | static double q_dec(uint32_t u, int q)
+      |               ^~~~~
+../../../cgracc/build/wb_cgra_tiled/host_stubs.c:39:23: warning: ‘cgracc_imem_base_row’ defined but not used [-Wunused-const-variable=]
+   39 | static const uint16_t cgracc_imem_base_row[56] = {0, 37, 148, 245, 363, 0, 107, 220, 0, 264, 424, 0, 66, 92, 187, 282, 333, 359, 0, 0, 148, 243, 291, 0, 172, 0, 334, 352, 380, 0, 174, 303, 335, 0, 129, 258, 324, 390, 0, 66, 132, 227, 322, 417, 0, 95, 118, 141, 164, 0, 0, 0, 113, 0, 0, 0};
+      |                       ^~~~~~~~~~~~~~~~~~~~
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -I../../../cgracc/build/wb_cgra_tiled -c ../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c -o ../../build/sw_ldpc_layers/cgracc_target_tiled.o
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_upload_bcast’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:280:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  280 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_upload’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:547:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  547 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_download’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:558:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  558 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_load_segment’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:569:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  569 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_load_segment_bcast’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:580:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  580 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_load_segment_bcast_async’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:594:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  594 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_run_row’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:625:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  625 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_dcache_sync’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:634:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  634 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -march=rv64gc -mabi=lp64d -mcmodel=medany -no-pie -nostdlib -nostartfiles -Wl,-T,link_wlbench.ld -Wl,--build-id=none start.S \
+    ../../build/sw_ldpc_layers/wlbench_ldpc_layers.o ../../build/sw_ldpc_layers/wlbench_cgra_chain.o ../../build/sw_ldpc_layers/wlbench_cgra_stubs.o \
+    ../../build/sw_ldpc_layers/cgracc_target_tiled.o ../../build/sw_ldpc_layers/wl_fast_zero.o -o ../../build/sw_ldpc_layers/wlbench_ldpc_layers.elf
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-objcopy -O binary ../../build/sw_ldpc_layers/wlbench_ldpc_layers.elf ../../build/sw_ldpc_layers/wlbench_ldpc_layers.bin
+-rwxrwxrwx 1 root root 446620 Dec 28  2026 ../../build/sw_ldpc_layers/wlbench_ldpc_layers.bin
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH ../../sim/soc/build_tiled/Vgpcp_soc \
+    --load ../../build/sw_ldpc_layers/wlbench_ldpc_layers.bin@0x80000000 \
+    --results 0x81E00000 --nwords 16 \
+    --max-cycles 30000000 \
+    --dump ../../sim/soc/build_tiled/wlbench_ldpc_layers_dump.txt
+[tb] loaded ../../build/sw_ldpc_layers/wlbench_ldpc_layers.bin   446624 bytes @ 0x80000000
+
+[tb] exit after 9821253 cycles
+word 0 0x000000000000002a
+word 1 0x00000000ffffffff
+word 2 0x0000000000000000
+word 3 0x0000000000000000
+word 4 0x0000000000000000
+word 5 0x0000000100000001
+word 6 0x00000822ffffffff
+word 7 0x0000000000000822
+word 8 0x0000000200000000
+word 9 0xffffffff00000002
+word 10 0x0000081600000816
+word 11 0x0000000000000000
+word 12 0x0000000100000001
+word 13 0x00000822ffffffff
+word 14 0x0000600d00000822
+word 15 0x0000000000000000
+python3 ../../tools/checks/check_ldpc_layers.py \
+    ../../sim/soc/build_tiled/wlbench_ldpc_layers_dump.txt
+单层差分: 42/42 层一致（失败 0 层），stub_err=0
+  PASS: 42 层单层 post/msg 与 host 金版逐字一致
+解码 case0（1 iter）: post_diffs=0 cw_diffs=0 it_hw=1 it_gold=1 neg_hw=2082 neg_gold=2082 -> PASS
+解码 case1（2 iter）: post_diffs=0 cw_diffs=0 it_hw=2 it_gold=2 neg_hw=2070 neg_gold=2070 -> PASS
+解码 case2（1 iter 再跑）: post_diffs=0 cw_diffs=0 it_hw=1 it_gold=1 neg_hw=2082 neg_gold=2082 -> PASS
+[PASS]
+PASS run-wlbench-ldpc-layers
+==== GATE run-wlbench-wifi-ldpc ====
+env -u LD_LIBRARY_PATH make -C ../../sw/soc \
+    BUILD=../../build/sw_wifi_tiled WCC_TILED=1 WL_BSS_CLEAR=0 \
+    wlbench_wifi_ldpc
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+[wlkb] emit stamp 未变，跳过 emit
+[wlkb] emit 落位 OK：../../../cgracc/build/wb_cgra_tiled 下 5 个产物齐全且不比 stamp 旧
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -I../../../cgracc/build/wb_cgra_tiled -c ../../../cgracc/build/wb_cgra_tiled/host_stubs.c -o ../../build/sw_wifi_tiled/wlbench_cgra_stubs.o
+../../../cgracc/build/wb_cgra_tiled/host_stubs.c:160:17: warning: ‘q_rd_u64’ defined but not used [-Wunused-function]
+  160 | static uint64_t q_rd_u64(const void *p)
+      |                 ^~~~~~~~
+../../../cgracc/build/wb_cgra_tiled/host_stubs.c:153:15: warning: ‘q_rd_f64’ defined but not used [-Wunused-function]
+  153 | static double q_rd_f64(const void *p)
+      |               ^~~~~~~~
+../../../cgracc/build/wb_cgra_tiled/host_stubs.c:146:15: warning: ‘q_dec’ defined but not used [-Wunused-function]
+  146 | static double q_dec(uint32_t u, int q)
+      |               ^~~~~
+../../../cgracc/build/wb_cgra_tiled/host_stubs.c:39:23: warning: ‘cgracc_imem_base_row’ defined but not used [-Wunused-const-variable=]
+   39 | static const uint16_t cgracc_imem_base_row[56] = {0, 37, 148, 245, 363, 0, 107, 220, 0, 264, 424, 0, 66, 92, 187, 282, 333, 359, 0, 0, 148, 243, 291, 0, 172, 0, 334, 352, 380, 0, 174, 303, 335, 0, 129, 258, 324, 390, 0, 66, 132, 227, 322, 417, 0, 95, 118, 141, 164, 0, 0, 0, 113, 0, 0, 0};
+      |                       ^~~~~~~~~~~~~~~~~~~~
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -I../../../cgracc/build/wb_cgra_tiled -c ../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c -o ../../build/sw_wifi_tiled/cgracc_target_tiled.o
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_upload_bcast’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:280:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  280 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_upload’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:547:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  547 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_download’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:558:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  558 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_load_segment’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:569:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  569 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_load_segment_bcast’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:580:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  580 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_load_segment_bcast_async’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:594:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  594 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_run_row’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:625:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  625 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_dcache_sync’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:634:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  634 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -march=rv64gc -mabi=lp64d -mcmodel=medany -no-pie -nostdlib -nostartfiles -Wl,-T,link_wlbench.ld -Wl,--build-id=none start.S \
+    ../../build/sw_wifi_tiled/wlbench_wifi_ldpc.o ../../build/sw_wifi_tiled/wwifi/wl_wifi_ldpc.o ../../build/sw_wifi_tiled/wwifi/wl_wifi_ldpc_cgra.o ../../build/sw_wifi_tiled/wwifi/wl_ldpc_tiled_rg.o ../../build/sw_wifi_tiled/wlbench_cgra_stubs.o \
+    ../../build/sw_wifi_tiled/cgracc_target_tiled.o ../../build/sw_wifi_tiled/wl_fast_zero.o -o ../../build/sw_wifi_tiled/wlbench_wifi_ldpc.elf
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-objcopy -O binary ../../build/sw_wifi_tiled/wlbench_wifi_ldpc.elf ../../build/sw_wifi_tiled/wlbench_wifi_ldpc.bin
+-rwxrwxrwx 1 root root 232896 Dec 28  2026 ../../build/sw_wifi_tiled/wlbench_wifi_ldpc.bin
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH ../../sim/soc/build_tiled/Vgpcp_soc \
+    --load ../../build/sw_wifi_tiled/wlbench_wifi_ldpc.bin@0x80000000 \
+    --results 0x81E00000 --nwords 21 \
+    --max-cycles 30000000 \
+    --dump ../../sim/soc/build_tiled/wifi_ldpc_dump.txt
+[tb] loaded ../../build/sw_wifi_tiled/wlbench_wifi_ldpc.bin   232896 bytes @ 0x80000000
+
+[tb] exit after 3125840 cycles
+word 0 0x000000000000000c
+word 1 0x00000000ffffffff
+word 2 0x0000000000000000
+word 3 0x0000000000000000
+word 4 0x0000000000000000
+word 5 0x0000000100000001
+word 6 0x0000000000000000
+word 7 0x0000000200000002
+word 8 0x0000000000000000
+word 9 0x0000000300000003
+word 10 0x000000000000600d
+word 11 0x0000000000000000
+word 12 0x0000000000000000
+word 13 0x0000000000000000
+word 14 0x0000000000000000
+word 15 0x0000000000000000
+word 16 0x0000000000000000
+word 17 0x0000000000000000
+word 18 0x0000000000000000
+word 19 0x0000000000000000
+word 20 0x0000000000000000
+python3 ../../tools/checks/check_wifi_ldpc.py \
+    ../../sim/soc/build_tiled/wifi_ldpc_dump.txt
+WiFi LDPC (N648_R12, Z=27) tiled 差分门：
+  整层差分: 12 层, 失败 0 层, stub_err=0
+  解码 case0 (max_iter=1): post_diffs=0 cw_diffs=0 it_hw=1 it_gold=1
+  解码 case1 (max_iter=2): post_diffs=0 cw_diffs=0 it_hw=2 it_gold=2
+  解码 case2 (max_iter=3): post_diffs=0 cw_diffs=0 it_hw=3 it_gold=3
+[PASS]
+PASS run-wlbench-wifi-ldpc
+==== GATE run-wlbench-cgra-tiled-smoke ====
+env -u LD_LIBRARY_PATH make all CGRA_TILED=1 OBJ=sim/soc/build_tiled
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc \
+    BUILD=../../build/sw_ldpc_layers WCC_TILED=1 WL_BSS_CLEAR=0 \
+    wlbench_ldpc_layers
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+[wlkb] emit stamp 未变，跳过 emit
+[wlkb] emit 落位 OK：../../../cgracc/build/wb_cgra_tiled 下 5 个产物齐全且不比 stamp 旧
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH ../../sim/soc/build_tiled/Vgpcp_soc \
+    --load ../../build/sw_ldpc_layers/wlbench_ldpc_layers.bin@0x80000000 \
+    --results 0x81E00000 --nwords 16 \
+    --max-cycles 30000000 \
+    --dump ../../sim/soc/build_tiled/wlbench_ldpc_layers_dump.txt
+[tb] loaded ../../build/sw_ldpc_layers/wlbench_ldpc_layers.bin   446624 bytes @ 0x80000000
+
+[tb] exit after 9821253 cycles
+word 0 0x000000000000002a
+word 1 0x00000000ffffffff
+word 2 0x0000000000000000
+word 3 0x0000000000000000
+word 4 0x0000000000000000
+word 5 0x0000000100000001
+word 6 0x00000822ffffffff
+word 7 0x0000000000000822
+word 8 0x0000000200000000
+word 9 0xffffffff00000002
+word 10 0x0000081600000816
+word 11 0x0000000000000000
+word 12 0x0000000100000001
+word 13 0x00000822ffffffff
+word 14 0x0000600d00000822
+word 15 0x0000000000000000
+python3 ../../tools/checks/check_ldpc_layers.py \
+    ../../sim/soc/build_tiled/wlbench_ldpc_layers_dump.txt
+单层差分: 42/42 层一致（失败 0 层），stub_err=0
+  PASS: 42 层单层 post/msg 与 host 金版逐字一致
+解码 case0（1 iter）: post_diffs=0 cw_diffs=0 it_hw=1 it_gold=1 neg_hw=2082 neg_gold=2082 -> PASS
+解码 case1（2 iter）: post_diffs=0 cw_diffs=0 it_hw=2 it_gold=2 neg_hw=2070 neg_gold=2070 -> PASS
+解码 case2（1 iter 再跑）: post_diffs=0 cw_diffs=0 it_hw=1 it_gold=1 neg_hw=2082 neg_gold=2082 -> PASS
+[PASS]
+env -u LD_LIBRARY_PATH make all CGRA_TILED=1 OBJ=sim/soc/build_tiled
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc \
+    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 cgra-stubs-tiled
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+[wlkb] emit stamp 未变，跳过 emit
+[wlkb] emit 落位 OK：../../../cgracc/build/wb_cgra_tiled 下 5 个产物齐全且不比 stamp 旧
+== 内核概览 ==
+  wl_tslice_ldpcbig_spad 链桩：8 核 462 拍（首行 0）
+  crc24_parity       段=1 行=37 run=1 装载=1
+  crc24_step         段=1 行=111 run=1 装载=1
+  crc24_tail         段=1 行=97 run=1 装载=1
+  crc24b_step        段=1 行=118 run=1 装载=1
+  crc24b_tail        段=1 行=95 run=1 装载=1
+  wl_llr_clip_64_blk 段=1 行=107 run=1 装载=1
+  wl_scr_llr_64_blk  段=1 行=113 run=1 装载=1
+  wl_scr_xor_64_blk  段=1 行=70 run=1 装载=1
+  wl_tslice_scrllr16 段=1 行=264 run=1 装载=1
+  wl_tslice_ldpc6    段=2 行=160 run=1 装载=2
+  wl_tslice_ldpcst4  段=1 行=66 run=1 装载=1
+  wl_tslice_ldpcst4_b 段=1 行=66 run=1 装载=1
+  wl_tslice_ldpcst2_c 段=1 行=26 run=1 装载=1
+  wl_tslice_ldpcap4  段=1 行=95 run=1 装载=1
+  wl_tslice_ldpcap4_b 段=1 行=95 run=1 装载=1
+  wl_tslice_ldpcap2_c 段=1 行=51 run=1 装载=1
+  wl_tslice_ldpcmerge_ab 段=1 行=26 run=1 装载=1
+  wl_tslice_ldpcmerge_abc 段=1 行=29 run=1 装载=1
+  wl_tslice_signpack 段=1 行=388 run=1 装载=1
+  wl_tslice_ldpc6_i0 段=2 行=148 run=1 装载=2
+  wl_tslice_ldpc4_i0 段=2 行=95 run=1 装载=2
+  wl_tslice_ldpc3_i0 段=1 行=48 run=1 装载=1
+  wl_tslice_ldpc5_i0 段=2 行=121 run=1 装载=2
+  wl_tslice_fft8     段=2 行=172 run=1 装载=2
+  wl_tslice_fir8     段=2 行=182 run=1 装载=2
+  wl_tslice_viterbi_acs 段=1 行=334 run=1 装载=1
+  wl_tslice_cmul16   段=1 行=18 run=1 装载=1
+  wl_tslice_map_qpsk 段=1 行=28 run=1 装载=1
+  wl_tslice_map_qam16 段=1 行=64 run=1 装载=1
+  wl_tslice_map_qam64 段=2 行=174 run=1 装载=2
+  wl_tslice_cmul16x8 段=1 行=129 run=1 装载=1
+  wl_tslice_copy16_hi48 段=1 行=32 run=1 装载=1
+  wl_tslice_cmul16x8_w64hi 段=1 行=129 run=1 装载=1
+  wl_tslice_cmul16x8_w64lo 段=1 行=129 run=1 装载=1
+  wl_tslice_cmul16x8_w64m 段=1 行=129 run=1 装载=1
+  wl_tslice_d19st0   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st1   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st2   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st3   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st4   段=1 行=66 run=1 装载=1
+  wl_tslice_d19ap0   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap1   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap2   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap3   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap4   段=1 行=95 run=1 装载=1
+  wl_tslice_d19mg01  段=1 行=23 run=1 装载=1
+  wl_tslice_d19mg23  段=1 行=23 run=1 装载=1
+  wl_tslice_d19mg0123 段=1 行=23 run=1 装载=1
+  wl_tslice_d19mg4   段=1 行=23 run=1 装载=1
+  wl_tslice_turbo_fwd 段=1 行=493 run=1 装载=1
+  wl_tslice_turbo_bwd 段=1 行=489 run=1 装载=1
+  wl_tslice_fft4x2   段=1 行=113 run=1 装载=1
+  wl_tslice_fft8_tw  段=3 行=308 run=1 装载=3
+  wl_tslice_demap64_g0 段=3 行=294 run=1 装载=3
+  wl_tslice_demap64_g1 段=3 行=294 run=1 装载=3
+  wl_tslice_demap64_g2 段=3 行=294 run=1 装载=3
+
+PASS: 调用序列满足硬件契约（57 个内核）
+[wlkb] tiled manifest OK: 56 kernels = crc24_parity,crc24_step,crc24_tail,crc24b_step,crc24b_tail,wl_llr_clip_64_blk,wl_scr_llr_64_blk,wl_scr_xor_64_blk,wl_tslice_scrllr16,wl_tslice_ldpc6,wl_tslice_ldpcst4,wl_tslice_ldpcst4_b,wl_tslice_ldpcst2_c,wl_tslice_ldpcap4,wl_tslice_ldpcap4_b,wl_tslice_ldpcap2_c,wl_tslice_ldpcmerge_ab,wl_tslice_ldpcmerge_abc,wl_tslice_signpack,wl_tslice_ldpc6_i0,wl_tslice_ldpc4_i0,wl_tslice_ldpc3_i0,wl_tslice_ldpc5_i0,wl_tslice_fft8,wl_tslice_fir8,wl_tslice_viterbi_acs,wl_tslice_cmul16,wl_tslice_map_qpsk,wl_tslice_map_qam16,wl_tslice_map_qam64,wl_tslice_cmul16x8,wl_tslice_copy16_hi48,wl_tslice_cmul16x8_w64hi,wl_tslice_cmul16x8_w64lo,wl_tslice_cmul16x8_w64m,wl_tslice_d19st0,wl_tslice_d19st1,wl_tslice_d19st2,wl_tslice_d19st3,wl_tslice_d19st4,wl_tslice_d19ap0,wl_tslice_d19ap1,wl_tslice_d19ap2,wl_tslice_d19ap3,wl_tslice_d19ap4,wl_tslice_d19mg01,wl_tslice_d19mg23,wl_tslice_d19mg0123,wl_tslice_d19mg4,wl_tslice_turbo_fwd,wl_tslice_turbo_bwd,wl_tslice_fft4x2,wl_tslice_fft8_tw,wl_tslice_demap64_g0,wl_tslice_demap64_g1,wl_tslice_demap64_g2
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc \
+    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 WL_BSS_CLEAR=0 \
+    WL_BM_SLOTS=1 WL_BM_SEED=1 wlbench_cgra_bm
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -I../../../cgracc/build/wb_cgra_tiled \
+    -DWL_BM_SLOTS=1 -DWL_BM_SEED=1 -c bench/wlbench_cgra_bm.c -o ../../build/sw_cgra_tiled_smoke/wlbench_cgra_bm.o
+[wlkb] emit stamp 未变，跳过 emit
+[wlkb] emit 落位 OK：../../../cgracc/build/wb_cgra_tiled 下 5 个产物齐全且不比 stamp 旧
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -march=rv64gc -mabi=lp64d -mcmodel=medany -no-pie -nostdlib -nostartfiles -Wl,-T,link_wlbench.ld -Wl,--build-id=none start.S \
+    ../../build/sw_cgra_tiled_smoke/wlbench_cgra_bm.o ../../build/sw_cgra_tiled_smoke/wlbench_cgra_chain.o ../../build/sw_cgra_tiled_smoke/wlbench_cgra_stubs.o \
+    ../../build/sw_cgra_tiled_smoke/cgracc_target_tiled.o ../../build/sw_cgra_tiled_smoke/wl_fast_zero.o -o ../../build/sw_cgra_tiled_smoke/wlbench_cgra_bm.elf
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-objdump -d ../../build/sw_cgra_tiled_smoke/wlbench_cgra_bm.elf > ../../build/sw_cgra_tiled_smoke/wlbench_cgra_bm.dis
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-objcopy -O binary ../../build/sw_cgra_tiled_smoke/wlbench_cgra_bm.elf ../../build/sw_cgra_tiled_smoke/wlbench_cgra_bm.bin
+-rwxrwxrwx 1 root root 445212 Dec 28  2026 ../../build/sw_cgra_tiled_smoke/wlbench_cgra_bm.bin
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH ../../sim/soc/build_tiled/Vgpcp_soc \
+    --load ../../build/sw_cgra_tiled_smoke/wlbench_cgra_bm.bin@0x80000000 \
+    --results 0x81E00000 --nwords 191 \
+    --max-cycles 30000000 \
+    --dump ../../sim/soc/build_tiled/wlbench_cgra_tiled_dump.txt
+[tb] loaded ../../build/sw_cgra_tiled_smoke/wlbench_cgra_bm.bin   445216 bytes @ 0x80000000
+word 0 0x00000005574c4243
+word 1 0x0000011d00000135
+word 2 0x000000014a6bef90
+word 3 0x0000000100000001
+word 4 0x0000003400000018
+word 5 0x000000a00000004c
+word 6 0x00000010000000ec
+word 7 0x00000012000000fc
+word 8 0x000000120000010e
+word 9 0x0000000500000120
+word 10 0x0000001000000125
+word 11 0x0000000000000007
+word 12 0x0000000100000001
+word 13 0x0000000100000000
+word 14 0x0000000100000001
+word 15 0x0000000000000002
+word 16 0x0000000000000000
+word 17 0x0000000000000000
+word 18 0x0000000000000000
+word 19 0x0000000000000000
+word 20 0x0000000100000000
+word 21 0x0000000000000001
+word 22 0x0000000000000000
+word 23 0x0000000100000000
+word 24 0x00000fa000000000
+word 25 0x0000000400000000
+word 26 0x0001228800000000
+word 27 0x000f424000000000
+word 28 0x00021a77000f4240
+word 29 0x0000000000000000
+word 30 0x0000000000000000
+word 31 0x0000000000000000
+word 32 0x00000000000f4240
+word 33 0x00000000000f4240
+word 34 0x00000000fffffe3e
+word 35 0x000007d000000000
+word 36 0x00000000000003e8
+word 37 0x0000000000000000
+word 38 0x0000000000000fa0
+word 39 0x0000000000000000
+word 40 0x0000000000000000
+word 41 0x0000000000000001
+word 42 0x00000000fffffe3e
+word 43 0x0000000000000000
+word 44 0x0000000000000000
+word 45 0x0000000000000000
+word 46 0x0000000000000000
+word 47 0x0000000000000000
+word 48 0x0000000000000000
+word 49 0x0000000000000000
+word 50 0x0000000000000000
+word 51 0x0000000000000000
+word 52 0x0000000000000000
+word 53 0x0000000000000000
+word 54 0x0000000000000000
+word 55 0x0000000000000000
+word 56 0x0000000000000000
+word 57 0x0000000000000000
+word 58 0x0000000000000000
+word 59 0x0000000000000000
+word 60 0x0000000000000000
+word 61 0x0000000000000000
+word 62 0x0000000000000000
+word 63 0x0000000000000000
+word 64 0x0000000000000000
+word 65 0x0000000000000000
+word 66 0x0000000000000000
+word 67 0x0000000000000000
+word 68 0x0000000000000000
+word 69 0x0000000000000000
+word 70 0x0000000000000000
+word 71 0x0000000000000000
+word 72 0x0000000000000000
+word 73 0x0000000000000000
+word 74 0x0000000000000000
+word 75 0x0000000000000000
+word 76 0x0000000000000000
+word 77 0x0000000000000000
+word 78 0x0000000000000000
+word 79 0x0000000000000000
+word 80 0x0000000000000000
+word 81 0x0000000000000000
+word 82 0x0000000000000000
+word 83 0x0000000000000000
+word 84 0x0000000000000000
+word 85 0x0000000000000000
+word 86 0x0000000000000000
+word 87 0x0000000000000000
+word 88 0x0000000000000000
+word 89 0x0000000000000000
+word 90 0x0000000000000000
+word 91 0x0000000000000000
+word 92 0x0000000000000000
+word 93 0x0000000000000000
+word 94 0x0000000000000000
+word 95 0x0000000000000000
+word 96 0x0000000000000000
+word 97 0x0000000000000000
+word 98 0x0000000000000000
+word 99 0x0000000000000000
+word 100 0x0000000000000000
+word 101 0x0000000000000000
+word 102 0x0000000000000000
+word 103 0x0000000000000000
+word 104 0x0000000000000000
+word 105 0x0000000000000000
+word 106 0x0000000000000000
+word 107 0x0000000000000000
+word 108 0x0000000000000000
+word 109 0x0000000000000000
+word 110 0x0000000000000000
+word 111 0x0000000000000000
+word 112 0x0000000000000000
+word 113 0x0000000000000000
+word 114 0x0000000000000000
+word 115 0x0000000000000000
+word 116 0x0000000000000000
+word 117 0x0000000000000000
+word 118 0x0000000100000000
+word 119 0x0000000000000000
+word 120 0x0000e20e000f4240
+word 121 0xffffb9db00069b1f
+word 122 0x000051b7ffffb2d0
+word 123 0x00001500000000be
+word 124 0x0000000100003d90
+word 125 0x00000001000003e8
+word 126 0x0000000000000fa0
+word 127 0x0000000000000000
+word 128 0x0000000100000000
+word 129 0x0000000000000000
+word 130 0x0000000000000000
+word 131 0x0000000000000000
+word 132 0x0000000000000000
+word 133 0x0000000000000000
+word 134 0x0000000000000000
+word 135 0x0000000000000000
+word 136 0x00003d9000001500
+word 137 0x0000000000000001
+word 138 0x0000000000000000
+word 139 0x0000000000000000
+word 140 0x0000000000000000
+word 141 0x0000000000000000
+word 142 0x0000000000000000
+word 143 0x0000000000000000
+word 144 0x0000000000000000
+word 145 0x0000000100000000
+word 146 0x0000000000000000
+word 147 0x0000150000000000
+word 148 0x0000000000000000
+word 149 0x0000000000000000
+word 1
+[tb] exit after 841709 cycles
+50 0x0000000000000000
+word 151 0x0000000000000000
+word 152 0x0000000000000000
+word 153 0x0000000000000000
+word 154 0x574c424300000000
+word 155 0x0000000100000001
+word 156 0x000cd3f60000600d
+word 157 0x000001210000ab1d
+word 158 0x000007c0000ab1d0
+word 159 0x00004c4000000000
+word 160 0x0001c6c000024140
+word 161 0x00024140000655d0
+word 162 0x000000000001c6c0
+word 163 0x00000c0900000000
+word 164 0x00000091000068e1
+word 165 0x0000000000000000
+word 166 0x0000002500000000
+word 167 0x0000aaa100001c8c
+word 168 0x0000aaa10000aaa1
+word 169 0x0000aaa10000aaa1
+word 170 0x0000aaa10000aaa1
+word 171 0x0000aaa10000aaa1
+word 172 0x0000aaa10000aaa1
+word 173 0x0000aaa10000aaa1
+word 174 0x0000aaa10000aaa1
+word 175 0x000000000000aaa1
+word 176 0x0000000000000000
+word 177 0x0000000000000000
+word 178 0x0000000000000000
+word 179 0x0000000000000000
+word 180 0x0000000000000000
+word 181 0x0000000000000000
+word 182 0x0000000000000000
+word 183 0x00000c0900000000
+word 184 0x000c1ecf00000091
+word 185 0x000000a4000009ae
+word 186 0x00000ab900000004
+word 187 0x000005e700000c02
+word 188 0x000642e200000000
+word 189 0x0000000000000000
+word 190 0x0000000000000000
+python3 ../../tools/checks/check_wlbench_cgra_chain.py \
+    ../../sim/soc/build_tiled/wlbench_cgra_tiled_dump.txt \
+    --golden ../../../wlbench_cgra/testbench/golden/smoke_s1_seed1.txt \
+    --fx-phy \
+    --max-cycles 30000000 \
+    --json ../../sim/soc/build_tiled/wlbench_cgra_tiled_check.json
+contract: wlbench_cgra v5 MAGIC=0x574C4243 RESULT_WORDS=309 perf_work=13 字
+golden:   ../../../wlbench_cgra/testbench/golden/smoke_s1_seed1.txt
+[OK] exit code 0x600D: 0x600d
+[OK] no timeout: 0
+[OK] dump 长度 >= 381 字: 382 字（tb --nwords 191）
+[OK] header 24 字与 golden 一致: 24/24 相同
+[OK] 非 perf_work 296 字与 golden 新契约（允许派生统计容差）: 296/296 相同
+[--] 派生统计容差 word[243] got=0xffffb9db exp=0xffffb9d4 Δ=7（不参与判定）
+[--] 派生统计容差 word[244] got=0xffffb2d0 exp=0xffffb2b3 Δ=29（不参与判定）
+[--] 派生统计容差 word[245] got=0x000051b7 exp=0x000051a7 Δ=16（不参与判定）
+[--] perf_work 13 字：13 与 golden 相同，0 不同（不参与判定）
+[OK] marker 0x574C4243: 0x574c4243
+[OK] slots == header.slots: 1 / header=1
+[OK] seed == 1: 1
+[OK] 结尾字 0x600D: 0x600d
+[OK] cgracc_stub_err == 0: 0
+[OK] cgracc_stub_sat == 0: 0
+[OK] array_busy > 0（阵列真的算过）: 43805
+[OK] array_runs > 0（CRC 桩真的下发过 run）: 289
+[OK] inst_issued > 0（阵列真的取到指令）: 700880
+[OK] cycles <= 30000000: 841709
+--- 报告（非判定项）---
+  cycles=841709  minstret=410338  CPI=2.05
+  perf: array_busy=43805  array_runs(CRC run 次数)=289  inst_issued=700880  dma_beats=26849
+  stub: err=0  sat=0
+  slots=1 seed=1
+wlbench_cgra chain smoke (B0@1): PASS
+  json -> ../../sim/soc/build_tiled/wlbench_cgra_tiled_check.json
+--- CGRA 利用率（tiled 阵列）---
+python3 ../../tools/checks/cgra_util_chain.py \
+    ../../sim/soc/build_tiled/wlbench_cgra_tiled_dump.txt
+仿真总周期 : 841,709
+退出码     : 0x600d
+
+  [ 0] perf_cycles          840,694
+  [ 1] array_busy           43,805
+  [ 2] array_runs           289
+  [ 3] inst_issued          700,880
+  [ 4] inst_nop             1,984
+  [ 5] inst_mac             0
+  [ 6] inst_mul             19,520
+  [ 7] inst_ld              147,776
+  [ 8] inst_st              116,416
+  [ 9] inst_alu             415,184
+  [10] spad_read            147,776
+  [11] spad_write           116,416
+  [12] spad_bank_conflict   0
+  [13] spad_word_conflict   0
+  [14] dma_busy             3,081
+  [15] dma_beats            26,849
+  [16] dma_ar_wait          145
+  [17] dma_aw_wait          0
+  [18] dma_b_wait           0
+  [19] dma_data_wait        0
+  [20] dma_starts           37
+  [21] ring_done            7,308
+  [54] state_dma            3,081
+  [55] state_dma_wait       145
+  [56] state_cpu            794,319
+  [57] imem_writes          2,478
+  [58] mmio_spad_wr         164
+  [59] mmio_spad_rd         4
+  [60] dma_words            2,745
+  [61] dma_bursts           3,074
+  [63] pe_divergence        0
+
+每 PE 活跃周期 : [43681, 43681, 43681, 43681, 43681, 43681, 43681, 43681, 43681, 43681, 43681, 43681, 43681, 43681, 43681, 43681]
+每 PE MAC 周期 : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+
+==============================================================
+时间利用率（阵列忙 / 观测窗口）: 43805/840694 = 5.2105760%
+观测窗口占仿真总周期            : 99.88%
+空间利用率（活跃 PE / 16 PE）   : 99.72%
+指令有效率（非 NOP / 已发射）   : 698896/700880 = 99.72%
+每拍平均发射                    : 16.0 / 16 PE
+MAC 利用率（MAC 周期 / 16×busy）: 0.00%
+平均每次阵列运行                : 151.6 拍
+
+---- 端到端口径（以 perf_cycles 为分母，才是“阵列占总时间多少”）----
+  阵列忙 / perf_cycles          : 5.211%
+  DMA 忙 / perf_cycles          : 0.366%
+  CPU   / perf_cycles           : 94.484%
+  每 PE ALU / perf_cycles       : 3.087%
+  互斥账本合计                  : 100.06%
+==============================================================
+PASS run-wlbench-cgra-tiled-smoke
+==== GATE run-demap64 ====
+env -u LD_LIBRARY_PATH make all CGRA_TILED=1 OBJ=sim/soc/build_tiled
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+cd ../../../cgracc && env -u LD_LIBRARY_PATH PYTHONPATH=. CGRACC_EMIT_ASYNC=0 python3 -m cgracc compile-c \
+    --auto --arch gpcp_4x4_tiled --target-path /mnt/d/Data/GPCP/GPCP_RTL/compiler/targets \
+    -I /mnt/d/Data/GPCP/GPCP_RTL/../wlbench_cgra/include -I /mnt/d/Data/GPCP/GPCP_RTL/../wlbench_cgra/core \
+    --src /mnt/d/Data/GPCP/GPCP_RTL/../wlbench_cgra/core/wl_tslice_demap.c \
+    --outline-bound wl_tslice_demap64_g0:%0=-16384:16384 \
+    --outline-bound wl_tslice_demap64_g1:%0=-16384:16384 \
+    --outline-bound wl_tslice_demap64_g2:%0=-16384:16384 \
+    --spad-addressing replicate --route --max-prog-words 16384 \
+    --emit-host build/wb_demap64 --emit-build build/wb_demap64
+compile-c --auto: /mnt/d/Data/GPCP/GPCP_RTL/../wlbench_cgra/core/wl_tslice_demap.c
+  扫描   内核 3 个，主机函数 0 个
+  内核 wl_tslice_demap64_g0()  235 节点   275 拍  微码  4400 字（3 段 [62, 144, 69]）  Q0…Q2  输入 6 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_demap64_g1()  235 节点   275 拍  微码  4400 字（3 段 [62, 144, 69]）  Q0…Q2  输入 8 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_demap64_g2()  235 节点   275 拍  微码  4400 字（3 段 [62, 144, 69]）  Q0…Q2  输入 10 字 @0，输出 0 字 @0，标量 0
+  构建   -> build/wb_demap64/partition.mk
+  主机桩 -> build/wb_demap64/host_stubs.c（3 个内核，同名同签名）
+  微码   -> build/wb_demap64/kernels.h
+env -u LD_LIBRARY_PATH make -C ../../sw/soc \
+    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 WL_BSS_CLEAR=0 wl_demap64
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -I../../../cgracc/build/wb_demap64 -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -c bench/wl_demap64_bm.c -o ../../build/sw_cgra_tiled_smoke/wl_demap64_bm.o
+In file included from bench/wl_demap64_bm.c:10:
+../../../cgracc/build/wb_demap64/host_stubs.c:154:17: warning: ‘q_rd_u64’ defined but not used [-Wunused-function]
+  154 | static uint64_t q_rd_u64(const void *p)
+      |                 ^~~~~~~~
+../../../cgracc/build/wb_demap64/host_stubs.c:147:15: warning: ‘q_rd_f64’ defined but not used [-Wunused-function]
+  147 | static double q_rd_f64(const void *p)
+      |               ^~~~~~~~
+../../../cgracc/build/wb_demap64/host_stubs.c:140:15: warning: ‘q_dec’ defined but not used [-Wunused-function]
+  140 | static double q_dec(uint32_t u, int q)
+      |               ^~~~~
+../../../cgracc/build/wb_demap64/host_stubs.c:127:17: warning: ‘q_enc’ defined but not used [-Wunused-function]
+  127 | static uint32_t q_enc(double x, int q)
+      |                 ^~~~~
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -march=rv64gc -mabi=lp64d -mcmodel=medany -no-pie -nostdlib -nostartfiles -Wl,-T,link_wlbench.ld -Wl,--build-id=none start.S \
+    ../../build/sw_cgra_tiled_smoke/wl_demap64_bm.o ../../build/sw_cgra_tiled_smoke/cgracc_target_tiled.o ../../build/sw_cgra_tiled_smoke/wl_fast_zero.o -o ../../build/sw_cgra_tiled_smoke/wl_demap64.elf
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-objdump -d ../../build/sw_cgra_tiled_smoke/wl_demap64.elf > ../../build/sw_cgra_tiled_smoke/wl_demap64.dis
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-objcopy -O binary ../../build/sw_cgra_tiled_smoke/wl_demap64.elf ../../build/sw_cgra_tiled_smoke/wl_demap64.bin
+-rwxrwxrwx 1 root root 13640 Dec 28 04:19 ../../build/sw_cgra_tiled_smoke/wl_demap64.bin
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH ../../sim/soc/build_tiled/Vgpcp_soc \
+    --load ../../build/sw_cgra_tiled_smoke/wl_demap64.bin@0x80000000 \
+    --results 0x81E00000 --nwords 10 \
+    --max-cycles 3000000 \
+    --dump ../../sim/soc/build_tiled/wl_demap64_dump.txt
+[tb] loaded ../../build/sw_cgra_tiled_smoke/wl_demap64.bin    13640 bytes @ 0x80000000
+
+[tb] exit after 701918 cycles
+word 0 0x00000000444d3634
+word 1 0x0000000000000600
+word 2 0x444d364500000010
+word 3 0x0000000000000000
+word 4 0x0000000000000000
+word 5 0x0000000000000000
+word 6 0x0000000000000000
+word 7 0x0000000000000000
+word 8 0x0000000000000000
+word 9 0x0000000000000000
+python3 ../../tools/checks/check_demap64.py \
+    ../../sim/soc/build_tiled/wl_demap64_dump.txt
+P3.1 demap64 tslice (64QAM max-log g0/g1/g2, 16 tile = 16 SC):
+  PASS  MAGIC
+  PASS  fails=0
+  PASS  passes=1536
+  PASS  EPI
+  PASS  stub_err=0
+  PASS  stub_sat=0
+  batches=16 passes=1536 fails=0 first_bad=0
+RESULT: PASS
+PASS run-demap64
+==== GATE run-wlbench-lte-turbo ====
+env -u LD_LIBRARY_PATH make -C ../../sw/soc ../../build/sw/wlbench_lte_turbo_bm.bin
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+make[1]: '../../build/sw/wlbench_lte_turbo_bm.bin' is up to date.
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+python3 ../../tools/models/lte_turbo_td.py ../../build/ldpc/lte_turbo.td 0x1234 2.0 8
+wrote ../../build/ldpc/lte_turbo.td: K=104 NPOL=108 iters=8 sigma=2.0 TB_match=True crc_ok=True
+env -u LD_LIBRARY_PATH ../../sim/soc/build/Vgpcp_soc \
+    --load ../../build/sw/wlbench_lte_turbo_bm.bin@0x80000000 \
+    --load ../../build/ldpc/lte_turbo.td@0x80400000 \
+    --results 0x80010000 --nwords 8 \
+    --max-cycles 20000000 \
+    --dump ../../sim/soc/build/wlbench_lte_turbo_dump.txt
+[tb] loaded ../../build/sw/wlbench_lte_turbo_bm.bin      4832 bytes @ 0x80000000
+[tb] loaded ../../build/ldpc/lte_turbo.td                6864 bytes @ 0x80400000
+
+[tb] exit after 3210948 cycles
+word 0 0x000000005255544c
+word 1 0x000000080000006c
+word 2 0x61b03e6f61b03e6f
+word 3 0x0000600d0030dcb2
+word 4 0x0000000000000000
+word 5 0x0000000000000000
+word 6 0x0000000000000000
+word 7 0x0000000000000000
+python3 ../../tools/checks/check_wlbench_lte_turbo.py \
+    ../../sim/soc/build/wlbench_lte_turbo_dump.txt ../../build/ldpc/lte_turbo.td
+[ OK ] LTE Turbo K=104 NPOL=108 iters=8: 108 hard bits bit-exact (cycles=3202226, TB_prefix_ones=38)
+PASS run-wlbench-lte-turbo
+==== GATE run-wlbench-fft4096-probe ====
+env -u LD_LIBRARY_PATH make all CGRA_TILED=1 OBJ=sim/soc/build_tiled
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc \
+    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 cgra-stubs-tiled
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+[wlkb] emit stamp 未变，跳过 emit
+[wlkb] emit 落位 OK：../../../cgracc/build/wb_cgra_tiled 下 5 个产物齐全且不比 stamp 旧
+== 内核概览 ==
+  wl_tslice_ldpcbig_spad 链桩：8 核 462 拍（首行 0）
+  crc24_parity       段=1 行=37 run=1 装载=1
+  crc24_step         段=1 行=111 run=1 装载=1
+  crc24_tail         段=1 行=97 run=1 装载=1
+  crc24b_step        段=1 行=118 run=1 装载=1
+  crc24b_tail        段=1 行=95 run=1 装载=1
+  wl_llr_clip_64_blk 段=1 行=107 run=1 装载=1
+  wl_scr_llr_64_blk  段=1 行=113 run=1 装载=1
+  wl_scr_xor_64_blk  段=1 行=70 run=1 装载=1
+  wl_tslice_scrllr16 段=1 行=264 run=1 装载=1
+  wl_tslice_ldpc6    段=2 行=160 run=1 装载=2
+  wl_tslice_ldpcst4  段=1 行=66 run=1 装载=1
+  wl_tslice_ldpcst4_b 段=1 行=66 run=1 装载=1
+  wl_tslice_ldpcst2_c 段=1 行=26 run=1 装载=1
+  wl_tslice_ldpcap4  段=1 行=95 run=1 装载=1
+  wl_tslice_ldpcap4_b 段=1 行=95 run=1 装载=1
+  wl_tslice_ldpcap2_c 段=1 行=51 run=1 装载=1
+  wl_tslice_ldpcmerge_ab 段=1 行=26 run=1 装载=1
+  wl_tslice_ldpcmerge_abc 段=1 行=29 run=1 装载=1
+  wl_tslice_signpack 段=1 行=388 run=1 装载=1
+  wl_tslice_ldpc6_i0 段=2 行=148 run=1 装载=2
+  wl_tslice_ldpc4_i0 段=2 行=95 run=1 装载=2
+  wl_tslice_ldpc3_i0 段=1 行=48 run=1 装载=1
+  wl_tslice_ldpc5_i0 段=2 行=121 run=1 装载=2
+  wl_tslice_fft8     段=2 行=172 run=1 装载=2
+  wl_tslice_fir8     段=2 行=182 run=1 装载=2
+  wl_tslice_viterbi_acs 段=1 行=334 run=1 装载=1
+  wl_tslice_cmul16   段=1 行=18 run=1 装载=1
+  wl_tslice_map_qpsk 段=1 行=28 run=1 装载=1
+  wl_tslice_map_qam16 段=1 行=64 run=1 装载=1
+  wl_tslice_map_qam64 段=2 行=174 run=1 装载=2
+  wl_tslice_cmul16x8 段=1 行=129 run=1 装载=1
+  wl_tslice_copy16_hi48 段=1 行=32 run=1 装载=1
+  wl_tslice_cmul16x8_w64hi 段=1 行=129 run=1 装载=1
+  wl_tslice_cmul16x8_w64lo 段=1 行=129 run=1 装载=1
+  wl_tslice_cmul16x8_w64m 段=1 行=129 run=1 装载=1
+  wl_tslice_d19st0   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st1   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st2   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st3   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st4   段=1 行=66 run=1 装载=1
+  wl_tslice_d19ap0   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap1   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap2   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap3   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap4   段=1 行=95 run=1 装载=1
+  wl_tslice_d19mg01  段=1 行=23 run=1 装载=1
+  wl_tslice_d19mg23  段=1 行=23 run=1 装载=1
+  wl_tslice_d19mg0123 段=1 行=23 run=1 装载=1
+  wl_tslice_d19mg4   段=1 行=23 run=1 装载=1
+  wl_tslice_turbo_fwd 段=1 行=493 run=1 装载=1
+  wl_tslice_turbo_bwd 段=1 行=489 run=1 装载=1
+  wl_tslice_fft4x2   段=1 行=113 run=1 装载=1
+  wl_tslice_fft8_tw  段=3 行=308 run=1 装载=3
+  wl_tslice_demap64_g0 段=3 行=294 run=1 装载=3
+  wl_tslice_demap64_g1 段=3 行=294 run=1 装载=3
+  wl_tslice_demap64_g2 段=3 行=294 run=1 装载=3
+
+PASS: 调用序列满足硬件契约（57 个内核）
+[wlkb] tiled manifest OK: 56 kernels = crc24_parity,crc24_step,crc24_tail,crc24b_step,crc24b_tail,wl_llr_clip_64_blk,wl_scr_llr_64_blk,wl_scr_xor_64_blk,wl_tslice_scrllr16,wl_tslice_ldpc6,wl_tslice_ldpcst4,wl_tslice_ldpcst4_b,wl_tslice_ldpcst2_c,wl_tslice_ldpcap4,wl_tslice_ldpcap4_b,wl_tslice_ldpcap2_c,wl_tslice_ldpcmerge_ab,wl_tslice_ldpcmerge_abc,wl_tslice_signpack,wl_tslice_ldpc6_i0,wl_tslice_ldpc4_i0,wl_tslice_ldpc3_i0,wl_tslice_ldpc5_i0,wl_tslice_fft8,wl_tslice_fir8,wl_tslice_viterbi_acs,wl_tslice_cmul16,wl_tslice_map_qpsk,wl_tslice_map_qam16,wl_tslice_map_qam64,wl_tslice_cmul16x8,wl_tslice_copy16_hi48,wl_tslice_cmul16x8_w64hi,wl_tslice_cmul16x8_w64lo,wl_tslice_cmul16x8_w64m,wl_tslice_d19st0,wl_tslice_d19st1,wl_tslice_d19st2,wl_tslice_d19st3,wl_tslice_d19st4,wl_tslice_d19ap0,wl_tslice_d19ap1,wl_tslice_d19ap2,wl_tslice_d19ap3,wl_tslice_d19ap4,wl_tslice_d19mg01,wl_tslice_d19mg23,wl_tslice_d19mg0123,wl_tslice_d19mg4,wl_tslice_turbo_fwd,wl_tslice_turbo_bwd,wl_tslice_fft4x2,wl_tslice_fft8_tw,wl_tslice_demap64_g0,wl_tslice_demap64_g1,wl_tslice_demap64_g2
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc \
+    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 WL_BSS_CLEAR=0 \
+    WL_FFT4096_LEVELS= WL_FFT4096_NO_CPU= \
+    WL_FFT4096_AGUTEST= WL_FFT4096_RT= \
+    WL_FFT4096_K16= WL_FFT4096_DBG= WL_FFT4096_ST= \
+    WL_FFT4096_PROF= \
+    wlbench_fft4096_probe_bm
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -I../../../cgracc/build/wb_cgra_tiled -I lib         -c bench/wlbench_fft4096_probe_bm.c -o ../../build/sw_cgra_tiled_smoke/wlbench_fft4096_probe_bm.o
+bench/wlbench_fft4096_probe_bm.c: In function ‘main’:
+bench/wlbench_fft4096_probe_bm.c:251:13: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+  251 |             if (a < 0) a = -a; if (b < 0) b = -b; if (a > mx) mx = a; if (b > mx) mx = b;
+      |             ^~
+bench/wlbench_fft4096_probe_bm.c:251:32: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+  251 |             if (a < 0) a = -a; if (b < 0) b = -b; if (a > mx) mx = a; if (b > mx) mx = b;
+      |                                ^~
+bench/wlbench_fft4096_probe_bm.c:252:13: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+  252 |             if (c < 0) c = -c; if (d < 0) d = -d; if (c > my) my = c; if (d > my) my = d;
+      |             ^~
+bench/wlbench_fft4096_probe_bm.c:252:32: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+  252 |             if (c < 0) c = -c; if (d < 0) d = -d; if (c > my) my = c; if (d > my) my = d;
+      |                                ^~
+In file included from bench/wlbench_fft4096_probe_bm.c:11:
+At top level:
+/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled/host_stubs.c:160:17: warning: ‘q_rd_u64’ defined but not used [-Wunused-function]
+  160 | static uint64_t q_rd_u64(const void *p)
+      |                 ^~~~~~~~
+/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled/host_stubs.c:153:15: warning: ‘q_rd_f64’ defined but not used [-Wunused-function]
+  153 | static double q_rd_f64(const void *p)
+      |               ^~~~~~~~
+/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled/host_stubs.c:146:15: warning: ‘q_dec’ defined but not used [-Wunused-function]
+  146 | static double q_dec(uint32_t u, int q)
+      |               ^~~~~
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -I../../../cgracc/build/wb_cgra_tiled        -c ../../../wlbench_cgra/core/wl_tiled_fft4096.c -o ../../build/sw_cgra_tiled_smoke/wlfft/wl_tiled_fft4096.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -march=rv64gc -mabi=lp64d -mcmodel=medany -no-pie -nostdlib -nostartfiles -Wl,-T,link_wlbench.ld -Wl,--build-id=none start.S \
+    ../../build/sw_cgra_tiled_smoke/wlbench_fft4096_probe_bm.o ../../build/sw_cgra_tiled_smoke/wlfft/wl_tiled_fft4096.o \
+    ../../build/sw_cgra_tiled_smoke/cgracc_target_tiled.o ../../build/sw_cgra_tiled_smoke/wl_fast_zero.o -o ../../build/sw_cgra_tiled_smoke/wlbench_fft4096_probe.elf
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-objdump -d ../../build/sw_cgra_tiled_smoke/wlbench_fft4096_probe.elf > ../../build/sw_cgra_tiled_smoke/wlbench_fft4096_probe.dis
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-objcopy -O binary ../../build/sw_cgra_tiled_smoke/wlbench_fft4096_probe.elf ../../build/sw_cgra_tiled_smoke/wlbench_fft4096_probe.bin
+-rwxrwxrwx 1 root root 207720 Dec 28  2026 ../../build/sw_cgra_tiled_smoke/wlbench_fft4096_probe.bin
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH ../../sim/soc/build_tiled/Vgpcp_soc \
+    --load ../../build/sw_cgra_tiled_smoke/wlbench_fft4096_probe.bin@0x80000000 \
+    --load ../../build/fft/twiddle.bin@0x80100000 \
+    --load ../../build/fft/fft4096_tw.bin@0x80700000 \
+    --results 0x81E00000 --nwords 240 \
+    --max-cycles 20000000 \
+    --dump ../../sim/soc/build_tiled/wlbench_fft4096_probe_dump.txt
+[tb] loaded ../../build/sw_cgra_tiled_smoke/wlbench_fft4096_probe.bin   207720 bytes @ 0x80000000
+[tb] loaded ../../build/fft/twiddle.bin                 88032 bytes @ 0x80100000
+[tb] loaded ../../build/fft/fft4096_tw.bin              74752 bytes @ 0x80700000
+word 0 0x4634394546343936
+word 1 0x0043b57e0003baa0
+word 2 0x0000000230f94c2a
+word 3 0x0000000000000000
+word 4 0x0000000000000000
+word 5 0x0000000000000000
+word 6 0x0000000000000000
+word 7 0x0000001000000000
+word 8 0xffffffe500000011
+word 9 0xfffffff6ffffffe5
+word 10 0x0000001c00000012
+word 11 0xffffffe7fffffff8
+word 12 0x00000a6100000003
+word 13 0x0000004600000a5b
+word 14 0x0d4fc01300000045
+word 15 0x0c07a3a20b71f978
+word 16 0xffffffe500000010
+word 17 0x0000001cfffffff6
+word 18 0xfffffff800000012
+word 19 0xfffffff1ffffffd8
+word 20 0xffffffe5ffffffe2
+word 21 0xfffffffb00000001
+word 22 0xfffffff9ffffffee
+word 23 0x00000009ffffffd8
+word 24 0x0000001400000013
+word 25 0xffffffe5fffffffb
+word 26 0xfffffff9fffffffc
+word 27 0x00000001ffffffe4
+word 28 0x00000017fffffff5
+word 29 0x00000015fffffff3
+word 30 0x00000003fffffffd
+word 31 0xfffffff9ffffffe0
+word 32 0xfffffffdfffffffb
+word 33 0xfffffff2fffffffc
+word 34 0x0000000100000002
+word 35 0x00000018fffffff6
+word 36 0xfffffff5fffffffb
+word 37 0x0000000500000004
+word 38 0xfffffff90000000b
+word 39 0x0000002100000012
+word 40 0x0000001600000010
+word 41 0xfffffff4fffffffb
+word 42 0x0000000b00000008
+word 43 0x00000007fffffff6
+word 44 0x00000010ffffffef
+word 45 0x0000000600000000
+word 46 0xfffffff0fffffffb
+word 47 0x000000150000000b
+word 48 0x0000000000000000
+word 49 0x0000000000000000
+word 50 0x0000000000000000
+word 51 0x0000000000000000
+word 52 0x0000000000000000
+word 53 0x0000000000000000
+word 54 0x0000000000000000
+word 55 0x0000000000000000
+word 56 0x0000000000000000
+word 57 0x0000000000000000
+word 58 0x0000000000000000
+word 59 0x0000000000000000
+word 60 0x0000000000000000
+word 61 0x0000000000000000
+word 62 0x0000000000000000
+word 63 0x0000000000000000
+word 64 0x0000000000000000
+word 65 0x0000000000000000
+word 66 0x0000000000000000
+word 67 0x0000000000000000
+word 68 0x0000000000000000
+word 69 0x0000000000000000
+word 70 0x0000000000000000
+word 71 0x0000000000000000
+word 72 0x0000000000000000
+word 73 0x0000000000000000
+word 74 0x0000000000000000
+word 75 0x0000000000000000
+word 76 0x0000000000000000
+word 77 0x0000000000000000
+word 78 0x0000000000000000
+word 79 0x0000000000000000
+word 80 0x0000000000000000
+word 81 0x0000000000000000
+word 82 0x0000000000000000
+word 83 0x0000000000000000
+word 84 0x0000000000000000
+word 85 0x0000000000000000
+word 86 0x0000000000000000
+word 87 0x0000000000000000
+word 88 0x0000000000000000
+word 89 0x0000000000000000
+word 90 0x0000000000000000
+word 91 0x0000000000000000
+word 92 0x0000000000000000
+word 93 0x0000000000000000
+word 94 0x0000000000000000
+word 95 0x0000000000000000
+word 96 0x0000000000000000
+word 97 0x0000000000000000
+word 98 0x0000000000000000
+word 99 0x0000000000000000
+word 100 0x0000000000000000
+word 101 0x0000000000000000
+word 102 0x0000000000000000
+word 103 0x0000000000000000
+word 104 0x0000000000000000
+word 105 0x0000000000000000
+word 106 0x0000000000000000
+word 107 0x0000000000000000
+word 108 0x0000000000000000
+word 109 0x0000000000000000
+word 110 0x0000000000000000
+word 111 0x0000000000000000
+word 112 0x0000000000000000
+word 113 0x0000000000000000
+word 114 0x0000000000000000
+word 115 0x0000000000000000
+word 116 0x0000000000000000
+word 117 0x0000000000000000
+word 118 0x0000000000000000
+word 119 0x0000000000000000
+word 120 0x0000000000000000
+word 121 0x0000000000000000
+word 122 0x0000000000000000
+word 123 0x0000000000000000
+word 124 0x0000000000000000
+word 125 0x0000000000000000
+word 126 0x0000000000000000
+word 127 0x0000000000000000
+word 128 0x0000000000000000
+word 129 0x0000000000000000
+word 130 0x0000000000000000
+word 131 0x0000000000000000
+word 132 0x0000000000000000
+word 133 0x0000000000000000
+word 134 0x0000000000000000
+word 135 0x0000000000000000
+word 136 0x0000000000000000
+word 137 0x0000000000000000
+word 138 0x0000000000000000
+word 139 0x0000000000000000
+word 140 0x0000000000000000
+word 141 0x0000000000000000
+word 142 0x0000000000000000
+word 143 0x0000000000000000
+word 144 0x0000000000000000
+word 145 0x0000000000000000
+word 146 0x0000000000000000
+word 147 0x0000000000000000
+word 148 0x0000000000000000
+word 149 0x0000000000000000
+word 1
+[tb] exit after 5857331 cycles
+50 0x0000000000000000
+word 151 0x0000000000000000
+word 152 0x0000000000000000
+word 153 0x0000000000000000
+word 154 0x0000000000000000
+word 155 0x0000000000000000
+word 156 0x0000000000000000
+word 157 0x0000000000000000
+word 158 0x0000000000000000
+word 159 0x0000000000000000
+word 160 0x0000000000000000
+word 161 0x0000000000000000
+word 162 0x0000000000000000
+word 163 0x0000000000000000
+word 164 0x0000000000000000
+word 165 0x0000000000000000
+word 166 0x0000000000000000
+word 167 0x0000000000000000
+word 168 0x0000000000000000
+word 169 0x0000000000000000
+word 170 0x0000000000000000
+word 171 0x0000000000000000
+word 172 0x0000000000000000
+word 173 0x0000000000000000
+word 174 0x0000000000000000
+word 175 0x0000000000000000
+word 176 0x0000000000000000
+word 177 0x0000000000000000
+word 178 0x0000000000000000
+word 179 0x0000000000000000
+word 180 0x0000000000000000
+word 181 0x0000000000000000
+word 182 0x0000000000000000
+word 183 0x0000000000000000
+word 184 0x0000000000000000
+word 185 0x0000000000000000
+word 186 0x0000000000000000
+word 187 0x0000000000000000
+word 188 0x0000000000000000
+word 189 0x0000000000000000
+word 190 0x0000000000000000
+word 191 0x0000000000000000
+word 192 0x0000000000000000
+word 193 0x0000000000000000
+word 194 0x0000000000000000
+word 195 0x0000000000000000
+word 196 0x0000000000000000
+word 197 0x0000000000000000
+word 198 0x0000000000000000
+word 199 0x0000000000000000
+word 200 0x0000000000000000
+word 201 0x0000000000000000
+word 202 0x0000000000000000
+word 203 0x0000000000000000
+word 204 0x0000000000000000
+word 205 0x0000000000000000
+word 206 0x0000000000000000
+word 207 0x0000000000000000
+word 208 0x0000000000000000
+word 209 0x0000000000000000
+word 210 0x0000000000000000
+word 211 0x0000000000000000
+word 212 0x0000000000000000
+word 213 0x0000000000000000
+word 214 0x0000000000000000
+word 215 0x0000000000000000
+word 216 0x0000000000000000
+word 217 0x0000000000000000
+word 218 0x0000000000000000
+word 219 0x0000000000000000
+word 220 0x0000000000000000
+word 221 0x0000000000000000
+word 222 0x0000000000000000
+word 223 0x0000000000000000
+word 224 0x0000000000000000
+word 225 0x0000000000000000
+word 226 0x0000000000000000
+word 227 0x0000000000000000
+word 228 0x0000000000000000
+word 229 0x0000000000000000
+word 230 0x0000000000000000
+word 231 0x0000000000000000
+word 232 0x0000000000000000
+word 233 0x0000000000000000
+word 234 0x0000000000000000
+word 235 0x0000000000000000
+word 236 0x0000000000000000
+word 237 0x0000000000000000
+word 238 0x0000000000000000
+word 239 0x0000000000000000
+python3 ../../tools/checks/check_fft4096_probe.py \
+    ../../sim/soc/build_tiled/wlbench_fft4096_probe_dump.txt
+[ OK ] FFT4096 tiled vs fft4096_cpu: rel_rms=28664.3 ppm max_abs=2 t_tiled=244384 t_cpu=4437374 stub_err=0
+       prof: total=0 data_gather=0 w_gather=0 fft8=0 cmul=0 scatter=0 setup=0 batches=0
+PASS run-wlbench-fft4096-probe
+==== GATE run-wlbench-lte-turbo-cgra ====
+env -u LD_LIBRARY_PATH make all CGRA_TILED=1 OBJ=sim/soc/build_tiled
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc \
+    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 cgra-stubs-tiled
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+[wlkb] emit stamp 未变，跳过 emit
+[wlkb] emit 落位 OK：../../../cgracc/build/wb_cgra_tiled 下 5 个产物齐全且不比 stamp 旧
+== 内核概览 ==
+  wl_tslice_ldpcbig_spad 链桩：8 核 462 拍（首行 0）
+  crc24_parity       段=1 行=37 run=1 装载=1
+  crc24_step         段=1 行=111 run=1 装载=1
+  crc24_tail         段=1 行=97 run=1 装载=1
+  crc24b_step        段=1 行=118 run=1 装载=1
+  crc24b_tail        段=1 行=95 run=1 装载=1
+  wl_llr_clip_64_blk 段=1 行=107 run=1 装载=1
+  wl_scr_llr_64_blk  段=1 行=113 run=1 装载=1
+  wl_scr_xor_64_blk  段=1 行=70 run=1 装载=1
+  wl_tslice_scrllr16 段=1 行=264 run=1 装载=1
+  wl_tslice_ldpc6    段=2 行=160 run=1 装载=2
+  wl_tslice_ldpcst4  段=1 行=66 run=1 装载=1
+  wl_tslice_ldpcst4_b 段=1 行=66 run=1 装载=1
+  wl_tslice_ldpcst2_c 段=1 行=26 run=1 装载=1
+  wl_tslice_ldpcap4  段=1 行=95 run=1 装载=1
+  wl_tslice_ldpcap4_b 段=1 行=95 run=1 装载=1
+  wl_tslice_ldpcap2_c 段=1 行=51 run=1 装载=1
+  wl_tslice_ldpcmerge_ab 段=1 行=26 run=1 装载=1
+  wl_tslice_ldpcmerge_abc 段=1 行=29 run=1 装载=1
+  wl_tslice_signpack 段=1 行=388 run=1 装载=1
+  wl_tslice_ldpc6_i0 段=2 行=148 run=1 装载=2
+  wl_tslice_ldpc4_i0 段=2 行=95 run=1 装载=2
+  wl_tslice_ldpc3_i0 段=1 行=48 run=1 装载=1
+  wl_tslice_ldpc5_i0 段=2 行=121 run=1 装载=2
+  wl_tslice_fft8     段=2 行=172 run=1 装载=2
+  wl_tslice_fir8     段=2 行=182 run=1 装载=2
+  wl_tslice_viterbi_acs 段=1 行=334 run=1 装载=1
+  wl_tslice_cmul16   段=1 行=18 run=1 装载=1
+  wl_tslice_map_qpsk 段=1 行=28 run=1 装载=1
+  wl_tslice_map_qam16 段=1 行=64 run=1 装载=1
+  wl_tslice_map_qam64 段=2 行=174 run=1 装载=2
+  wl_tslice_cmul16x8 段=1 行=129 run=1 装载=1
+  wl_tslice_copy16_hi48 段=1 行=32 run=1 装载=1
+  wl_tslice_cmul16x8_w64hi 段=1 行=129 run=1 装载=1
+  wl_tslice_cmul16x8_w64lo 段=1 行=129 run=1 装载=1
+  wl_tslice_cmul16x8_w64m 段=1 行=129 run=1 装载=1
+  wl_tslice_d19st0   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st1   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st2   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st3   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st4   段=1 行=66 run=1 装载=1
+  wl_tslice_d19ap0   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap1   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap2   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap3   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap4   段=1 行=95 run=1 装载=1
+  wl_tslice_d19mg01  段=1 行=23 run=1 装载=1
+  wl_tslice_d19mg23  段=1 行=23 run=1 装载=1
+  wl_tslice_d19mg0123 段=1 行=23 run=1 装载=1
+  wl_tslice_d19mg4   段=1 行=23 run=1 装载=1
+  wl_tslice_turbo_fwd 段=1 行=493 run=1 装载=1
+  wl_tslice_turbo_bwd 段=1 行=489 run=1 装载=1
+  wl_tslice_fft4x2   段=1 行=113 run=1 装载=1
+  wl_tslice_fft8_tw  段=3 行=308 run=1 装载=3
+  wl_tslice_demap64_g0 段=3 行=294 run=1 装载=3
+  wl_tslice_demap64_g1 段=3 行=294 run=1 装载=3
+  wl_tslice_demap64_g2 段=3 行=294 run=1 装载=3
+
+PASS: 调用序列满足硬件契约（57 个内核）
+[wlkb] tiled manifest OK: 56 kernels = crc24_parity,crc24_step,crc24_tail,crc24b_step,crc24b_tail,wl_llr_clip_64_blk,wl_scr_llr_64_blk,wl_scr_xor_64_blk,wl_tslice_scrllr16,wl_tslice_ldpc6,wl_tslice_ldpcst4,wl_tslice_ldpcst4_b,wl_tslice_ldpcst2_c,wl_tslice_ldpcap4,wl_tslice_ldpcap4_b,wl_tslice_ldpcap2_c,wl_tslice_ldpcmerge_ab,wl_tslice_ldpcmerge_abc,wl_tslice_signpack,wl_tslice_ldpc6_i0,wl_tslice_ldpc4_i0,wl_tslice_ldpc3_i0,wl_tslice_ldpc5_i0,wl_tslice_fft8,wl_tslice_fir8,wl_tslice_viterbi_acs,wl_tslice_cmul16,wl_tslice_map_qpsk,wl_tslice_map_qam16,wl_tslice_map_qam64,wl_tslice_cmul16x8,wl_tslice_copy16_hi48,wl_tslice_cmul16x8_w64hi,wl_tslice_cmul16x8_w64lo,wl_tslice_cmul16x8_w64m,wl_tslice_d19st0,wl_tslice_d19st1,wl_tslice_d19st2,wl_tslice_d19st3,wl_tslice_d19st4,wl_tslice_d19ap0,wl_tslice_d19ap1,wl_tslice_d19ap2,wl_tslice_d19ap3,wl_tslice_d19ap4,wl_tslice_d19mg01,wl_tslice_d19mg23,wl_tslice_d19mg0123,wl_tslice_d19mg4,wl_tslice_turbo_fwd,wl_tslice_turbo_bwd,wl_tslice_fft4x2,wl_tslice_fft8_tw,wl_tslice_demap64_g0,wl_tslice_demap64_g1,wl_tslice_demap64_g2
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc \
+    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 WL_BSS_CLEAR=0 \
+    wlbench_lte_turbo_cgra_bm
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+[wlkb] emit stamp 未变，跳过 emit
+[wlkb] emit 落位 OK：../../../cgracc/build/wb_cgra_tiled 下 5 个产物齐全且不比 stamp 旧
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+python3 ../../tools/models/lte_turbo_td.py ../../build/ldpc/lte_turbo.td 0x1234 2.0 8
+wrote ../../build/ldpc/lte_turbo.td: K=104 NPOL=108 iters=8 sigma=2.0 TB_match=True crc_ok=True
+env -u LD_LIBRARY_PATH ../../sim/soc/build_tiled/Vgpcp_soc \
+    --load ../../build/sw_cgra_tiled_smoke/wlbench_lte_turbo_cgra.bin@0x80000000 \
+    --load ../../build/ldpc/lte_turbo.td@0x80400000 \
+    --results 0x80010000 --nwords 8 \
+    --max-cycles 30000000 \
+    --dump ../../sim/soc/build_tiled/wlbench_lte_turbo_cgra_dump.txt
+[tb] loaded ../../build/sw_cgra_tiled_smoke/wlbench_lte_turbo_cgra.bin   452952 bytes @ 0x80000000
+[tb] loaded ../../build/ldpc/lte_turbo.td                6864 bytes @ 0x80400000
+
+[tb] exit after 813715 cycles
+word 0 0x000000005255544c
+word 1 0x000000080000006c
+word 2 0x61b03e6f61b03e6f
+word 3 0x0000600d000c5d5e
+word 4 0x863602f7673b02f7
+word 5 0xf0bafc36013c06b3
+word 6 0x002bfcb708f05a63
+word 7 0x8c9387e24d814a81
+python3 ../../tools/checks/check_wlbench_lte_turbo.py \
+    ../../sim/soc/build_tiled/wlbench_lte_turbo_cgra_dump.txt ../../build/ldpc/lte_turbo.td
+[ OK ] LTE Turbo K=104 NPOL=108 iters=8: 108 hard bits bit-exact (cycles=810334, TB_prefix_ones=38)
+PASS run-wlbench-lte-turbo-cgra
+==== GATE run-wlbench-lte-pdsch-cgra ====
+env -u LD_LIBRARY_PATH make all CGRA_TILED=1 OBJ=sim/soc/build_tiled
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc \
+    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 cgra-stubs-tiled
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+[wlkb] emit stamp 未变，跳过 emit
+[wlkb] emit 落位 OK：../../../cgracc/build/wb_cgra_tiled 下 5 个产物齐全且不比 stamp 旧
+== 内核概览 ==
+  wl_tslice_ldpcbig_spad 链桩：8 核 462 拍（首行 0）
+  crc24_parity       段=1 行=37 run=1 装载=1
+  crc24_step         段=1 行=111 run=1 装载=1
+  crc24_tail         段=1 行=97 run=1 装载=1
+  crc24b_step        段=1 行=118 run=1 装载=1
+  crc24b_tail        段=1 行=95 run=1 装载=1
+  wl_llr_clip_64_blk 段=1 行=107 run=1 装载=1
+  wl_scr_llr_64_blk  段=1 行=113 run=1 装载=1
+  wl_scr_xor_64_blk  段=1 行=70 run=1 装载=1
+  wl_tslice_scrllr16 段=1 行=264 run=1 装载=1
+  wl_tslice_ldpc6    段=2 行=160 run=1 装载=2
+  wl_tslice_ldpcst4  段=1 行=66 run=1 装载=1
+  wl_tslice_ldpcst4_b 段=1 行=66 run=1 装载=1
+  wl_tslice_ldpcst2_c 段=1 行=26 run=1 装载=1
+  wl_tslice_ldpcap4  段=1 行=95 run=1 装载=1
+  wl_tslice_ldpcap4_b 段=1 行=95 run=1 装载=1
+  wl_tslice_ldpcap2_c 段=1 行=51 run=1 装载=1
+  wl_tslice_ldpcmerge_ab 段=1 行=26 run=1 装载=1
+  wl_tslice_ldpcmerge_abc 段=1 行=29 run=1 装载=1
+  wl_tslice_signpack 段=1 行=388 run=1 装载=1
+  wl_tslice_ldpc6_i0 段=2 行=148 run=1 装载=2
+  wl_tslice_ldpc4_i0 段=2 行=95 run=1 装载=2
+  wl_tslice_ldpc3_i0 段=1 行=48 run=1 装载=1
+  wl_tslice_ldpc5_i0 段=2 行=121 run=1 装载=2
+  wl_tslice_fft8     段=2 行=172 run=1 装载=2
+  wl_tslice_fir8     段=2 行=182 run=1 装载=2
+  wl_tslice_viterbi_acs 段=1 行=334 run=1 装载=1
+  wl_tslice_cmul16   段=1 行=18 run=1 装载=1
+  wl_tslice_map_qpsk 段=1 行=28 run=1 装载=1
+  wl_tslice_map_qam16 段=1 行=64 run=1 装载=1
+  wl_tslice_map_qam64 段=2 行=174 run=1 装载=2
+  wl_tslice_cmul16x8 段=1 行=129 run=1 装载=1
+  wl_tslice_copy16_hi48 段=1 行=32 run=1 装载=1
+  wl_tslice_cmul16x8_w64hi 段=1 行=129 run=1 装载=1
+  wl_tslice_cmul16x8_w64lo 段=1 行=129 run=1 装载=1
+  wl_tslice_cmul16x8_w64m 段=1 行=129 run=1 装载=1
+  wl_tslice_d19st0   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st1   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st2   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st3   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st4   段=1 行=66 run=1 装载=1
+  wl_tslice_d19ap0   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap1   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap2   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap3   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap4   段=1 行=95 run=1 装载=1
+  wl_tslice_d19mg01  段=1 行=23 run=1 装载=1
+  wl_tslice_d19mg23  段=1 行=23 run=1 装载=1
+  wl_tslice_d19mg0123 段=1 行=23 run=1 装载=1
+  wl_tslice_d19mg4   段=1 行=23 run=1 装载=1
+  wl_tslice_turbo_fwd 段=1 行=493 run=1 装载=1
+  wl_tslice_turbo_bwd 段=1 行=489 run=1 装载=1
+  wl_tslice_fft4x2   段=1 行=113 run=1 装载=1
+  wl_tslice_fft8_tw  段=3 行=308 run=1 装载=3
+  wl_tslice_demap64_g0 段=3 行=294 run=1 装载=3
+  wl_tslice_demap64_g1 段=3 行=294 run=1 装载=3
+  wl_tslice_demap64_g2 段=3 行=294 run=1 装载=3
+
+PASS: 调用序列满足硬件契约（57 个内核）
+[wlkb] tiled manifest OK: 56 kernels = crc24_parity,crc24_step,crc24_tail,crc24b_step,crc24b_tail,wl_llr_clip_64_blk,wl_scr_llr_64_blk,wl_scr_xor_64_blk,wl_tslice_scrllr16,wl_tslice_ldpc6,wl_tslice_ldpcst4,wl_tslice_ldpcst4_b,wl_tslice_ldpcst2_c,wl_tslice_ldpcap4,wl_tslice_ldpcap4_b,wl_tslice_ldpcap2_c,wl_tslice_ldpcmerge_ab,wl_tslice_ldpcmerge_abc,wl_tslice_signpack,wl_tslice_ldpc6_i0,wl_tslice_ldpc4_i0,wl_tslice_ldpc3_i0,wl_tslice_ldpc5_i0,wl_tslice_fft8,wl_tslice_fir8,wl_tslice_viterbi_acs,wl_tslice_cmul16,wl_tslice_map_qpsk,wl_tslice_map_qam16,wl_tslice_map_qam64,wl_tslice_cmul16x8,wl_tslice_copy16_hi48,wl_tslice_cmul16x8_w64hi,wl_tslice_cmul16x8_w64lo,wl_tslice_cmul16x8_w64m,wl_tslice_d19st0,wl_tslice_d19st1,wl_tslice_d19st2,wl_tslice_d19st3,wl_tslice_d19st4,wl_tslice_d19ap0,wl_tslice_d19ap1,wl_tslice_d19ap2,wl_tslice_d19ap3,wl_tslice_d19ap4,wl_tslice_d19mg01,wl_tslice_d19mg23,wl_tslice_d19mg0123,wl_tslice_d19mg4,wl_tslice_turbo_fwd,wl_tslice_turbo_bwd,wl_tslice_fft4x2,wl_tslice_fft8_tw,wl_tslice_demap64_g0,wl_tslice_demap64_g1,wl_tslice_demap64_g2
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc \
+    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 WL_BSS_CLEAR=0 \
+    wlbench_lte_pdsch_cgra_bm
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -I../../../cgracc/build/wb_cgra_tiled -I stages -I lib -I ops -I gen  -c bench/wlbench_lte_pdsch_cgra_bm.c -o ../../build/sw_cgra_tiled_smoke/wlbench_lte_pdsch_cgra_bm.o
+In file included from stages/lte_stages.inc:78,
+                 from bench/wlbench_lte_pdsch_cgra_bm.c:20:
+lib/ssb_fft.inc: In function ‘fe_load’:
+lib/ssb_fft.inc:44:25: warning: initialization of ‘const uint64_t *’ {aka ‘const long unsigned int *’} from incompatible pointer type ‘const long long unsigned int *’ [-Wincompatible-pointer-types]
+   44 |     const uint64_t *p = which ? fft_block_prog : fft_stage_prog;
+      |                         ^~~~~
+In file included from bench/wlbench_lte_pdsch_cgra_bm.c:20:
+stages/lte_stages.inc: In function ‘lte_ofdm_modulate’:
+stages/lte_stages.inc:444:17: warning: unused variable ‘k’ [-Wunused-variable]
+  444 |             int k;
+      |                 ^
+At top level:
+stages/lte_stages.inc:639:13: warning: ‘siso’ defined but not used [-Wunused-function]
+  639 | static void siso(const int32_t *sys, const int32_t *par, const int32_t *apr,
+      |             ^~~~
+stages/lte_stages.inc:625:12: warning: ‘lte_equalise_demap’ defined but not used [-Wunused-function]
+  625 | static int lte_equalise_demap(void)
+      |            ^~~~~~~~~~~~~~~~~~
+stages/lte_stages.inc:94:17: warning: ‘scr_buf’ defined but not used [-Wunused-variable]
+   94 | static int32_t *scr_buf = (int32_t *)SCR_BASE;
+      |                 ^~~~~~~
+In file included from stages/lte_stages.inc:80,
+                 from bench/wlbench_lte_pdsch_cgra_bm.c:20:
+lib/fft_cpu.inc:129:13: warning: ‘fft4096_cpu’ defined but not used [-Wunused-function]
+  129 | static void fft4096_cpu(int32_t *data)
+      |             ^~~~~~~~~~~
+In file included from stages/lte_stages.inc:78,
+                 from bench/wlbench_lte_pdsch_cgra_bm.c:20:
+lib/ssb_fft.inc:270:17: warning: ‘rev4’ defined but not used [-Wunused-function]
+  270 | static uint32_t rev4(uint32_t v)
+      |                 ^~~~
+lib/ssb_fft.inc:258:17: warning: ‘rev4n’ defined but not used [-Wunused-function]
+  258 | static uint32_t rev4n(uint32_t v, uint32_t digits)
+      |                 ^~~~~
+lib/ssb_fft.inc:250:13: warning: ‘fft4096’ defined but not used [-Wunused-function]
+  250 | static void fft4096(int32_t *data)
+      |             ^~~~~~~
+In file included from bench/wlbench_lte_pdsch_cgra_bm.c:20:
+stages/lte_stages.inc:68:25: warning: ‘done’ defined but not used [-Wunused-variable]
+   68 | static uint32_t n_desc, done;
+      |                         ^~~~
+stages/lte_stages.inc:68:17: warning: ‘n_desc’ defined but not used [-Wunused-variable]
+   68 | static uint32_t n_desc, done;
+      |                 ^~~~~~
+[wlkb] emit stamp 未变，跳过 emit
+[wlkb] emit 落位 OK：../../../cgracc/build/wb_cgra_tiled 下 5 个产物齐全且不比 stamp 旧
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -march=rv64gc -mabi=lp64d -mcmodel=medany -no-pie -nostdlib -nostartfiles -Wl,-T,link_wlbench.ld -Wl,--build-id=none start.S \
+    ../../build/sw_cgra_tiled_smoke/wlbench_lte_pdsch_cgra_bm.o ../../build/sw_cgra_tiled_smoke/wlturbo/wl_turbo.o ../../build/sw_cgra_tiled_smoke/wlturbo/wl_turbo_cgra.o ../../build/sw_cgra_tiled_smoke/wlfft/wl_tiled_fft4096.o \
+    ../../build/sw_cgra_tiled_smoke/wlbench_cgra_chain.o ../../build/sw_cgra_tiled_smoke/wlbench_cgra_stubs.o ../../build/sw_cgra_tiled_smoke/cgracc_target_tiled.o \
+    ../../build/sw_cgra_tiled_smoke/wl_fast_zero.o -o ../../build/sw_cgra_tiled_smoke/wlbench_lte_pdsch_cgra.elf
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-objdump -d ../../build/sw_cgra_tiled_smoke/wlbench_lte_pdsch_cgra.elf > ../../build/sw_cgra_tiled_smoke/wlbench_lte_pdsch_cgra.dis
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-objcopy -O binary ../../build/sw_cgra_tiled_smoke/wlbench_lte_pdsch_cgra.elf ../../build/sw_cgra_tiled_smoke/wlbench_lte_pdsch_cgra.bin
+-rwxrwxrwx 1 root root 458772 Dec 28 04:25 ../../build/sw_cgra_tiled_smoke/wlbench_lte_pdsch_cgra.bin
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+cd ../../sw/soc && python3 ../../proto/compile.py --scenario lte_pdsch
+== lte_pdsch ==
+scenario : lte_pdsch (lte/dl)
+ir sha   : bcbd6d608a9822ff  (2415 bytes)
+[OK ] target base    4x4 = 16 pe, 32 banks x 32 words, imem 512 cycles
+       0  transport_block   -> control-core -               
+       1  encode            -> control-core turbo_k104        36.212 Turbo 1/3 + 速率匹配（K=104，编码留 CPU）
+       2  modulate          -> control-core -               
+       3  dmrs              -> control-core ref_crs         
+       4  map_to_grid       -> control-core -               
+       5  ofdm_modulate     -> array      fft4096         
+       6  channel           -> control-core -               
+       7  ofdm_demodulate   -> array      fft4096         
+       8  estimate          -> control-core -               
+       9  equalise          -> control-core -               
+       10 demap             -> control-core -               
+       11 decode            -> array      turbo_seq         32/11 步一块：4 块 × 2 向 × 2 SISO × 8 迭代
+[OK ] target whatif  8x8 = 64 pe, 64 banks x 64 words, imem 512 cycles
+       0  transport_block   -> control-core -               
+       1  encode            -> control-core turbo_k104        36.212 Turbo 1/3 + 速率匹配（K=104，编码留 CPU）
+       2  modulate          -> control-core -               
+       3  dmrs              -> control-core ref_crs         
+       4  map_to_grid       -> control-core -               
+       5  ofdm_modulate     -> array      fft4096         
+       6  channel           -> control-core -               
+       7  ofdm_demodulate   -> array      fft4096         
+       8  estimate          -> control-core -               
+       9  equalise          -> control-core -               
+       10 demap             -> control-core -               
+       11 decode            -> array      turbo_seq         32/11 步一块：4 块 × 2 向 × 2 SISO × 8 迭代
+[ OK ] 换厨房测试：两个目标的 IR 摘要一致（23b4c1ded232541c）
+cd ../../sw/soc && python3 ../../proto/emit.py --scenario lte_pdsch
+== lte_pdsch ==
+scenario   : lte_pdsch
+params hash: 0xe1ce6f76  (2415 字节 IR + 70160 字节激励)
+plan.h     : 12 个阶段，预算 100000 周期（1.000 ms @ 100000000 Hz）
+  0  transport_block   control-core -
+  1  encode            control-core turbo_k104
+  2  modulate          control-core -
+  3  dmrs              control-core ref_crs
+  4  map_to_grid       control-core -
+  5  ofdm_modulate     array     fft4096
+  6  channel           control-core -
+  7  ofdm_demodulate   array     fft4096
+  8  estimate          control-core -
+  9  equalise          control-core -
+  10 demap             control-core -
+  11 decode            array     turbo_seq
+env -u LD_LIBRARY_PATH ../../sim/soc/build_tiled/Vgpcp_soc \
+    --load ../../build/sw_cgra_tiled_smoke/wlbench_lte_pdsch_cgra.bin@0x80000000 \
+    --load ../../build/proto/lte_pdsch/stimulus.bin@0x80400000 \
+    --load ../../build/proto/lte_pdsch/stimulus.bin@0x80600000 \
+    --load ../../build/fft/twiddle.bin@0x80100000 \
+    --load ../../build/fft/fft4096_tw.bin@0x80700000 \
+    --results 0x80070000 --nwords 6 \
+    --max-cycles 40000000 \
+    --dump ../../sim/soc/build_tiled/wlbench_lte_pdsch_cgra_dump.txt
+[tb] loaded ../../build/sw_cgra_tiled_smoke/wlbench_lte_pdsch_cgra.bin   458776 bytes @ 0x80000000
+[tb] loaded ../../build/proto/lte_pdsch/stimulus.bin    70160 bytes @ 0x80400000
+[tb] loaded ../../build/proto/lte_pdsch/stimulus.bin    70160 bytes @ 0x80600000
+[tb] loaded ../../build/fft/twiddle.bin                 88032 bytes @ 0x80100000
+[tb] loaded ../../build/fft/fft4096_tw.bin              74752 bytes @ 0x80700000
+
+[tb] exit after 2151076 cycles
+word 0 0x0000000100000001
+word 1 0x000000000020c788
+word 2 0x57725ad60000600d
+word 3 0x2029b5e1290694c2
+word 4 0x57725ad6000000c5
+word 5 0x0000b5e1290694c2
+python3 ../../tools/checks/check_wlbench_lte_pdsch_cgra.py \
+    ../../sim/soc/build_tiled/wlbench_lte_pdsch_cgra_dump.txt
+[ OK ] LTE PDSCH full chain + tiled CGRA Turbo: crc_ok=1 tb_ok=1 stub_err=0 cycles=2148232
+PASS run-wlbench-lte-pdsch-cgra
+ALL_DONE

@@ -35,14 +35,14 @@
 static inline void rt_dcache_flush(void) {}
 #endif
 
-/* 与 wl_tslice_turbo.inc（gen_turbo_tslice.py）保持同步的布局常量 */
-#define WL_TURBO_TSLICE_STEPS     8
-#define WL_TURBO_TSLICE_INIT_BASE 56
-#define WL_TURBO_TSLICE_MEAS_BASE 64
-#define WL_TURBO_TSLICE_SPAN      80
+/* 与 wl_tslice_turbo.inc（gen_turbo_tslice.py，P4.9 S=10）保持同步的布局常量 */
+#define WL_TURBO_TSLICE_STEPS     10
+#define WL_TURBO_TSLICE_INIT_BASE 72
+#define WL_TURBO_TSLICE_MEAS_BASE 80
+#define WL_TURBO_TSLICE_SPAN      100
 /* 与 host_stubs.c 里 *_spad() 的 run_row(row, cycles) 一致（IMEM 基址 0） */
-#define WL_TURBO_FWD_CYCLES       397
-#define WL_TURBO_BWD_CYCLES       393
+#define WL_TURBO_FWD_CYCLES       493
+#define WL_TURBO_BWD_CYCLES       489
 #define N (WL_TURBO_K + 3)
 #define TNEG WL_TURBO_NEG
 #define WL_TURBO_DEAD (-100000000)   /* 不可达态阈值（真实 |alpha| 远离此值） */
@@ -82,8 +82,8 @@ static inline uint32_t tp_cyc(void) { return 0u; }
  * 行时不必每块整片 flush（只在 fwd 段末 flush 一次即可看到全部 alpha/beta）。 */
 static int32_t s_init8[8] __attribute__((aligned(64)));
 static union {
-    int32_t w[16];
-    uint64_t q[8];
+    int32_t w[2 * WL_TURBO_TSLICE_STEPS];
+    uint64_t q[WL_TURBO_TSLICE_STEPS];
 } s_meas __attribute__((aligned(64)));
 static int32_t s_alpha_c[N + 1][8] __attribute__((aligned(64)));
 static int32_t s_brev[N + 1][8] __attribute__((aligned(64)));
@@ -102,17 +102,18 @@ static inline int32_t tmin32(int32_t x, int32_t y)
     return -tmax32(-x, -y);
 }
 
-/* 填 8 步 (sap, par) 度量（每步 64-bit 一写：low=sap, high=par）。 */
+/* 填 S 步 (sap, par) 度量（每步 64-bit 一写：low=sap, high=par）。 */
+#define TS WL_TURBO_TSLICE_STEPS
 static inline void fill_meas_fwd(const int32_t *sys, const int32_t *par,
                                  const int32_t *apr, int k0, int len)
 {
     int j;
-    if (len == 8) {
-        for (j = 0; j < 8; j++)
+    if (len == TS) {
+        for (j = 0; j < TS; j++)
             s_meas.q[j] = ((uint64_t)(uint32_t)par[k0 + j] << 32)
                         | (uint32_t)(sys[k0 + j] + apr[k0 + j]);
     } else {
-        for (j = 0; j < 8; j++) {
+        for (j = 0; j < TS; j++) {
             uint32_t sap = 0, pp = 0;
             if (j < len) {
                 sap = (uint32_t)(sys[k0 + j] + apr[k0 + j]);
@@ -127,14 +128,14 @@ static inline void fill_meas_bwd(const int32_t *sys, const int32_t *par,
                                  const int32_t *apr, int t0, int len)
 {
     int j;
-    if (len == 8) {
-        for (j = 0; j < 8; j++) {
-            int kk = t0 + 7 - j;
+    if (len == TS) {
+        for (j = 0; j < TS; j++) {
+            int kk = t0 + TS - 1 - j;
             s_meas.q[j] = ((uint64_t)(uint32_t)par[kk] << 32)
                         | (uint32_t)(sys[kk] + apr[kk]);
         }
     } else {
-        for (j = 0; j < 8; j++) {
+        for (j = 0; j < TS; j++) {
             uint32_t sap = 0, pp = 0;
             if (j < len) {
                 int kk = t0 + len - 1 - j;
@@ -145,6 +146,7 @@ static inline void fill_meas_bwd(const int32_t *sys, const int32_t *par,
         }
     }
 }
+#undef TS
 
 static void cgra_flush_dcache(void)
 {
@@ -156,7 +158,8 @@ static void cgra_flush_dcache(void)
 static inline void upload_meas(void)
 {
     cgracc_target_upload_inc(CGRA_TARGET_BASE, WL_TURBO_TSLICE_MEAS_BASE,
-                             (const uint32_t *)s_meas.w, 16);
+                             (const uint32_t *)s_meas.w,
+                             2 * WL_TURBO_TSLICE_STEPS);
 }
 
 /* [lo, hi] 范围的外信息 / 硬判（独立循环函数：避免内联进大循环后寄存器变差）。
@@ -328,7 +331,7 @@ void siso_cgra(const int32_t *sys, const int32_t *par,
             TP_ADD(2, t2v);
         } else {
             TP_T0(tllr);
-            llr_range(0, 1, sys, par, apr, ext, hard);
+            llr_range(0, k0 - 2, sys, par, apr, ext, hard);
             TP_ADD(5, tllr);
         }
     }
