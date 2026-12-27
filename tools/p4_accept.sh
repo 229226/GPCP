@@ -48,8 +48,8 @@ check_wifi() {
 }
 check_lte_fft() {
     grep -q "crc_ok=1 tb_ok=1 stub_err=0 cycles=2659645" docs/reports/P4.5-lte-fft.log &&
-    grep -q "crc_ok=1 tb_ok=1 stub_err=0 cycles=2120078" docs/reports/P4.10-lte-final.log &&
-    grep -q "max_abs=2" docs/reports/P4.8-fft4096-probe.log
+    grep -q "crc_ok=1 tb_ok=1 stub_err=0 cycles=2118911" docs/reports/P4.10-lte-final.log &&
+    grep -q "max_abs=2" docs/reports/P4.10-fft4096-probe.log
 }
 check_wifi_tiled() {
     grep -q "\[PASS\]" docs/reports/P4.10-wifi.log &&
