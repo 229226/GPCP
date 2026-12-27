@@ -274,7 +274,10 @@ void siso_cgra(const int32_t *sys, const int32_t *par,
         if (k0 + S < n) {
             TP_T0(t1v);
             upload_meas();
-            wl_tslice_turbo_fwd_spad();
+            /* P4.18：本 SISO 首次 fwd 已由循环前 wl_tslice_turbo_fwd_spad()
+             * 装好 owner/常量/IMEM；后续块同核直启省 wrapper 检查。 */
+            (void)cgracc_target_run_row(CGRA_TARGET_BASE, 0u,
+                                        WL_TURBO_FWD_CYCLES);
             TP_ADD(1, t1v);
         }
     }

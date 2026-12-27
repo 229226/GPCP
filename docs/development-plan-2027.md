@@ -668,6 +668,16 @@ tiled-smoke 841,706；Turbo 块级 805,419；PPA 240,454 cells / 362,378 µm² /
 
 ---
 
+### P4.18｜Turbo fwd / Viterbi ACS 内核直启（2026-12-28 完成）
+
+- `wl_turbo_cgra.c` fwd 循环内后续块改直调 `cgracc_target_run_row(0,493)`（首块 wrapper 已装 owner/常量/IMEM）；
+  Turbo 块级 805,419→801,374；LTE 整链 1,895,312→1,890,280（11.26×）。
+- `wl_tiled_viterbi.c` 42 步 ACS：首步 wrapper，其后直调 `run_row(0,334)`；Viterbi 58,094→57,159，
+  WiFi 236,292→235,394（5.36×）。
+- 报告 `docs/reports/P4.18-TURBO-VITERBI-FAST.md`。
+
+---
+
 ### P5｜能效、SoC 与收口（8–10 周）
 
 **目标**：补 pJ/bit、Gbps/W、Gbps/mm²；补 AXI-Stream SoC demo；论文 + 作品集收口。

@@ -188,6 +188,7 @@ int wl_tiled_viterbi_k7(const int32_t *llr, int nsteps, uint8_t *out)
     (void)vit_run_packed(base, 0, 10u, (uint32_t)(uintptr_t)s_vwork, 8u);
     vit_shape(base, 16u, 10u);
 
+    int kfirst_v = 1;
     for (n = 0; n < nsteps; n++) {
         int32_t l0 = llr[2 * n];
         int32_t l1 = llr[2 * n + 1];
@@ -204,8 +205,10 @@ int wl_tiled_viterbi_k7(const int32_t *llr, int nsteps, uint8_t *out)
         cgracc_target_gather_load(base, 24u, &de, 1u);
         (void)*(volatile uint32_t *)(base + 0x0420u + 24u * 8u);
         (void)*(volatile uint32_t *)(base + 0x0420u + 24u * 8u + 4u);
-        /* kernel: 64 states in 334 cycles */
-        wl_tslice_viterbi_acs_spad();
+        /* kernel: 64 states in 334 cycles（P4.18：首步 wrapper 装 owner/IMEM，
+         * 后续步同核直启省检查） */
+        if (kfirst_v) { wl_tslice_viterbi_acs_spad(); kfirst_v = 0; }
+        else if (cgracc_target_run_row(base, 0u, 334u) != 0) return 0;
         /* scatter: TSTEP=4, lanes 16..24 + 25 const 跳过 (pm0..3, mirror, dec) */
         (void)vit_run_packed(base, 1, 16u, (uint32_t)(uintptr_t)s_vwork, 4u);
     }
