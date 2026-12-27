@@ -52,9 +52,10 @@ check_lte_fft() {
     grep -q "max_abs=2" docs/reports/P4.8-fft4096-probe.log
 }
 check_wifi_tiled() {
-    grep -q "\[PASS\]" docs/reports/P4.8-wifi.log &&
-    grep -q "h_nz=234/234" docs/reports/P4.8-wifi.log &&
-    grep -q "275138" docs/reports/P4.8-wifi.log
+    grep -q "\[PASS\]" docs/reports/P4.10-wifi.log &&
+    grep -q "h_nz=234/234" docs/reports/P4.10-wifi.log &&
+    grep -q "sig_cpu_diff=0/42" docs/reports/P4.10-wifi.log &&
+    grep -q "275896" docs/reports/P4.10-wifi.log
 }
 check_matrix() {
     python3 tools/coverage_matrix.py --strict >/dev/null || return 1

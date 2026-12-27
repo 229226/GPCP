@@ -435,14 +435,8 @@ static int wifi_parity(uint32_t x)
     return (int)(x & 1u);
 }
 
-#ifdef WIFI_VIT_CGRA
-/* P4.6：K=7 Viterbi 走 tiled CGRA 切片核（wl_tslice_viterbi_acs，42 步）。 */
-static void wifi_viterbi(const int32_t *llr, int nsteps, uint8_t *out)
-{
-    (void)wl_tiled_viterbi_k7(llr, nsteps, out);
-}
-#else
-static void wifi_viterbi(const int32_t *llr, int nsteps, uint8_t *out)
+/* CPU 参考 K=7 Viterbi（同时供 CGRA 路径逐位对拍） */
+static void wifi_viterbi_cpu(const int32_t *llr, int nsteps, uint8_t *out)
 {
     int32_t metric[64], next[64];
     uint8_t prev[WIFI_SIG_TRELLIS][64];
@@ -480,6 +474,17 @@ static void wifi_viterbi(const int32_t *llr, int nsteps, uint8_t *out)
     }
 }
 
+#ifdef WIFI_VIT_CGRA
+/* P4.6：K=7 Viterbi 走 tiled CGRA 切片核（wl_tslice_viterbi_acs，42 步）。 */
+static void wifi_viterbi(const int32_t *llr, int nsteps, uint8_t *out)
+{
+    (void)wl_tiled_viterbi_k7(llr, nsteps, out);
+}
+#else
+static void wifi_viterbi(const int32_t *llr, int nsteps, uint8_t *out)
+{
+    wifi_viterbi_cpu(llr, nsteps, out);
+}
 #endif
 
 /* ------------------------------------------ 802.11 N648 R1/2 min-sum LDPC */

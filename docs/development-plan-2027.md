@@ -549,7 +549,7 @@ Q15 twiddle 表）；Viterbi 接现有 `wl_tslice_viterbi_acs`（rev6 状态重�
 **出口**：`run-wlbench-wifi-11be` PASS（sig_ok=1、CPU/tiled LDPC 均 PASS、diff=0）、
 **WiFi 整链 ≤420k 拍（≥3× vs CPU 1,285,287）**；日常门禁全 PASS。详 `docs/P4.6-WIFI-OFFLOAD-PLAN.md`。
 **评估载体**：E3（WiFi 整链）+ E1（FFT256 / Viterbi 子段）。
-**结果（2026-12-28）**：P4.6 首版 349,590 拍 = 3.67×；**P4.6b 后 284,614 拍 = 4.43×**（CPU 1,261,552）；
+**结果（2026-12-28）**：P4.6 首版 349,590 拍 = 3.67×；**P4.6b 后 284,614 拍 = 4.43×**（CPU 1,250,074）；
 Viterbi 69,668、tiled LDPC 56,673；FFT256 引擎 93,760（stage1 30.7k / stage2 42.6k / stage3 20.1k，预缩已入核）；报告 `docs/reports/P4.6-WIFI-TILED.md`。
 
 ---
@@ -578,7 +578,7 @@ FFT4096/FFT256 stage2 先 gather W 再单次融合核调用（省 owner 常量�
 LTE：CRC24A 半字节表（28k→4.5k）、rate_match 去 `%`、descramble 无分支、equalise int32、
 ofdm_mod 成对缓存行读（k 与 k+512 共用 D 行，写两顺序流 + CP）；WiFi：estimate 精确倒数乘移位、
 equalise 64-bit 读去死写。
-**结果（2026-12-28）**：**LTE 整链 2,383,632 → 2,120,078 拍（10.04×）**；**WiFi 284,614 → 275,138（4.59×）**；
+**结果（2026-12-28）**：**LTE 整链 2,383,632 → 2,120,078 拍（10.04×）**；**WiFi 284,614 → 275,896（4.53×）**；
 单次 FFT4096 274,391 → **244,236（18.17×，max_abs=2）**；`docs/reports/P4.8-FUSED-FFT.md`。
 **负结果**：fft4x2_tw 被 cgracc MUL_MAX 拒绝（原始 TD 需 ±1M bound 而乘操作数 ≤32767）；
 64×64 分块转置拷贝 868.9k（更慢）；Turbo 上传提前与下载重叠无收益（fill_meas 已盖住 DMA）。

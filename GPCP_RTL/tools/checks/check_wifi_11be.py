@@ -8,6 +8,7 @@ Result layout (32-bit words at 0x80070000, dump packs 64-bit words low/high):
   [7]  syn_ref      [8] syn_hw
   [9]  t_chain      [10] t_vit   [11] t_cpu_ldpc   [12] t_hw_ldpc   [13] t_pre
   [14] stub_err     [15] 0x600D
+  [16] h_nz         [17] llr_max     [18] sig_cpu_diff (tiled vs CPU 42 bits)
 """
 import sys
 
@@ -96,6 +97,13 @@ def main() -> int:
         print(f"  链路健全性: h_nz={h_nz}/234 llr_max={llr_max}")
         need(h_nz == 234, f"h_nz={h_nz} (expect 234; wifi_y scaling degenerate?)")
         need(llr_max >= 100, f"llr_max={llr_max} (expect ~2000)")
+        if len(res) >= 19:
+            sig_diff = res[18]
+            print(f"  Viterbi 逐位对拍: sig_cpu_diff={sig_diff}/42")
+            need(sig_diff == 0, f"sig_cpu_diff={sig_diff} (tiled Viterbi != CPU ref)")
+        else:
+            print("FAIL: dump 缺少 sig_cpu_diff 字 [18]")
+            fail += 1
     else:
         print(f"FAIL: dump 缺少 P4.6 健全性字 (len={len(res)})")
         fail += 1

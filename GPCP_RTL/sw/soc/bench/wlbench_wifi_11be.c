@@ -84,6 +84,7 @@ int main(void)
     static int32_t data_llr_cpu[WIFI_DATA_CODED];
     static int32_t data_llr_hw[WIFI_DATA_CODED];
     static uint8_t sig_ref[WIFI_SIG_TRELLIS];
+    static uint8_t sig_cpu[WIFI_SIG_TRELLIS];
     static uint8_t cw_hw[WL_WIFI_N];
     uint32_t t0, t_chain, t_vit, t_cpu_ldpc, t_hw_ldpc, t_pre;
     uint32_t sig_ok, data_ok_cpu, data_ok_hw, it_ref, it_hw, syn_ref, syn_hw;
@@ -144,6 +145,20 @@ int main(void)
     for (i = WIFI_SIG_INFO; i < WIFI_SIG_TRELLIS; i++)
         if (sig_ref[i] != 0)
             sig_ok = 0;
+#ifdef WIFI_VIT_CGRA
+    /* P4.10b：对同一 LLR 跑 CPU 参考，逐位比较 42 bit SIG 输出
+     * （旧检查只看尾 6 位为 0，无法抓 tiled Viterbi 数据错）。 */
+    {
+        uint32_t sig_diff = 0;
+        wifi_viterbi_cpu(sig_llr, WIFI_SIG_TRELLIS, sig_cpu);
+        for (i = 0; i < WIFI_SIG_TRELLIS; i++)
+            if (sig_ref[i] != sig_cpu[i])
+                sig_diff++;
+        res[18] = sig_diff;
+    }
+#else
+    res[18] = 0;
+#endif
 
     /* ---- A) CPU 参考 LDPC：wifi_stages.inc 的标量 min-sum（10 迭代早停）---- */
     t0 = rdcycle_();

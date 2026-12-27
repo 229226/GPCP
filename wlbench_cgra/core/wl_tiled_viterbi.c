@@ -163,7 +163,8 @@ int wl_tiled_viterbi_k7(const int32_t *llr, int nsteps, uint8_t *out)
         int32_t l1 = llr[2 * n + 1];
         uint64_t de;
         for (t = 0; t < 16; t++)
-            ((uint64_t *)s_vwork)[16 + t] =
+            /* 相邻 l0/l1 对位于 word 128+8t / 129+8t → uint64 索引 64+4t */
+            ((uint64_t *)s_vwork)[64 + 4 * t] =
                 ((uint64_t)(uint32_t)l1 << 32) | (uint64_t)(uint32_t)l0;
         /* gather: TSTEP=8, MOD=0, 11 lanes (0..10: 8 pm + l0 + l1 + flags) */
         vit_tstep(base, 8u);
