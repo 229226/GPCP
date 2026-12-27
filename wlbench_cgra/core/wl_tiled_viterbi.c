@@ -118,7 +118,7 @@ static void vit_setup(uintptr_t base)
      * lane → scatter 读侧跳过（不发 AXI 写），gather 只用 lanes0..10 不涉及。 */
     for (l = 25u; l < 32u; l++)
         s_tab[l] = 1ULL << 31;   /* e0 bit31=const，scatter 直接跳过 */
-    cgracc_target_gather_setup_tab(base, 0u, 16u, 11u, 8u, 0u, 128u, 0u,
+    cgracc_target_gather_setup_tab(base, 0u, 16u, 10u, 8u, 0u, 128u, 0u,
                                    s_tab, 32u);
     (void)*(volatile uint32_t *)(base + 0x0408u);
     (void)*(volatile uint32_t *)(base + 0x0410u);
@@ -182,6 +182,11 @@ int wl_tiled_viterbi_k7(const int32_t *llr, int nsteps, uint8_t *out)
         s_vwork[384 + 8 * t] = (int32_t)s_flags[t];
 
     vit_setup(base);
+    /* P4.17：flags 每 tile 固定（时间不变），viterbi_acs 只读 spad10 且只写
+     * 11..15、常量上传 16..41 不碰 10 → 每 call 只 gather 一次到 spad10。 */
+    vit_shape(base, 16u, 1u);
+    (void)vit_run_packed(base, 0, 10u, (uint32_t)(uintptr_t)s_vwork, 8u);
+    vit_shape(base, 16u, 10u);
 
     for (n = 0; n < nsteps; n++) {
         int32_t l0 = llr[2 * n];
@@ -191,7 +196,7 @@ int wl_tiled_viterbi_k7(const int32_t *llr, int nsteps, uint8_t *out)
             /* 相邻 l0/l1 对位于 word 128+8t / 129+8t → uint64 索引 64+4t */
             ((uint64_t *)s_vwork)[64 + 4 * t] =
                 ((uint64_t)(uint32_t)l1 << 32) | (uint64_t)(uint32_t)l0;
-        /* gather: TSTEP=8, 11 lanes (0..10: 8 pm + l0 + l1 + flags) */
+        /* gather: TSTEP=8, 10 lanes (0..9: 8 pm + l0 + l1；flags 常驻 spad10) */
         (void)vit_run_packed(base, 0, 0u, (uint32_t)(uintptr_t)s_vwork, 8u);
         /* prepare scatter: per-step dec slot（shape 已常驻 tiles16/lanes11） */
         de = ((uint64_t)15u << 48)
@@ -201,7 +206,7 @@ int wl_tiled_viterbi_k7(const int32_t *llr, int nsteps, uint8_t *out)
         (void)*(volatile uint32_t *)(base + 0x0420u + 24u * 8u + 4u);
         /* kernel: 64 states in 334 cycles */
         wl_tslice_viterbi_acs_spad();
-        /* scatter: TSTEP=4, lanes 16..24 + 25/26 const 跳过 (pm0..3, mirror, dec) */
+        /* scatter: TSTEP=4, lanes 16..24 + 25 const 跳过 (pm0..3, mirror, dec) */
         (void)vit_run_packed(base, 1, 16u, (uint32_t)(uintptr_t)s_vwork, 4u);
     }
 

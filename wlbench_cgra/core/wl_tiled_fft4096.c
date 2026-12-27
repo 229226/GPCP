@@ -33,6 +33,8 @@
 #endif
 
 extern int cgracc_target_gather_run_lb_ready(uintptr_t base, int dir, uint32_t lane_base, uint32_t src_byte);
+/* P4.17：同层内同一 kernel 连续调用时，首调用走 *_spad() 完成 owner/常量/IMEM，
+ * 之后直接 run_row 省掉每次 owner/IMEM 检查与统计（行为/反馈一致）。 */
 extern void wl_tslice_fft8_spad(void);
 extern void wl_tslice_fft8_tw_spad(void);
 
@@ -133,6 +135,7 @@ void wl_tiled_fft4096(int32_t *x)
 
         if (lvl == 3u) {
             /* M=1: batch = 16 groups (16 tiles), TSTEP=16, no twiddle */
+            int kfirst = 1;
             for (g = 0; g < groups; g += 16u) {
                 uint32_t src = xb + 64u * g;   /* byte: word 16*g (8 complex/group) */
                 uint32_t h;
@@ -146,7 +149,12 @@ void wl_tiled_fft4096(int32_t *x)
                 FP_ADD(1, tg);
                 FP_T0(tk);
 #endif
-                wl_tslice_fft8_spad();
+                if (kfirst) {
+                    wl_tslice_fft8_spad();
+                    kfirst = 0;
+                } else if (cgracc_target_run_row(base, 0u, 172u) != 0) {
+                    return;
+                }
 #ifdef WL_FFT4096_PROF
                 FP_ADD(3, tk);
                 FP_T0(ts);
@@ -163,6 +171,8 @@ void wl_tiled_fft4096(int32_t *x)
             continue;
         }
 
+        {
+        int kfirst = 1;
         for (g = 0; g < groups; g++) {
             for (t0 = 0; t0 < M; t0 += 16u) {
 #ifdef WL_FFT4096_ONEBATCH
@@ -189,7 +199,12 @@ void wl_tiled_fft4096(int32_t *x)
                 FP_ADD(2, tw);
                 FP_T0(tk);
 #endif
-                wl_tslice_fft8_tw_spad();
+                if (kfirst) {
+                    wl_tslice_fft8_tw_spad();
+                    kfirst = 0;
+                } else if (cgracc_target_run_row(base, 113u, 308u) != 0) {
+                    return;
+                }
 #ifdef WL_FFT4096_DBG
                 if (lvl == 0u && g == 0u && t0 == 0u)
                     (void)cgracc_target_download(base, 128u, g_fft_dbg_b, 16);
@@ -206,6 +221,7 @@ void wl_tiled_fft4096(int32_t *x)
 #endif
                 FP_CNT();
             }
+        }
         }
     }
 

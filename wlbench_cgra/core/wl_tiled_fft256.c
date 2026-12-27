@@ -188,15 +188,21 @@ void wl_tiled_fft256_chain(const int32_t *td, int td_stride_words,
                                     tw + 4u * FFT256_TW_STAGE2_WORDS);
         FP_ADD(6, t_g2);
     }
-    for (s = 0; s < (uint32_t)nsym; s++) {
-        uint32_t *ws = (uint32_t *)&s_work[s][0];
-        for (g = 0; g < 4u; g++) {
-            uint32_t sw = (uint32_t)(uintptr_t)(ws + 128u * g);
-            { FP_T0(t_g); cgracc_target_gather_run_lb_ready(base, 0, 0u, sw);
-              FP_ADD(6, t_g); }
-            { FP_T0(t_k); wl_tslice_fft8_tw_spad(); FP_ADD(7, t_k); }
-            { FP_T0(t_g3); cgracc_target_gather_run_lb_ready(base, 1, 0u, sw);
-              FP_ADD(6, t_g3); }
+    {
+        int kfirst = 1;
+        for (s = 0; s < (uint32_t)nsym; s++) {
+            uint32_t *ws = (uint32_t *)&s_work[s][0];
+            for (g = 0; g < 4u; g++) {
+                uint32_t sw = (uint32_t)(uintptr_t)(ws + 128u * g);
+                { FP_T0(t_g); cgracc_target_gather_run_lb_ready(base, 0, 0u, sw);
+                  FP_ADD(6, t_g); }
+                { FP_T0(t_k);
+                  if (kfirst) { wl_tslice_fft8_tw_spad(); kfirst = 0; }
+                  else if (cgracc_target_run_row(base, 113u, 308u) != 0) return;
+                  FP_ADD(7, t_k); }
+                { FP_T0(t_g3); cgracc_target_gather_run_lb_ready(base, 1, 0u, sw);
+                  FP_ADD(6, t_g3); }
+            }
         }
     }
 
@@ -205,15 +211,19 @@ void wl_tiled_fft256_chain(const int32_t *td, int td_stride_words,
     FP_T0(t_s3);
     fft256_lanes_r8(1u, 0, 0u);
     fft256_setup(base, 16u, 16u, s_tab, 32u);
-    for (s = 0; s < (uint32_t)nsym; s++) {
-        uint32_t *ws = (uint32_t *)&s_work[s][0];
-        uint32_t *os = (uint32_t *)(out + 512 * (int)s);
-        for (b = 0; b < 2u; b++) {
-            cgracc_target_gather_run_lb_ready(base, 0, 0u,
-                                        (uint32_t)(uintptr_t)(ws + 256u * b));
-            wl_tslice_fft8_spad();
-            cgracc_target_gather_run_lb_ready(base, 1, 0u,
-                                        (uint32_t)(uintptr_t)(os + 256u * b));
+    {
+        int kfirst = 1;
+        for (s = 0; s < (uint32_t)nsym; s++) {
+            uint32_t *ws = (uint32_t *)&s_work[s][0];
+            uint32_t *os = (uint32_t *)(out + 512 * (int)s);
+            for (b = 0; b < 2u; b++) {
+                cgracc_target_gather_run_lb_ready(base, 0, 0u,
+                                            (uint32_t)(uintptr_t)(ws + 256u * b));
+                if (kfirst) { wl_tslice_fft8_spad(); kfirst = 0; }
+                else if (cgracc_target_run_row(base, 0u, 172u) != 0) return;
+                cgracc_target_gather_run_lb_ready(base, 1, 0u,
+                                            (uint32_t)(uintptr_t)(os + 256u * b));
+            }
         }
     }
 

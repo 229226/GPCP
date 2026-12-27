@@ -656,6 +656,18 @@ tiled-smoke 841,706；Turbo 块级 805,419；PPA 240,454 cells / 362,378 µm² /
 
 ---
 
+### P4.17｜Viterbi flags 常驻 + FFT 内核直启（2026-12-28 完成）
+
+- Viterbi：flags 每 tile 固定，每 call gather 一次到 spad10（核只读 10/写 11..15、常量在 16..41）；
+  shape lanes=10（scatter 仅 1 个 const 跳过），Viterbi 59,324→58,100。
+- FFT4096/FFT256 驱动：每层首调用走 `*_spad()` 装常量/IMEM/owner，其后同核直调
+  `cgracc_target_run_row(row,cycles)`（fft8_tw 113/308、fft8 0/172）。
+- 负结果：Turbo LLR 逆序扫描 +9,160 已回退。
+- 结果：**LTE 1,917,168 → 1,895,312（11.23×）**；**WiFi 238,961 → 236,292（5.34×，CPU 1,261,731）**；
+  FFT4096 探针 **202,342（21.93×）**；报告 `docs/reports/P4.17-KERNEL-FASTPATH.md`。
+
+---
+
 ### P5｜能效、SoC 与收口（8–10 周）
 
 **目标**：补 pJ/bit、Gbps/W、Gbps/mm²；补 AXI-Stream SoC demo；论文 + 作品集收口。
