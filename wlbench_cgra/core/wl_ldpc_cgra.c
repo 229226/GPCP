@@ -2058,24 +2058,153 @@ static void wl_bg1_fill_cw(const int32_t *post, uint8_t *cw)
     }
 }
 
-/* ---- P4.1b：deg19 行两相位阵列路径（stats 链 / apply 链，每 chunk 换 IMEM）----
- * SPAD 单 bank 数据 0..54：块 i 基址 11*i（x0..3, msg/a/m0..3, stats0..2）；
- * 全局 stats 由 mg 链归到 data[8..10]。AGU 20 lane（含 pad 恒等边：
- * post=32000,msg=0），每次 run 前重建 0..19 的 lane 表。 */
+/* ---- P4.1b：deg19 行两相位阵列路径（stats 链 / apply 链，双 bank 批处理）----
+ * 数据逻辑 0..54：块 i 基址 11*i（x0..3, msg/a/m0..3, stats0..2）；全局
+ * stats 由 mg 链归到 data[8..10]。pe_bank_flip=p（packed start, flip32=0）
+ * 时数据落物理 bank p words0..54；共享常量逻辑 119..123 落 bank(1-p)
+ * words55..59（hostgen 在 bank0/bank1 的 w55..59 各上传一份相同副本）。
+ * 一个 batch 将两个 chunk 分别放在 bank0/bank1：stats/apply 链每批只装
+ * 一次 IMEM 并用 packed start 连续跑两个 chunk；kernel 跑 bank p 时 AGU
+ * 在另一 bank gather/scatter，DMA 装载与 CPU 建表/本地准备重叠。 */
 extern void wl_tslice_d19_consts(void);
 extern void wl_tslice_d19st_spad(void);
 extern void wl_tslice_d19ap_spad(void);
+extern void wl_tslice_d19st_load(void);
+extern void wl_tslice_d19st_load_async(void);
+extern void wl_tslice_d19st_load_wait(void);
+extern void wl_tslice_d19ap_load(void);
+extern void wl_tslice_d19ap_load_async(void);
+extern void wl_tslice_d19ap_load_wait(void);
 
-static const int32_t s_d19_zero16[16] __attribute__((aligned(8))) = { 0 };
+/* msg 表与 chunk 无关：非零 msg gather/scatter 共用 20 条静态 lane；
+ * iter0 的零 msg 用全 const lane（burst 下 B_AR 直接 16-tile 广播，不读 RAM）。 */
+static const uint64_t s_d19_msg_tab[20] __attribute__((aligned(8))) = {
+    0x0004000000000000ULL, 0x0005000000000010ULL,
+    0x0006000000000020ULL, 0x0007000000000030ULL,
+    0x000f000000000040ULL, 0x0010000000000050ULL,
+    0x0011000000000060ULL, 0x0012000000000070ULL,
+    0x001a000000000080ULL, 0x001b000000000090ULL,
+    0x001c0000000000a0ULL, 0x001d0000000000b0ULL,
+    0x00250000000000c0ULL, 0x00260000000000d0ULL,
+    0x00270000000000e0ULL, 0x00280000000000f0ULL,
+    0x0030000000000100ULL, 0x0031000000000110ULL,
+    0x0032000000000120ULL, 0x0033000000000130ULL
+};
+static const uint64_t s_d19_zero_tab[20] __attribute__((aligned(8))) = {
+    0x0004000080000000ULL, 0x0005000080000000ULL,
+    0x0006000080000000ULL, 0x0007000080000000ULL,
+    0x000f000080000000ULL, 0x0010000080000000ULL,
+    0x0011000080000000ULL, 0x0012000080000000ULL,
+    0x001a000080000000ULL, 0x001b000080000000ULL,
+    0x001c000080000000ULL, 0x001d000080000000ULL,
+    0x0025000080000000ULL, 0x0026000080000000ULL,
+    0x0027000080000000ULL, 0x0028000080000000ULL,
+    0x0030000080000000ULL, 0x0031000080000000ULL,
+    0x0032000080000000ULL, 0x0033000080000000ULL
+};
 
-static inline uint64_t wl_d19_lane(int src_off, int dst_off, int shift,
-                                   int cval, int is_const)
+static inline WL_AI uint64_t wl_d19_lane(int src_off, int dst_off, int shift,
+                                        int cval, int is_const)
 {
     return ((uint64_t)(src_off & 0xFFFF))
          | ((uint64_t)(cval & 0x7FFF) << 16)
          | (is_const ? (1ULL << 31) : 0ULL)
          | ((uint64_t)(shift & 0xFFFF) << 32)
          | ((uint64_t)(dst_off & 0xFFFF) << 48);
+}
+
+#define WL_BG1_D19_PROF 0
+#ifdef WL_BG1_D19_PROF
+uint32_t g_d19_prof[16];
+static inline uint32_t wl_prof_cyc(void)
+{
+    uint32_t x;
+    __asm__ __volatile__("rdcycle %0" : "=r"(x));
+    return x;
+}
+#define WL_D19_PROF_T0(v) uint32_t v = wl_prof_cyc()
+#define WL_D19_PROF_ADD(i, v) (g_d19_prof[(i)] += wl_prof_cyc() - (v))
+#define WL_D19_PROF_INC(i, v) (g_d19_prof[(i)] += (v))
+#else
+static inline uint32_t wl_prof_cyc(void) { return 0u; }
+#define WL_D19_PROF_T0(v) uint32_t v __attribute__((unused)) = 0u
+#define WL_D19_PROF_ADD(i, v) ((void)0)
+#define WL_D19_PROF_INC(i, v) ((void)0)
+#endif
+
+/* 按层建一次 19 条 base post 表（shift 取 L->sh[k]），每 chunk 只改 shift：
+ * cbase 为 c*16，单次减法即可（sh<80,cbase<=64 → <144）；原实现每 chunk
+ * 重算 19 条且含 %80（CVA6 无硬件除法，代价高）。 */
+static inline WL_AI void wl_d19_build_base(const wl_bg1_layer_t *L,
+                                           uint64_t *base)
+{
+    int k;
+    for (k = 0; k < 19; k++) {
+        int blk = k >> 2, slot = k & 3;
+        base[k] = wl_d19_lane((int)L->col[k] * WL_BG1_TILED_ZC,
+                              11 * blk + slot, (int)L->sh[k], 0, 0);
+    }
+    base[19] = wl_d19_lane(0, 11 * 4 + 3, 0, 32000, 1);
+}
+
+static inline WL_AI void wl_d19_make_ptab(const uint64_t *base, int cbase,
+                                          uint64_t *ptab)
+{
+    int k;
+    for (k = 0; k < 19; k++) {
+        uint32_t sh = (uint32_t)((int)((base[k] >> 32) & 0xFFFFu) + cbase);
+        if (sh >= WL_BG1_TILED_ZC)
+            sh -= WL_BG1_TILED_ZC;
+        ptab[k] = (base[k] & ~(0xFFFFULL << 32)) | ((uint64_t)sh << 32);
+    }
+    ptab[19] = base[19];
+}
+
+/* 一个 chunk 的 post+msg gather 到 bank：post 20 lane + msg 20 lane（会
+ * 覆盖 lane0..19，故每 chunk 都重新装表）。 */
+static inline WL_AI void wl_d19_gather_one(const uint64_t *ptab,
+                                           uint32_t post_b, uint32_t msg_src,
+                                           int zero_msg, uint32_t bank)
+{
+    wl_agu_set_bank(bank);
+    wl_agu_shape(20u);
+    wl_agu_load(0u, ptab, 20u);
+    wl_agu_fence();
+    wl_agu_run_tm(0, 0u | 0x80u, post_b, 1u, WL_BG1_TILED_ZC);
+    if (zero_msg) {
+        wl_agu_load(0u, s_d19_zero_tab, 20u);
+        wl_agu_fence();
+        wl_agu_run_tm(0, 0u | 0x80u, 0u, 1u, 0u);
+    } else {
+        wl_agu_load(0u, s_d19_msg_tab, 20u);
+        wl_agu_fence();
+        wl_agu_run_tm(0, 0u | 0x80u, msg_src, 1u, 0u);
+    }
+}
+
+/* scatter 分步：post 表可提前装（kernel 运行期间只写 AGU 配置，不启动），
+ * scatter post/msg 再逐个 run。 */
+static inline WL_AI void wl_d19_load_ptab_sc(const uint64_t *ptab,
+                                             uint32_t bank)
+{
+    wl_agu_set_bank(bank);
+    wl_agu_shape(19u);
+    wl_agu_load(0u, ptab, 19u);
+    wl_agu_fence();
+}
+
+static inline WL_AI void wl_d19_sc_post(uint32_t post_b, uint32_t bank)
+{
+    wl_agu_set_bank(bank);
+    wl_agu_run_tm(1, 0u | 0x80u, post_b, 1u, WL_BG1_TILED_ZC);
+}
+
+static inline WL_AI void wl_d19_sc_msg(uint32_t msg_src, uint32_t bank)
+{
+    wl_agu_set_bank(bank);
+    wl_agu_load(0u, s_d19_msg_tab, 19u);
+    wl_agu_fence();
+    wl_agu_run_tm(1, 0u | 0x80u, msg_src, 1u, 0u);
 }
 
 static void wl_bg1_d19_layer(const wl_bg1_layer_t *L, int32_t *post,
@@ -2085,83 +2214,137 @@ static void wl_bg1_d19_layer(const wl_bg1_layer_t *L, int32_t *post,
     const int lbase = (int)L->lbase;
     const uint32_t post_b = (uint32_t)(uintptr_t)post;
     const uint32_t msg_b = (uint32_t)(uintptr_t)msg;
-    uint64_t tab[20];
-    int k, c;
+    uint64_t base[20];
+    uint64_t ptabs[5][20];
+    int c, bi;
+    uint32_t t0;
 
-    wl_pe_set_bank(0);
+    WL_D19_PROF_T0(t_all0);
+    WL_D19_PROF_INC(15, 5);
+
     wl_agu_set_bank(0);
     g_small_msg_id = -1;
     g_small_tab_li = -1;
     g_small_tab_buf = 0;
+    g_pe_bank = -1;         /* 下面用 packed start 显式切 bank/flip32 */
 
-    for (c = 0; c < 5; c++) {
-        const int cbase = c * 16;
-        /* ---- 1) post gather：19 实边 + pad（const 32000）---- */
-        for (k = 0; k < 19; k++) {
-            int blk = k >> 2, slot = k & 3;
-            int xd = 11 * blk + slot;
-            int sh = ((int)L->sh[k] + cbase) % WL_BG1_TILED_ZC;
-            tab[k] = wl_d19_lane((int)L->col[k] * WL_BG1_TILED_ZC,
-                                 xd, sh, 0, 0);
+    /* 首批 stats 链异步 DMA 装载；同时 CPU 本地建 base + 5 个 chunk 表
+     * （纯本地运算，不触 CGRA MMIO）。 */
+    t0 = wl_prof_cyc();
+    wl_tslice_d19st_load_async();
+    wl_d19_build_base(L, base);
+    for (c = 0; c < 5; c++)
+        wl_d19_make_ptab(base, c * 16, ptabs[c]);
+    wl_tslice_d19st_load_wait();
+    WL_D19_PROF_ADD(0, t0);
+
+    for (bi = 0; bi < 3; bi++) {
+        const int ca = bi * 2;
+        const int cb = ca + 1;
+        const int pair = (cb < 5);
+        uint32_t ma = msg_b + 4u * (uint32_t)(lbase + ca * deg * 16);
+        uint32_t mb = msg_b + 4u * (uint32_t)(lbase + cb * deg * 16);
+
+        if (bi > 0) {
+            t0 = wl_prof_cyc();
+            wl_tslice_d19st_load_async();
+            wl_tslice_d19st_load_wait();
+            WL_D19_PROF_ADD(0, t0);
         }
-        tab[19] = wl_d19_lane(0, 11 * 4 + 3, 0, 32000, 1);
-        wl_agu_shape(20u);
-        wl_agu_load(0u, tab, 20u);
-        wl_agu_fence();
-        wl_agu_run_tm(0, 0u | 0x80u, post_b, 1u, WL_BG1_TILED_ZC);
 
-        /* ---- 2) msg gather：20 lane（iter0 全 0 源）---- */
-        if (zero_msg) {
-            for (k = 0; k < 20; k++) {
-                int blk = k >> 2, slot = k & 3;
-                tab[k] = wl_d19_lane(0, 11 * blk + 4 + slot, 0, 0, 0);
+        if (pair) {
+            /* gather a → bank0 */
+            t0 = wl_prof_cyc();
+            wl_d19_gather_one(ptabs[ca], post_b, ma, zero_msg, 0u);
+            WL_D19_PROF_ADD(1, t0);
+
+            /* stats a 跑 bank0；期间 AGU 把 b gather 进 bank1 */
+            t0 = wl_prof_cyc();
+            wl_row_start(0u, 431u, 0u, 0u);
+            WL_D19_PROF_T0(t_g);
+            wl_d19_gather_one(ptabs[cb], post_b, mb, zero_msg, 1u);
+            WL_D19_PROF_ADD(1, t_g);
+            wl_row_wait();
+            WL_D19_PROF_ADD(2, t0);
+
+            /* stats b 跑 bank1：链已常驻，直接再启动 */
+            t0 = wl_prof_cyc();
+            wl_row_start(0u, 431u, 1u, 0u);
+            wl_row_wait();
+            WL_D19_PROF_ADD(2, t0);
+
+            /* apply 链异步装载 */
+            t0 = wl_prof_cyc();
+            wl_tslice_d19ap_load_async();
+            wl_tslice_d19ap_load_wait();
+            WL_D19_PROF_ADD(3, t0);
+
+            /* apply a 跑 bank0；期间预装 scatter a 的 post 表 */
+            t0 = wl_prof_cyc();
+            wl_row_start(0u, 480u, 0u, 0u);
+            wl_d19_load_ptab_sc(ptabs[ca], 0u);
+            wl_row_wait();
+            WL_D19_PROF_ADD(4, t0);
+
+            /* apply b 跑 bank1；期间 scatter a 从 bank0 卸出 */
+            t0 = wl_prof_cyc();
+            wl_row_start(0u, 480u, 1u, 0u);
+            WL_D19_PROF_T0(t_sc);
+            wl_d19_sc_post(post_b, 0u);
+            WL_D19_PROF_ADD(5, t_sc);
+            if (!skip_msg_out) {
+                WL_D19_PROF_T0(t_sm);
+                wl_d19_sc_msg(ma, 0u);
+                WL_D19_PROF_ADD(6, t_sm);
             }
-            wl_agu_load(0u, tab, 20u);
-            wl_agu_fence();
-            wl_agu_run_tm(0, 0u | 0x80u,
-                          (uint32_t)(uintptr_t)s_d19_zero16, 1u, 0u);
+            wl_row_wait();
+            WL_D19_PROF_ADD(4, t0);
+
+            /* scatter b 从 bank1 卸出 */
+            t0 = wl_prof_cyc();
+            wl_d19_load_ptab_sc(ptabs[cb], 1u);
+            wl_d19_sc_post(post_b, 1u);
+            WL_D19_PROF_ADD(5, t0);
+            if (!skip_msg_out) {
+                t0 = wl_prof_cyc();
+                wl_d19_sc_msg(mb, 1u);
+                WL_D19_PROF_ADD(6, t0);
+            }
         } else {
-            for (k = 0; k < 20; k++) {
-                int blk = k >> 2, slot = k & 3;
-                tab[k] = wl_d19_lane(k * 16, 11 * blk + 4 + slot, 0, 0, 0);
+            /* 单 chunk c4（bank0） */
+            t0 = wl_prof_cyc();
+            wl_d19_gather_one(ptabs[ca], post_b, ma, zero_msg, 0u);
+            WL_D19_PROF_ADD(1, t0);
+
+            /* stats 跑 bank0；期间预装 scatter post 表 */
+            t0 = wl_prof_cyc();
+            wl_row_start(0u, 431u, 0u, 0u);
+            wl_d19_load_ptab_sc(ptabs[ca], 0u);
+            wl_row_wait();
+            WL_D19_PROF_ADD(2, t0);
+
+            t0 = wl_prof_cyc();
+            wl_tslice_d19ap_load_async();
+            wl_tslice_d19ap_load_wait();
+            WL_D19_PROF_ADD(3, t0);
+
+            t0 = wl_prof_cyc();
+            wl_row_start(0u, 480u, 0u, 0u);
+            wl_row_wait();
+            WL_D19_PROF_ADD(4, t0);
+
+            t0 = wl_prof_cyc();
+            wl_d19_sc_post(post_b, 0u);
+            WL_D19_PROF_ADD(5, t0);
+            if (!skip_msg_out) {
+                t0 = wl_prof_cyc();
+                wl_d19_sc_msg(ma, 0u);
+                WL_D19_PROF_ADD(6, t0);
             }
-            wl_agu_load(0u, tab, 20u);
-            wl_agu_fence();
-            wl_agu_run_tm(0, 0u | 0x80u,
-                          msg_b + 4u * (uint32_t)(lbase + c * deg * 16),
-                          1u, 0u);
-        }
-
-        /* ---- 3) stats 链 → apply 链（各自装载到 IMEM row 0）---- */
-        wl_tslice_d19st_spad();
-        wl_tslice_d19ap_spad();
-
-        /* ---- 4) post scatter：仅 19 实边 ---- */
-        for (k = 0; k < 19; k++) {
-            int blk = k >> 2, slot = k & 3;
-            int xd = 11 * blk + slot;
-            int sh = ((int)L->sh[k] + cbase) % WL_BG1_TILED_ZC;
-            tab[k] = wl_d19_lane((int)L->col[k] * WL_BG1_TILED_ZC,
-                                 xd, sh, 0, 0);
-        }
-        wl_agu_shape(19u);
-        wl_agu_load(0u, tab, 19u);
-        wl_agu_fence();
-        wl_agu_run_tm(1, 0u | 0x80u, post_b, 1u, WL_BG1_TILED_ZC);
-
-        /* ---- 5) msg scatter：仅 19 实边（最后迭代跳过）---- */
-        if (!skip_msg_out) {
-            for (k = 0; k < 19; k++) {
-                int blk = k >> 2, slot = k & 3;
-                tab[k] = wl_d19_lane(k * 16, 11 * blk + 4 + slot, 0, 0, 0);
-            }
-            wl_agu_load(0u, tab, 19u);
-            wl_agu_fence();
-            wl_agu_run_tm(1, 0u | 0x80u,
-                          msg_b + 4u * (uint32_t)(lbase + c * deg * 16),
-                          1u, 0u);
         }
     }
+    g_pe_bank = -1;
+    WL_D19_PROF_ADD(10, t_all0);
 }
 
 static void wl_bg1_small_preheat(int zero_msg)

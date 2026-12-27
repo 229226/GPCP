@@ -211,14 +211,10 @@ static int t_dma_run(uintptr_t base, uintptr_t ram, uint32_t spad_word,
     return t_dma_wait_done(base);
 }
 
-/* RAM -> IMEM 批量装载：words 个 64-bit 槽，起始行 start_row（0..511）。
- * 拷贝引擎读 AXI 64-bit beat，直接写 tile k%16 / row start_row+k/16 的
- * IMEM 槽；HAL 只需一次配置，不再逐槽写 0x108。 */
-static int t_dma_imem_run_ex(uintptr_t base, uintptr_t ram, uint32_t start_row,
-                             uint32_t words, int bcast)
+/* RAM -> IMEM 批量装载：只发起不等待（words>0 且已校验）。 */
+static int t_dma_imem_start_ex(uintptr_t base, uintptr_t ram, uint32_t start_row,
+                               uint32_t words, int bcast)
 {
-    if (words == 0u)
-        return 0;
     if ((ram & 7u) != 0u)
         return -1;
     if (start_row > 0x1FFu)
@@ -238,6 +234,16 @@ static int t_dma_imem_run_ex(uintptr_t base, uintptr_t ram, uint32_t start_row,
                     ((start_row & 0x3FFu) << 2) | T_DMA_TGT_IMEM |
                     (bcast ? T_DMA_IMEM_BCAST : 0u) | 1u);
     t_fence();
+    return 0;
+}
+
+static int t_dma_imem_run_ex(uintptr_t base, uintptr_t ram, uint32_t start_row,
+                             uint32_t words, int bcast)
+{
+    if (words == 0u)
+        return 0;
+    if (t_dma_imem_start_ex(base, ram, start_row, words, bcast))
+        return -1;
     return t_dma_wait_done(base);
 }
 
@@ -471,6 +477,41 @@ int cgracc_target_load_segment_bcast(uintptr_t base, const uint64_t *seg,
     T_STAT_ADD(imem_calls, 1u);
     T_STAT_ELAPSED(t0, cyc_imem);
     return rc;
+}
+
+/* 非阻塞广播装载：大段（>=CGRACC_TILED_DMA_IMEM_WORDS 行）只发起 DMA，
+ * 调用方在需要时用 cgracc_target_dma_wait 等待；小段同步走 MMIO（已完成的
+ * 语义，后续 dma_wait 立即返回 0）。 */
+int cgracc_target_load_segment_bcast_async(uintptr_t base, const uint64_t *seg,
+                                           uint32_t rows, uint32_t word_offset)
+{
+    uint32_t t0 = T_STAT_T0();
+    int rc;
+    if (rows && seg == 0)
+        return -1;
+    if ((word_offset & 15u) != 0u)
+        return -1;
+    if ((uint64_t)word_offset + (uint64_t)rows * 16u > (uint64_t)T_IMEM_WORDS)
+        return -1;
+    if (rows == 0) {
+        t_fence();
+        rc = 0;
+    } else if (rows >= CGRACC_TILED_DMA_IMEM_WORDS && rows <= T_IMEM_ROWS) {
+        rc = t_dma_imem_start_ex(base, (uintptr_t)seg, word_offset >> 4,
+                                 rows, 1);
+    } else {
+        rc = t_load_segment_bcast_impl(base, seg, rows, word_offset);
+    }
+    T_STAT_ADD(imem_words, rows * 16u);
+    T_STAT_ADD(imem_calls, 1u);
+    T_STAT_ELAPSED(t0, cyc_imem);
+    return rc;
+}
+
+/* 等待上一笔异步 DMA（IMEM 装载等）完成。 */
+int cgracc_target_dma_wait(uintptr_t base)
+{
+    return t_dma_wait_done(base);
 }
 
 int cgracc_target_run_row(uintptr_t base, uint32_t row, uint32_t cycles)

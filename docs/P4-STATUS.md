@@ -14,7 +14,7 @@
 | 项 | 状态 | 证据 |
 |---|---|---|
 | **P4.0 入口清理** | ✅ 完成 | `run-soc-suite` **PASS（5 gates + 14 cases，102s）**；`run-parallel` 移出并登记；`run-new-kernels` 重新生成后 4/7 核通过（WiFi-VN 63/400 待修） |
-| **P4.1 NR BG1** | ✅ **Zc80 46/46 全阵列** | CPU 参考 4 Zc bit-exact；**tiled Zc80 全 46 行**（32 small + 10 big + 4 deg19 两相位链）5,440 bit 0 diff，6/6 配置，**513k 拍/2iter**（vs CPU 参考 12.2×）；`docs/reports/P4.1b-DEG19-ARRAY.md` |
+| **P4.1 NR BG1** | ✅ **Zc80 46/46 全阵列** | CPU 参考 4 Zc bit-exact；**tiled Zc80 全 46 行**（32 small + 10 big + 4 deg19 双 bank 两相位链）5,440 bit 0 diff，6/6 配置，**416k 拍/2iter**（vs CPU 参考 15.0×；cap8 early-stop 13.2×）；`docs/reports/P4.1b-DEG19-ARRAY.md` |
 | **P4.2 LTE Turbo** | 🟡 首步 CPU 参考完成 | `wl_turbo.c` 解速率匹配 + max-log-MAP/QPP 译码与 proto 模型 108 hard bit 0 diff（3 组 sigma/iters，SoC 3.20M/8iter；`f2f2035`）；tiled/整链未接（`docs/reports/P4.2-LTE-TURBO-REF.md`） |
 | **P4.3 WiFi 11be** | ✅ **完成（2026-12-27）** | `run-wlbench-wifi-11be` PASS：整链 **931,698 拍**（CPU LDPC 1,285,287），tiled LDPC **7.24×**、整链 **1.38×**；含 256 FFT/估计/均衡/解调/Viterbi K=7/LDPC |
 | P4.4 覆盖矩阵 | 🟡 基线 7 ✅ / 15 格 | `docs/COVERAGE-MATRIX-P4.md`、`docs/coverage_matrix.yaml` |
@@ -50,16 +50,17 @@
   共用转置 msg 布局 + fence/D$ flush。`run-wlbench-ldpc-bg1-tiled` PASS；
   矩阵 6 配置 0 diff；对照 CPU 参考 6.24M→1.045M/1.12M（5.97×/5.57×）。
   CPU deg19 分阶段优化：post 原地 x/pass 合并、移位预 mod80 + 位置预算、
-  zero_msg/skip_msg_out 外提、4× 展开、syndrome 直接读 post 符号、cw 32-bit 物化。
-  下一步做 degree-20 合并核消最后 4 行 CPU。
+  zero_msg/skip_msg_out 外提、  4× 展开、syndrome 直接读 post 符号、cw 32-bit 物化。
+  其后 `1266918` 将最后 4 行 deg19 以两相位链搬上阵列（46/46 全 tiled），
+  `P4.1b` 双 bank 批处理再降至 416,363 拍/2iter（15.0× vs CPU ref）。
 
 ## 5. 验收入口
 
 - `bash tools/p4_accept.sh`（离线证据+校验器，9 checks PASS）；`--full` 可重跑
   soc-suite / BG1 tiled / LTE / WiFi 门。
-- 当前 P4 出口差距：P4.1 最后 4 行 deg19 仍是 CPU（degree-20 合并核未做）；
-  P4.2 只有 CPU 参考（未定点化/上阵列/接 LTE 整链）；覆盖矩阵 31 格 23✅
-  （数值门已过，但两格 🟡 未清）。
+- 当前 P4 出口差距：P4.1 Zc≠80 仍只有 CPU 参考（Zc80 已 46/46 全 tiled）；
+  P4.2 只有 CPU 参考（未定点化/上阵列/接 LTE 整链）；覆盖矩阵 31 格 24✅
+  （数值门已过，3🟡/1🟠/3❌ 未清）。
 
 ## 6. 关键风险
 

@@ -103,9 +103,13 @@ CONST_RELOC = {
     "wl_tslice_ldpc5_i0": 118,    # 6 -> 118..123 (原 11..16；避开 spill 33..50)
 }
 # deg19 两相位核常量池：三组共用各自基址（同组核代码模板一致，常量值/偏移
-# 必须逐字相同，hostgen 会校验）。放在 64..79，避开数据 0..54 与标准核常量区
-# 32..59 / 88..123；deg19 批开始前由 wl_tslice_d19_consts() 重新上传。
-D19_CONST_BASE = 64
+# 必须逐字相同，hostgen 会校验）。P4.1b 优化：迁到 119..123（逻辑 bit6=1，
+# 物理 word55..59），并在 bank0/bank1 的 word55..59 各放一份相同副本
+# （hostgen 用 upload_bcast local 55 与 119 分别上传）。这样 deg19 数据区
+# 0..54 可以按 pe_bank_flip(全范围, flip32=0) 在两个 bank 间交替复用：
+#   bank p 的 SPAD 物理布局都是 数据 words0..54 + 常量 words55..59。
+# 原 64 基址在双 bank 流水中会与另一 bank 的数据 0..4 撞写，不能复用。
+D19_CONST_BASE = 119
 for _i in range(5):
     CONST_RELOC["wl_tslice_d19st%d" % _i] = D19_CONST_BASE
     CONST_RELOC["wl_tslice_d19ap%d" % _i] = D19_CONST_BASE

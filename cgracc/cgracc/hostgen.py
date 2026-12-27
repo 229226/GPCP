@@ -259,6 +259,11 @@ int cgracc_target_load_segment(uintptr_t base, const uint64_t *seg,
 /* 16 tile 微码完全相同时的广播装载：rows = 总槽数/16。 */
 int cgracc_target_load_segment_bcast(uintptr_t base, const uint64_t *seg,
                                      uint32_t rows, uint32_t word_offset);
+/* 非阻塞版：只发起广播装载、不等待；由 cgracc_target_dma_wait 收敛。
+ * 仅支持 rows>=32 的 DMA 范围（小段同步 MMIO 完成）。 */
+int cgracc_target_load_segment_bcast_async(uintptr_t base,
+                                           const uint64_t *seg,
+                                           uint32_t rows, uint32_t word_offset);
 /* 改写 IMEM 指定行（广播 16 tile；大层链 DEG8/DEG10 jmp 目标切换用）。 */
 int cgracc_target_patch_imem_row_bcast(uintptr_t base, uint32_t row,
                                        uint64_t word);
@@ -2170,9 +2175,16 @@ def render(kernels: list[dict], header: str = "kernels.h",
             out.append("{")
             out.append("    cgracc_spad_owner = -1;")
             out.append("    cgracc_const_loaded = 0ull;")
+            # 两份物理副本：逻辑常量基址 119 在 pe bank 翻转下落到 (1^p) 的
+            # bank words55..59；同时上传 local 119（bank1 w55..59）与 local 55
+            # （bank0 w55..59），使 p=0/1 时 kernel 都能读同一份常量。
             out.append("    if (cgracc_target_upload_bcast(CGRA_TARGET_BASE,"
                        " %d, cgracc_const_wl_tslice_d19, %d))"
                        % (_cbase, len(_vals)))
+            out.append("        cgracc_stub_err++;")
+            out.append("    if (cgracc_target_upload_bcast(CGRA_TARGET_BASE,"
+                       " %d, cgracc_const_wl_tslice_d19, %d))"
+                       % (_cbase - 64, len(_vals)))
             out.append("        cgracc_stub_err++;")
             out.append("}")
             out.append("")
@@ -2195,6 +2207,34 @@ def render(kernels: list[dict], header: str = "kernels.h",
                 out.append("    cgracc_imem_loaded &= ~0x%xULL;" % _mask)
                 out.append("    if (cgracc_target_run_row(CGRA_TARGET_BASE, 0, %du))"
                            % _CYC)
+                out.append("        cgracc_stub_err++;")
+                out.append("}")
+                out.append("")
+                # 双 bank 批次调度用拆开版：同步/异步只装 IMEM，等待与运行由
+                # 核心内联 MMIO 驱动（同一镜像连续服务 bank0/bank1 两个 chunk）。
+                out.append("/* deg19 两相位链 %s：只装 IMEM（同步） */" % _cname)
+                out.append("void %s_load(void)" % _cname)
+                out.append("{")
+                out.append("    if (cgracc_target_load_segment_bcast(CGRA_TARGET_BASE,")
+                out.append("            %s_img, %du, 0u))" % (_cname, _N))
+                out.append("        { cgracc_stub_err++; return; }")
+                out.append("    cgracc_imem_loaded &= ~0x%xULL;" % _mask)
+                out.append("}")
+                out.append("")
+                out.append("/* deg19 两相位链 %s：异步发起 DMA 装载（不等待） */" % _cname)
+                out.append("void %s_load_async(void)" % _cname)
+                out.append("{")
+                out.append("    if (cgracc_target_load_segment_bcast_async(")
+                out.append("            CGRA_TARGET_BASE, %s_img, %du, 0u))"
+                           % (_cname, _N))
+                out.append("        { cgracc_stub_err++; return; }")
+                out.append("    cgracc_imem_loaded &= ~0x%xULL;" % _mask)
+                out.append("}")
+                out.append("")
+                out.append("/* deg19 两相位链 %s：等待异步 DMA 装载完成 */" % _cname)
+                out.append("void %s_load_wait(void)" % _cname)
+                out.append("{")
+                out.append("    if (cgracc_target_dma_wait(CGRA_TARGET_BASE))")
                 out.append("        cgracc_stub_err++;")
                 out.append("}")
                 out.append("")

@@ -44,7 +44,7 @@
 | **P4 中期进展报告（P4.0–P4.3，含剩余 gap）** | `docs/reports/P4-INTERIM-REPORT.md` |
 | **P4 覆盖矩阵基线（15 格：7✅/3🟡/1🟠/4❌）** | `docs/COVERAGE-MATRIX-P4.md` / `docs/coverage_matrix.yaml` |
 | **P4.1 NR BG1 CPU 参考译码（4 Zc bit-exact，SoC 门）** | `docs/reports/P4.1-BG1-REF.md` / `docs/reports/P4.1-bg1-soc.log` |
-| **P4.1b BG1/Zc=80 tiled 46/46 全阵列（deg19 两相位链，513k 拍/2iter）** | `docs/reports/P4.1b-DEG19-ARRAY.md` / `docs/reports/P4.1b-BG1-TILED.md` |
+| **P4.1b BG1/Zc=80 tiled 46/46 全阵列（deg19 双 bank 两相位链，416k 拍/2iter）** | `docs/reports/P4.1b-DEG19-ARRAY.md` / `docs/reports/P4.1b-BG1-TILED.md` |
 | **P4.3 WiFi 11be 全链复跑（931,698 拍，LDPC 7.24× / 整链 1.38×）** | `docs/reports/P4.3-wifi-11be.log` |
 | **P4.2 LTE Turbo K=104 CPU 参考译码（108 hard bit 0 diff，3.18M 拍/8iter）** | `docs/reports/P4.2-LTE-TURBO-REF.md` / `docs/reports/P4.2-lte-turbo.log` |
 | **P3.0 [5] 均衡+解调细分 profile（demap 44,005 拍）** | `docs/reports/P3.0-RX5-PROFILE.md` / `docs/reports/P3.0-rx5-profile.log` |
