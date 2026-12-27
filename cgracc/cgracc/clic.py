@@ -1046,6 +1046,7 @@ def _compile_c_auto(args) -> int:
         text = tiled_big.patch_kernels_h(text, built, chain=True)
         text = _add_bcast_prog_arrays(text)
         text = tiled_big.add_chain_prog_array(text, built)
+        text = tiled_big.add_extra_chain_arrays(text, built)
         with open(os.path.join(hdir, "kernels.h"), "w", encoding="utf-8") as f:
             f.write(text)
         spad = model.store.get("spad") or next(iter(model.store.values()), None)

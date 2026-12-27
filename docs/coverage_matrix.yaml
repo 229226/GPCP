@@ -26,14 +26,14 @@
     {
       "standard": "NR",
       "config": "LDPC BG1 / 46 层 / maxd=20",
-      "status": "🟡",
+      "status": "✅",
       "level": "E1",
       "targets": [
         "run-ldpc-enc",
         "run-wlbench-ldpc-bg1",
         "run-wlbench-ldpc-bg1-tiled"
       ],
-      "note": "Zc80 hybrid：42 行阵列（32 small+10 big）+4 行 deg19 CPU，5,440 bit-exact；全 46 行 tiled 待 degree-20 核"
+      "note": "Zc80 全 46 行两相位 tiled（5,440 bit 0 diff，513k 拍/2iter）；Zc 20/64/128 CPU 参考 bit-exact"
     },
     {
       "standard": "NR",

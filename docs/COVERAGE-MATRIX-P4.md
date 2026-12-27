@@ -6,7 +6,7 @@
 |---:|---|---|:---:|:---:|---:|---|---|
 | 1 | NR | LDPC BG2 / Zc=80 / 42 层 / 1 PRB | ✅ | E3 | 91.6% | `run-wlbench-ldpc-layers`<br>`run-wlbench-cgra-tiled-smoke` | 42/42 层 + 1/2/1 iter 0 diff；整链 296/296 |
 | 2 | NR | LDPC BG2 / 其它 Zc（20/64/128） | ❌ | E1 | — | — | P4.1：tiled 描述符表仅 Zc=80；编码器已有 BG2/Zc20/64 证据 |
-| 3 | NR | LDPC BG1 / 46 层 / maxd=20 | 🟡 | E1 | — | `run-ldpc-enc`<br>`run-wlbench-ldpc-bg1`<br>`run-wlbench-ldpc-bg1-tiled` | Zc80 hybrid：42 行阵列（32 small+10 big）+4 行 deg19 CPU，5,440 bit-exact；全 46 行 tiled 待 degree-20 核 |
+| 3 | NR | LDPC BG1 / 46 层 / maxd=20 | ✅ | E1 | — | `run-ldpc-enc`<br>`run-wlbench-ldpc-bg1`<br>`run-wlbench-ldpc-bg1-tiled` | Zc80 全 46 行两相位 tiled（5,440 bit 0 diff，513k 拍/2iter）；Zc 20/64/128 CPU 参考 bit-exact |
 | 4 | NR | 多 PRB（24/51/106/273） | ❌ | E1 | — | — | P4.1：先做 1/4/10 PRB 抽样 |
 | 5 | NR | PDSCH 全链（QPSK/16QAM/64QAM/HARQ） | ✅ | E3 | — | `run-pdsch-full`<br>`run-pdsch-16qam`<br>`run-pdsch-64qam`<br>`run-pdsch-harq` | P1 已有 E3 门禁 |
 | 6 | WiFi | LDPC N648 / N1296 / N1944 | ✅ | E1 | — | `run-wlbench-wifi-ldpc`<br>`run-wlbench-wifi-ldpc-1296`<br>`run-wlbench-wifi-ldpc-1944` | 三码长全 PASS |
@@ -40,11 +40,11 @@
 
 | 状态 | 数量 |
 |---|---:|
-| ✅ | 23 |
-| 🟡 | 4 |
+| ✅ | 24 |
+| 🟡 | 3 |
 | 🟠 | 1 |
 | ❌ | 3 |
 | **合计** | **31** |
 
-- ✅ 格数：**23**（P4 出口目标 ≥20）
+- ✅ 格数：**24**（P4 出口目标 ≥20）
 

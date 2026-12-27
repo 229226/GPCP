@@ -619,6 +619,7 @@ WLKB_EMIT_CC_SRCS := ../../../cgracc/cgracc/hostgen.py \
 WLKB_EMIT_INCLUDED_SRCS := $(WC_CORE_DIR)/wl_crc.c \
     $(if $(filter 1,$(WCC_TILED)),$(WC_CORE_DIR)/wl_tslice.c) \
     $(if $(filter 1,$(WCC_TILED)),$(WC_CORE_DIR)/wl_tslice_demap.c) \
+    $(if $(filter 1,$(WCC_TILED)),$(WC_CORE_DIR)/wl_tslice_d19.inc) \
     $(WC_CORE_DIR)/wl_tslice_scrllr.inc \
     $(WC_CORE_DIR)/wl_tslice_map.inc
 

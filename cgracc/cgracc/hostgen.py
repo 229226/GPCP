@@ -2154,6 +2154,51 @@ def render(kernels: list[dict], header: str = "kernels.h",
         out.append("}")
         out.append("")
 
+    # ---- P4.1b：deg19 两相位链（stats/apply）主机桩 ----
+    if big_on:
+        _xplan = tiled_big.extra_chain_plan(kernels)
+        if _xplan is not None:
+            _vals = tiled_big.d19_const_table(kernels)
+            _cbase = tiled_big.D19_CONST_BASE
+            out.append("/* deg19 两相位链共享常量表（按值去重，%d 字 @spad[%d..%d)） */"
+                       % (len(_vals), _cbase, _cbase + len(_vals)))
+            out.append("static const uint32_t cgracc_const_wl_tslice_d19[%d]"
+                       " __attribute__((aligned(8))) = {" % len(_vals))
+            out.append("    " + ", ".join("0x%08xu" % v for v in _vals) + ",")
+            out.append("};")
+            out.append("void wl_tslice_d19_consts(void)")
+            out.append("{")
+            out.append("    cgracc_spad_owner = -1;")
+            out.append("    cgracc_const_loaded = 0ull;")
+            out.append("    if (cgracc_target_upload_bcast(CGRA_TARGET_BASE,"
+                       " %d, cgracc_const_wl_tslice_d19, %d))"
+                       % (_cbase, len(_vals)))
+            out.append("        cgracc_stub_err++;")
+            out.append("}")
+            out.append("")
+            for _cname, _info in _xplan.items():
+                _N = _info["total_rows"]
+                _CYC = _info["cycles"]
+                _mask = 0
+                for _ii in range(len(kernels)):
+                    _b = imem_bases[_ii]
+                    _r = _kernel_rows(kernels[_ii])
+                    if _b < _N and _b + _r > 0:
+                        _mask |= 1 << _ii
+                out.append("/* deg19 两相位链 %s：%d 行 / %d 拍，装载到 row 0 */"
+                           % (_cname, _N, _CYC))
+                out.append("void %s_spad(void)" % _cname)
+                out.append("{")
+                out.append("    if (cgracc_target_load_segment_bcast(CGRA_TARGET_BASE,")
+                out.append("            %s_img, %du, 0u))" % (_cname, _N))
+                out.append("        { cgracc_stub_err++; return; }")
+                out.append("    cgracc_imem_loaded &= ~0x%xULL;" % _mask)
+                out.append("    if (cgracc_target_run_row(CGRA_TARGET_BASE, 0, %du))"
+                           % _CYC)
+                out.append("        cgracc_stub_err++;")
+                out.append("}")
+                out.append("")
+
     out = _rt_lines + out
     return "\n".join(out)
 

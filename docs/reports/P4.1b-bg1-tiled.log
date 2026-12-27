@@ -44,57 +44,160 @@ make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
   wl_tslice_cmul16x8_w64hi 段=1 行=129 run=1 装载=1
   wl_tslice_cmul16x8_w64lo 段=1 行=129 run=1 装载=1
   wl_tslice_cmul16x8_w64m 段=1 行=129 run=1 装载=1
+  wl_tslice_d19st0   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st1   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st2   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st3   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st4   段=1 行=66 run=1 装载=1
+  wl_tslice_d19ap0   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap1   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap2   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap3   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap4   段=1 行=95 run=1 装载=1
+  wl_tslice_d19mg01  段=1 行=23 run=1 装载=1
+  wl_tslice_d19mg23  段=1 行=23 run=1 装载=1
+  wl_tslice_d19mg0123 段=1 行=23 run=1 装载=1
+  wl_tslice_d19mg4   段=1 行=23 run=1 装载=1
   wl_tslice_demap64_g0 段=3 行=294 run=1 装载=3
   wl_tslice_demap64_g1 段=3 行=294 run=1 装载=3
   wl_tslice_demap64_g2 段=3 行=294 run=1 装载=3
 
-PASS: 调用序列满足硬件契约（39 个内核）
-[wlkb] tiled manifest OK: 38 kernels = crc24_parity,crc24_step,crc24_tail,crc24b_step,crc24b_tail,wl_llr_clip_64_blk,wl_scr_llr_64_blk,wl_scr_xor_64_blk,wl_tslice_scrllr16,wl_tslice_ldpc6,wl_tslice_ldpcst4,wl_tslice_ldpcst4_b,wl_tslice_ldpcst2_c,wl_tslice_ldpcap4,wl_tslice_ldpcap4_b,wl_tslice_ldpcap2_c,wl_tslice_ldpcmerge_ab,wl_tslice_ldpcmerge_abc,wl_tslice_signpack,wl_tslice_ldpc6_i0,wl_tslice_ldpc4_i0,wl_tslice_ldpc3_i0,wl_tslice_ldpc5_i0,wl_tslice_fft8,wl_tslice_fir8,wl_tslice_viterbi_acs,wl_tslice_cmul16,wl_tslice_map_qpsk,wl_tslice_map_qam16,wl_tslice_map_qam64,wl_tslice_cmul16x8,wl_tslice_copy16_hi48,wl_tslice_cmul16x8_w64hi,wl_tslice_cmul16x8_w64lo,wl_tslice_cmul16x8_w64m,wl_tslice_demap64_g0,wl_tslice_demap64_g1,wl_tslice_demap64_g2
+PASS: 调用序列满足硬件契约（53 个内核）
+[wlkb] tiled manifest OK: 52 kernels = crc24_parity,crc24_step,crc24_tail,crc24b_step,crc24b_tail,wl_llr_clip_64_blk,wl_scr_llr_64_blk,wl_scr_xor_64_blk,wl_tslice_scrllr16,wl_tslice_ldpc6,wl_tslice_ldpcst4,wl_tslice_ldpcst4_b,wl_tslice_ldpcst2_c,wl_tslice_ldpcap4,wl_tslice_ldpcap4_b,wl_tslice_ldpcap2_c,wl_tslice_ldpcmerge_ab,wl_tslice_ldpcmerge_abc,wl_tslice_signpack,wl_tslice_ldpc6_i0,wl_tslice_ldpc4_i0,wl_tslice_ldpc3_i0,wl_tslice_ldpc5_i0,wl_tslice_fft8,wl_tslice_fir8,wl_tslice_viterbi_acs,wl_tslice_cmul16,wl_tslice_map_qpsk,wl_tslice_map_qam16,wl_tslice_map_qam64,wl_tslice_cmul16x8,wl_tslice_copy16_hi48,wl_tslice_cmul16x8_w64hi,wl_tslice_cmul16x8_w64lo,wl_tslice_cmul16x8_w64m,wl_tslice_d19st0,wl_tslice_d19st1,wl_tslice_d19st2,wl_tslice_d19st3,wl_tslice_d19st4,wl_tslice_d19ap0,wl_tslice_d19ap1,wl_tslice_d19ap2,wl_tslice_d19ap3,wl_tslice_d19ap4,wl_tslice_d19mg01,wl_tslice_d19mg23,wl_tslice_d19mg0123,wl_tslice_d19mg4,wl_tslice_demap64_g0,wl_tslice_demap64_g1,wl_tslice_demap64_g2
 make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
 env -u LD_LIBRARY_PATH make -C ../../sw/soc \
     BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 WL_BSS_CLEAR=0 \
     wlbench_ldpc_bg1_tiled
 make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -I../../../cgracc/build/wb_cgra_tiled -c bench/wlbench_ldpc_bg1_tiled_bm.c -o ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_config.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_config.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_rng.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_rng.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_channel.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_channel.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_mac.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_mac.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_result.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_result.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_bench.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_bench.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_crc.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_crc.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_ldpc.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_ldpc.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_phy.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_phy.o
+../../../wlbench_cgra/core/wl_phy.c: In function ‘ph_fft64_fx_core2’:
+../../../wlbench_cgra/core/wl_phy.c:777:16: warning: unused variable ‘k1’ [-Wunused-variable]
+  777 |     int i, k0, k1, s;
+      |                ^~
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_fixed.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_fixed.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_fft_cgra.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_fft_cgra.o
 env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
     -c ../../../wlbench_cgra/core/wl_ldpc_cgra.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_ldpc_cgra.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_mmse_cgra.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_mmse_cgra.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_demap_cgra.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_demap_cgra.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_fft_blk.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_fft_blk.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_scalar_blk.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_scalar_blk.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_map_blk.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_map_blk.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_bitops.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_bitops.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_bitops_blk.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_bitops_blk.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_viterbi.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_viterbi.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_viterbi_blk.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_viterbi_blk.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_tslice.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_tslice.o
 [wlkb] emit stamp 未变，跳过 emit
 [wlkb] emit 落位 OK：../../../cgracc/build/wb_cgra_tiled 下 5 个产物齐全且不比 stamp 旧
 env -u LD_LIBRARY_PATH riscv64-linux-gnu-ld -r -o ../../build/sw_cgra_tiled_smoke/wlbench_cgra_chain.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_config.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_rng.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_channel.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_mac.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_result.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_bench.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_crc.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_ldpc.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_phy.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_fixed.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_fft_cgra.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_ldpc_cgra.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_mmse_cgra.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_demap_cgra.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_fft_blk.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_scalar_blk.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_map_blk.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_bitops.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_bitops_blk.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_viterbi.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_viterbi_blk.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_tslice.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -I../../../cgracc/build/wb_cgra_tiled -c ../../../cgracc/build/wb_cgra_tiled/host_stubs.c -o ../../build/sw_cgra_tiled_smoke/wlbench_cgra_stubs.o
+../../../cgracc/build/wb_cgra_tiled/host_stubs.c:160:17: warning: ‘q_rd_u64’ defined but not used [-Wunused-function]
+  160 | static uint64_t q_rd_u64(const void *p)
+      |                 ^~~~~~~~
+../../../cgracc/build/wb_cgra_tiled/host_stubs.c:153:15: warning: ‘q_rd_f64’ defined but not used [-Wunused-function]
+  153 | static double q_rd_f64(const void *p)
+      |               ^~~~~~~~
+../../../cgracc/build/wb_cgra_tiled/host_stubs.c:146:15: warning: ‘q_dec’ defined but not used [-Wunused-function]
+  146 | static double q_dec(uint32_t u, int q)
+      |               ^~~~~
+../../../cgracc/build/wb_cgra_tiled/host_stubs.c:39:23: warning: ‘cgracc_imem_base_row’ defined but not used [-Wunused-const-variable=]
+   39 | static const uint16_t cgracc_imem_base_row[52] = {0, 37, 148, 245, 363, 0, 107, 220, 0, 264, 424, 0, 66, 92, 187, 282, 333, 359, 0, 0, 148, 243, 291, 0, 172, 0, 334, 352, 380, 0, 174, 303, 335, 0, 129, 258, 324, 390, 0, 66, 132, 227, 322, 417, 0, 95, 118, 141, 164, 187, 0, 0};
+      |                       ^~~~~~~~~~~~~~~~~~~~
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -I../../../cgracc/build/wb_cgra_tiled -c ../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c -o ../../build/sw_cgra_tiled_smoke/cgracc_target_tiled.o
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_upload_bcast’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:274:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  274 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_upload’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:435:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  435 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_download’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:446:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  446 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_load_segment’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:457:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  457 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_load_segment_bcast’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:468:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  468 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_run_row’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:478:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  478 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_dcache_sync’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:487:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  487 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
 env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -march=rv64gc -mabi=lp64d -mcmodel=medany -no-pie -nostdlib -nostartfiles -Wl,-T,link_wlbench.ld -Wl,--build-id=none start.S \
     ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.o ../../build/sw_cgra_tiled_smoke/wlldpcbg1/wl_ldpc_bg1.o ../../build/sw_cgra_tiled_smoke/wlbench_cgra_chain.o ../../build/sw_cgra_tiled_smoke/wlbench_cgra_stubs.o \
     ../../build/sw_cgra_tiled_smoke/cgracc_target_tiled.o ../../build/sw_cgra_tiled_smoke/wl_fast_zero.o -o ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.elf
 env -u LD_LIBRARY_PATH riscv64-linux-gnu-objdump -d ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.elf > ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.dis
 env -u LD_LIBRARY_PATH riscv64-linux-gnu-objcopy -O binary ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.elf ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.bin
--rwxrwxrwx 1 root root 414620 Dec 27 12:54 ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.bin
+-rwxrwxrwx 1 root root 436324 Dec 27 13:38 ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.bin
 make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
 ==== BG1 tiled Zc=80 iters=1 ====
 wrote ../../build/ldpc/wlbench_bg1_zc80_tiled_i1.td: BG1 Zc=80 rows=46 cols=68 iters=1 snr=3.0 dB sigma=3.00, 5440 LLR + 1760 info words
-[tb] loaded ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.bin   414624 bytes @ 0x80000000
+[tb] loaded ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.bin   436328 bytes @ 0x80000000
 [tb] loaded ../../build/ldpc/wlbench_bg1_zc80_tiled_i1.td    28832 bytes @ 0x80400000
 
-[tb] exit after 748891 cycles
+[tb] exit after 493414 cycles
 word 0 0x000000003142474c
 word 1 0x0000000100000050
 word 2 0x05c6b01300000000
-word 3 0x0007ac7005157b3b
+word 3 0x0003c6c805157b3b
 word 4 0xb40725830000600d
 word 5 0x97e640bf073b0811
 word 6 0x4f1300078f1b87e5
 word 7 0xf7b343ff5f13ffff
-[ OK ] BG1 tiled hybrid zc=80: 5440 bits bit-exact, iters=1, cycles=502896
+[ OK ] BG1 tiled hybrid zc=80: 5440 bits bit-exact, iters=1, cycles=247496
 ==== BG1 tiled Zc=80 iters=2 ====
 wrote ../../build/ldpc/wlbench_bg1_zc80_tiled_i2.td: BG1 Zc=80 rows=46 cols=68 iters=2 snr=3.0 dB sigma=3.00, 5440 LLR + 1760 info words
-[tb] loaded ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.bin   414624 bytes @ 0x80000000
+[tb] loaded ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.bin   436328 bytes @ 0x80000000
 [tb] loaded ../../build/ldpc/wlbench_bg1_zc80_tiled_i2.td    28832 bytes @ 0x80400000
 
-[tb] exit after 1778859 cycles
+[tb] exit after 1246509 cycles
 word 0 0x000000003142474c
 word 1 0x0000000200000050
 word 2 0x19a7caeb00000001
-word 3 0x000ff3c505157b3b
+word 3 0x0007d44305157b3b
 word 4 0xb40725830000600d
 word 5 0x97e640bf073b0811
 word 6 0x4f1300078f1b87e5
 word 7 0xf7b343ff5f13ffff
-[ OK ] BG1 tiled hybrid zc=80: 5440 bits bit-exact, iters=2, cycles=1045445
+[ OK ] BG1 tiled hybrid zc=80: 5440 bits bit-exact, iters=2, cycles=513091
 make: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'

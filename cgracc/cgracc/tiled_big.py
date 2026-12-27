@@ -54,6 +54,27 @@ DEG8_MEMBERS = [
 ]
 CHAIN_NAME = "wl_tslice_ldpcbig"
 
+# ---- P4.1b：BG1/Zc=80 deg19 行两相位微码链（P4.1b-degree20 原型）----
+# 5 block x 4 edge 单 bank SPAD 布局（data 0..54），每相位一条链：
+#   stats: d19st0..4 -> mg01 -> mg23 -> mg0123 -> mg4（全局 stats 落 data[8..10]）
+#   apply: d19ap0..4（读 data[8..10]，写各块 x/msg 槽）
+# 两条链各自作为独立 IMEM 段由主机按 chunk 交替装载（行 0 起，行≤512）。
+D19_STATS_CHAIN = [
+    "wl_tslice_d19st0", "wl_tslice_d19st1", "wl_tslice_d19st2",
+    "wl_tslice_d19st3", "wl_tslice_d19st4",
+    "wl_tslice_d19mg01", "wl_tslice_d19mg23", "wl_tslice_d19mg0123",
+    "wl_tslice_d19mg4",
+]
+D19_APPLY_CHAIN = [
+    "wl_tslice_d19ap0", "wl_tslice_d19ap1", "wl_tslice_d19ap2",
+    "wl_tslice_d19ap3", "wl_tslice_d19ap4",
+]
+EXTRA_CHAINS = [
+    ("wl_tslice_d19st", D19_STATS_CHAIN),
+    ("wl_tslice_d19ap", D19_APPLY_CHAIN),
+]
+EXTRA_MEMBERS = set(D19_STATS_CHAIN) | set(D19_APPLY_CHAIN)
+
 # 每内核常量池的新基址（flat SPAD word）。大层双 bank 流水布局：
 #   逻辑数据区压缩到 0..28（A 0..10 / B 11..21 / C 22..28），PE 端
 #   pe_flip32 模式下整个数据区随 pe_bank_flip 在物理 bank0 0..28 与
@@ -81,6 +102,37 @@ CONST_RELOC = {
     "wl_tslice_ldpc3_i0": 110,    # 8 -> 110..117 (原 9..16)
     "wl_tslice_ldpc5_i0": 118,    # 6 -> 118..123 (原 11..16；避开 spill 33..50)
 }
+# deg19 两相位核常量池：三组共用各自基址（同组核代码模板一致，常量值/偏移
+# 必须逐字相同，hostgen 会校验）。放在 64..79，避开数据 0..54 与标准核常量区
+# 32..59 / 88..123；deg19 批开始前由 wl_tslice_d19_consts() 重新上传。
+D19_CONST_BASE = 64
+for _i in range(5):
+    CONST_RELOC["wl_tslice_d19st%d" % _i] = D19_CONST_BASE
+    CONST_RELOC["wl_tslice_d19ap%d" % _i] = D19_CONST_BASE
+for _n in ("wl_tslice_d19mg01", "wl_tslice_d19mg23", "wl_tslice_d19mg0123",
+           "wl_tslice_d19mg4"):
+    CONST_RELOC[_n] = D19_CONST_BASE
+
+
+def _const_raw(lang, a):
+    qq = lang.scales.get(a)
+    return int(round(lang.consts[a] * (1 << qq))) & 0xFFFFFFFF
+
+
+def d19_const_table(built):
+    """deg19 全部核的共享常量表：按值去重排序（地址 = D19_CONST_BASE + 下标）。"""
+    by = {b["name"]: b for b in built}
+    vals = set()
+    for _m in sorted(EXTRA_MEMBERS):
+        if _m not in by:
+            continue
+        lang = by[_m]["lang"]
+        split, span = const_region(lang)
+        for j in range(span):
+            a = split + j
+            if a in lang.consts:
+                vals.add(_const_raw(lang, a))
+    return sorted(vals)
 
 
 def _data_reloc(old: int):
@@ -242,6 +294,35 @@ def _patch_prog_block(body: str, units: int, reloc, patches, addr_fn=None,
     return out
 
 
+def extra_chain_plan(built):
+    """deg19 两相位链的 (members, rows, total, cycles)；内核不齐返回 None。"""
+    if not enabled():
+        return None
+    by = {b["name"]: b for b in built}
+    if not EXTRA_MEMBERS.issubset(by):
+        return None
+    out = {}
+    for cname, members in EXTRA_CHAINS:
+        rows = [sum(int(p.cycles) for p in by[m]["parts"]) for m in members]
+        total = sum(rows)
+        out[cname] = {"members": list(members), "rows": rows,
+                      "total_rows": total, "cycles": total + len(members)}
+    return out
+
+
+def extra_jmp_targets(built):
+    """成员名 -> 链内下一成员起始行（用于末行 jmp 补丁）。"""
+    by = {b["name"]: b for b in built}
+    tgt = {}
+    for _cname, members in EXTRA_CHAINS:
+        cum = 0
+        for i, m in enumerate(members):
+            cum += sum(int(p.cycles) for p in by[m]["parts"])
+            if i + 1 < len(members):
+                tgt[m] = cum
+    return tgt
+
+
 def patch_kernels_h(text: str, built, chain: bool = True):
     """在 emit 产物 kernels.h 文本上做常量池重定位（以及可选的链 jmp）。"""
     if not enabled():
@@ -251,6 +332,9 @@ def patch_kernels_h(text: str, built, chain: bool = True):
     if plan is None:
         raise RuntimeError("tiled_big: 大层链内核不齐")
     bases = plan["bases"]
+    _extra_tgt = {}
+    if all(m in by_name for m in EXTRA_MEMBERS):
+        _extra_tgt = extra_jmp_targets(built)
     for name, new_base in CONST_RELOC.items():
         if name not in by_name:
             raise RuntimeError("tiled_big: 缺内核 %s" % name)
@@ -258,7 +342,17 @@ def patch_kernels_h(text: str, built, chain: bool = True):
         if new_base + span > 128:
             raise RuntimeError("tiled_big: %s 常量池 [%d,%d) 超出 128 字/tile"
                                % (name, new_base, new_base + span))
-        reloc = {split + j: new_base + j for j in range(span)}
+        if name in EXTRA_MEMBERS:
+            _vals = d19_const_table(built)
+            _vmap = {v: D19_CONST_BASE + i for i, v in enumerate(_vals)}
+            _lang = by_name[name]["lang"]
+            reloc = {}
+            for j in range(span):
+                a = split + j
+                if a in _lang.consts:
+                    reloc[a] = _vmap[_const_raw(_lang, a)]
+        else:
+            reloc = {split + j: new_base + j for j in range(span)}
         sym = _sym(name)
         m_pes = re.search(r"#define\s+%s_PES\s+(\d+)" % sym.upper(), text)
         if not m_pes:
@@ -300,6 +394,11 @@ def patch_kernels_h(text: str, built, chain: bool = True):
             if nrows != sum(seg_rows):
                 raise RuntimeError("tiled_big: %s prog 行数 %d != 段行和 %d"
                                    % (name, nrows, sum(seg_rows)))
+            if name in _extra_tgt:
+                if len(seg_rows) != 1 or seg_rows != seg_cyc:
+                    raise RuntimeError("tiled_big: %s 不是单段直线核 rows=%s cycles=%s"
+                                       % (name, seg_rows, seg_cyc))
+                patches = {nrows - 1: _extra_tgt[name]}
         # 小层特化核的 spill 区（33..50）不是大层数据布局，绝不能走
         # _data_reloc（否则会把 spill 地址 40..46 误映射成 11..17）。
         new_body = _patch_prog_block(body, units, reloc, patches,
@@ -362,3 +461,42 @@ def add_chain_prog_array(text: str, built) -> str:
              "    __attribute__((aligned(8))) = {\n%s\n};\n"
              % (CHAIN_NAME, span, ",\n".join(lines)))
     return text + "\n" + block
+
+
+def add_extra_chain_arrays(text: str, built) -> str:
+    """把 deg19 两相位链的成员 prog_b 拼成连续 IMEM 数组（行 0 起）。
+
+    成员装载时整段 load_segment_bcast 到 row 0；成员内 jmp 目标已在
+    patch_kernels_h 里按链内相对行号写好。
+    """
+    if not enabled():
+        return text
+    plan = extra_chain_plan(built)
+    if plan is None:
+        return text
+    out = text
+    for cname, info in plan.items():
+        arr = []
+        for m in info["members"]:
+            sym = _sym(m)
+            mm = re.search(
+                r"static const uint64_t %s_prog_b\[(\d+)\][^=]*=\s*\{(.*?)\};"
+                % re.escape(sym), out, re.S)
+            if not mm:
+                raise RuntimeError("tiled_big: 找不到 %s_prog_b" % sym)
+            vals = [int(x.rstrip("uUlL"), 16)
+                    for x in re.findall(r"0x[0-9a-fA-F]+[uUlL]*", mm.group(2))]
+            if len(vals) != int(mm.group(1)):
+                raise RuntimeError("tiled_big: %s prog_b 行数 %d != %s"
+                                   % (sym, len(vals), mm.group(1)))
+            arr.extend(vals)
+        if len(arr) != info["total_rows"]:
+            raise RuntimeError("tiled_big: %s 链行数 %d != %d"
+                               % (cname, len(arr), info["total_rows"]))
+        lines = []
+        for i in range(0, len(arr), 8):
+            lines.append(",".join("0x%016xu" % v for v in arr[i:i + 8]))
+        out += ("\n\nstatic const uint64_t %s_img[%d]\n"
+                "    __attribute__((aligned(8))) = {\n%s\n};\n"
+                % (cname, len(arr), ",\n".join(lines)))
+    return out

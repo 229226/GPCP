@@ -1819,13 +1819,14 @@ int wl_ldpc_decode_cgra_inplace(int32_t *llr, int max_iter, uint8_t *cw)
 }
 
 /* ---------------------------------------------------------------- P4.1b
- * BG1/Zc=80 hybrid tiled decode（46 行原序）：
- *   - deg<=6 行走既有小层切片核 / 序列器（g_bg1_small_* 表）；
- *   - deg>6 行（4×deg19 + 10×deg7-10）走 CPU 分层 min-sum，布局与
- *     tiled 侧完全一致：post[col*80 + (r+sh)%80]，
- *     msg[lbase + ((r/16)*deg + k)*16 + (r%16)]。
- * 两侧按原行序交替，因此与 nr_ldpc.py layered_decode 逐 bit 一致。
- * post/msg 由调用方提供（5440 / 25280 int32）；fence / D$ flush 处理
+ * BG1/Zc=80 tiled decode（46 行原序，全行阵列）：
+ *   - deg<=6 行走小层切片核 / 序列器（g_bg1_small_* 表）；
+ *   - deg 7-10 行走大层 8 核链（wl_tiled_layer_big）；
+ *   - deg19 行（4 行）走两相位链（wl_bg1_d19_layer）：stats 链 422 行 /
+ *     apply 链 475 行，每 chunk 换 IMEM，SPAD 单 bank 数据 0..54 + 共享常量
+ *     64..68。CPU 分层 helper 保留作参考/回退（当前 hybrid 不调用）。
+ * 行序与 nr_ldpc.py layered_decode 一致，整码字逐 bit 对拍。
+ * post/msg 由调用方提供（5440 / 25840 int32）；fence / D$ flush 处理
  * CPU↔AGU 共用 RAM 的一致性。 */
 #if defined(WL_CGRA_TILED) && !defined(WL_CGRA_TILED_NO_LDPC)
 /* CPU 分层 min-sum 的 deg19 行（4 行）：与阵列 big 链同布局
@@ -1835,7 +1836,7 @@ int wl_ldpc_decode_cgra_inplace(int32_t *llr, int max_iter, uint8_t *cw)
  * skip_msg_out 分支外提；k 循环 4× 展开减少循环开销。 */
 /* 每行 80 个位置两两配对（r0=2j, r0+1），两条独立 min-sum 链交错执行，
  * 隐藏 load-use 延迟并减少循环开销；配对不跨 16 元素 chunk（chunk 16 偶）。 */
-static void wl_bg1_cpu_layer(const wl_bg1_layer_t *L, int32_t *post,
+static __attribute__((unused)) void wl_bg1_cpu_layer(const wl_bg1_layer_t *L, int32_t *post,
                              int32_t *msg, int zero_msg, int skip_msg_out)
 {
     const int deg = (int)L->deg;
@@ -2057,6 +2058,112 @@ static void wl_bg1_fill_cw(const int32_t *post, uint8_t *cw)
     }
 }
 
+/* ---- P4.1b：deg19 行两相位阵列路径（stats 链 / apply 链，每 chunk 换 IMEM）----
+ * SPAD 单 bank 数据 0..54：块 i 基址 11*i（x0..3, msg/a/m0..3, stats0..2）；
+ * 全局 stats 由 mg 链归到 data[8..10]。AGU 20 lane（含 pad 恒等边：
+ * post=32000,msg=0），每次 run 前重建 0..19 的 lane 表。 */
+extern void wl_tslice_d19_consts(void);
+extern void wl_tslice_d19st_spad(void);
+extern void wl_tslice_d19ap_spad(void);
+
+static const int32_t s_d19_zero16[16] __attribute__((aligned(8))) = { 0 };
+
+static inline uint64_t wl_d19_lane(int src_off, int dst_off, int shift,
+                                   int cval, int is_const)
+{
+    return ((uint64_t)(src_off & 0xFFFF))
+         | ((uint64_t)(cval & 0x7FFF) << 16)
+         | (is_const ? (1ULL << 31) : 0ULL)
+         | ((uint64_t)(shift & 0xFFFF) << 32)
+         | ((uint64_t)(dst_off & 0xFFFF) << 48);
+}
+
+static void wl_bg1_d19_layer(const wl_bg1_layer_t *L, int32_t *post,
+                             int32_t *msg, int zero_msg, int skip_msg_out)
+{
+    const int deg = 19;
+    const int lbase = (int)L->lbase;
+    const uint32_t post_b = (uint32_t)(uintptr_t)post;
+    const uint32_t msg_b = (uint32_t)(uintptr_t)msg;
+    uint64_t tab[20];
+    int k, c;
+
+    wl_pe_set_bank(0);
+    wl_agu_set_bank(0);
+    g_small_msg_id = -1;
+    g_small_tab_li = -1;
+    g_small_tab_buf = 0;
+
+    for (c = 0; c < 5; c++) {
+        const int cbase = c * 16;
+        /* ---- 1) post gather：19 实边 + pad（const 32000）---- */
+        for (k = 0; k < 19; k++) {
+            int blk = k >> 2, slot = k & 3;
+            int xd = 11 * blk + slot;
+            int sh = ((int)L->sh[k] + cbase) % WL_BG1_TILED_ZC;
+            tab[k] = wl_d19_lane((int)L->col[k] * WL_BG1_TILED_ZC,
+                                 xd, sh, 0, 0);
+        }
+        tab[19] = wl_d19_lane(0, 11 * 4 + 3, 0, 32000, 1);
+        wl_agu_shape(20u);
+        wl_agu_load(0u, tab, 20u);
+        wl_agu_fence();
+        wl_agu_run_tm(0, 0u | 0x80u, post_b, 1u, WL_BG1_TILED_ZC);
+
+        /* ---- 2) msg gather：20 lane（iter0 全 0 源）---- */
+        if (zero_msg) {
+            for (k = 0; k < 20; k++) {
+                int blk = k >> 2, slot = k & 3;
+                tab[k] = wl_d19_lane(0, 11 * blk + 4 + slot, 0, 0, 0);
+            }
+            wl_agu_load(0u, tab, 20u);
+            wl_agu_fence();
+            wl_agu_run_tm(0, 0u | 0x80u,
+                          (uint32_t)(uintptr_t)s_d19_zero16, 1u, 0u);
+        } else {
+            for (k = 0; k < 20; k++) {
+                int blk = k >> 2, slot = k & 3;
+                tab[k] = wl_d19_lane(k * 16, 11 * blk + 4 + slot, 0, 0, 0);
+            }
+            wl_agu_load(0u, tab, 20u);
+            wl_agu_fence();
+            wl_agu_run_tm(0, 0u | 0x80u,
+                          msg_b + 4u * (uint32_t)(lbase + c * deg * 16),
+                          1u, 0u);
+        }
+
+        /* ---- 3) stats 链 → apply 链（各自装载到 IMEM row 0）---- */
+        wl_tslice_d19st_spad();
+        wl_tslice_d19ap_spad();
+
+        /* ---- 4) post scatter：仅 19 实边 ---- */
+        for (k = 0; k < 19; k++) {
+            int blk = k >> 2, slot = k & 3;
+            int xd = 11 * blk + slot;
+            int sh = ((int)L->sh[k] + cbase) % WL_BG1_TILED_ZC;
+            tab[k] = wl_d19_lane((int)L->col[k] * WL_BG1_TILED_ZC,
+                                 xd, sh, 0, 0);
+        }
+        wl_agu_shape(19u);
+        wl_agu_load(0u, tab, 19u);
+        wl_agu_fence();
+        wl_agu_run_tm(1, 0u | 0x80u, post_b, 1u, WL_BG1_TILED_ZC);
+
+        /* ---- 5) msg scatter：仅 19 实边（最后迭代跳过）---- */
+        if (!skip_msg_out) {
+            for (k = 0; k < 19; k++) {
+                int blk = k >> 2, slot = k & 3;
+                tab[k] = wl_d19_lane(k * 16, 11 * blk + 4 + slot, 0, 0, 0);
+            }
+            wl_agu_load(0u, tab, 19u);
+            wl_agu_fence();
+            wl_agu_run_tm(1, 0u | 0x80u,
+                          msg_b + 4u * (uint32_t)(lbase + c * deg * 16),
+                          1u, 0u);
+        }
+    }
+}
+
 static void wl_bg1_small_preheat(int zero_msg)
 {
     cgracc_spad_invalidate_keep_imem();
@@ -2089,6 +2196,7 @@ int wl_ldpc_bg1_decode_tiled_hybrid(const int32_t *llr, int max_iter,
     if (!llr || !post || !msg || !cw || max_iter < 1)
         return -1;
     for (i = 0; i < WL_BG1_CGRA_N; i++) post[i] = llr[i];
+    rt_dcache_flush();
 
     g_pe_bank = -1;
     wl_pe_set_bank(0);
@@ -2113,6 +2221,9 @@ int wl_ldpc_bg1_decode_tiled_hybrid(const int32_t *llr, int max_iter,
         const int skip_msg_out = (iter == max_iter - 1);
         int dirty_hw = 0, dirty_cpu = 0;
         int small_ready = 0;
+
+        /* deg19 批（rows 0..3）开始前上传常量 64..79 并清标准核 const 缓存 */
+        wl_tslice_d19_consts();
 
         for (li = 0; li < WL_BG1_CGRA_MB; li++) {
             const wl_bg1_layer_t *L = &wl_bg1_tiled_layers[li];
@@ -2142,8 +2253,8 @@ int wl_ldpc_bg1_decode_tiled_hybrid(const int32_t *llr, int max_iter,
                     rt_dcache_flush();
                     dirty_hw = 0;
                 }
-                wl_bg1_cpu_layer(L, post, msg, zero_msg, skip_msg_out);
-                dirty_cpu = 1;
+                wl_bg1_d19_layer(L, post, msg, zero_msg, skip_msg_out);
+                dirty_hw = 1;
             }
         }
         if (dirty_hw) rt_dcache_flush();
