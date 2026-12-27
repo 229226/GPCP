@@ -19,6 +19,7 @@
 | **P4.3 WiFi 11be** | ✅ **完成（2026-12-27）** | `run-wlbench-wifi-11be` PASS：整链 **931,698 拍**（CPU LDPC 1,285,287），tiled LDPC **7.24×**、整链 **1.38×**；含 256 FFT/估计/均衡/解调/Viterbi K=7/LDPC |
 | P4.4 覆盖矩阵 | ✅ **26 ✅ / 31 格** | `docs/COVERAGE-MATRIX-P4.md`、`docs/coverage_matrix.yaml`（1🟡/1🟠/3❌） |
 | **P4.5 FFT4096 下沉** | ✅ **完成（2026-12-27）** | 8⁴ radix-8 DIF tiled 引擎（16 tile，`wl_tslice_fft8`+`wl_tslice_cmul16x8`，AGU 原地，twiddle stride-2 表）：单次 FFT4096 **274,415 拍（vs CPU 4,455,754 = 16.2×，max_abs 2 LSB）**；**LTE PDSCH 整链 19,357,558 → 2,659,645 拍（−86.3%，vs CPU double 21.29M = 8.0×）**，crc_ok=1 tb_ok=1；`docs/reports/P4.5-FFT4096-TILED.md` |
+| **P4.6 WiFi 整链下沉** | 🟡 **计划已立，开工（夜）** | WiFi 整链 931,698（1.38×）中 FFT256×7 479,994（51.5%）+ Viterbi 276,625（29.7%）= 81.2% CPU；目标 FFT256 8×8×4 tiled + `wl_tslice_viterbi_acs` 接入，整链 ≤420k（≥3×）；计划 `docs/P4.6-WIFI-OFFLOAD-PLAN.md` |
 
 ## 3. P4.0 交付
 
@@ -62,6 +63,8 @@
 - 当前 P4 出口差距：P4.1 Zc≠80 仍只有 CPU 参考（Zc80 已 46/46 全 tiled）；
   P4.2 已上阵列并接 LTE PDSCH 整链，加速比提到 **3.74×**（S=8 + 流水重叠）；
   覆盖矩阵 31 格 **26✅**（数值门已过，1🟡/1🟠/3❌ 未清）。
+- **P4.6（2026-12-27 夜，进行中）**：WiFi 整链 81.2% 的 FFT256 + Viterbi 均未下沉 →
+  计划 `docs/P4.6-WIFI-OFFLOAD-PLAN.md`（FFT256 8×8×4 + Viterbi kernel 接入，出口整链 ≤420k）。
 - **P4.5（2026-12-27 完成）**：整链最大瓶颈 = 未下沉的 FFT（LTE 93.35%）→ 已用 8⁴ radix-8
   DIF tiled 引擎替换；LTE 整链 **19,357,558 → 2,659,645 拍（8.0× vs CPU double）**；
   报告 `docs/reports/P4.5-FFT4096-TILED.md`。

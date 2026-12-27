@@ -538,6 +538,20 @@ P0.1 的 V1c 基线（`docs/COVERAGE-LEDGER.md`）推翻了 v3 的三条隐含�
 
 ---
 
+### P4.6｜WiFi 11be 整链下沉（FFT256 + Viterbi，2026-12-27 夜插入）
+
+> 触发：P4.5 后 WiFi 整链 931,698 拍（CPU 1,285,287 = 1.38×）中
+> `ofdm_demodulate` FFT256×7 = **479,994（51.5%）** + `Viterbi` K=7 = **276,625（29.7%）**
+> 均为 CPU 标量（合计 81.2%）；已下沉的 LDPC 仅 6.4%。→ WiFi 整链最大杠杆 = FFT256 + Viterbi。
+
+**目标**：FFT256 改 tiled CGRA 8×8×4 radix DIF 引擎（复用 fft8/cmul16x8，新增小核 fft4x2，
+Q15 twiddle 表）；Viterbi 接现有 `wl_tslice_viterbi_acs`（rev6 状态重标号 + MOD=64 AGU 复制）。
+**出口**：`run-wlbench-wifi-11be` PASS（sig_ok=1、CPU/tiled LDPC 均 PASS、diff=0）、
+**WiFi 整链 ≤420k 拍（≥3× vs CPU 1,285,287）**；日常门禁全 PASS。详 `docs/P4.6-WIFI-OFFLOAD-PLAN.md`。
+**评估载体**：E3（WiFi 整链）+ E1（FFT256 / Viterbi 子段）。
+
+---
+
 ### P5｜能效、SoC 与收口（8–10 周）
 
 **目标**：补 pJ/bit、Gbps/W、Gbps/mm²；补 AXI-Stream SoC demo；论文 + 作品集收口。
