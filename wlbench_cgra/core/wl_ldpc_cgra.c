@@ -1828,62 +1828,129 @@ int wl_ldpc_decode_cgra_inplace(int32_t *llr, int max_iter, uint8_t *cw)
  * post/msg 由调用方提供（5440 / 25280 int32）；fence / D$ flush 处理
  * CPU↔AGU 共用 RAM 的一致性。 */
 #if defined(WL_CGRA_TILED) && !defined(WL_CGRA_TILED_NO_LDPC)
+/* CPU 分层 min-sum 的 deg19 行（4 行）：与阵列 big 链同布局
+ *   post[col*80 + (r+sh)%80]（pass1 原地存 x_raw，pass2 写回 x+e），
+ *   msg[lbase + ((r>>4)*deg + k)*16 + (r&15)]（跳最后迭代时不写回）。
+ * 优化：不另开 v2c[]/pos_k[] 栈数组（x 原地覆盖 post）；zero_msg /
+ * skip_msg_out 分支外提；k 循环 4× 展开减少循环开销。 */
 static void wl_bg1_cpu_layer(const wl_bg1_layer_t *L, int32_t *post,
                              int32_t *msg, int zero_msg, int skip_msg_out)
 {
     const int deg = (int)L->deg;
     const int lbase = (int)L->lbase;
+    const uint8_t *colp = L->col;
+    const uint16_t *shp = L->sh;
+    int32_t cbase[WL_BG1_MAXD], clim[WL_BG1_MAXD];
     int r, k;
+
+    for (k = 0; k < deg; k++) {
+        int base = (int)colp[k] * WL_BG1_TILED_ZC;
+        cbase[k] = base + (int)shp[k];
+        clim[k] = base + WL_BG1_TILED_ZC;
+    }
     for (r = 0; r < WL_BG1_TILED_ZC; r++) {
-        int32_t v2c[WL_BG1_MAXD];
         int32_t min1 = 0x7fffffff, min2 = 0x7fffffff;
         int idx1 = -1, sm = 0;
-        int pos_k[WL_BG1_MAXD];
         const int mrow = lbase + ((r >> 4) * deg) * 16 + (r & 15);
-        for (k = 0; k < deg; k++) {
-            int col = (int)L->col[k];
-            int pos = r + (int)L->sh[k];
-            int32_t x, a;
-            int32_t old;
-            if (pos >= WL_BG1_TILED_ZC) pos -= WL_BG1_TILED_ZC;
-            pos_k[k] = pos;
-            old = zero_msg ? 0 : msg[mrow + k * 16];
-            x = post[col * WL_BG1_TILED_ZC + pos] - old;
-            if (x > 32000) x = 32000;
-            if (x < -32000) x = -32000;
-            v2c[k] = x;
-            a = x < 0 ? -x : x;
-            if (x < 0) sm ^= -1;
-            if (a < min1) { min2 = min1; min1 = a; idx1 = k; }
-            else if (a < min2) { min2 = a; }
+        const int32_t *mp = msg + mrow;
+        if (zero_msg) {
+#pragma GCC unroll 4
+            for (k = 0; k < deg; k++) {
+                int idx = cbase[k] + r;
+                int32_t x, a;
+                if (idx >= clim[k]) idx -= WL_BG1_TILED_ZC;
+                x = post[idx];
+                if (x > 32000) x = 32000;
+                if (x < -32000) x = -32000;
+                post[idx] = x;
+                sm ^= x >> 31;
+                a = x < 0 ? -x : x;
+                if (a < min1) { min2 = min1; min1 = a; idx1 = k; }
+                else if (a < min2) { min2 = a; }
+            }
+        } else {
+#pragma GCC unroll 4
+            for (k = 0; k < deg; k++) {
+                int idx = cbase[k] + r;
+                int32_t x, a;
+                if (idx >= clim[k]) idx -= WL_BG1_TILED_ZC;
+                x = post[idx] - mp[k * 16];
+                if (x > 32000) x = 32000;
+                if (x < -32000) x = -32000;
+                post[idx] = x;
+                sm ^= x >> 31;
+                a = x < 0 ? -x : x;
+                if (a < min1) { min2 = min1; min1 = a; idx1 = k; }
+                else if (a < min2) { min2 = a; }
+            }
         }
-        for (k = 0; k < deg; k++) {
-            int col = (int)L->col[k];
-            int pos = pos_k[k];
-            int32_t mag, mask, e, old;
-            mag = (k == idx1) ? min2 : min1;
-            if (mag == 0x7fffffff) mag = 0;
-            mag = mag - ((mag + 3) >> 2);       /* floor(3*mag/4) */
-            mask = sm ^ (v2c[k] < 0 ? -1 : 0);
-            e = (mag ^ mask) - mask;
-            old = zero_msg ? 0 : msg[mrow + k * 16];
-            post[col * WL_BG1_TILED_ZC + pos] += e - old;
-            if (!skip_msg_out) msg[mrow + k * 16] = e;
+        if (skip_msg_out) {
+#pragma GCC unroll 4
+            for (k = 0; k < deg; k++) {
+                int idx = cbase[k] + r;
+                int32_t x, mag, mask, e;
+                if (idx >= clim[k]) idx -= WL_BG1_TILED_ZC;
+                x = post[idx];
+                mag = (k == idx1) ? min2 : min1;
+                mag = mag - ((mag + 3) >> 2);
+                mask = sm ^ (x >> 31);
+                e = (mag ^ mask) - mask;
+                post[idx] = x + e;
+            }
+        } else {
+#pragma GCC unroll 4
+            for (k = 0; k < deg; k++) {
+                int idx = cbase[k] + r;
+                int32_t x, mag, mask, e;
+                if (idx >= clim[k]) idx -= WL_BG1_TILED_ZC;
+                x = post[idx];
+                mag = (k == idx1) ? min2 : min1;
+                mag = mag - ((mag + 3) >> 2);
+                mask = sm ^ (x >> 31);
+                e = (mag ^ mask) - mask;
+                post[idx] = x + e;
+                msg[mrow + k * 16] = e;
+            }
         }
     }
 }
 
-static int wl_bg1_tiled_syndrome_ok(const uint8_t *cw)
+/* 4 个 int32 符号位 → 4 个 0/1 字节一次 32-bit 存（cw 恒 4 对齐）。 */
+static void wl_bg1_fill_cw(const int32_t *post, uint8_t *cw)
+{
+    int i;
+    for (i = 0; i < WL_BG1_CGRA_N; i += 4) {
+        uint32_t w = ((uint32_t)post[i] >> 31)
+                   | (((uint32_t)post[i + 1] >> 31) << 8)
+                   | (((uint32_t)post[i + 2] >> 31) << 16)
+                   | (((uint32_t)post[i + 3] >> 31) << 24);
+        cw[i]     = (uint8_t)(w);
+        cw[i + 1] = (uint8_t)(w >> 8);
+        cw[i + 2] = (uint8_t)(w >> 16);
+        cw[i + 3] = (uint8_t)(w >> 24);
+    }
+}
+
+/* 伴随式直接读 post 符号位（不先物化 cw）：每行按 real_deg 前缀算，
+ * 行内先把 col*80+sh / col*80+80 预算好，内层只做加法+条件减。 */
+static int wl_bg1_tiled_syndrome_post(const int32_t *post)
 {
     int r, i, k;
     for (r = 0; r < WL_BG1_TILED_ROWS; r++) {
         const wl_bg1_layer_t *L = &wl_bg1_tiled_layers[r];
+        const int rd = (int)L->real_deg;
+        int cb[WL_BG1_MAXD], lim[WL_BG1_MAXD];
+        for (k = 0; k < rd; k++) {
+            int b = (int)L->col[k] * WL_BG1_TILED_ZC;
+            cb[k] = b + (int)L->sh[k];
+            lim[k] = b + WL_BG1_TILED_ZC;
+        }
         for (i = 0; i < WL_BG1_TILED_ZC; i++) {
             int par = 0;
-            for (k = 0; k < (int)L->real_deg; k++) {
-                int pos = i + (int)L->sh[k];
-                if (pos >= WL_BG1_TILED_ZC) pos -= WL_BG1_TILED_ZC;
-                par ^= (cw[(int)L->col[k] * WL_BG1_TILED_ZC + pos] & 1);
+            for (k = 0; k < rd; k++) {
+                int idx = cb[k] + i;
+                if (idx >= lim[k]) idx -= WL_BG1_TILED_ZC;
+                par ^= (int)((uint32_t)post[idx] >> 31);
             }
             if (par) return 0;
         }
@@ -1982,13 +2049,12 @@ int wl_ldpc_bg1_decode_tiled_hybrid(const int32_t *llr, int max_iter,
         }
         if (dirty_hw) rt_dcache_flush();
 
-        for (i = 0; i < WL_BG1_CGRA_N; i++)
-            cw[i] = (post[i] < 0) ? 1u : 0u;
-        if (iter + 1 < max_iter && wl_bg1_tiled_syndrome_ok(cw)) {
+        if (iter + 1 < max_iter && wl_bg1_tiled_syndrome_post(post)) {
             ret = iter + 1;
             break;
         }
     }
+    wl_bg1_fill_cw(post, cw);
 
     g_deg_tab = sd;
     g_spost_tab = sp;

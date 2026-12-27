@@ -11,7 +11,7 @@
 | **P2 FFT 族** | ✅ R2.2 完成（**专用参考，封存**） | `bash tools/p2_accept.sh` → PASS 5/5；R2.2 的 151,126 为 `G_BFP` 专用配置，不计入通用基线；见 `docs/P2-GENERALITY-PLAN.md` |
 | **P2.G 通用性专项** | ✅ **完成（G0–G4）** | held-out **35/48 = 72.9%**（门 ≥60%）；G3 `docs/reports/P2.G3-KERNELS.md`；G4 `docs/reports/P2.G4.md`；`G_BFP` 默认关闭（`CGRA_DSP_EXT`） |
 | **P3 EQ/demap/位域** | ✅ **完成（P3.0–P3.3、P3.5；P3.4 暂缓）** | [5] 70,029→**55,616**、demap −57.2%；[6] 90,604→**77,102**；[1] 61,802→**24,940**；coverage **91.6%**；smoke 296/296、**841,827 拍**、samebin **3.714×**；`docs/reports/P3-FINAL-REPORT.md` |
-| **P4 多制式（进行中）** | 🟡 **P4.0/P4.3 完成；P4.1/P4.2 首步** | `run-soc-suite` PASS（5g+14c）；BG1 CPU 4 Zc bit-exact；**BG1 hybrid tiled 42 行阵列+4 CPU**，1.54M 拍/2iter（6 配置 0 diff）；LTE Turbo K=104 CPU 参考 3.18M 拍/8iter；WiFi 11be 931,698 拍（1.38×）；矩阵 23✅/31 格；`bash tools/p4_accept.sh` 9/9 PASS；`docs/P4-STATUS.md` |
+| **P4 多制式（进行中）** | 🟡 **P4.0/P4.3 完成；P4.1/P4.2 首步** | `run-soc-suite` PASS（5g+14c）；BG1 CPU 4 Zc bit-exact；**BG1 hybrid tiled 42 行阵列+4 CPU**，1.14M 拍/2iter（6 配置 0 diff）；LTE Turbo K=104 CPU 参考 3.18M 拍/8iter；WiFi 11be 931,698 拍（1.38×）；矩阵 23✅/31 格；`bash tools/p4_accept.sh` 9/9 PASS；`docs/P4-STATUS.md` |
 
 ## 2. 当前主指标（口径：NR 1 PRB / 1 slot / seed=1）
 
