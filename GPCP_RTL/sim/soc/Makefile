@@ -247,16 +247,46 @@ run-wlbench-lte-pdsch-cgra:
 	cd $(ROOT)/sw/soc && python3 ../../proto/emit.py --scenario lte_pdsch
 	@test -f $(ROOT)/build/fft/twiddle.bin || \
 	    python3 $(ROOT)/tools/fft_plan.py lut $(ROOT)/build/fft/twiddle.bin
+	@test -f $(ROOT)/build/fft/fft4096_tw.bin || \
+	    python3 $(ROOT)/../wlbench_cgra/tools/gen_fft4096_tw.py $(ROOT)/build/fft/fft4096_tw.bin
 	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(ROOT)/build/sw_cgra_tiled_smoke/wlbench_lte_pdsch_cgra.bin@0x80000000 \
 	    --load $(ROOT)/build/proto/lte_pdsch/stimulus.bin@0x80400000 \
 	    --load $(ROOT)/build/proto/lte_pdsch/stimulus.bin@0x80600000 \
 	    --load $(ROOT)/build/fft/twiddle.bin@0x80100000 \
+	    --load $(ROOT)/build/fft/fft4096_tw.bin@0x80700000 \
 	    --results 0x80070000 --nwords 6 \
 	    --max-cycles 40000000 \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_lte_pdsch_cgra_dump.txt
 	python3 $(ROOT)/tools/checks/check_wlbench_lte_pdsch_cgra.py \
 	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_lte_pdsch_cgra_dump.txt
+
+# ---- P4.5：tiled FFT4096 探针（8^4 radix-8 DIF vs fft4096_cpu）----
+FFT4096_TW := $(ROOT)/build/fft/fft4096_tw.bin
+.PHONY: run-wlbench-fft4096-probe
+run-wlbench-fft4096-probe:
+	env -u LD_LIBRARY_PATH $(MAKE) all CGRA_TILED=1 OBJ=$(WCC_TILED_OBJ)
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 cgra-stubs-tiled
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 WL_BSS_CLEAR=0 \
+	    WL_FFT4096_LEVELS=$(WL_FFT4096_LEVELS) WL_FFT4096_NO_CPU=$(WL_FFT4096_NO_CPU) \
+	    WL_FFT4096_AGUTEST=$(WL_FFT4096_AGUTEST) WL_FFT4096_RT=$(WL_FFT4096_RT) \
+	    WL_FFT4096_K16=$(WL_FFT4096_K16) WL_FFT4096_DBG=$(WL_FFT4096_DBG) WL_FFT4096_ST=$(WL_FFT4096_ST) \
+	    wlbench_fft4096_probe_bm
+	@test -f $(FFT4096_TW) || \
+	    python3 $(ROOT)/../wlbench_cgra/tools/gen_fft4096_tw.py $(FFT4096_TW)
+	@test -f $(ROOT)/build/fft/twiddle.bin || \
+	    python3 $(ROOT)/tools/fft_plan.py lut $(ROOT)/build/fft/twiddle.bin
+	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	    --load $(ROOT)/build/sw_cgra_tiled_smoke/wlbench_fft4096_probe.bin@0x80000000 \
+	    --load $(ROOT)/build/fft/twiddle.bin@0x80100000 \
+	    --load $(FFT4096_TW)@0x80700000 \
+	    --results 0x81E00000 --nwords 240 \
+	    --max-cycles 20000000 \
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_fft4096_probe_dump.txt
+	python3 $(ROOT)/tools/checks/check_fft4096_probe.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_fft4096_probe_dump.txt
 
 # ---- P4.1b：NR BG1/Zc=80 hybrid tiled（32 small 行阵列 + 14 大行 CPU）----
 .PHONY: run-wlbench-ldpc-bg1-tiled

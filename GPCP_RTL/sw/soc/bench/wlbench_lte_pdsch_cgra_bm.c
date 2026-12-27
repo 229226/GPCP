@@ -16,6 +16,7 @@
 
 #define PROTO_CPU_ONLY 1
 #define LTE_TURBO_CGRA_SISO 1
+#define LTE_FFT_CGRA 1
 #include "lte_stages.inc"
 
 extern uint32_t cgracc_stub_err;

@@ -133,6 +133,10 @@
       "determinism": "结果字逐字/容差；固定工作点；cycles 计数器",
       "targets": [
         {
+          "name": "run-wlbench-fft4096-probe",
+          "runtime_budget_s": 300
+        },
+        {
           "name": "run-fft"
         },
         {

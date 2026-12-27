@@ -1752,16 +1752,16 @@ WLPDSCH_ELF := $(BUILD)/wlbench_lte_pdsch_cgra.elf
 WLPDSCH_BIN := $(BUILD)/wlbench_lte_pdsch_cgra.bin
 
 $(WLPDSCH_OBJ): $(BENCH)/wlbench_lte_pdsch_cgra_bm.c \
-                $(WCC_INC_DIR)/wl_turbo.h stages/lte_stages.inc \
-                $(WCC_FLAGS_STAMP)
+                $(WCC_INC_DIR)/wl_turbo.h $(WCC_INC_DIR)/wl_tiled_fft4096.h \
+                stages/lte_stages.inc $(WCC_FLAGS_STAMP)
 	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) -I stages -I lib -I ops -I gen -c $< -o $@
 
 $(WLPDSCH_ELF): start.S link_wlbench.ld $(WLPDSCH_OBJ) \
-                $(WLTURBO_CORE1) $(WLTURBO_CORE2) \
+                $(WLTURBO_CORE1) $(WLTURBO_CORE2) $(BUILD)/wlfft/wl_tiled_fft4096.o \
                 $(WCC_CHAIN_OBJ) $(WCC_STUB_OBJ) $(WCC_RUNTIME_OBJ) \
                 $(BUILD)/wl_fast_zero.o
 	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(LDFLAGS_WB) start.S \
-	    $(WLPDSCH_OBJ) $(WLTURBO_CORE1) $(WLTURBO_CORE2) \
+	    $(WLPDSCH_OBJ) $(WLTURBO_CORE1) $(WLTURBO_CORE2) $(BUILD)/wlfft/wl_tiled_fft4096.o \
 	    $(WCC_CHAIN_OBJ) $(WCC_STUB_OBJ) $(WCC_RUNTIME_OBJ) \
 	    $(BUILD)/wl_fast_zero.o -o $@
 	env -u LD_LIBRARY_PATH $(OBJDUMP) -d $@ > $(BUILD)/wlbench_lte_pdsch_cgra.dis
@@ -1772,6 +1772,37 @@ $(WLPDSCH_BIN): $(WLPDSCH_ELF)
 
 .PHONY: wlbench_lte_pdsch_cgra_bm
 wlbench_lte_pdsch_cgra_bm: $(WLPDSCH_BIN)
+
+# ---- P4.5：tiled FFT4096 探针（wlbench_fft4096_probe_bm.c + wl_tiled_fft4096.c）----
+WLFFT_OBJ  := $(BUILD)/wlbench_fft4096_probe_bm.o
+WLFFT_CORE := $(BUILD)/wlfft/wl_tiled_fft4096.o
+WLFFT_ELF  := $(BUILD)/wlbench_fft4096_probe.elf
+WLFFT_BIN  := $(BUILD)/wlbench_fft4096_probe.bin
+
+$(WLFFT_OBJ): $(BENCH)/wlbench_fft4096_probe_bm.c \
+              $(WCC_INC_DIR)/wl_tiled_fft4096.h $(WCC_FLAGS_STAMP)
+	@mkdir -p $(dir $@)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) -I lib $(if $(WL_FFT4096_LEVELS),-DWL_FFT4096_LEVELS=$(WL_FFT4096_LEVELS)) $(if $(WL_FFT4096_NO_CPU),-DWL_FFT4096_PROBE_SKIP_CPU) $(if $(WL_FFT4096_AGUTEST),-DWL_FFT4096_PROBE_AGUTEST) $(if $(WL_FFT4096_RT),-DWL_FFT4096_PROBE_RT) $(if $(WL_FFT4096_DBG),-DWL_FFT4096_DBG) $(if $(WL_FFT4096_K16),-DWL_FFT4096_PROBE_K16) $(if $(WL_FFT4096_ST),-DWL_FFT4096_PROBE_ST) -c $< -o $@
+
+$(WLFFT_CORE): $(WCC_CORE_DIR)/wl_tiled_fft4096.c \
+               $(WCC_INC_DIR)/wl_tiled_fft4096.h
+	@mkdir -p $(dir $@)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) $(if $(WL_FFT4096_PROF),-DWL_FFT4096_PROF) $(if $(WL_FFT4096_LEVELS),-DWL_FFT4096_LEVELS=$(WL_FFT4096_LEVELS)) $(if $(WL_FFT4096_ONEBATCH),-DWL_FFT4096_ONEBATCH) $(if $(WL_FFT4096_LVL0),-DWL_FFT4096_LVL0=$(WL_FFT4096_LVL0)) $(if $(WL_FFT4096_DBG),-DWL_FFT4096_DBG) $(if $(WL_FFT4096_K16),-DWL_FFT4096_PROBE_K16) $(if $(WL_FFT4096_ST),-DWL_FFT4096_PROBE_ST) -c $< -o $@
+
+$(WLFFT_ELF): start.S link_wlbench.ld $(WLFFT_OBJ) $(WLFFT_CORE) \
+              $(WCC_RUNTIME_OBJ) $(BUILD)/wl_fast_zero.o
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(LDFLAGS_WB) start.S \
+	    $(WLFFT_OBJ) $(WLFFT_CORE) \
+	    $(WCC_RUNTIME_OBJ) $(BUILD)/wl_fast_zero.o -o $@
+	env -u LD_LIBRARY_PATH $(OBJDUMP) -d $@ > $(BUILD)/wlbench_fft4096_probe.dis
+
+$(WLFFT_BIN): $(WLFFT_ELF)
+	env -u LD_LIBRARY_PATH $(OBJCOPY) -O binary $< $@
+	@ls -l $@
+
+.PHONY: wlbench_fft4096_probe_bm
+wlbench_fft4096_probe_bm: $(WLFFT_BIN)
+
 
 # ---- P4.2：LTE Turbo（K=104）CPU 参考译码门（wlbench_lte_turbo_bm.c）----
 LTE_T_OBJ  := $(BUILD)/wlbench_lte_turbo.o

@@ -85,6 +85,9 @@ static void wait_desc(uint32_t want)
 #include "turbo_bwd32_prog.h"
 #include "turbo_bwd11_prog.h"
 #endif
+#ifdef LTE_FFT_CGRA
+#include "wl_tiled_fft4096.h"
+#endif
 
 /* --------------------------------------------------------------- 小工具 */
 static int32_t *llr_buf = (int32_t *)LLR_BASE;        /* E_BITS */
@@ -333,13 +336,23 @@ static int lte_map_to_grid(void)
     return 0;
 }
 
+/* P4.5：FFT4096 下沉（tiled CGRA）后的频点索引：tiled 输出为基-8 位反序，
+ * CPU 参考（fft4096_cpu）为基-4 位反序。 */
+#ifdef LTE_FFT_CGRA
+#define LTE_FFT_REV(k) wl_fft4096_rev8((uint32_t)(k))
+#else
+#define LTE_FFT_REV(k) rev4((uint32_t)(k))
+#endif
+
 /* -------------------------------- 阶段 6：OFDM 调制 [array]（IFFT + CP） */
 static int lte_ofdm_modulate(void)
 {
     int32_t *td = (int32_t *)TD_RAM;
     for (int s = 0; s < NSYM; s++) {
         int32_t *f = (int32_t *)(uintptr_t)(0x803A0000ul + (uint32_t)s * 0x8000u);
-#ifdef PROTO_CPU_ONLY
+#if defined(LTE_FFT_CGRA)
+        wl_tiled_fft4096(f);
+#elif defined(PROTO_CPU_ONLY)
         fft4096_cpu(f);
 #else
         fft4096(f);
@@ -348,12 +361,12 @@ static int lte_ofdm_modulate(void)
         {
             int32_t *t = td + s * SYM_WORDS;
             for (int k = 0; k < CP_LEN; k++) {
-                uint32_t tt = NFFT - CP_LEN + (uint32_t)k, rr = rev4(tt);
+                uint32_t tt = NFFT - CP_LEN + (uint32_t)k, rr = LTE_FFT_REV(tt);
                 t[2 * k] = f[2 * rr] * TD_SCALE;
                 t[2 * k + 1] = -f[2 * rr + 1] * TD_SCALE;
             }
             for (int k = 0; k < NFFT; k++) {
-                uint32_t rr = rev4((uint32_t)k);
+                uint32_t rr = LTE_FFT_REV(k);
                 t[2 * (CP_LEN + k)] = f[2 * rr] * TD_SCALE;
                 t[2 * (CP_LEN + k) + 1] = -f[2 * rr + 1] * TD_SCALE;
             }
@@ -375,14 +388,16 @@ static int lte_ofdm_demodulate(void)
     int32_t *td = (int32_t *)TD_RAM;
     for (int s = 0; s < NSYM; s++) {
         int32_t *sp = td + s * SYM_WORDS + 2 * CP_LEN;
-#ifdef PROTO_CPU_ONLY
+#if defined(LTE_FFT_CGRA)
+        wl_tiled_fft4096(sp);
+#elif defined(PROTO_CPU_ONLY)
         fft4096_cpu(sp);
 #else
         fft4096(sp);
         rt_dcache_flush();
 #endif
         for (int r = 0; r < NRE; r++) {
-            uint32_t idx = rev4((uint32_t)(BIN0 + r));
+            uint32_t idx = LTE_FFT_REV(BIN0 + r);
             yre[s][r] = sp[2 * idx];
             yim[s][r] = sp[2 * idx + 1];
         }

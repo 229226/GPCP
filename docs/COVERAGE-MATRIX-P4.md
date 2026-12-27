@@ -12,7 +12,7 @@
 | 6 | WiFi | LDPC N648 / N1296 / N1944 | ✅ | E1 | — | `run-wlbench-wifi-ldpc`<br>`run-wlbench-wifi-ldpc-1296`<br>`run-wlbench-wifi-ldpc-1944` | 三码长全 PASS |
 | 7 | WiFi | 11be 整链 / 7 sym / 256 FFT | ✅ | E3 | — | `run-wlbench-wifi-11be` | 1.37×，1.28M→0.93M |
 | 8 | LTE | Turbo 单步 ACS | ✅ | E1 | — | `run-wlbench-lte-turbo-cgra` | tiled 切片核 wl_tslice_turbo_fwd/bwd（157/153 拍，8 状态 3 步/调用） |
-| 9 | LTE | Turbo 全链（fwd/bwd/交织/硬判） | ✅ | E2 | — | `run-wlbench-lte-turbo-cgra`<br>`run-wlbench-lte-pdsch-cgra` | Q256 定点 tiled CGRA 递推（S=8 流水）3 组 108 bit 0 diff（854k/8iter，CPU double 3.74×）；LTE PDSCH 整链 crc_ok=1 tb_ok=1（19.36M 拍） |
+| 9 | LTE | Turbo 全链（fwd/bwd/交织/硬判） | ✅ | E2 | — | `run-wlbench-lte-turbo-cgra`<br>`run-wlbench-lte-pdsch-cgra` | Q256 定点 tiled CGRA 递推（S=8 流水）3 组 108 bit 0 diff（854k/8iter，CPU double 3.74×）；LTE FFT4096 下沉（单次 274k=16.2×）；LTE PDSCH 整链 crc_ok=1 tb_ok=1（2,659,645 拍，8.0× vs CPU double） |
 | 10 | NR | Polar / PRACH | ❌ | E1 | — | — | P4 候选（Polar 已有负结果记录） |
 | 11 | 通用 | QAM map（QPSK/16/64） | ✅ | E1 | — | `run-wlbench-tiled-ops`<br>`run-new-kernels` | C1 生成器 4 核；run-new-kernels 7 核逐值 |
 | 12 | 通用 | FFT8（64 点） | ✅ | E1 | — | `run-fft-chain`<br>`run-wlbench-tiled-ops` | 链核心 1333 拍/2 符号（G_BFP 关闭） |
