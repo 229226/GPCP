@@ -114,9 +114,11 @@ static void vit_setup(uintptr_t base)
                        | ((uint64_t)64u << 32) | (uint64_t)l;
     }
     s_tab[24] = ((uint64_t)15u << 48);   /* dec; shift patched per step */
+    /* P4.15b：scatter 与 gather 共用 shape lanes=11（16..26）。25/26 置 const
+     * lane → scatter 读侧跳过（不发 AXI 写），gather 只用 lanes0..10 不涉及。 */
     for (l = 25u; l < 32u; l++)
-        s_tab[l] = ((uint64_t)0u << 48) | (uint64_t)576u;   /* scratch */
-    cgracc_target_gather_setup_tab(base, 0u, 16u, 16u, 8u, 0u, 128u, 0u,
+        s_tab[l] = 1ULL << 31;   /* e0 bit31=const，scatter 直接跳过 */
+    cgracc_target_gather_setup_tab(base, 0u, 16u, 11u, 8u, 0u, 128u, 0u,
                                    s_tab, 32u);
     (void)*(volatile uint32_t *)(base + 0x0408u);
     (void)*(volatile uint32_t *)(base + 0x0410u);
@@ -133,6 +135,29 @@ static inline void vit_shape(uintptr_t base, uint32_t tiles, uint32_t lanes)
 {
     cgracc_target_gather_tiles(base, tiles, lanes);
     (void)*(volatile uint32_t *)(base + 0x0408u);
+}
+
+/* P4.15b：0x0520 packed start（SRC 高半 + TSTEP[31:16] + MOD[15] + lane_base[11:6]
+ * + dir[1] + start[0]），shape 常驻 (tiles=16, lanes=11) 不再每步切；AGU 空闲
+ * 由上一笔 run 完成保证，省掉 busy 预轮询与 tstep/shape 配置写读回。 */
+static inline int vit_run_packed(uintptr_t base, int dir, uint32_t lane_base,
+                                 uint32_t src_byte, uint32_t tstep)
+{
+    uint32_t i;
+    uint64_t w;
+    __asm__ __volatile__("fence iorw, iorw" ::: "memory");
+    w = ((uint64_t)src_byte << 32)
+      | ((uint64_t)(tstep & 0xFFFFu) << 16)
+      | ((uint64_t)(lane_base & 0x3Fu) << 6)
+      | ((uint64_t)(dir != 0) << 1)
+      | 1ULL;
+    gpcp_cgra_write64(base, 0x0520u, w);
+    for (i = 0; i < 400000u; i++) {
+        uint32_t s = gpcp_cgra_read(base, 0x0400u);
+        if ((s & 2u) && !(s & 1u))
+            return 0;
+    }
+    return -1;
 }
 
 int wl_tiled_viterbi_k7(const int32_t *llr, int nsteps, uint8_t *out)
@@ -166,13 +191,9 @@ int wl_tiled_viterbi_k7(const int32_t *llr, int nsteps, uint8_t *out)
             /* 相邻 l0/l1 对位于 word 128+8t / 129+8t → uint64 索引 64+4t */
             ((uint64_t *)s_vwork)[64 + 4 * t] =
                 ((uint64_t)(uint32_t)l1 << 32) | (uint64_t)(uint32_t)l0;
-        /* gather: TSTEP=8, MOD=0, 11 lanes (0..10: 8 pm + l0 + l1 + flags) */
-        vit_tstep(base, 8u);
-        vit_shape(base, 16u, 11u);
-        cgracc_target_gather_run_lb(base, 0, 0u,
-                                    (uint32_t)(uintptr_t)s_vwork);
-        /* prepare scatter config: TSTEP=4 + per-step dec slot */
-        vit_tstep(base, 4u);
+        /* gather: TSTEP=8, 11 lanes (0..10: 8 pm + l0 + l1 + flags) */
+        (void)vit_run_packed(base, 0, 0u, (uint32_t)(uintptr_t)s_vwork, 8u);
+        /* prepare scatter: per-step dec slot（shape 已常驻 tiles16/lanes11） */
         de = ((uint64_t)15u << 48)
            | ((uint64_t)(512u + 64u * (uint32_t)n) << 32);
         cgracc_target_gather_load(base, 24u, &de, 1u);
@@ -180,10 +201,8 @@ int wl_tiled_viterbi_k7(const int32_t *llr, int nsteps, uint8_t *out)
         (void)*(volatile uint32_t *)(base + 0x0420u + 24u * 8u + 4u);
         /* kernel: 64 states in 334 cycles */
         wl_tslice_viterbi_acs_spad();
-        /* scatter: 9 lanes (16..24: pm0..3, mirror 4..7, dec) */
-        vit_shape(base, 16u, 9u);
-        cgracc_target_gather_run_lb(base, 1, 16u,
-                                    (uint32_t)(uintptr_t)s_vwork);
+        /* scatter: TSTEP=4, lanes 16..24 + 25/26 const 跳过 (pm0..3, mirror, dec) */
+        (void)vit_run_packed(base, 1, 16u, (uint32_t)(uintptr_t)s_vwork, 4u);
     }
 
     rt_dcache_flush();

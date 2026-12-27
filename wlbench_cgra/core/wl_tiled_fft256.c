@@ -34,6 +34,7 @@
 #define CGRA_TARGET_BASE 0x80060000ul
 #endif
 
+extern int cgracc_target_gather_run_lb_ready(uintptr_t base, int dir, uint32_t lane_base, uint32_t src_byte);
 extern void wl_tslice_fft8_spad(void);
 extern void wl_tslice_fft8_tw_spad(void);
 extern void wl_tslice_cmul16x8_spad(void);
@@ -161,15 +162,15 @@ void wl_tiled_fft256_chain(const int32_t *td, int td_stride_words,
             uint32_t st = (uint32_t)(uintptr_t)(tds + 64u * b);
             /* 输入（原始 TD）放 spad 16..31（DSTB=16），fft4x2 核内预缩并输出 spad 0..15 */
             fft256_set_dstb(base, 16u);
-            cgracc_target_gather_run_lb(base, 0, 0u, st);
+            cgracc_target_gather_run_lb_ready(base, 0, 0u, st);
             wl_tslice_fft4x2_spad();
             /* fft4x2 的 spill 紧贴数据区末尾（32..），会盖掉 cmul 常驻常量
              * 32..37；失效 spad owner（保留 IMEM）让 cmul 重传常量。 */
             cgracc_spad_invalidate_keep_imem();
             fft256_set_dstb(base, 0u);
-            cgracc_target_gather_run_lb(base, 0, 16u, tw + 4u * 64u * b);
+            cgracc_target_gather_run_lb_ready(base, 0, 16u, tw + 4u * 64u * b);
             wl_tslice_cmul16x8_spad();
-            cgracc_target_gather_run_lb(base, 1, 0u, sw);
+            cgracc_target_gather_run_lb_ready(base, 1, 0u, sw);
         }
     }
 
@@ -178,17 +179,23 @@ void wl_tiled_fft256_chain(const int32_t *td, int td_stride_words,
     FP_T0(t_s2);
     fft256_lanes_r8(8u, 1, 8u);
     fft256_setup(base, 8u, 2u, s_tab, 32u);
+    /* P4.15：stage2 的 W 因子只依赖 tile t（8 个），与 group g / 符号 s 无关；
+     * 在 spad16..31 常驻一次即可（fft8_tw 只读 16..31、只写 0..15，常量在
+     * 32..39），省去 28 批重复 W gather。 */
+    {
+        FP_T0(t_g2);
+        cgracc_target_gather_run_lb_ready(base, 0, 16u,
+                                    tw + 4u * FFT256_TW_STAGE2_WORDS);
+        FP_ADD(6, t_g2);
+    }
     for (s = 0; s < (uint32_t)nsym; s++) {
         uint32_t *ws = (uint32_t *)&s_work[s][0];
         for (g = 0; g < 4u; g++) {
             uint32_t sw = (uint32_t)(uintptr_t)(ws + 128u * g);
-            { FP_T0(t_g); cgracc_target_gather_run_lb(base, 0, 0u, sw);
+            { FP_T0(t_g); cgracc_target_gather_run_lb_ready(base, 0, 0u, sw);
               FP_ADD(6, t_g); }
-            { FP_T0(t_g2); cgracc_target_gather_run_lb(base, 0, 16u,
-                                        tw + 4u * FFT256_TW_STAGE2_WORDS);
-              FP_ADD(6, t_g2); }
             { FP_T0(t_k); wl_tslice_fft8_tw_spad(); FP_ADD(7, t_k); }
-            { FP_T0(t_g3); cgracc_target_gather_run_lb(base, 1, 0u, sw);
+            { FP_T0(t_g3); cgracc_target_gather_run_lb_ready(base, 1, 0u, sw);
               FP_ADD(6, t_g3); }
         }
     }
@@ -202,10 +209,10 @@ void wl_tiled_fft256_chain(const int32_t *td, int td_stride_words,
         uint32_t *ws = (uint32_t *)&s_work[s][0];
         uint32_t *os = (uint32_t *)(out + 512 * (int)s);
         for (b = 0; b < 2u; b++) {
-            cgracc_target_gather_run_lb(base, 0, 0u,
+            cgracc_target_gather_run_lb_ready(base, 0, 0u,
                                         (uint32_t)(uintptr_t)(ws + 256u * b));
             wl_tslice_fft8_spad();
-            cgracc_target_gather_run_lb(base, 1, 0u,
+            cgracc_target_gather_run_lb_ready(base, 1, 0u,
                                         (uint32_t)(uintptr_t)(os + 256u * b));
         }
     }

@@ -633,6 +633,18 @@ tiled-smoke 841,706；Turbo 块级 805,419；PPA 240,454 cells / 362,378 µm² /
 
 ---
 
+### P4.15｜WiFi/LTE 驱动收紧（2026-12-28 完成，无 RTL/微码改动）
+
+- FFT256 stage2 W 因子只依赖 tile（8 个），常驻 spad16..31 一次（省 27 次 W gather）。
+- Viterbi：setup_tab lanes=11 常驻 shape（lane25/26 const 跳过），搬运改 0x0520 packed start
+  （SRC+TSTEP+MOD+lane_base+dir），去掉每步 tstep×2/shape×2 配置写读回。
+- FFT256/FFT4096 驱动改用 `cgracc_target_gather_run_lb_ready`（省 busy 预轮询）。
+- 负结果：stage1 W 常驻（w64lo + b 外层）t_chain +2,169 已回退。
+- 结果：**LTE 1,953,441 → 1,930,155（11.03×）**；**WiFi 254,003 → 239,877（5.18×，CPU 重测 1,243,679）**；
+  FFT4096 探针 **205,947（21.55×）**；报告 `docs/reports/P4.15-DRIVER-TIGHTEN.md`。
+
+---
+
 ### P5｜能效、SoC 与收口（8–10 周）
 
 **目标**：补 pJ/bit、Gbps/W、Gbps/mm²；补 AXI-Stream SoC demo；论文 + 作品集收口。

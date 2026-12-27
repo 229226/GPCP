@@ -50,13 +50,14 @@ check_lte_fft() {
     grep -q "crc_ok=1 tb_ok=1 stub_err=0 cycles=2659645" docs/reports/P4.5-lte-fft.log &&
     grep -q "crc_ok=1 tb_ok=1 stub_err=0 cycles=2083873" docs/reports/P4.12-lte-final.log &&
     grep -q "crc_ok=1 tb_ok=1 stub_err=0 cycles=1953441" docs/reports/P4.14-lte.log &&
-    grep -q "max_abs=2" docs/reports/P4.14-fft4096-probe.log
+    grep -q "crc_ok=1 tb_ok=1 stub_err=0 cycles=1930155" docs/reports/P4.15-lte.log &&
+    grep -q "max_abs=2" docs/reports/P4.15-fft4096-probe.log
 }
 check_wifi_tiled() {
-    grep -q "\[PASS\]" docs/reports/P4.14-wifi.log &&
-    grep -q "h_nz=234/234" docs/reports/P4.14-wifi.log &&
-    grep -q "sig_cpu_diff=0/42" docs/reports/P4.14-wifi.log &&
-    grep -q "254003" docs/reports/P4.14-wifi.log
+    grep -q "\[PASS\]" docs/reports/P4.15-wifi.log &&
+    grep -q "h_nz=234/234" docs/reports/P4.15-wifi.log &&
+    grep -q "sig_cpu_diff=0/42" docs/reports/P4.15-wifi.log &&
+    grep -q "239877" docs/reports/P4.15-wifi.log
 }
 check_matrix() {
     python3 tools/coverage_matrix.py --strict >/dev/null || return 1

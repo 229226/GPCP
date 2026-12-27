@@ -32,6 +32,7 @@
 #define CGRA_TARGET_BASE 0x80060000ul
 #endif
 
+extern int cgracc_target_gather_run_lb_ready(uintptr_t base, int dir, uint32_t lane_base, uint32_t src_byte);
 extern void wl_tslice_fft8_spad(void);
 extern void wl_tslice_fft8_tw_spad(void);
 
@@ -138,7 +139,7 @@ void wl_tiled_fft4096(int32_t *x)
 #ifdef WL_FFT4096_PROF
                 FP_T0(tg);
 #endif
-                if (cgracc_target_gather_run_lb(base, 0, 0u, src) != 0) {
+                if (cgracc_target_gather_run_lb_ready(base, 0, 0u, src) != 0) {
                     return;
                 }
 #ifdef WL_FFT4096_PROF
@@ -150,7 +151,7 @@ void wl_tiled_fft4096(int32_t *x)
                 FP_ADD(3, tk);
                 FP_T0(ts);
 #endif
-                if (cgracc_target_gather_run_lb(base, 1, 0u, src) != 0) {
+                if (cgracc_target_gather_run_lb_ready(base, 1, 0u, src) != 0) {
                     return;
                 }
 #ifdef WL_FFT4096_PROF
@@ -173,7 +174,7 @@ void wl_tiled_fft4096(int32_t *x)
 #ifdef WL_FFT4096_PROF
                 FP_T0(tg);
 #endif
-                if (cgracc_target_gather_run_lb(base, 0, 0u, src_d) != 0) {
+                if (cgracc_target_gather_run_lb_ready(base, 0, 0u, src_d) != 0) {
                     return;
                 }
 #ifdef WL_FFT4096_PROF
@@ -181,7 +182,7 @@ void wl_tiled_fft4096(int32_t *x)
                 FP_T0(tw);
 #endif
                 /* P4.8：W 先 gather 到 spad16..31，再由融合核 fft8+twiddle 一次算完 */
-                if (cgracc_target_gather_run_lb(base, 0, 16u, src_w) != 0) {
+                if (cgracc_target_gather_run_lb_ready(base, 0, 16u, src_w) != 0) {
                     return;
                 }
 #ifdef WL_FFT4096_PROF
@@ -197,7 +198,7 @@ void wl_tiled_fft4096(int32_t *x)
                 FP_ADD(3, tk);
                 FP_T0(ts);
 #endif
-                if (cgracc_target_gather_run_lb(base, 1, 0u, src_d) != 0) {
+                if (cgracc_target_gather_run_lb_ready(base, 1, 0u, src_d) != 0) {
                     return;
                 }
 #ifdef WL_FFT4096_PROF
