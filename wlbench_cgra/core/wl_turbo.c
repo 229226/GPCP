@@ -170,3 +170,121 @@ int wl_turbo_decode(int iters, const double *d0, const double *p1,
     hard[N] = 0u;
     return iters;
 }
+
+/* ---- P4.2b：定点 max-log-MAP（Q256，供 tiled CGRA 核逐位对拍）----
+ * 口径与 GPCP_RTL/sw/soc/stages/lte_stages.inc::siso 一致：
+ * TURBO_NEG=-(1<<28)、ext 钳位 ±2e6、8 状态 RSC、NEG 跳过。
+ * max-log-MAP 仅用加减与 max，整体尺度不变；Q256 使 |LLR|≈2048（amp=8），
+ * 107 步累加与 TURBO_NEG 之间留 >8 bit 余量。 */
+static int32_t s_alpha_q[N + 1][8];
+static int32_t s_beta_q[N + 1][8];
+
+static void siso_q(const int32_t *sys, const int32_t *par, const int32_t *apr,
+                   int n, int end_zero, int32_t *ext, uint8_t *hard)
+{
+    int k, s, u;
+
+    for (k = 0; k <= n; k++)
+        for (s = 0; s < 8; s++) {
+            s_alpha_q[k][s] = WL_TURBO_NEG;
+            s_beta_q[k][s] = WL_TURBO_NEG;
+        }
+    s_alpha_q[0][0] = 0;
+    for (k = 0; k < n; k++) {
+        for (s = 0; s < 8; s++) {
+            int32_t a = s_alpha_q[k][s];
+            if (a == WL_TURBO_NEG) continue;
+            for (u = 0; u < 2; u++) {
+                int ns, pk;
+                int32_t v;
+                rsc(s, u, &ns, &pk);
+                v = a + (u ? 1 : -1) * (sys[k] + apr[k])
+                      + (pk ? 1 : -1) * par[k];
+                if (v > s_alpha_q[k + 1][ns]) s_alpha_q[k + 1][ns] = v;
+            }
+        }
+    }
+    if (end_zero) {
+        s_beta_q[n][0] = 0;
+    } else {
+        for (s = 0; s < 8; s++) s_beta_q[n][s] = 0;
+    }
+    for (k = n - 1; k >= 0; k--) {
+        for (s = 0; s < 8; s++) {
+            int32_t best = WL_TURBO_NEG;
+            for (u = 0; u < 2; u++) {
+                int ns, pk;
+                int32_t v;
+                rsc(s, u, &ns, &pk);
+                v = s_beta_q[k + 1][ns]
+                    + (u ? 1 : -1) * (sys[k] + apr[k])
+                    + (pk ? 1 : -1) * par[k];
+                if (v > best) best = v;
+            }
+            s_beta_q[k][s] = best;
+        }
+    }
+    for (k = 0; k < n; k++) {
+        int32_t b0 = WL_TURBO_NEG, b1 = WL_TURBO_NEG;
+        for (s = 0; s < 8; s++) {
+            int32_t a = s_alpha_q[k][s];
+            if (a == WL_TURBO_NEG) continue;
+            for (u = 0; u < 2; u++) {
+                int ns, pk;
+                int32_t v;
+                rsc(s, u, &ns, &pk);
+                v = a + s_beta_q[k + 1][ns]
+                      + (u ? 1 : -1) * (sys[k] + apr[k])
+                      + (pk ? 1 : -1) * par[k];
+                if (u == 1) { if (v > b1) b1 = v; }
+                else        { if (v > b0) b0 = v; }
+            }
+        }
+        {
+            int32_t post = b1 - b0;
+            int32_t e = post - (sys[k] + apr[k]);
+            hard[k] = (post > 0) ? 1u : 0u;
+            if (e > WL_TURBO_CLAMP) e = WL_TURBO_CLAMP;
+            if (e < -WL_TURBO_CLAMP) e = -WL_TURBO_CLAMP;
+            ext[k] = e;
+        }
+    }
+}
+
+int wl_turbo_decode_q(int iters, const double *d0, const double *p1,
+                      const double *p2, uint8_t *hard)
+{
+    int32_t L[N], par1[N], par2[N];
+    int32_t e1[N], e2[N], e2d[N], sys2[N], apr2[N], zero[N];
+    int perm[WL_TURBO_K];
+    int i, it;
+
+    for (i = 0; i < WL_TURBO_K; i++)
+        perm[i] = (WL_TURBO_F1 * i + WL_TURBO_F2 * i * i) % WL_TURBO_K;
+    for (i = 0; i < N; i++) {
+        L[i] = -wl_turbo_q(d0[i]);
+        par1[i] = -wl_turbo_q(p1[i]);
+        par2[i] = -wl_turbo_q(p2[i]);
+        e1[i] = 0;
+        zero[i] = 0;
+    }
+    for (it = 0; it < iters; it++) {
+        siso_q(L, par1, zero, N, 1, e1, s_hard);
+        for (i = 0; i < WL_TURBO_K; i++) {
+            apr2[i] = e1[perm[i]];
+            sys2[i] = L[perm[i]];
+        }
+        for (i = WL_TURBO_K; i < N; i++) {
+            apr2[i] = 0;
+            sys2[i] = L[i];
+        }
+        siso_q(sys2, par2, apr2, N, 0, e2, s_hard);
+        for (i = 0; i < N; i++) e2d[i] = 0;
+        for (i = 0; i < WL_TURBO_K; i++) e2d[perm[i]] = e2[i];
+        for (i = 0; i < WL_TURBO_K; i++) L[i] = L[i] + e1[i] + e2d[i];
+    }
+    for (i = 0; i < WL_TURBO_K; i++) hard[i] = (L[i] > 0) ? 1u : 0u;
+    for (i = WL_TURBO_K; i < N; i++) hard[i] = (L[i] > 0) ? 1u : 0u;
+    hard[N] = 0u;
+    return iters;
+}

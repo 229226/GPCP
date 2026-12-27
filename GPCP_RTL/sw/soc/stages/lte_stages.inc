@@ -668,6 +668,12 @@ static void siso_hw(const int32_t *sys, const int32_t *par, const int32_t *apr,
     }
 }
 #define SISO_FN siso_hw
+#elif defined(LTE_TURBO_CGRA_SISO)
+/* P4.2b：tiled CGRA 8 状态递推（签名与标量 siso 一致） */
+extern void siso_cgra(const int32_t *sys, const int32_t *par,
+                      const int32_t *apr, int n, int end_zero,
+                      int32_t *ext, uint8_t *hard);
+#define SISO_FN siso_cgra
 #else
 #define SISO_FN siso
 #endif

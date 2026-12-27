@@ -81,5 +81,5 @@ if printf '%s\n' "${STATUS[@]}" | grep -q FAIL; then
     echo "RESULT: FAIL"
     exit 1
 fi
-echo "RESULT: PASS (${#IDS[@]} checks; P4.1 Zc!=80 tiled / P4.2 tiled 仍为后续)"
+echo "RESULT: PASS (${#IDS[@]} checks; 剩余: P4.1 Zc!=80 tiled / P4.2 Turbo 加速比优化)"
 exit 0

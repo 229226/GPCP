@@ -1,6 +1,6 @@
 # P4 进度表（多制式与可编程性覆盖）
 
-> 更新：2026-12-26；入口报告：`docs/reports/P4-FINAL-REPORT.md`（收尾时建）。
+> 更新：2026-12-27；入口报告：`docs/reports/P4-FINAL-REPORT.md`（收尾时建）。
 > 上游：P3 已收口（`docs/reports/P3-FINAL-REPORT.md`）。
 
 ## 1. 目标与出口（development-plan-2027 §6 P4）
@@ -15,9 +15,9 @@
 |---|---|---|
 | **P4.0 入口清理** | ✅ 完成 | `run-soc-suite` **PASS（5 gates + 14 cases，102s）**；`run-parallel` 移出并登记；`run-new-kernels` 重新生成后 4/7 核通过（WiFi-VN 63/400 待修） |
 | **P4.1 NR BG1** | ✅ **Zc80 46/46 全阵列** | CPU 参考 4 Zc bit-exact；**tiled Zc80 全 46 行**（32 small + 10 big + 4 deg19 双 bank 两相位链）5,440 bit 0 diff，6/6 配置，**416k 拍/2iter**（vs CPU 参考 15.0×；cap8 early-stop 13.2×）；`docs/reports/P4.1b-DEG19-ARRAY.md` |
-| **P4.2 LTE Turbo** | 🟡 首步 CPU 参考完成 | `wl_turbo.c` 解速率匹配 + max-log-MAP/QPP 译码与 proto 模型 108 hard bit 0 diff（3 组 sigma/iters，SoC 3.20M/8iter；`f2f2035`）；tiled/整链未接（`docs/reports/P4.2-LTE-TURBO-REF.md`） |
+| **P4.2 LTE Turbo** | ✅ **tiled CGRA + LTE PDSCH 整链** | Q256 定点 8 状态递推核 `wl_tslice_turbo_fwd/bwd`（157/153 拍），3 组 TD 108 bit 0 diff（**2.86M 拍/8iter** vs CPU double 3.20M = 1.12×）；`run-wlbench-lte-pdsch-cgra` PASS（crc_ok=1 tb_ok=1，**21.35M 拍**）；`docs/reports/P4.2-TURBO-TILED.md` |
 | **P4.3 WiFi 11be** | ✅ **完成（2026-12-27）** | `run-wlbench-wifi-11be` PASS：整链 **931,698 拍**（CPU LDPC 1,285,287），tiled LDPC **7.24×**、整链 **1.38×**；含 256 FFT/估计/均衡/解调/Viterbi K=7/LDPC |
-| P4.4 覆盖矩阵 | 🟡 基线 7 ✅ / 15 格 | `docs/COVERAGE-MATRIX-P4.md`、`docs/coverage_matrix.yaml` |
+| P4.4 覆盖矩阵 | ✅ **26 ✅ / 31 格** | `docs/COVERAGE-MATRIX-P4.md`、`docs/coverage_matrix.yaml`（1🟡/1🟠/3❌） |
 
 ## 3. P4.0 交付
 
@@ -59,8 +59,8 @@
 - `bash tools/p4_accept.sh`（离线证据+校验器，9 checks PASS）；`--full` 可重跑
   soc-suite / BG1 tiled / LTE / WiFi 门。
 - 当前 P4 出口差距：P4.1 Zc≠80 仍只有 CPU 参考（Zc80 已 46/46 全 tiled）；
-  P4.2 只有 CPU 参考（未定点化/上阵列/接 LTE 整链）；覆盖矩阵 31 格 24✅
-  （数值门已过，3🟡/1🟠/3❌ 未清）。
+  P4.2 已上阵列并接 LTE PDSCH 整链，但仅 tile0 有效、加速比 1.12×（待优化）；
+  覆盖矩阵 31 格 **26✅**（数值门已过，1🟡/1🟠/3❌ 未清）。
 
 ## 6. 关键风险
 

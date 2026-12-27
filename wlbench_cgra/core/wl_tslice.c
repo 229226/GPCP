@@ -798,3 +798,6 @@ void wl_tslice_cmul16x8_w64m(int32_t *data)
 
 /* P4.1b：BG1/Zc=80 deg19 行两相位切片核（脚本生成：tools/gen_ldpc_bg1_d19.py） */
 #include "wl_tslice_d19.inc"
+
+/* P4.2b：LTE Turbo 8 状态前向/后向递推切片核（脚本生成：tools/gen_turbo_tslice.py） */
+#include "wl_tslice_turbo.inc"

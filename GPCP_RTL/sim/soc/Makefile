@@ -214,6 +214,50 @@ run-wlbench-lte-turbo:
 	python3 $(ROOT)/tools/checks/check_wlbench_lte_turbo.py \
 	    $(ROOT)/$(OBJ)/wlbench_lte_turbo_dump.txt $(LTE_TURBO_TD)
 
+# ---- P4.2b：LTE Turbo tiled CGRA 递推门 ----
+.PHONY: run-wlbench-lte-turbo-cgra
+run-wlbench-lte-turbo-cgra:
+	env -u LD_LIBRARY_PATH $(MAKE) all CGRA_TILED=1 OBJ=$(WCC_TILED_OBJ)
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 cgra-stubs-tiled
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 WL_BSS_CLEAR=0 \
+	    wlbench_lte_turbo_cgra_bm
+	@mkdir -p $(dir $(LTE_TURBO_TD))
+	python3 $(ROOT)/tools/models/lte_turbo_td.py $(LTE_TURBO_TD) 0x1234 2.0 8
+	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	    --load $(ROOT)/build/sw_cgra_tiled_smoke/wlbench_lte_turbo_cgra.bin@0x80000000 \
+	    --load $(LTE_TURBO_TD)@0x80400000 \
+	    --results 0x80010000 --nwords 8 \
+	    --max-cycles 30000000 \
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_lte_turbo_cgra_dump.txt
+	python3 $(ROOT)/tools/checks/check_wlbench_lte_turbo.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_lte_turbo_cgra_dump.txt $(LTE_TURBO_TD)
+
+# ---- P4.2c：LTE PDSCH 整链 + tiled CGRA Turbo ----
+.PHONY: run-wlbench-lte-pdsch-cgra
+run-wlbench-lte-pdsch-cgra:
+	env -u LD_LIBRARY_PATH $(MAKE) all CGRA_TILED=1 OBJ=$(WCC_TILED_OBJ)
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 cgra-stubs-tiled
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 WL_BSS_CLEAR=0 \
+	    wlbench_lte_pdsch_cgra_bm
+	cd $(ROOT)/sw/soc && python3 ../../proto/compile.py --scenario lte_pdsch
+	cd $(ROOT)/sw/soc && python3 ../../proto/emit.py --scenario lte_pdsch
+	@test -f $(ROOT)/build/fft/twiddle.bin || \
+	    python3 $(ROOT)/tools/fft_plan.py lut $(ROOT)/build/fft/twiddle.bin
+	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	    --load $(ROOT)/build/sw_cgra_tiled_smoke/wlbench_lte_pdsch_cgra.bin@0x80000000 \
+	    --load $(ROOT)/build/proto/lte_pdsch/stimulus.bin@0x80400000 \
+	    --load $(ROOT)/build/proto/lte_pdsch/stimulus.bin@0x80600000 \
+	    --load $(ROOT)/build/fft/twiddle.bin@0x80100000 \
+	    --results 0x80070000 --nwords 6 \
+	    --max-cycles 40000000 \
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_lte_pdsch_cgra_dump.txt
+	python3 $(ROOT)/tools/checks/check_wlbench_lte_pdsch_cgra.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_lte_pdsch_cgra_dump.txt
+
 # ---- P4.1b：NR BG1/Zc=80 hybrid tiled（32 small 行阵列 + 14 大行 CPU）----
 .PHONY: run-wlbench-ldpc-bg1-tiled
 run-wlbench-ldpc-bg1-tiled:

@@ -81,22 +81,23 @@
     {
       "standard": "LTE",
       "config": "Turbo 单步 ACS",
-      "status": "🟡",
+      "status": "✅",
       "level": "E1",
       "targets": [
-        "run-new-kernels"
+        "run-wlbench-lte-turbo-cgra"
       ],
-      "note": "P4.0b 重新生成后逐值对账"
+      "note": "tiled 切片核 wl_tslice_turbo_fwd/bwd（157/153 拍，8 状态 3 步/调用）"
     },
     {
       "standard": "LTE",
       "config": "Turbo 全链（fwd/bwd/交织/硬判）",
-      "status": "🟡",
+      "status": "✅",
       "level": "E2",
       "targets": [
-        "run-wlbench-lte-turbo"
+        "run-wlbench-lte-turbo-cgra",
+        "run-wlbench-lte-pdsch-cgra"
       ],
-      "note": "CPU 参考译码 108 hard bits 0 diff（3 组，3.18M 拍/8iter）；tiled/编码/速率匹配未接"
+      "note": "Q256 定点 tiled CGRA 递推 3 组 108 bit 0 diff（2.86M/8iter）；LTE PDSCH 整链 crc_ok=1 tb_ok=1（21.35M 拍）"
     },
     {
       "standard": "NR",

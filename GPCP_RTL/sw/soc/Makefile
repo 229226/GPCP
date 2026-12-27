@@ -568,7 +568,9 @@ WLKB_EMIT_ARGS := compile-c --auto \
        --outline-bound "wl_tslice_demap64_g0:%0=-16384:16384" \
        --outline-bound "wl_tslice_demap64_g1:%0=-16384:16384" \
        --outline-bound "wl_tslice_demap64_g2:%0=-16384:16384" \
-       --outline-bound "wl_tslice_viterbi_acs:%0=-1000000000:1000000000") \
+       --outline-bound "wl_tslice_viterbi_acs:%0=-1000000000:1000000000" \
+       --outline-bound "wl_tslice_turbo_fwd:%0=-268435456:268435456" \
+       --outline-bound "wl_tslice_turbo_bwd:%0=-268435456:268435456") \
     --max-prog-words 16384 \
     -I $(abspath $(WC_INC_DIR)) -I $(abspath $(WC_CORE_DIR)) \
     --emit-host $(abspath $(CGRACC_WB_KB)) --emit-build $(abspath $(CGRACC_WB_KB))
@@ -620,6 +622,7 @@ WLKB_EMIT_INCLUDED_SRCS := $(WC_CORE_DIR)/wl_crc.c \
     $(if $(filter 1,$(WCC_TILED)),$(WC_CORE_DIR)/wl_tslice.c) \
     $(if $(filter 1,$(WCC_TILED)),$(WC_CORE_DIR)/wl_tslice_demap.c) \
     $(if $(filter 1,$(WCC_TILED)),$(WC_CORE_DIR)/wl_tslice_d19.inc) \
+    $(if $(filter 1,$(WCC_TILED)),$(WC_CORE_DIR)/wl_tslice_turbo.inc) \
     $(WC_CORE_DIR)/wl_tslice_scrllr.inc \
     $(WC_CORE_DIR)/wl_tslice_map.inc
 
@@ -1706,6 +1709,69 @@ $(WLBG1_BIN): $(WLBG1_ELF)
 
 .PHONY: wlbench_ldpc_bg1_tiled
 wlbench_ldpc_bg1_tiled: $(WLBG1_BIN)
+
+# ---- P4.2b：LTE Turbo tiled CGRA 递推译码门（wlbench_lte_turbo_cgra_bm.c）----
+WLTURBO_OBJ  := $(BUILD)/wlbench_lte_turbo_cgra_bm.o
+WLTURBO_CORE1 := $(BUILD)/wlturbo/wl_turbo.o
+WLTURBO_CORE2 := $(BUILD)/wlturbo/wl_turbo_cgra.o
+WLTURBO_ELF  := $(BUILD)/wlbench_lte_turbo_cgra.elf
+WLTURBO_BIN  := $(BUILD)/wlbench_lte_turbo_cgra.bin
+
+$(WLTURBO_OBJ): $(BENCH)/wlbench_lte_turbo_cgra_bm.c \
+                $(WCC_INC_DIR)/wl_turbo.h $(WCC_FLAGS_STAMP)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) -c $< -o $@
+
+$(WLTURBO_CORE1): $(WCC_CORE_DIR)/wl_turbo.c $(WCC_INC_DIR)/wl_turbo.h
+	@mkdir -p $(dir $@)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) -c $< -o $@
+
+$(WLTURBO_CORE2): $(WCC_CORE_DIR)/wl_turbo_cgra.c \
+                  $(WCC_INC_DIR)/wl_turbo.h $(WCC_CORE_DIR)/wl_tslice_turbo.inc
+	@mkdir -p $(dir $@)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) -c $< -o $@
+
+$(WLTURBO_ELF): start.S link_wlbench.ld $(WLTURBO_OBJ) $(WLTURBO_CORE1) \
+                $(WLTURBO_CORE2) $(WCC_CHAIN_OBJ) $(WCC_STUB_OBJ) \
+                $(WCC_RUNTIME_OBJ) $(BUILD)/wl_fast_zero.o
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(LDFLAGS_WB) start.S \
+	    $(WLTURBO_OBJ) $(WLTURBO_CORE1) $(WLTURBO_CORE2) \
+	    $(WCC_CHAIN_OBJ) $(WCC_STUB_OBJ) $(WCC_RUNTIME_OBJ) \
+	    $(BUILD)/wl_fast_zero.o -o $@
+	env -u LD_LIBRARY_PATH $(OBJDUMP) -d $@ > $(BUILD)/wlbench_lte_turbo_cgra.dis
+
+$(WLTURBO_BIN): $(WLTURBO_ELF)
+	env -u LD_LIBRARY_PATH $(OBJCOPY) -O binary $< $@
+	@ls -l $@
+
+.PHONY: wlbench_lte_turbo_cgra_bm
+wlbench_lte_turbo_cgra_bm: $(WLTURBO_BIN)
+
+# ---- P4.2c：LTE PDSCH 整链 + tiled CGRA Turbo（wlbench_lte_pdsch_cgra_bm.c）----
+WLPDSCH_OBJ := $(BUILD)/wlbench_lte_pdsch_cgra_bm.o
+WLPDSCH_ELF := $(BUILD)/wlbench_lte_pdsch_cgra.elf
+WLPDSCH_BIN := $(BUILD)/wlbench_lte_pdsch_cgra.bin
+
+$(WLPDSCH_OBJ): $(BENCH)/wlbench_lte_pdsch_cgra_bm.c \
+                $(WCC_INC_DIR)/wl_turbo.h stages/lte_stages.inc \
+                $(WCC_FLAGS_STAMP)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) -I stages -I lib -I ops -I gen -c $< -o $@
+
+$(WLPDSCH_ELF): start.S link_wlbench.ld $(WLPDSCH_OBJ) \
+                $(WLTURBO_CORE1) $(WLTURBO_CORE2) \
+                $(WCC_CHAIN_OBJ) $(WCC_STUB_OBJ) $(WCC_RUNTIME_OBJ) \
+                $(BUILD)/wl_fast_zero.o
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(LDFLAGS_WB) start.S \
+	    $(WLPDSCH_OBJ) $(WLTURBO_CORE1) $(WLTURBO_CORE2) \
+	    $(WCC_CHAIN_OBJ) $(WCC_STUB_OBJ) $(WCC_RUNTIME_OBJ) \
+	    $(BUILD)/wl_fast_zero.o -o $@
+	env -u LD_LIBRARY_PATH $(OBJDUMP) -d $@ > $(BUILD)/wlbench_lte_pdsch_cgra.dis
+
+$(WLPDSCH_BIN): $(WLPDSCH_ELF)
+	env -u LD_LIBRARY_PATH $(OBJCOPY) -O binary $< $@
+	@ls -l $@
+
+.PHONY: wlbench_lte_pdsch_cgra_bm
+wlbench_lte_pdsch_cgra_bm: $(WLPDSCH_BIN)
 
 # ---- P4.2：LTE Turbo（K=104）CPU 参考译码门（wlbench_lte_turbo_bm.c）----
 LTE_T_OBJ  := $(BUILD)/wlbench_lte_turbo.o

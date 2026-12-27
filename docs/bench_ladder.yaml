@@ -266,6 +266,14 @@
         {
           "name": "run-wlbench-lte-turbo",
           "runtime_budget_s": 600
+        },
+        {
+          "name": "run-wlbench-lte-turbo-cgra",
+          "runtime_budget_s": 600
+        },
+        {
+          "name": "run-wlbench-lte-pdsch-cgra",
+          "runtime_budget_s": 900
         }
       ],
       "gate": true
