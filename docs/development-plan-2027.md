@@ -645,6 +645,17 @@ tiled-smoke 841,706；Turbo 块级 805,419；PPA 240,454 cells / 362,378 µm² /
 
 ---
 
+### P4.16｜CPU 微优化 + WiFi 代码对齐（2026-12-28 完成）
+
+- LTE ofdm_modulate：偶 k0 下 `rev8(k0+1)=rev8(k0)+512`，省一次 rev8（ofdm_mod 592,285→572,779）。
+- WiFi estimate：LTF ±2000 符号化，8 乘 → 2 乘 64000（estimate 17,944→16,750）。
+- WiFi bench/fft/viterbi 对象加 `-falign-functions=64` 稳定 I$ 布局（未对齐 241,658 → 238,961）。
+- 负结果：LTE 对象同对齐 +890 已回退。
+- 结果：**LTE 1,930,155 → 1,917,168（11.10×）**；**WiFi 239,877 → 238,961（5.25×，CPU 重测 1,255,729）**；
+  报告 `docs/reports/P4.16-CPU-MICRO.md`。
+
+---
+
 ### P5｜能效、SoC 与收口（8–10 周）
 
 **目标**：补 pJ/bit、Gbps/W、Gbps/mm²；补 AXI-Stream SoC demo；论文 + 作品集收口。

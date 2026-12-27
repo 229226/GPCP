@@ -457,7 +457,9 @@ static int lte_ofdm_modulate(void)
                         uint32_t k0 = (uint32_t)(hi * 1024 + tt);
                         uint32_t k1 = k0 + 1u;
                         uint32_t rr0 = LTE_FFT_REV(k0);
-                        uint32_t rr1 = LTE_FFT_REV(k1);
+                        /* P4.16：tt 步进 2 且 k0 偶，最低八进制位 0/2/4/6 加 1 不进位
+                         * → rev8(k0+1)=rev8(k0)+512（省一次 rev8 位运算）。 */
+                        uint32_t rr1 = rr0 + 512u;
                         uint64_t a0 = f64[rr0], b0 = f64[rr0 + 1];
                         uint64_t a1 = f64[rr1], b1 = f64[rr1 + 1];
                         int32_t re00 = (int32_t)(uint32_t)a0 * TD_SCALE;

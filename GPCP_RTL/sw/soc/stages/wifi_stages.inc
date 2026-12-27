@@ -339,15 +339,20 @@ static int wifi_estimate(void)
         const uint16_t *yo = wl_fft256_yoff;
         const int32_t *o1 = s_fft_out[WIFI_LTF0];
         const int32_t *o2 = s_fft_out[WIFI_LTF1];
+        /* P4.16：LTF 序列恒为 ±2000（QPSK），把 ±2000 与 *32 合并为常数
+         * 64000；乘符号 (y1+y2)*sr ± (…)*si 只需加减与 ±1 符号，2 个点积
+         * 由 8 次乘法降为 2 次乘常数（64000）且保持逐位等价：
+         *   y1*32*lr + y2*32*lr = (o1+o2)*32*(±2000) = (o1+o2)*sr*64000。 */
         for (int k = 0; k < WIFI_NDATA; k++) {
             uint32_t w = yo[k];
-            int32_t y1r = o1[w] * 32, y1i = o1[w + 1] * 32;
-            int32_t y2r = o2[w] * 32, y2i = o2[w + 1] * 32;
-            int32_t lr = wifi_ltf_re[k], li = wifi_ltf_im[k];
-            int32_t accr = y1r * lr + y1i * li + y2r * lr + y2i * li;
-            int32_t acci = y1i * lr - y1r * li + y2i * lr - y2r * li;
-            wifi_h[k][0] = wifi_est_div(accr);
-            wifi_h[k][1] = wifi_est_div(acci);
+            int32_t syr = o1[w] + o2[w];
+            int32_t syi = o1[w + 1] + o2[w + 1];
+            int32_t sr = (wifi_ltf_re[k] >> 31) | 1;   /* ±1 */
+            int32_t si = (wifi_ltf_im[k] >> 31) | 1;   /* ±1 */
+            int32_t cr = syr * sr + syi * si;
+            int32_t ci = syi * sr - syr * si;
+            wifi_h[k][0] = wifi_est_div(cr * 64000);
+            wifi_h[k][1] = wifi_est_div(ci * 64000);
         }
     }
 #else

@@ -50,6 +50,7 @@
 | **P4.2 LTE Turbo tiled CGRA + PDSCH 整链（S=8 流水，108 bit 0 diff，854k/8iter = 3.74×；整链 19.36M）** | `docs/reports/P4.2-TURBO-TILED.md` / `docs/reports/P4.2c-lte-pdsch-cgra.log` |
 | **整链级基准与阶段分解（LTE 整链 1.10×、WiFi 1.38×、smoke 3.71×；最大可优化点=FFT 18.07M=93.3%）** | `docs/reports/CHAIN-LEVEL-BASELINE.md` |
 | **P4.5 FFT4096 下沉 tiled CGRA（16.2×，单次 274k；LTE 整链 2,659,645 拍 = 8.0×；P4.7 后 2,383,632 = 8.93×）** | `docs/reports/P4.5-FFT4096-TILED.md` / `docs/reports/P4.5-lte-fft.log` |
+| **P4.16 CPU 微优化 + WiFi 64B 对齐（ofdm rev8 化简 / estimate 符号化；LTE 1,917,168=11.10×；WiFi 238,961=5.25×）** | `docs/reports/P4.16-CPU-MICRO.md` / `P4.16-lte.log` / `P4.16-wifi.log` / `P4.16-gates.log` |
 | **P4.15 驱动收紧（FFT256 stage2 W 常驻 / Viterbi packed start / AGU ready；LTE 1,930,155=11.03×；WiFi 239,877=5.18×；FFT4096 205,947=21.55×）** | `docs/reports/P4.15-DRIVER-TIGHTEN.md` / `P4.15-lte.log` / `P4.15-wifi.log` / `P4.15-gates.log` |
 | **P4.14 AGU 单字 scatter 早发 AW（LTE 1,953,441=10.90×；WiFi 254,003=4.92×；FFT4096 211,776=20.95×；PPA 240,454 cells/524.91 MHz）** | `docs/reports/P4.14-AGU-EARLY-AW.md` / `P4.14-lte.log` / `P4.14-wifi.log` / `P4.14-gates.log` |
 | **P4.10 LTE 小阶段再压 + 结果区/.bss 重叠修复（LTE 2,083,873 = 10.22×）** | `docs/reports/P4.10-LTE-10X.md` / `P4.10-lte-final.log` |

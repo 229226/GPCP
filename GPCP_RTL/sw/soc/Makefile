@@ -1968,13 +1968,15 @@ WW11BE_FFT := $(BUILD)/ww11be/wl_tiled_fft256.o
 WW11BE_VIT := $(BUILD)/ww11be/wl_tiled_viterbi.o
 WW11BE_ELF := $(BUILD)/wlbench_wifi_11be.elf
 WW11BE_BIN := $(BUILD)/wlbench_wifi_11be.bin
+# P4.16：WiFi bench/驱动按 64B 对齐函数，降低对象尺寸变化引起的 I$ 布局抖动
+WW11BE_ALIGN := -falign-functions=64
 
 $(WW11BE_OBJ): $(BENCH)/wlbench_wifi_11be.c stages/wifi_stages.inc \
                $(abspath gen)/wifi_cos256_tab.h $(abspath gen)/wifi_ldpc_648_r12.h \
                $(WCC_INC_DIR)/wl_wifi_ldpc.h $(WC_CORE_DIR)/wl_wifi_lanes.h \
                $(WCC_INC_DIR)/wl_tiled_fft256.h $(WCC_INC_DIR)/wl_tiled_viterbi.h \
                $(WCC_FLAGS_STAMP)
-	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) -Istages \
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(WW11BE_ALIGN) -I$(CGRACC_WB_KB) -Istages \
 	    -I$(abspath gen) $(if $(WL_WIFI_NO_TILED_FFT),-DWL_WIFI_NO_TILED_FFT) \
 	    $(if $(WL_WIFI_NO_TILED_VIT),-DWL_WIFI_NO_TILED_VIT) \
 	    $(if $(WL_WIFI_STAGE_PROF),-DWL_WIFI_STAGE_PROF) \
@@ -1982,12 +1984,12 @@ $(WW11BE_OBJ): $(BENCH)/wlbench_wifi_11be.c stages/wifi_stages.inc \
 
 $(WW11BE_FFT): $(WCC_CORE_DIR)/wl_tiled_fft256.c $(WCC_INC_DIR)/wl_tiled_fft256.h
 	@mkdir -p $(dir $@)
-	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) \
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(WW11BE_ALIGN) -I$(CGRACC_WB_KB) \
 	    $(if $(WL_FFT256_PROF),-DWL_FFT256_PROF) -c $< -o $@
 
 $(WW11BE_VIT): $(WCC_CORE_DIR)/wl_tiled_viterbi.c $(WCC_INC_DIR)/wl_tiled_viterbi.h
 	@mkdir -p $(dir $@)
-	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) -c $< -o $@
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(WW11BE_ALIGN) -I$(CGRACC_WB_KB) -c $< -o $@
 
 $(WW11BE_ELF): start.S link_wlbench.ld $(WW11BE_OBJ) $(WW11BE_FFT) $(WW11BE_VIT) \
                $(WWIFI_CORE1) \
