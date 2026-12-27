@@ -524,6 +524,20 @@ P0.1 的 V1c 基线（`docs/COVERAGE-LEDGER.md`）推翻了 v3 的三条隐含�
 
 ---
 
+### P4.5｜整链 FFT4096 下沉（2026-12-27 插入，时间盒 2 周）
+
+> 触发：整链阶段分解 `docs/reports/CHAIN-LEVEL-BASELINE.md` —— LTE PDSCH 整链 19.36M 中
+> `ofdm_modulate`+`ofdm_demodulate` 的 4×FFT4096（CPU 标量 `fft4096_cpu`）= **18.07M（93.35%）**，
+> 已下沉的 Turbo 仅 4.5%。WiFi 同样 FFT256 占 51.5%。→ 整链最大可优化点 = 未下沉的 FFT。
+
+**目标**：LTE 整链的 FFT4096 换 tiled CGRA 引擎（8⁴ radix-8 DIF 四级，`wl_tslice_fft8` +
+`wl_tslice_cmul16x8_w64m`，Q15 twiddle 单表，不依赖 G_BFP、不改 RTL）。
+**出口**：`run-wlbench-lte-pdsch-cgra` PASS（crc_ok=1 tb_ok=1），**整链 ≤6.5M 拍（≥3× vs CPU double 21.29M）**；
+单次 FFT4096 ≤0.20M 拍；日常门禁全 PASS。详 `docs/P4.5-FFT-OFFLOAD-PLAN.md`。
+**评估载体**：E2（LTE 整链）+ E1（FFT4096 探针）。
+
+---
+
 ### P5｜能效、SoC 与收口（8–10 周）
 
 **目标**：补 pJ/bit、Gbps/W、Gbps/mm²；补 AXI-Stream SoC demo；论文 + 作品集收口。

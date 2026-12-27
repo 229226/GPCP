@@ -18,6 +18,7 @@
 | **P4.2 LTE Turbo** | ✅ **tiled CGRA + PDSCH 整链 + 3.74× 加速** | Q256 定点 8 状态递推核 `wl_tslice_turbo_fwd/bwd`（S=8，397/393 拍）；3 组 TD 108 bit 0 diff，**854,055 拍/8iter**（vs CPU double 3.20M = **3.74×**；初版 1.12×）；初值槽 SPAD 自续 + MMIO 自增上传 + 异步下载/阵列重叠 LLR + 无分支分组 LLR；LTE PDSCH 整链 **19,357,558 拍**（crc_ok=1 tb_ok=1）；`docs/reports/P4.2-TURBO-TILED.md` |
 | **P4.3 WiFi 11be** | ✅ **完成（2026-12-27）** | `run-wlbench-wifi-11be` PASS：整链 **931,698 拍**（CPU LDPC 1,285,287），tiled LDPC **7.24×**、整链 **1.38×**；含 256 FFT/估计/均衡/解调/Viterbi K=7/LDPC |
 | P4.4 覆盖矩阵 | ✅ **26 ✅ / 31 格** | `docs/COVERAGE-MATRIX-P4.md`、`docs/coverage_matrix.yaml`（1🟡/1🟠/3❌） |
+| **P4.5 FFT4096 下沉** | 🟡 **计划已立，开工** | 整链分解：`ofdm_modulate`+`ofdm_demodulate` 的 4×FFT4096 = 18.07M（93.35%，CPU 标量）；目标 8⁴ radix-8 DIF tiled 引擎，整链 ≤6.5M（≥3×）；计划 `docs/P4.5-FFT-OFFLOAD-PLAN.md`；基线 `docs/reports/CHAIN-LEVEL-BASELINE.md` |
 
 ## 3. P4.0 交付
 
@@ -61,6 +62,8 @@
 - 当前 P4 出口差距：P4.1 Zc≠80 仍只有 CPU 参考（Zc80 已 46/46 全 tiled）；
   P4.2 已上阵列并接 LTE PDSCH 整链，加速比提到 **3.74×**（S=8 + 流水重叠）；
   覆盖矩阵 31 格 **26✅**（数值门已过，1🟡/1🟠/3❌ 未清）。
+- **P4.5（2026-12-27 插入）**：整链最大瓶颈 = 未下沉的 FFT（LTE 93.35%）；
+  计划 `docs/P4.5-FFT-OFFLOAD-PLAN.md`（8⁴ radix-8 DIF，S0–S3，出口 LTE 整链 ≤6.5M）。
 
 ## 6. 关键风险
 
