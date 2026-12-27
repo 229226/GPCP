@@ -619,6 +619,20 @@ demod 64-bit 读取；bench 写结果区前把 `rx_info/tb_bits` 复制到栈（
 
 ---
 
+### P4.14｜AGU 单字 scatter 早发 AW（RTL，2026-12-28 完成）
+
+> 触发：P4.13 后最大单块 FFT4096 scatter 107.6k/次（44%，3 拍/元素：AW→W→B 串行）。
+
+**做法**：`GPCP_RTL/rtl/cgra/cgra_top_tiled.sv` G_SCAT 写侧在 B 握手拍提前发下一元素 AW
+（slave 已有 `cg_aw_early_ok` 同拍收 AW 直接进 A_WR），成交则直接进 SC_W_W，否则退回
+SC_W_AW；`m_axi_awaddr` 早发拍取 FIFO 头地址。3 拍/元素 → 2 拍/元素（读侧 2 拍下限）。
+**结果（2026-12-28）**：FFT4096 **244,384 → 211,776**（20.95×，scatter 107,594→74,986）；
+**LTE 整链 2,083,873 → 1,953,441（10.90×）**；**WiFi 整链 272,783 → 254,003（4.92×）**；
+tiled-smoke 841,706；Turbo 块级 805,419；PPA 240,454 cells / 362,378 µm² / 524.91 MHz（WNS +0.0949，≥500MHz PASS）；
+全量 11 门禁 PASS；`docs/reports/P4.14-AGU-EARLY-AW.md`。
+
+---
+
 ### P5｜能效、SoC 与收口（8–10 周）
 
 **目标**：补 pJ/bit、Gbps/W、Gbps/mm²；补 AXI-Stream SoC demo；论文 + 作品集收口。

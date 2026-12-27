@@ -1665,7 +1665,16 @@ module cgra_top_tiled (
   wire g_pf_arvalid = (g_state == G_GATH) && g_gphase && !g_pf_valid &&
                       !g_last && !g_nconst;
   wire g_pf_hs      = g_pf_arvalid && m_axi_arready;
-  assign g_awvalid = (g_state == G_SCAT) && g_dir_q && (g_wstate == SC_W_AW);
+  /* P4.14：G_SCAT 单字写本来每元素串行 AW→W→B（3 拍/元素）。B 握手同拍
+   * 若 FIFO 已有下一元素，把它的 AW 提前给出：SoC slave 在 B 握手同拍接受
+   * 新 AW 并直接进 A_WR（cg_aw_early_ok），下一拍即可发 W → 2 拍/元素。
+   * 若该拍 slave 因 CPU 占用未收下，退回 SC_W_AW 下拍再发（地址寄存器已
+   * 在 B 拍从 FIFO 头装入，保持 payload 稳定）。 */
+  wire g_scat_aw_early = (g_state == G_SCAT) && g_dir_q &&
+                         (g_wstate == SC_W_B) && m_axi_bvalid &&
+                         (g_fifo_cnt != 3'd0);
+  assign g_awvalid = (g_state == G_SCAT) && g_dir_q &&
+                     ((g_wstate == SC_W_AW) || g_scat_aw_early);
   assign g_wvalid  = (g_state == G_SCAT) && g_dir_q && (g_wstate == SC_W_W);
   assign g_bready  = (g_state == G_SCAT) && (g_wstate == SC_W_B);
 
@@ -2176,8 +2185,13 @@ module cgra_top_tiled (
           SC_W_AW:   if (m_axi_awready) g_wstate <= SC_W_W;
           SC_W_W:    if (m_axi_wready)  g_wstate <= SC_W_B;
           SC_W_B:    if (m_axi_bvalid) begin
-            if (g_fifo_cnt != 3'd0) g_wstate <= SC_W_AW;
-            else                    g_wstate <= SC_W_IDLE;
+            if (g_fifo_cnt != 3'd0) begin
+              /* 早发 AW 已在 B 拍成交（slave 已进 A_WR）→ 直接发 W */
+              if (g_awvalid && m_axi_awready) g_wstate <= SC_W_W;
+              else                            g_wstate <= SC_W_AW;
+            end else begin
+              g_wstate <= SC_W_IDLE;
+            end
           end
         endcase
 
@@ -2495,10 +2509,12 @@ module cgra_top_tiled (
                                 : dma_arlen;
   wire g_sb = g_busy && (g_state == G_BURST) && g_dir_q;   /* burst scatter */
   assign m_axi_awvalid = g_busy ? (g_sb ? g_sburst_awvalid : g_awvalid) : dma_awvalid;
+  wire [31:0] g_scat_awaddr_w = g_scat_aw_early ? g_fifo_addr[g_fifo_rp]
+                                                : g_awaddr_q;
   assign m_axi_awaddr  = g_busy ? (g_sb
                                     ? (g_sb_early ? {g_ovl_sword[29:1], 3'b000}
                                                   : {g_sword[29:1], 3'b000})
-                                    : {g_awaddr_q[31:3], 3'b000})
+                                    : {g_scat_awaddr_w[31:3], 3'b000})
                                 : dma_awaddr;
   assign m_axi_awsize  = g_sb ? 3'b011 : AX_SIZE;
   assign m_axi_awlen   = g_busy ? (g_sb

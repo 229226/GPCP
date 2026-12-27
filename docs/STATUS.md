@@ -11,7 +11,7 @@
 | **P2 FFT 族** | ✅ R2.2 完成（**专用参考，封存**） | `bash tools/p2_accept.sh` → PASS 5/5；R2.2 的 151,126 为 `G_BFP` 专用配置，不计入通用基线；见 `docs/P2-GENERALITY-PLAN.md` |
 | **P2.G 通用性专项** | ✅ **完成（G0–G4）** | held-out **35/48 = 72.9%**（门 ≥60%）；G3 `docs/reports/P2.G3-KERNELS.md`；G4 `docs/reports/P2.G4.md`；`G_BFP` 默认关闭（`CGRA_DSP_EXT`） |
 | **P3 EQ/demap/位域** | ✅ **完成（P3.0–P3.3、P3.5；P3.4 暂缓）** | [5] 70,029→**55,616**、demap −57.2%；[6] 90,604→**77,102**；[1] 61,802→**24,940**；coverage **91.6%**；smoke 296/296、**841,827 拍**、samebin **3.714×**；`docs/reports/P3-FINAL-REPORT.md` |
-| **P4 多制式** | ✅ **完成（P4.0–P4.6 收口，2026-12-28）** | `run-soc-suite` PASS（5g+14c）；**BG1 tiled 46/46 行全阵列**（deg19 双 bank），416k 拍/2iter（6 配置 0 diff，vs CPU 15.0×）；**LTE Turbo tiled + PDSCH 整链**（854k→终树 850,458/8iter = 3.74×；整链 P4.5 2,656,646 → P4.7 2,383,632 → P4.8 2,188,483 → P4.9 Turbo S=10 后 **2,083,873 拍 = 10.22×** vs CPU）；**WiFi 11be 349,590 → P4.6b 284,614 → P4.8 后 272,783 拍（4.58×，CPU 同源码 1,250,074；旧 931,698 为退化 LLR 口径）**；矩阵 **26✅/31**；`bash tools/p4_accept.sh` **11/11 PASS**；`docs/reports/P4-FINAL-REPORT.md` |
+| **P4 多制式** | ✅ **完成（P4.0–P4.6 收口，2026-12-28）** | `run-soc-suite` PASS（5g+14c）；**BG1 tiled 46/46 行全阵列**（deg19 双 bank），416k 拍/2iter（6 配置 0 diff，vs CPU 15.0×）；**LTE Turbo tiled + PDSCH 整链**（854k→850,458→Turbo S=10 810,334→P4.14 805,419/8iter；整链 P4.5 2,656,646 → P4.7 2,383,632 → P4.8 2,188,483 → P4.9 2,148,232 → P4.12 2,083,873 → P4.14 后 **1,953,441 拍 = 10.90×** vs CPU）；**WiFi 11be 349,590 → P4.6b 284,614 → P4.13 272,783 → P4.14 后 254,003 拍（4.92×，CPU 同源码 1,250,074；旧 931,698 为退化 LLR 口径）**；矩阵 **26✅/31**；`bash tools/p4_accept.sh` **11/11 PASS**；`docs/reports/P4-FINAL-REPORT.md` |
 
 ## 2. 当前主指标（口径：NR 1 PRB / 1 slot / seed=1）
 
@@ -25,7 +25,7 @@
 | FFT 链核心（通用基线，G_BFP 关闭） | **1333 拍/2 符号**（1047+286） | `docs/reports/P2.G3-KERNELS.md` |
 | LDPC 1 iter / 8 iter 稳态 | 51,621 / 82,803~82,890 拍 | `docs/TRUTH.md` |
 | 位域 E2 加速比 | **1.85×**（563,888 vs 1,043,082） | `docs/P1.3-BITDOMAIN.md` |
-| PPA（cgra_top_tiled，含 ISA v2） | 240,043 cells / 361,966 µm² / 543.61 MHz（vs R2.2 +4.57%，WNS +0.1605ns） | `docs/TRUTH.md` |
+| PPA（cgra_top_tiled，含 ISA v2 + P4.14 AGU 早发 AW） | 240,454 cells / 362,378 µm² / 524.91 MHz（WNS +0.0949 ns，≥500 MHz PASS） | `docs/TRUTH.md` |
 | 覆盖率（同源码 CPU-FX 基线） | offload **91.6%** / runtime **53.4%** | `docs/COVERAGE-LEDGER.md` |
 
 ## 3. 关键结论（写给决策）
@@ -53,7 +53,7 @@
    复测 **29/48 = 60.4%**（bitfield 6/15、comm 8/14、dsp 7/10），达到 G4 ≥60% 门。
    **G1b ISA v2 已完成**：5-bit op（bit46）+ ABS/SHLV/SHRV/CLZ/POPC/BSWAP/OR；
    E0 `run-isa-v2` **208/208**；held-out **35/48 = 72.9%**；tiled-ops/smoke/LDPC/WiFi
-   全 PASS；PPA 240,043 cells / 361,966 µm² / 543.61 MHz。见 `docs/P2.G1b-ISA-V2.md`、
+   全 PASS；PPA 240,454 cells / 362,378 µm² / 524.91 MHz（P4.14）。见 `docs/P2.G1b-ISA-V2.md`、
    `docs/reports/P2.G1b-REGRESSION.md`。
    **G3 通用核迁移已完成（2026-12-26）**：BFP16 纯 CGRA（ISA v2 通用 op，max 67 +
    apply 219 = **286 拍/批**）**136/136 PASS**，vs `G_BFP` 277/278 拍 = **1.03×**
