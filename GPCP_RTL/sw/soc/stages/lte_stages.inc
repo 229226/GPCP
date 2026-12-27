@@ -389,22 +389,24 @@ static int lte_map_to_grid(void)
         {
             uint64_t *f64 = (uint64_t *)f;
             int i = 0;
-            for (; i + 3 < NFFT; i += 4) {
+            for (; i + 7 < NFFT; i += 8) {
                 f64[i] = 0; f64[i + 1] = 0; f64[i + 2] = 0; f64[i + 3] = 0;
+                f64[i + 4] = 0; f64[i + 5] = 0; f64[i + 6] = 0; f64[i + 7] = 0;
             }
             for (; i < NFFT; i++)
                 f64[i] = 0;
         }
-        int p = 0;
-        for (int r = 0; r < NRE; r++) {
-            if (r % CRS_STEP == 0) {
+        {
+            int p = 0;
+            for (int r = 0; r < NRE; r += CRS_STEP) {
                 f[2 * (BIN0 + r)] = crs_re[s][p];
                 f[2 * (BIN0 + r) + 1] = -crs_im[s][p];     /* 共轭输入 */
                 p++;
-            } else {
-                f[2 * (BIN0 + r)] = sym[2 * m];
-                f[2 * (BIN0 + r) + 1] = -sym[2 * m + 1];
-                m++;
+                for (int j = 1; j < CRS_STEP; j++) {
+                    f[2 * (BIN0 + r + j)] = sym[2 * m];
+                    f[2 * (BIN0 + r + j) + 1] = -sym[2 * m + 1];
+                    m++;
+                }
             }
         }
         __asm__ __volatile__("fence iorw, iorw" ::: "memory");
@@ -517,10 +519,14 @@ static int lte_ofdm_demodulate(void)
         fft4096(sp);
         rt_dcache_flush();
 #endif
-        for (int r = 0; r < NRE; r++) {
-            uint32_t idx = LTE_FFT_REV(BIN0 + r);
-            yre[s][r] = sp[2 * idx];
-            yim[s][r] = sp[2 * idx + 1];
+        {
+            const uint64_t *sp64 = (const uint64_t *)(const void *)sp;
+            for (int r = 0; r < NRE; r++) {
+                uint32_t idx = LTE_FFT_REV(BIN0 + r);
+                uint64_t v = sp64[idx];
+                yre[s][r] = (int32_t)(uint32_t)v;
+                yim[s][r] = (int32_t)(uint32_t)(v >> 32);
+            }
         }
     }
     return 0;
@@ -553,16 +559,19 @@ static int lte_equalise_demap_main(void)
 {
     int m = 0;
     for (int s = 0; s < NSYM; s++) {
-        for (int r = 0; r < NRE; r++) {
-            if (r % CRS_STEP == 0)
-                continue;
-            int32_t yr = yre[s][r] * 16;
-            int32_t yi = yim[s][r] * 16;
-            int32_t er = yr * hre[s] + yi * him[s];
-            int32_t ei = yi * hre[s] - yr * him[s];
-            llr_buf[2 * m] = er >> LLR_SHIFT;
-            llr_buf[2 * m + 1] = ei >> LLR_SHIFT;
-            m++;
+        const int32_t *yrp = yre[s], *yip = yim[s];
+        int32_t hr = hre[s], hi = him[s];
+        for (int r = 0; r < NRE; r += CRS_STEP) {
+            for (int j = 1; j < CRS_STEP; j++) {
+                int r2 = r + j;
+                int32_t yr = yrp[r2] * 16;
+                int32_t yi = yip[r2] * 16;
+                int32_t er = yr * hr + yi * hi;
+                int32_t ei = yi * hr - yr * hi;
+                llr_buf[2 * m] = er >> LLR_SHIFT;
+                llr_buf[2 * m + 1] = ei >> LLR_SHIFT;
+                m++;
+            }
         }
     }
     if (m != E_BITS / 2)

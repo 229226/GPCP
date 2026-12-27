@@ -76,6 +76,14 @@ int main(void)
     t1 = rdcycles();
 #endif
 
+    /* P4.10 防回归：0x80070000 结果区在 .bss 内（静态数组布局随编译变化，
+     * 本轮 normal 构建中 tb_bits 恰好落在 0x80070000；写 RESULT_BASE[0..11]
+     * 会反过来覆盖 tb_bits）。先把 rx_info/tb_bits 复制到栈上再写结果区。 */
+    uint8_t rx_copy[K_INFO], tb_copy[A_TB];
+    for (int i = 0; i < K_INFO; i++)
+        rx_copy[i] = rx_info[i];
+    for (int i = 0; i < A_TB; i++)
+        tb_copy[i] = tb_bits[i];
     RESULT_BASE[0] = lte_crc_ok;
     RESULT_BASE[1] = lte_tb_ok;
     RESULT_BASE[2] = t1 - t0;
@@ -84,9 +92,9 @@ int main(void)
     /* 诊断：rx_info[0..103] 与 tb_bits[0..79] 按 bit 打包（与 golden.json 对拍） */
     for (int i = 5; i <= 11; i++) RESULT_BASE[i] = 0;
     for (int i = 0; i < K_INFO; i++)
-        RESULT_BASE[5 + (i >> 5)] |= (uint32_t)(rx_info[i] & 1u) << (i & 31u);
+        RESULT_BASE[5 + (i >> 5)] |= (uint32_t)(rx_copy[i] & 1u) << (i & 31u);
     for (int i = 0; i < A_TB; i++)
-        RESULT_BASE[9 + (i >> 5)] |= (uint32_t)(tb_bits[i] & 1u) << (i & 31u);
+        RESULT_BASE[9 + (i >> 5)] |= (uint32_t)(tb_copy[i] & 1u) << (i & 31u);
 #ifdef WL_LTE_STAGE_PROF
     /* 结果区 [16..31] 与 .bss(yim) 重叠：阶段计时先存 lte_prof，最后再搬出。 */
     for (int i = 0; i < 16; i++) RESULT_BASE[16 + i] = lte_prof[i];

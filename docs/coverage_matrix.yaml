@@ -97,7 +97,7 @@
         "run-wlbench-lte-turbo-cgra",
         "run-wlbench-lte-pdsch-cgra"
       ],
-      "note": "Q256 定点 tiled CGRA 递推（S=8 流水）3 组 108 bit 0 diff（850k/8iter，CPU double 3.74×）；LTE FFT4096 下沉（单次 274k=16.2×）；LTE PDSCH 整链 crc_ok=1 tb_ok=1（P4.8 融合核后 2,148,232 拍，9.91× vs CPU double）；WiFi 11be 整链 tiled FFT256+Viterbi P4.8 后 275,138 拍（4.59× vs 1,261,552，h_nz=234/llr_max=2048）；单次 FFT4096 244,236（18.17×）"
+      "note": "Q256 定点 tiled CGRA 递推（S=8 流水）3 组 108 bit 0 diff（850k/8iter，CPU double 3.74×）；LTE FFT4096 下沉（单次 274k=16.2×）；LTE PDSCH 整链 crc_ok=1 tb_ok=1（P4.8 融合核后 2,120,078 拍，10.04× vs CPU double）；WiFi 11be 整链 tiled FFT256+Viterbi P4.8 后 275,138 拍（4.59× vs 1,261,552，h_nz=234/llr_max=2048）；单次 FFT4096 244,236（18.17×）"
     },
     {
       "standard": "NR",
