@@ -5,66 +5,7 @@ make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
 env -u LD_LIBRARY_PATH make -C ../../sw/soc \
     BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 cgra-stubs-tiled
 make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
-[wlkb] emit 变，重新生成 ../../../cgracc/build/wb_cgra_tiled（约 200 s）
-compile-c --auto: /mnt/d/Data/GPCP/wlbench_cgra/core/wl_tiled_kern.c
-  扫描   内核 54 个，主机函数 0 个
-  内核 crc24_parity()         24 节点    37 拍  微码   592 字  Q0…Q0  输入 0 字 @0，输出 0 字 @0，标量 1
-  内核 crc24_step()          937 节点   111 拍  微码  1776 字  Q0…Q0  输入 0 字 @0，输出 0 字 @0，标量 2
-  内核 crc24_tail()          507 节点    97 拍  微码  1552 字  Q0…Q0  输入 0 字 @0，输出 0 字 @0，标量 1
-  内核 crc24b_step()         914 节点   118 拍  微码  1888 字  Q0…Q0  输入 0 字 @0，输出 0 字 @0，标量 2
-  内核 crc24b_tail()         492 节点    95 拍  微码  1520 字  Q0…Q0  输入 0 字 @0，输出 0 字 @0，标量 1
-  内核 wl_llr_clip_64_blk()  708 节点   107 拍  微码  1712 字  Q0…Q0  输入 64 字 @0，输出 0 字 @0，标量 1
-  内核 wl_scr_llr_64_blk()   991 节点   113 拍  微码  1808 字  Q0…Q30  输入 66 字 @0，输出 0 字 @0，标量 1
-  内核 wl_scr_xor_64_blk()   322 节点    70 拍  微码  1120 字  Q0…Q0  输入 66 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_scrllr16()  263 节点   264 拍  微码  4224 字  Q0…Q30  输入 18 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_ldpc6()     117 节点   160 拍  微码  2560 字（2 段 [75, 85]）  Q0…Q0  输入 12 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_ldpcst4()    65 节点    66 拍  微码  1056 字  Q0…Q0  输入 11 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_ldpcst4_b()   65 节点    66 拍  微码  1056 字  Q0…Q0  输入 51 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_ldpcst2_c()   25 节点    26 拍  微码   416 字  Q0…Q0  输入 71 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_ldpcap4()    95 节点    95 拍  微码  1520 字  Q0…Q0  输入 11 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_ldpcap4_b()   95 节点    95 拍  微码  1520 字  Q0…Q0  输入 51 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_ldpcap2_c()   51 节点    51 拍  微码   816 字  Q0…Q0  输入 71 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_ldpcmerge_ab()   25 节点    26 拍  微码   416 字  Q0…Q0  输入 51 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_ldpcmerge_abc()   28 节点    29 拍  微码   464 字  Q0…Q0  输入 71 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_signpack()  388 节点   388 拍  微码  6208 字  Q0…Q0  输入 96 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_ldpc6_i0()  103 节点   148 拍  微码  2368 字（2 段 [66, 82]）  Q0…Q0  输入 12 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_ldpc4_i0()   66 节点    95 拍  微码  1520 字（2 段 [44, 51]）  Q0…Q0  输入 10 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_ldpc3_i0()   47 节点    48 拍  微码   768 字  Q0…Q0  输入 9 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_ldpc5_i0()   84 节点   121 拍  微码  1936 字（2 段 [52, 69]）  Q0…Q0  输入 11 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_fft8()      139 节点   172 拍  微码  2752 字（2 段 [82, 90]）  Q0…Q0  输入 16 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_fir8()      159 节点   182 拍  微码  2912 字（2 段 [84, 98]）  Q0…Q0  输入 24 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_viterbi_acs()  333 节点   334 拍  微码  5344 字  Q0…Q30  输入 16 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_cmul16()     17 节点    18 拍  微码   288 字  Q0…Q0  输入 6 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_map_qpsk()   27 节点    28 拍  微码   448 字  Q0…Q0  输入 4 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_map_qam16()   63 节点    64 拍  微码  1024 字  Q0…Q0  输入 4 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_map_qam64()  135 节点   174 拍  微码  2784 字（2 段 [94, 80]）  Q0…Q0  输入 4 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_cmul16x8()  129 节点   129 拍  微码  2064 字  Q0…Q0  输入 32 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_copy16_hi48()   32 节点    32 拍  微码   512 字  Q0…Q0  输入 64 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_cmul16x8_w64hi()  129 节点   129 拍  微码  2064 字  Q0…Q0  输入 48 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_cmul16x8_w64lo()  129 节点   129 拍  微码  2064 字  Q0…Q0  输入 64 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_cmul16x8_w64m()  129 节点   129 拍  微码  2064 字  Q0…Q0  输入 39 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_d19st0()     65 节点    66 拍  微码  1056 字  Q0…Q0  输入 11 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_d19st1()     65 节点    66 拍  微码  1056 字  Q0…Q0  输入 22 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_d19st2()     65 节点    66 拍  微码  1056 字  Q0…Q0  输入 33 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_d19st3()     65 节点    66 拍  微码  1056 字  Q0…Q0  输入 44 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_d19st4()     65 节点    66 拍  微码  1056 字  Q0…Q0  输入 55 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_d19ap0()     95 节点    95 拍  微码  1520 字  Q0…Q0  输入 11 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_d19ap1()     95 节点    95 拍  微码  1520 字  Q0…Q0  输入 19 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_d19ap2()     95 节点    95 拍  微码  1520 字  Q0…Q0  输入 30 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_d19ap3()     95 节点    95 拍  微码  1520 字  Q0…Q0  输入 41 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_d19ap4()     95 节点    95 拍  微码  1520 字  Q0…Q0  输入 52 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_d19mg01()    22 节点    23 拍  微码   368 字  Q0…Q0  输入 22 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_d19mg23()    22 节点    23 拍  微码   368 字  Q0…Q0  输入 44 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_d19mg0123()   22 节点    23 拍  微码   368 字  Q0…Q0  输入 33 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_d19mg4()     22 节点    23 拍  微码   368 字  Q0…Q0  输入 55 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_turbo_fwd()  396 节点   397 拍  微码  6352 字  Q0…Q0  输入 80 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_turbo_bwd()  392 节点   393 拍  微码  6288 字  Q0…Q0  输入 80 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_demap64_g0()  235 节点   294 拍  微码  4704 字（3 段 [55, 173, 66]）  Q0…Q2  输入 6 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_demap64_g1()  235 节点   294 拍  微码  4704 字（3 段 [55, 173, 66]）  Q0…Q2  输入 8 字 @0，输出 0 字 @0，标量 0
-  内核 wl_tslice_demap64_g2()  235 节点   294 拍  微码  4704 字（3 段 [55, 173, 66]）  Q0…Q2  输入 10 字 @0，输出 0 字 @0，标量 0
-  构建   -> /mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled/partition.mk
-  主机桩 -> /mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled/host_stubs.c（54 个内核，同名同签名）
-  微码   -> /mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled/kernels.h
+[wlkb] emit stamp 未变，跳过 emit
 [wlkb] emit 落位 OK：../../../cgracc/build/wb_cgra_tiled 下 5 个产物齐全且不比 stamp 旧
 == 内核概览 ==
   wl_tslice_ldpcbig_spad 链桩：8 核 462 拍（首行 0）
@@ -128,86 +69,266 @@ PASS: 调用序列满足硬件契约（55 个内核）
 make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
 env -u LD_LIBRARY_PATH make -C ../../sw/soc \
     BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 WL_BSS_CLEAR=0 \
+    WL_FFT4096_LEVELS= WL_FFT4096_NO_CPU= \
+    WL_FFT4096_AGUTEST= WL_FFT4096_RT= \
+    WL_FFT4096_K16= WL_FFT4096_DBG= WL_FFT4096_ST= \
     wlbench_fft4096_probe_bm
 make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
-env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -I../../../cgracc/build/wb_cgra_tiled -I lib -c bench/wlbench_fft4096_probe_bm.c -o ../../build/sw_cgra_tiled_smoke/wlbench_fft4096_probe_bm.o
-In file included from bench/wlbench_fft4096_probe_bm.c:11:
-/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled/host_stubs.c:160:17: warning: ‘q_rd_u64’ defined but not used [-Wunused-function]
-  160 | static uint64_t q_rd_u64(const void *p)
-      |                 ^~~~~~~~
-/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled/host_stubs.c:153:15: warning: ‘q_rd_f64’ defined but not used [-Wunused-function]
-  153 | static double q_rd_f64(const void *p)
-      |               ^~~~~~~~
-/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled/host_stubs.c:146:15: warning: ‘q_dec’ defined but not used [-Wunused-function]
-  146 | static double q_dec(uint32_t u, int q)
-      |               ^~~~~
-env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -I../../../cgracc/build/wb_cgra_tiled  -c ../../../wlbench_cgra/core/wl_tiled_fft4096.c -o ../../build/sw_cgra_tiled_smoke/wlfft/wl_tiled_fft4096.o
-../../../wlbench_cgra/core/wl_tiled_fft4096.c: In function ‘wl_tiled_fft4096’:
-../../../wlbench_cgra/core/wl_tiled_fft4096.c:77:32: warning: unused parameter ‘x’ [-Wunused-parameter]
-   77 | void wl_tiled_fft4096(int32_t *x)
-      |                       ~~~~~~~~~^
-env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -I../../../cgracc/build/wb_cgra_tiled -c ../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c -o ../../build/sw_cgra_tiled_smoke/cgracc_target_tiled.o
-../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_upload_bcast’:
-../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:280:14: warning: unused variable ‘t0’ [-Wunused-variable]
-  280 |     uint32_t t0 = T_STAT_T0();
-      |              ^~
-../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_upload’:
-../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:547:14: warning: unused variable ‘t0’ [-Wunused-variable]
-  547 |     uint32_t t0 = T_STAT_T0();
-      |              ^~
-../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_download’:
-../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:558:14: warning: unused variable ‘t0’ [-Wunused-variable]
-  558 |     uint32_t t0 = T_STAT_T0();
-      |              ^~
-../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_load_segment’:
-../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:569:14: warning: unused variable ‘t0’ [-Wunused-variable]
-  569 |     uint32_t t0 = T_STAT_T0();
-      |              ^~
-../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_load_segment_bcast’:
-../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:580:14: warning: unused variable ‘t0’ [-Wunused-variable]
-  580 |     uint32_t t0 = T_STAT_T0();
-      |              ^~
-../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_load_segment_bcast_async’:
-../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:594:14: warning: unused variable ‘t0’ [-Wunused-variable]
-  594 |     uint32_t t0 = T_STAT_T0();
-      |              ^~
-../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_run_row’:
-../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:625:14: warning: unused variable ‘t0’ [-Wunused-variable]
-  625 |     uint32_t t0 = T_STAT_T0();
-      |              ^~
-../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_dcache_sync’:
-../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:634:14: warning: unused variable ‘t0’ [-Wunused-variable]
-  634 |     uint32_t t0 = T_STAT_T0();
-      |              ^~
-env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -march=rv64gc -mabi=lp64d -mcmodel=medany -no-pie -nostdlib -nostartfiles -Wl,-T,link_wlbench.ld -Wl,--build-id=none start.S \
-    ../../build/sw_cgra_tiled_smoke/wlbench_fft4096_probe_bm.o ../../build/sw_cgra_tiled_smoke/wlfft/wl_tiled_fft4096.o \
-    ../../build/sw_cgra_tiled_smoke/cgracc_target_tiled.o ../../build/sw_cgra_tiled_smoke/wl_fast_zero.o -o ../../build/sw_cgra_tiled_smoke/wlbench_fft4096_probe.elf
-env -u LD_LIBRARY_PATH riscv64-linux-gnu-objdump -d ../../build/sw_cgra_tiled_smoke/wlbench_fft4096_probe.elf > ../../build/sw_cgra_tiled_smoke/wlbench_fft4096_probe.dis
-env -u LD_LIBRARY_PATH riscv64-linux-gnu-objcopy -O binary ../../build/sw_cgra_tiled_smoke/wlbench_fft4096_probe.elf ../../build/sw_cgra_tiled_smoke/wlbench_fft4096_probe.bin
--rwxrwxrwx 1 root root 200808 Dec 27  2026 ../../build/sw_cgra_tiled_smoke/wlbench_fft4096_probe.bin
 make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
 env -u LD_LIBRARY_PATH ../../sim/soc/build_tiled/Vgpcp_soc \
     --load ../../build/sw_cgra_tiled_smoke/wlbench_fft4096_probe.bin@0x80000000 \
     --load ../../build/fft/twiddle.bin@0x80100000 \
     --load ../../build/fft/fft4096_tw.bin@0x80700000 \
-    --results 0x81E00000 --nwords 8 \
+    --results 0x81E00000 --nwords 240 \
     --max-cycles 20000000 \
     --dump ../../sim/soc/build_tiled/wlbench_fft4096_probe_dump.txt
-[tb] loaded ../../build/sw_cgra_tiled_smoke/wlbench_fft4096_probe.bin   200808 bytes @ 0x80000000
+[tb] loaded ../../build/sw_cgra_tiled_smoke/wlbench_fft4096_probe.bin   201352 bytes @ 0x80000000
 [tb] loaded ../../build/fft/twiddle.bin                 88032 bytes @ 0x80100000
-[tb] loaded ../../build/fft/fft4096_tw.bin              37376 bytes @ 0x80700000
-
-[tb] exit after 5689380 cycles
+[tb] loaded ../../build/fft/fft4096_tw.bin              74752 bytes @ 0x80700000
 word 0 0x4634394546343936
-word 1 0x00451faf00043d84
-word 2 0x000007f3ffffffff
+word 1 0x0043fd4a00042fef
+word 2 0x0000000230f94c2a
 word 3 0x0000000000000000
 word 4 0x0000000000000000
 word 5 0x0000000000000000
 word 6 0x0000000000000000
-word 7 0x0000000000000000
+word 7 0x0000001000000000
+word 8 0xffffffe500000011
+word 9 0xfffffff6ffffffe5
+word 10 0x0000001c00000012
+word 11 0xffffffe7fffffff8
+word 12 0x00000a6100000003
+word 13 0x0000004600000a5b
+word 14 0x0d4fc01300000045
+word 15 0x0c07a3a20b71f978
+word 16 0xffffffe500000010
+word 17 0x0000001cfffffff6
+word 18 0xfffffff800000012
+word 19 0xfffffff1ffffffd8
+word 20 0xffffffe5ffffffe2
+word 21 0xfffffffb00000001
+word 22 0xfffffff9ffffffee
+word 23 0x00000009ffffffd8
+word 24 0x0000001400000013
+word 25 0xffffffe5fffffffb
+word 26 0xfffffff9fffffffc
+word 27 0x00000001ffffffe4
+word 28 0x00000017fffffff5
+word 29 0x00000015fffffff3
+word 30 0x00000003fffffffd
+word 31 0xfffffff9ffffffe0
+word 32 0xfffffffdfffffffb
+word 33 0xfffffff2fffffffc
+word 34 0x0000000100000002
+word 35 0x00000018fffffff6
+word 36 0xfffffff5fffffffb
+word 37 0x0000000500000004
+word 38 0xfffffff90000000b
+word 39 0x0000002100000012
+word 40 0x0000001600000010
+word 41 0xfffffff4fffffffb
+word 42 0x0000000b00000008
+word 43 0x00000007fffffff6
+word 44 0x00000010ffffffef
+word 45 0x0000000600000000
+word 46 0xfffffff0fffffffb
+word 47 0x000000150000000b
+word 48 0x0000000000000000
+word 49 0x0000000000000000
+word 50 0x0000000000000000
+word 51 0x0000000000000000
+word 52 0x0000000000000000
+word 53 0x0000000000000000
+word 54 0x0000000000000000
+word 55 0x0000000000000000
+word 56 0x0000000000000000
+word 57 0x0000000000000000
+word 58 0x0000000000000000
+word 59 0x0000000000000000
+word 60 0x0000000000000000
+word 61 0x0000000000000000
+word 62 0x0000000000000000
+word 63 0x0000000000000000
+word 64 0x0000000000000000
+word 65 0x0000000000000000
+word 66 0x0000000000000000
+word 67 0x0000000000000000
+word 68 0x0000000000000000
+word 69 0x0000000000000000
+word 70 0x0000000000000000
+word 71 0x0000000000000000
+word 72 0x0000000000000000
+word 73 0x0000000000000000
+word 74 0x0000000000000000
+word 75 0x0000000000000000
+word 76 0x0000000000000000
+word 77 0x0000000000000000
+word 78 0x0000000000000000
+word 79 0x0000000000000000
+word 80 0x0000000000000000
+word 81 0x0000000000000000
+word 82 0x0000000000000000
+word 83 0x0000000000000000
+word 84 0x0000000000000000
+word 85 0x0000000000000000
+word 86 0x0000000000000000
+word 87 0x0000000000000000
+word 88 0x0000000000000000
+word 89 0x0000000000000000
+word 90 0x0000000000000000
+word 91 0x0000000000000000
+word 92 0x0000000000000000
+word 93 0x0000000000000000
+word 94 0x0000000000000000
+word 95 0x0000000000000000
+word 96 0x0000000000000000
+word 97 0x0000000000000000
+word 98 0x0000000000000000
+word 99 0x0000000000000000
+word 100 0x0000000000000000
+word 101 0x0000000000000000
+word 102 0x0000000000000000
+word 103 0x0000000000000000
+word 104 0x0000000000000000
+word 105 0x0000000000000000
+word 106 0x0000000000000000
+word 107 0x0000000000000000
+word 108 0x0000000000000000
+word 109 0x0000000000000000
+word 110 0x0000000000000000
+word 111 0x0000000000000000
+word 112 0x0000000000000000
+word 113 0x0000000000000000
+word 114 0x0000000000000000
+word 115 0x0000000000000000
+word 116 0x0000000000000000
+word 117 0x0000000000000000
+word 118 0x0000000000000000
+word 119 0x0000000000000000
+word 120 0x0000000000000000
+word 121 0x0000000000000000
+word 122 0x0000000000000000
+word 123 0x0000000000000000
+word 124 0x0000000000000000
+word 125 0x0000000000000000
+word 126 0x0000000000000000
+word 127 0x0000000000000000
+word 128 0x0000000000000000
+word 129 0x0000000000000000
+word 130 0x0000000000000000
+word 131 0x0000000000000000
+word 132 0x0000000000000000
+word 133 0x0000000000000000
+word 134 0x0000000000000000
+word 135 0x0000000000000000
+word 136 0x0000000000000000
+word 137 0x0000000000000000
+word 138 0x0000000000000000
+word 139 0x0000000000000000
+word 140 0x0000000000000000
+word 141 0x0000000000000000
+word 142 0x0000000000000000
+word 143 0x0000000000000000
+word 144 0x0000000000000000
+word 145 0x0000000000000000
+word 146 0x0000000000000000
+word 147 0x0000000000000000
+word 148 0x0000000000000000
+word 149 0x0000000000000000
+word 1
+[tb] exit after 5915637 cycles
+50 0x0000000000000000
+word 151 0x0000000000000000
+word 152 0x0000000000000000
+word 153 0x0000000000000000
+word 154 0x0000000000000000
+word 155 0x0000000000000000
+word 156 0x0000000000000000
+word 157 0x0000000000000000
+word 158 0x0000000000000000
+word 159 0x0000000000000000
+word 160 0x0000000000000000
+word 161 0x0000000000000000
+word 162 0x0000000000000000
+word 163 0x0000000000000000
+word 164 0x0000000000000000
+word 165 0x0000000000000000
+word 166 0x0000000000000000
+word 167 0x0000000000000000
+word 168 0x0000000000000000
+word 169 0x0000000000000000
+word 170 0x0000000000000000
+word 171 0x0000000000000000
+word 172 0x0000000000000000
+word 173 0x0000000000000000
+word 174 0x0000000000000000
+word 175 0x0000000000000000
+word 176 0x0000000000000000
+word 177 0x0000000000000000
+word 178 0x0000000000000000
+word 179 0x0000000000000000
+word 180 0x0000000000000000
+word 181 0x0000000000000000
+word 182 0x0000000000000000
+word 183 0x0000000000000000
+word 184 0x0000000000000000
+word 185 0x0000000000000000
+word 186 0x0000000000000000
+word 187 0x0000000000000000
+word 188 0x0000000000000000
+word 189 0x0000000000000000
+word 190 0x0000000000000000
+word 191 0x0000000000000000
+word 192 0x0000000000000000
+word 193 0x0000000000000000
+word 194 0x0000000000000000
+word 195 0x0000000000000000
+word 196 0x0000000000000000
+word 197 0x0000000000000000
+word 198 0x0000000000000000
+word 199 0x0000000000000000
+word 200 0x0000000000000000
+word 201 0x0000000000000000
+word 202 0x0000000000000000
+word 203 0x0000000000000000
+word 204 0x0000000000000000
+word 205 0x0000000000000000
+word 206 0x0000000000000000
+word 207 0x0000000000000000
+word 208 0x0000000000000000
+word 209 0x0000000000000000
+word 210 0x0000000000000000
+word 211 0x0000000000000000
+word 212 0x0000000000000000
+word 213 0x0000000000000000
+word 214 0x0000000000000000
+word 215 0x0000000000000000
+word 216 0x0000000000000000
+word 217 0x0000000000000000
+word 218 0x0000000000000000
+word 219 0x0000000000000000
+word 220 0x0000000000000000
+word 221 0x0000000000000000
+word 222 0x0000000000000000
+word 223 0x0000000000000000
+word 224 0x0000000000000000
+word 225 0x0000000000000000
+word 226 0x0000000000000000
+word 227 0x0000000000000000
+word 228 0x0000000000000000
+word 229 0x0000000000000000
+word 230 0x0000000000000000
+word 231 0x0000000000000000
+word 232 0x0000000000000000
+word 233 0x0000000000000000
+word 234 0x0000000000000000
+word 235 0x0000000000000000
+word 236 0x0000000000000000
+word 237 0x0000000000000000
+word 238 0x0000000000000000
+word 239 0x0000000000000000
 python3 ../../tools/checks/check_fft4096_probe.py \
     ../../sim/soc/build_tiled/wlbench_fft4096_probe_dump.txt
-[FAIL] fft4096 probe: rel_rms=65536.0 ppm > 200 ppm
-make: *** [Makefile:271: run-wlbench-fft4096-probe] Error 1
+[ OK ] FFT4096 tiled vs fft4096_cpu: rel_rms=28664.3 ppm max_abs=2 t_tiled=274415 t_cpu=4455754 stub_err=0
+       prof: total=0 data_gather=0 w_gather=0 fft8=0 cmul=0 scatter=0 setup=0 batches=0
 make: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
