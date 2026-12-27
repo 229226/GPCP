@@ -61,7 +61,7 @@
 | P-39 | 性能 | [6] LDPC CB 译码拍数（已在 CGRA） | 同 P-37；占 [6] 56.5% | 51,164 | cycles | E2 | candidate | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | docs/reports/P3.2-RX6-PROFILE.md |
 | P-40 | 性能 | [1] 信道构建 + h_fft 拍数（P3.3） | NR 1 PRB / 1 slot / 64QAM / WL_PROFILE；含 ch_build 8,264 + h_fft 13,782 | 24,940 | cycles | E2 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-profile | docs/reports/P3.3-CHANNEL-HFFT.md |
 | P-41 | 性能 | NR BG1 CPU 参考译码 SoC 拍数（4 个 Zc） | BG1 46×68 / Zc 20=1,731,955；64=5,034,957；80=6,241,806；128=9,823,823 / sigma=3.0 / 8 iter 上限 | 9,823,823 | cycles | E1 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-ldpc-bg1 | docs/reports/P4.1-BG1-REF.md / P4.1-bg1-soc.log |
-| P-42 | 性能 | NR BG1/Zc=80 hybrid tiled 译码拍数（42 行阵列 + 4 行 CPU） | BG1 46 行原序 / Zc=80 / sigma=3.0 / iters 上限 2（收敛 2） | 1,138,558 | cycles | E1 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-ldpc-bg1-tiled | docs/reports/P4.1b-BG1-TILED.md / P4.1b-bg1-tiled.log |
+| P-42 | 性能 | NR BG1/Zc=80 hybrid tiled 译码拍数（42 行阵列 + 4 行 CPU） | BG1 46 行原序 / Zc=80 / sigma=3.0 / iters 上限 2（收敛 2） | 1,063,130 | cycles | E1 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-ldpc-bg1-tiled | docs/reports/P4.1b-BG1-TILED.md / P4.1b-bg1-tiled.log |
 | P-43 | 性能 | WiFi 11be 整链拍数（tiled LDPC） | 7 sym / 256 FFT / Viterbi K=7 / N648 LDPC / proto wifi_11be | 931,698 | cycles | E3 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-wifi-11be | docs/reports/P4.3-wifi-11be.log |
 | P-44 | 性能 | LTE Turbo (K=104) CPU 参考译码 SoC 拍数 | K=104 / NPOL=108 / E=800 de-rate + 8 iter / sigma=2.0 amp=8 | 3,195,675 | cycles | E1 | active | n/a | make -C GPCP_RTL/sim/soc run-wlbench-lte-turbo | docs/reports/P4.2-LTE-TURBO-REF.md / P4.2-lte-turbo.log |
 

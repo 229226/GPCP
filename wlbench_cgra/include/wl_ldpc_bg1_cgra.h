@@ -9,6 +9,7 @@ extern "C" {
 #endif
 
 #define WL_BG1_CGRA_ZC 80
+#define WL_BG1_CGRA_COLS 68
 #define WL_BG1_CGRA_N  5440     /* 68 * 80 */
 #define WL_BG1_CGRA_MB 46
 #define WL_BG1_CGRA_E  25840    /* (316 + 7 padding edges) * 80 */

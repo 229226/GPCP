@@ -1915,47 +1915,113 @@ static void wl_bg1_cpu_layer(const wl_bg1_layer_t *L, int32_t *post,
     }
 }
 
-/* 4 个 int32 符号位 → 4 个 0/1 字节一次 32-bit 存（cw 恒 4 对齐）。 */
+/* 把 post 的符号位打包成每列 80-bit（bits[2*c]=位 0..63，bits[2*c+1]=位 64..79），
+ * 供 80-bit 旋转异或的子集伴随式检查使用（316 条边仅 316 次旋转，替代
+ * 46×80×deg 的逐位循环）。 */
+static void wl_bg1_pack_post(const int32_t *post, uint64_t *bits)
+{
+    int c;
+    for (c = 0; c < WL_BG1_CGRA_COLS; c++) {
+        const int32_t *p = post + c * WL_BG1_TILED_ZC;
+        uint64_t lo = 0, hi = 0;
+        int j;
+#pragma GCC unroll 8
+        for (j = 0; j < 8; j++) {
+            const int32_t *q = p + j * 8;
+            uint64_t b = ((uint64_t)((uint32_t)q[0] >> 31))
+                       | ((uint64_t)((uint32_t)q[1] >> 31) << 1)
+                       | ((uint64_t)((uint32_t)q[2] >> 31) << 2)
+                       | ((uint64_t)((uint32_t)q[3] >> 31) << 3)
+                       | ((uint64_t)((uint32_t)q[4] >> 31) << 4)
+                       | ((uint64_t)((uint32_t)q[5] >> 31) << 5)
+                       | ((uint64_t)((uint32_t)q[6] >> 31) << 6)
+                       | ((uint64_t)((uint32_t)q[7] >> 31) << 7);
+            lo |= b << (j * 8);
+        }
+        for (j = 0; j < 2; j++) {
+            const int32_t *q = p + 64 + j * 8;
+            uint64_t b = ((uint64_t)((uint32_t)q[0] >> 31))
+                       | ((uint64_t)((uint32_t)q[1] >> 31) << 1)
+                       | ((uint64_t)((uint32_t)q[2] >> 31) << 2)
+                       | ((uint64_t)((uint32_t)q[3] >> 31) << 3)
+                       | ((uint64_t)((uint32_t)q[4] >> 31) << 4)
+                       | ((uint64_t)((uint32_t)q[5] >> 31) << 5)
+                       | ((uint64_t)((uint32_t)q[6] >> 31) << 6)
+                       | ((uint64_t)((uint32_t)q[7] >> 31) << 7);
+            hi |= b << (j * 8);
+        }
+        bits[2 * c] = lo;
+        bits[2 * c + 1] = hi;
+    }
+}
+
+/* 80-bit 循环右移 s（s=0..79）：(lo,hi) 返回 80-bit 值。 */
+static inline void wl_rot80_r(uint64_t lo, uint64_t hi, int s,
+                              uint64_t *rlo, uint64_t *rhi)
+{
+    uint64_t a_lo, a_hi, b_lo = 0, b_hi = 0, klo, khi;
+    int t;
+    if (s == 0) { *rlo = lo; *rhi = hi & 0xFFFFULL; return; }
+    if (s < 64) {
+        a_lo = (lo >> s) | (hi << (64 - s));
+        a_hi = (hi >> s) & 0xFFFFULL;
+    } else {
+        a_lo = (hi >> (s - 64)) & 0xFFFFULL;
+        a_hi = 0;
+    }
+    t = 80 - s;
+    if (s <= 64) {
+        klo = (s == 64) ? lo : (lo & ((1ULL << s) - 1ULL));
+        khi = 0;
+    } else {
+        klo = lo;
+        khi = hi & ((1ULL << (s - 64)) - 1ULL);
+    }
+    if (t < 64) {
+        b_lo = klo << t;
+        b_hi = ((khi << t) | (klo >> (64 - t))) & 0xFFFFULL;
+    } else {
+        b_hi = ((klo << (t - 64)) | (khi << (t - 64))) & 0xFFFFULL;
+    }
+    *rlo = a_lo | b_lo;
+    *rhi = (a_hi | b_hi) & 0xFFFFULL;
+}
+
+/* 打包位上的子集伴随式：每行把各边列向量循环右移 sh 后异或，全零即通过。 */
+static int wl_bg1_tiled_syndrome_bits(const uint64_t *bits)
+{
+    int r, k;
+    for (r = 0; r < WL_BG1_TILED_ROWS; r++) {
+        const wl_bg1_layer_t *L = &wl_bg1_tiled_layers[r];
+        const int rd = (int)L->real_deg;
+        uint64_t plo = 0, phi = 0;
+        for (k = 0; k < rd; k++) {
+            int col = (int)L->col[k];
+            uint64_t tlo, thi;
+            wl_rot80_r(bits[2 * col], bits[2 * col + 1], (int)L->sh[k],
+                       &tlo, &thi);
+            plo ^= tlo;
+            phi ^= thi;
+        }
+        if ((plo | phi) != 0ULL) return 0;
+    }
+    return 1;
+}
+
+/* post 符号位 → cw 字节（每元素 0/1 字节），4 元素一次 32-bit 存。 */
 static void wl_bg1_fill_cw(const int32_t *post, uint8_t *cw)
 {
     int i;
     for (i = 0; i < WL_BG1_CGRA_N; i += 4) {
         uint32_t w = ((uint32_t)post[i] >> 31)
-                   | (((uint32_t)post[i + 1] >> 31) << 8)
-                   | (((uint32_t)post[i + 2] >> 31) << 16)
-                   | (((uint32_t)post[i + 3] >> 31) << 24);
+                   | ((((uint32_t)post[i + 1] >> 31)) << 8)
+                   | ((((uint32_t)post[i + 2] >> 31)) << 16)
+                   | ((((uint32_t)post[i + 3] >> 31)) << 24);
         cw[i]     = (uint8_t)(w);
         cw[i + 1] = (uint8_t)(w >> 8);
         cw[i + 2] = (uint8_t)(w >> 16);
         cw[i + 3] = (uint8_t)(w >> 24);
     }
-}
-
-/* 伴随式直接读 post 符号位（不先物化 cw）：每行按 real_deg 前缀算，
- * 行内先把 col*80+sh / col*80+80 预算好，内层只做加法+条件减。 */
-static int wl_bg1_tiled_syndrome_post(const int32_t *post)
-{
-    int r, i, k;
-    for (r = 0; r < WL_BG1_TILED_ROWS; r++) {
-        const wl_bg1_layer_t *L = &wl_bg1_tiled_layers[r];
-        const int rd = (int)L->real_deg;
-        int cb[WL_BG1_MAXD], lim[WL_BG1_MAXD];
-        for (k = 0; k < rd; k++) {
-            int b = (int)L->col[k] * WL_BG1_TILED_ZC;
-            cb[k] = b + (int)L->sh[k];
-            lim[k] = b + WL_BG1_TILED_ZC;
-        }
-        for (i = 0; i < WL_BG1_TILED_ZC; i++) {
-            int par = 0;
-            for (k = 0; k < rd; k++) {
-                int idx = cb[k] + i;
-                if (idx >= lim[k]) idx -= WL_BG1_TILED_ZC;
-                par ^= (int)((uint32_t)post[idx] >> 31);
-            }
-            if (par) return 0;
-        }
-    }
-    return 1;
 }
 
 static void wl_bg1_small_preheat(int zero_msg)
@@ -2049,9 +2115,13 @@ int wl_ldpc_bg1_decode_tiled_hybrid(const int32_t *llr, int max_iter,
         }
         if (dirty_hw) rt_dcache_flush();
 
-        if (iter + 1 < max_iter && wl_bg1_tiled_syndrome_post(post)) {
-            ret = iter + 1;
-            break;
+        if (iter + 1 < max_iter) {
+            uint64_t bits[2 * WL_BG1_CGRA_COLS];
+            wl_bg1_pack_post(post, bits);
+            if (wl_bg1_tiled_syndrome_bits(bits)) {
+                ret = iter + 1;
+                break;
+            }
         }
     }
     wl_bg1_fill_cw(post, cw);

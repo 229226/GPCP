@@ -55,7 +55,6 @@ env -u LD_LIBRARY_PATH make -C ../../sw/soc \
     BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 WL_BSS_CLEAR=0 \
     wlbench_ldpc_bg1_tiled
 make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
-env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -I../../../cgracc/build/wb_cgra_tiled -c bench/wlbench_ldpc_bg1_tiled_bm.c -o ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.o
 env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
     -c ../../../wlbench_cgra/core/wl_ldpc_cgra.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_ldpc_cgra.o
 [wlkb] emit stamp 未变，跳过 emit
@@ -66,36 +65,36 @@ env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=
     ../../build/sw_cgra_tiled_smoke/cgracc_target_tiled.o ../../build/sw_cgra_tiled_smoke/wl_fast_zero.o -o ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.elf
 env -u LD_LIBRARY_PATH riscv64-linux-gnu-objdump -d ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.elf > ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.dis
 env -u LD_LIBRARY_PATH riscv64-linux-gnu-objcopy -O binary ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.elf ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.bin
--rwxrwxrwx 1 root root 410756 Dec 27  2026 ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.bin
+-rwxrwxrwx 1 root root 412228 Dec 27  2026 ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.bin
 make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
 ==== BG1 tiled Zc=80 iters=1 ====
 wrote ../../build/ldpc/wlbench_bg1_zc80_tiled_i1.td: BG1 Zc=80 rows=46 cols=68 iters=1 snr=3.0 dB sigma=3.00, 5440 LLR + 1760 info words
-[tb] loaded ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.bin   410760 bytes @ 0x80000000
+[tb] loaded ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.bin   412232 bytes @ 0x80000000
 [tb] loaded ../../build/ldpc/wlbench_bg1_zc80_tiled_i1.td    28832 bytes @ 0x80400000
 
-[tb] exit after 755670 cycles
+[tb] exit after 756275 cycles
 word 0 0x000000003142474c
 word 1 0x0000000100000050
 word 2 0x05c6b01300000000
-word 3 0x0007c70c05157b3b
+word 3 0x0007c96605157b3b
 word 4 0xb40725830000600d
 word 5 0x97e640bf073b0811
 word 6 0x4f1300078f1b87e5
 word 7 0xf7b343ff5f13ffff
-[ OK ] BG1 tiled hybrid zc=80: 5440 bits bit-exact, iters=1, cycles=509708
+[ OK ] BG1 tiled hybrid zc=80: 5440 bits bit-exact, iters=1, cycles=510310
 ==== BG1 tiled Zc=80 iters=2 ====
 wrote ../../build/ldpc/wlbench_bg1_zc80_tiled_i2.td: BG1 Zc=80 rows=46 cols=68 iters=2 snr=3.0 dB sigma=3.00, 5440 LLR + 1760 info words
-[tb] loaded ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.bin   410760 bytes @ 0x80000000
+[tb] loaded ../../build/sw_cgra_tiled_smoke/wlbench_ldpc_bg1_tiled.bin   412232 bytes @ 0x80000000
 [tb] loaded ../../build/ldpc/wlbench_bg1_zc80_tiled_i2.td    28832 bytes @ 0x80400000
 
-[tb] exit after 1872025 cycles
+[tb] exit after 1796581 cycles
 word 0 0x000000003142474c
 word 1 0x0000000200000050
 word 2 0x19a7caeb00000001
-word 3 0x00115f7e05157b3b
+word 3 0x001038da05157b3b
 word 4 0xb40725830000600d
 word 5 0x97e640bf073b0811
 word 6 0x4f1300078f1b87e5
 word 7 0xf7b343ff5f13ffff
-[ OK ] BG1 tiled hybrid zc=80: 5440 bits bit-exact, iters=2, cycles=1138558
+[ OK ] BG1 tiled hybrid zc=80: 5440 bits bit-exact, iters=2, cycles=1063130
 make: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
