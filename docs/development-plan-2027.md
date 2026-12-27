@@ -678,6 +678,15 @@ tiled-smoke 841,706；Turbo 块级 805,419；PPA 240,454 cells / 362,378 µm² /
 
 ---
 
+### P4.19｜Gold 序列改编译期常量表（2026-12-28 完成）
+
+- WiFi LTF（c_init=0x11BE）234×QPSK 常量表；LTE CRS（N_ID=1）2×40 常量表；均用原 C 实现哈希核对。
+- `wifi_dmrs()`/`lte_dmrs()` 变空操作：WiFi dmrs 10,389→2，整链 235,394→224,733（5.54×）；
+  LTE dmrs 8,591→2，整链 1,890,280→1,886,381（11.29×）。
+- 报告 `docs/reports/P4.19-CONST-TABLES.md`。
+
+---
+
 ### P5｜能效、SoC 与收口（8–10 周）
 
 **目标**：补 pJ/bit、Gbps/W、Gbps/mm²；补 AXI-Stream SoC demo；论文 + 作品集收口。

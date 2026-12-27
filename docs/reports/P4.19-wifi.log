@@ -1,0 +1,84 @@
+make: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc \
+    BUILD=../../build/sw_wifi_tiled WCC_TILED=1 WL_BSS_CLEAR=0 \
+    wlbench_wifi_11be
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+[wlkb] emit stamp 未变，跳过 emit
+[wlkb] emit 落位 OK：../../../cgracc/build/wb_cgra_tiled 下 5 个产物齐全且不比 stamp 旧
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+cd ../../sw/soc && python3 ../../proto/compile.py --scenario wifi_11be
+== wifi_11be ==
+scenario : wifi_11be (wifi/dl)
+ir sha   : 7bbd4a163233f2be  (1663 bytes)
+[OK ] target base    4x4 = 16 pe, 32 banks x 32 words, imem 512 cycles
+       0  received          -> control-core -               
+       1  dmrs              -> control-core ref_wifi_ltf    
+       2  ofdm_demodulate   -> array      dft256_cgra       802.11be 256 点 DFT 由 CVA6 标量执行；搜索选择 dft256_cgra
+       3  estimate          -> control-core -               
+       4  equalise          -> control-core -               
+       5  demap             -> control-core -               
+       6  decode            -> control-core wifi_ldpc_z27     802.11 N648 R1/2 (Z=27) 标量 min-sum
+[OK ] target whatif  8x8 = 64 pe, 64 banks x 64 words, imem 512 cycles
+       0  received          -> control-core -               
+       1  dmrs              -> control-core ref_wifi_ltf    
+       2  ofdm_demodulate   -> array      dft256_cgra       802.11be 256 点 DFT 由 CVA6 标量执行；搜索选择 dft256_cgra
+       3  estimate          -> control-core -               
+       4  equalise          -> control-core -               
+       5  demap             -> control-core -               
+       6  decode            -> control-core wifi_ldpc_z27     802.11 N648 R1/2 (Z=27) 标量 min-sum
+[ OK ] 换厨房测试：两个目标的 IR 摘要一致（1adab443fc9b223c）
+cd ../../sw/soc && python3 ../../proto/emit.py --scenario wifi_11be
+== wifi_11be ==
+scenario   : wifi_11be
+params hash: 0x09ee1d7c  (1663 字节 IR + 15232 字节激励)
+plan.h     : 7 个阶段，预算 100000 周期（1.000 ms @ 100000000 Hz）
+  0  received          control-core -
+  1  dmrs              control-core ref_wifi_ltf
+  2  ofdm_demodulate   array     dft256_cgra
+  3  estimate          control-core -
+  4  equalise          control-core -
+  5  demap             control-core -
+  6  decode            control-core wifi_ldpc_z27
+env -u LD_LIBRARY_PATH ../../sim/soc/build_tiled/Vgpcp_soc \
+    --load ../../build/sw_wifi_tiled/wlbench_wifi_11be.bin@0x80000000 \
+    --load ../../build/proto/wifi_11be/stimulus.bin@0x80400000 \
+    --load ../../build/fft/fft256_tw.bin@0x80800000 \
+    --results 0x80070000 --nwords 10 \
+    --max-cycles 30000000 \
+    --dump ../../sim/soc/build_tiled/wifi_11be_dump.txt
+[tb] loaded ../../build/sw_wifi_tiled/wlbench_wifi_11be.bin   239112 bytes @ 0x80000000
+[tb] loaded ../../build/proto/wifi_11be/stimulus.bin    15232 bytes @ 0x80400000
+[tb] loaded ../../build/fft/fft256_tw.bin                9216 bytes @ 0x80800000
+
+[tb] exit after 989154 cycles
+word 0 0x0000000100000001
+word 1 0x0000000000000001
+word 2 0x0000000100000000
+word 3 0x0000000000000001
+word 4 0x0001b92c00000001
+word 5 0x000658900000df49
+word 6 0x0000070b0000d568
+word 7 0x0000600d00000000
+word 8 0x00000800000000ea
+word 9 0x0000000000000000
+python3 ../../tools/checks/check_wifi_11be.py \
+    ../../sim/soc/build_tiled/wifi_11be_dump.txt
+WiFi 11be EHT SU 20MHz (MCS0) 整链 + tiled LDPC 解码：
+  SIG Viterbi: sig_ok=1
+  CPU 参考 LDPC: data_ok=1 iters=1 syn=0
+  tiled 解码: syndrome_ok=1 iters=1 data_diffs=0 cw_diffs=0
+  magic=0x600d stub_err=0
+  拍数（rdcycle）：
+    dmrs..demap（FFT/估计/均衡/解调）: 112940
+    Viterbi（K=7 BCC）               : 57161
+    CPU 标量 LDPC（10 迭代早停）      : 415888
+    tiled LDPC（N648 描述表实例）     : 54632
+    tiled 一次性预热 preheat          : 1803
+    整链（CPU LDPC）                  : 585989
+    整链（tiled LDPC，不含预热）       : 224733
+    LDPC 解码加速比 CPU/tiled         : 7.61x
+    整链加速比 CPU/tiled               : 2.61x
+  链路健全性: h_nz=234/234 llr_max=2048
+  Viterbi 逐位对拍: sig_cpu_diff=0/42
+[PASS]
+make: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
