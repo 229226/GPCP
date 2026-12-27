@@ -17,6 +17,12 @@
 
 #include "wifi_cos256_tab.h"
 #include "wifi_ldpc_648_r12.h"
+#ifdef WIFI_FFT_CGRA
+#include "wl_tiled_fft256.h"
+#endif
+#ifdef WIFI_VIT_CGRA
+#include "wl_tiled_viterbi.h"
+#endif
 
 #define EXIT_ADDR       0x40010000ul
 #define RESULT_BASE     ((uint32_t *)0x80070000ul)
@@ -65,6 +71,15 @@ static void wait_desc(uint32_t want)
 #endif
 
 static int32_t wifi_y[WIFI_NSYM][WIFI_NDATA][2];
+#ifdef WIFI_FFT_CGRA
+/* P4.6：tiled FFT 引擎输出常驻缓冲；下游经 WIFI_Y 直接按 (symbol, RE) 读取
+ * （查 yoff 表 + <<4），不再先写回 wifi_y 再读。 */
+static int32_t s_fft_out[WIFI_NSYM][2 * WIFI_NFFT] __attribute__((aligned(8)));
+#define WIFI_Y(s, k, c) \
+    ((int32_t)s_fft_out[(s)][wl_fft256_yoff[(k)] + (c)] << 5)
+#else
+#define WIFI_Y(s, k, c) (wifi_y[(s)][(k)][(c)])
+#endif
 static int32_t wifi_h[WIFI_NDATA][2];
 static int32_t wifi_llr[WIFI_NSYM][WIFI_NDATA];
 static int32_t wifi_ltf_re[WIFI_NDATA], wifi_ltf_im[WIFI_NDATA];
@@ -77,10 +92,10 @@ static uint32_t wgold_x1[WIFI_GOLD_LEN], wgold_x2[WIFI_GOLD_LEN];
 
 static void wifi_gold_init(uint32_t c_init)
 {
-    for (uint32_t i = 0; i < WIFI_GOLD_LEN; i++) {
+    /* 只清零 x1 前缀 1..30（递推不会覆写）；x2[0..30] 由 c_init 赋值，
+     * 31 之后的全部由递推写入——省掉旧的 2*LEN 次整表清零。 */
+    for (uint32_t i = 1; i < 31u; i++)
         wgold_x1[i] = 0;
-        wgold_x2[i] = 0;
-    }
     wgold_x1[0] = 1;
     for (uint32_t i = 0; i < 31u; i++)
         wgold_x2[i] = (c_init >> i) & 1u;
@@ -242,8 +257,11 @@ static int wifi_ofdm_demodulate_impl(int use_fft)
                 if (k == 0)
                     continue;
                 b = wifi_bin(k);
-                wifi_y[s][idx][0] = dft[2 * b] >> 8;
-                wifi_y[s][idx][1] = dft[2 * b + 1] >> 8;
+                /* dft 已经是 DFT/NFFT 归一化（wifi_fft256 / wifi_dft256 内部已除
+                 * 256）；旧代码再 >>8 把 y 压到 ±8 → h 全 0 → LLR 全 0（退化解码）。
+                 * P4.6 修正：直接用归一化 dft（≈ 子载波符号 ±2000），h≈16。 */
+                wifi_y[s][idx][0] = dft[2 * b];
+                wifi_y[s][idx][1] = dft[2 * b + 1];
                 idx++;
             }
         }
@@ -257,42 +275,98 @@ static int wifi_ofdm_demodulate_cgra(void)
 }
 
 static int wifi_ofdm_demodulate(void) { return wifi_ofdm_demodulate_impl(0); }
+#ifdef WIFI_FFT_CGRA
+/* P4.6：7 符号 FFT256 批量走 tiled CGRA 8x8x4 DIF 引擎；输出 X = out << 5。 */
+static int wifi_ofdm_demodulate_fft(void)
+{
+    const int32_t *td = (const int32_t *)WIFI_TD;
+    wl_tiled_fft256_chain(td, WIFI_SYM_WORDS, 2 * WIFI_CP,
+                          WIFI_NSYM, &s_fft_out[0][0]);
+    return 0;
+}
+#else
 static int wifi_ofdm_demodulate_fft(void) { return wifi_ofdm_demodulate_impl(1); }
+#endif
 
 static int wifi_estimate(void)
 {
     const int64_t den = (int64_t)2 * 2 * WIFI_QPSK * WIFI_QPSK / WIFI_H_SCALE;
+#if defined(WIFI_FFT_CGRA)
+    {
+        const int32_t den32 = (int32_t)den;
+        const uint16_t *yo = wl_fft256_yoff;
+        const int32_t *o1 = s_fft_out[WIFI_LTF0];
+        const int32_t *o2 = s_fft_out[WIFI_LTF1];
+        for (int k = 0; k < WIFI_NDATA; k++) {
+            uint32_t w = yo[k];
+            int32_t y1r = o1[w] << 5, y1i = o1[w + 1] << 5;
+            int32_t y2r = o2[w] << 5, y2i = o2[w + 1] << 5;
+            int32_t lr = wifi_ltf_re[k], li = wifi_ltf_im[k];
+            int32_t accr = y1r * lr + y1i * li + y2r * lr + y2i * li;
+            int32_t acci = y1i * lr - y1r * li + y2i * lr - y2r * li;
+            wifi_h[k][0] = (accr >= 0 ? accr + den32 / 2 : accr - den32 / 2) / den32;
+            wifi_h[k][1] = (acci >= 0 ? acci + den32 / 2 : acci - den32 / 2) / den32;
+        }
+    }
+#else
     for (int k = 0; k < WIFI_NDATA; k++) {
         int64_t accr = 0, acci = 0;
         for (int s = WIFI_LTF0; s <= WIFI_LTF1; s++) {
-            int64_t yr = wifi_y[s][k][0];
-            int64_t yi = wifi_y[s][k][1];
+            int64_t yr = WIFI_Y(s, k, 0);
+            int64_t yi = WIFI_Y(s, k, 1);
             accr += yr * wifi_ltf_re[k] + yi * wifi_ltf_im[k];
             acci += yi * wifi_ltf_re[k] - yr * wifi_ltf_im[k];
         }
         wifi_h[k][0] = (int32_t)((accr >= 0 ? accr + den / 2 : accr - den / 2) / den);
         wifi_h[k][1] = (int32_t)((acci >= 0 ? acci + den / 2 : acci - den / 2) / den);
     }
+#endif
     return 0;
 }
 
-static int64_t wifi_eq[WIFI_NSYM][WIFI_NDATA];
+/* |y|,|h| 均为数百量级（QPSK 2000 定标），乘积和 <= ~2e5，int32 足够且与
+ * int64 版本逐位相同；类型收窄后 equalise/demap 循环不再做 64 位运算。 */
+static int32_t wifi_eq[WIFI_NSYM][WIFI_NDATA];
 
 static int wifi_equalise(void)
 {
+#ifdef WIFI_FFT_CGRA
+    /* 与 demap 融合：同一遍里算 eq 与 LLR（省一遍 wifi_eq 的写/读往返）。 */
+    const uint16_t *yo = wl_fft256_yoff;
+    for (int s = 0; s < WIFI_NSYM; s++) {
+        const int32_t *o = s_fft_out[s];
+        for (int k = 0; k < WIFI_NDATA; k += 2) {
+            uint32_t w0 = yo[k], w1 = yo[k + 1];
+            int32_t yr0 = o[w0] << 5, yi0 = o[w0 + 1] << 5;
+            int32_t yr1 = o[w1] << 5, yi1 = o[w1 + 1] << 5;
+            int32_t eq0 = yr0 * wifi_h[k][0] + yi0 * wifi_h[k][1];
+            int32_t eq1 = yr1 * wifi_h[k + 1][0] + yi1 * wifi_h[k + 1][1];
+            wifi_eq[s][k] = eq0;
+            wifi_eq[s][k + 1] = eq1;
+            wifi_llr[s][k] = eq0 >> 4;   /* H_SCALE=16 */
+            wifi_llr[s][k + 1] = eq1 >> 4;
+        }
+    }
+    return 0;
+#else
     for (int s = 0; s < WIFI_NSYM; s++)
         for (int k = 0; k < WIFI_NDATA; k++)
-            wifi_eq[s][k] = (int64_t)wifi_y[s][k][0] * wifi_h[k][0]
-                          + (int64_t)wifi_y[s][k][1] * wifi_h[k][1];
+            wifi_eq[s][k] = WIFI_Y(s, k, 0) * wifi_h[k][0]
+                          + WIFI_Y(s, k, 1) * wifi_h[k][1];
     return 0;
+#endif
 }
 
 static int wifi_demap(void)
 {
+#ifdef WIFI_FFT_CGRA
+    return 0;   /* 已在 wifi_equalise 中融合完成 */
+#else
     for (int s = 0; s < WIFI_NSYM; s++)
         for (int k = 0; k < WIFI_NDATA; k++)
-            wifi_llr[s][k] = (int32_t)(wifi_eq[s][k] >> 4);   /* H_SCALE=16 */
+            wifi_llr[s][k] = wifi_eq[s][k] >> 4;   /* H_SCALE=16 */
     return 0;
+#endif
 }
 
 /* 兼容入口：老的单片调用路径（bm 程序 / 逐阶段调试）仍可用。 */
@@ -312,6 +386,13 @@ static int wifi_parity(uint32_t x)
     return (int)(x & 1u);
 }
 
+#ifdef WIFI_VIT_CGRA
+/* P4.6：K=7 Viterbi 走 tiled CGRA 切片核（wl_tslice_viterbi_acs，42 步）。 */
+static void wifi_viterbi(const int32_t *llr, int nsteps, uint8_t *out)
+{
+    (void)wl_tiled_viterbi_k7(llr, nsteps, out);
+}
+#else
 static void wifi_viterbi(const int32_t *llr, int nsteps, uint8_t *out)
 {
     int32_t metric[64], next[64];
@@ -349,6 +430,8 @@ static void wifi_viterbi(const int32_t *llr, int nsteps, uint8_t *out)
         }
     }
 }
+
+#endif
 
 /* ------------------------------------------ 802.11 N648 R1/2 min-sum LDPC */
 static uint16_t wifi_edge_var[324][24];

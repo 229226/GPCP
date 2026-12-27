@@ -1,0 +1,65 @@
+==== GATE run-wlbench-tiled-ops ====
+PASS run-wlbench-tiled-ops
+[tb] exit after 771464 cycles
+stub_err=0 stub_sat=0 cycles=771464
+[PASS] tiled 算子块核：FFT8 256/256 + 锚点、FIR8 128/128、Viterbi ACS 24 步 × 64 状态、QAM 映射 96 电平、复乘 32 字逐字一致
+==== GATE run-wlbench-tiled-phy-ops ====
+PASS run-wlbench-tiled-phy-ops
+FIR8 信道平滑: 12 子载波，rel_rms=66 ppm（门限 2000）
+stub_err=0 stub_sat=0 cycles=7475805
+[PASS] tiled PHY 算子路径：FFT8 两级 64 点 + FIR8 信道平滑均在 2e-3 内
+==== GATE run-wlbench-ldpc-layers ====
+PASS run-wlbench-ldpc-layers
+解码 case1（2 iter）: post_diffs=0 cw_diffs=0 it_hw=2 it_gold=2 neg_hw=2070 neg_gold=2070 -> PASS
+解码 case2（1 iter 再跑）: post_diffs=0 cw_diffs=0 it_hw=1 it_gold=1 neg_hw=2082 neg_gold=2082 -> PASS
+[PASS]
+==== GATE run-wlbench-wifi-ldpc ====
+PASS run-wlbench-wifi-ldpc
+    --max-cycles 30000000 \
+[tb] exit after 3126150 cycles
+[PASS]
+==== GATE run-wlbench-cgra-tiled-smoke ====
+PASS run-wlbench-cgra-tiled-smoke
+  DMA 忙 / perf_cycles          : 0.367%
+  CPU   / perf_cycles           : 94.486%
+  每 PE ALU / perf_cycles       : 3.085%
+==== GATE run-demap64 ====
+PASS run-demap64
+  PASS  stub_err=0
+  PASS  stub_sat=0
+RESULT: PASS
+==== GATE run-wlbench-lte-turbo ====
+PASS run-wlbench-lte-turbo
+    --max-cycles 20000000 \
+[tb] exit after 3210948 cycles
+[ OK ] LTE Turbo K=104 NPOL=108 iters=8: 108 hard bits bit-exact (cycles=3202226, TB_prefix_ones=38)
+==== GATE run-wlbench-fft4096-probe ====
+PASS run-wlbench-fft4096-probe
+    --max-cycles 20000000 \
+[tb] exit after 5943939 cycles
+[ OK ] FFT4096 tiled vs fft4096_cpu: rel_rms=28664.3 ppm max_abs=2 t_tiled=274391 t_cpu=4483607 stub_err=0
+==== GATE run-wlbench-lte-turbo-cgra ====
+PASS run-wlbench-lte-turbo-cgra
+    --max-cycles 30000000 \
+[tb] exit after 853827 cycles
+[ OK ] LTE Turbo K=104 NPOL=108 iters=8: 108 hard bits bit-exact (cycles=850458, TB_prefix_ones=38)
+==== GATE run-wlbench-lte-pdsch-cgra ====
+PASS run-wlbench-lte-pdsch-cgra
+    --max-cycles 40000000 \
+[tb] exit after 2659498 cycles
+[ OK ] LTE PDSCH full chain + tiled CGRA Turbo: crc_ok=1 tb_ok=1 stub_err=0 cycles=2656646
+==== PYTEST cgracc ====
+FAILED tests/test_route.py::TestRelayDedup::test_route_slots_matches_insert_routes
+FAILED tests/test_targets.py::TestHostAbi::test_stub_uses_only_hal - Assertio...
+11 failed, 222 passed, 98 subtests passed in 66.63s (0:01:06)
+==== p4_accept ====
+PASS P4.ladder          bench ladder P0.2 PASS
+PASS P4.truth           TRUTH P0.4 PASS
+PASS P4.ledger          coverage ledger P0.1 PASS
+RESULT: PASS (9 checks; 剩余: P4.1 Zc!=80 tiled / P4.2 覆盖矩阵尾项与终版报告)
+==== check_truth ====
+  冲突数=0  stale 条目=7  缺失字段=0
+P0.4 RESULT: PASS
+==== bench_ladder ====
+
+P0.2 RESULT: PASS

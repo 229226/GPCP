@@ -570,7 +570,8 @@ WLKB_EMIT_ARGS := compile-c --auto \
        --outline-bound "wl_tslice_demap64_g2:%0=-16384:16384" \
        --outline-bound "wl_tslice_viterbi_acs:%0=-1000000000:1000000000" \
        --outline-bound "wl_tslice_turbo_fwd:%0=-268435456:268435456" \
-       --outline-bound "wl_tslice_turbo_bwd:%0=-268435456:268435456") \
+       --outline-bound "wl_tslice_turbo_bwd:%0=-268435456:268435456" \
+       --outline-bound "wl_tslice_fft4x2:%0=-65536:65536") \
     --max-prog-words 16384 \
     -I $(abspath $(WC_INC_DIR)) -I $(abspath $(WC_CORE_DIR)) \
     --emit-host $(abspath $(CGRACC_WB_KB)) --emit-build $(abspath $(CGRACC_WB_KB))
@@ -1962,21 +1963,37 @@ wlbench_wifi_ldpc_1944: $(WW1944_BIN)
 # 复用 proto 场景的算子库 stages/wifi_stages.inc（PROTO_CPU_ONLY：CPU 阶段，
 # 不依赖共享架构描述符环）；DATA LDPC 解码走 tiled 引擎（N648 描述表实例）。
 WW11BE_OBJ := $(BUILD)/wlbench_wifi_11be.o
+WW11BE_FFT := $(BUILD)/ww11be/wl_tiled_fft256.o
+WW11BE_VIT := $(BUILD)/ww11be/wl_tiled_viterbi.o
 WW11BE_ELF := $(BUILD)/wlbench_wifi_11be.elf
 WW11BE_BIN := $(BUILD)/wlbench_wifi_11be.bin
 
 $(WW11BE_OBJ): $(BENCH)/wlbench_wifi_11be.c stages/wifi_stages.inc \
                $(abspath gen)/wifi_cos256_tab.h $(abspath gen)/wifi_ldpc_648_r12.h \
                $(WCC_INC_DIR)/wl_wifi_ldpc.h $(WC_CORE_DIR)/wl_wifi_lanes.h \
+               $(WCC_INC_DIR)/wl_tiled_fft256.h $(WCC_INC_DIR)/wl_tiled_viterbi.h \
                $(WCC_FLAGS_STAMP)
 	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) -Istages \
-	    -I$(abspath gen) -c $< -o $@
+	    -I$(abspath gen) $(if $(WL_WIFI_NO_TILED_FFT),-DWL_WIFI_NO_TILED_FFT) \
+	    $(if $(WL_WIFI_NO_TILED_VIT),-DWL_WIFI_NO_TILED_VIT) \
+	    $(if $(WL_WIFI_STAGE_PROF),-DWL_WIFI_STAGE_PROF) \
+	    $(if $(WL_FFT256_PROF),-DWL_FFT256_PROF) -c $< -o $@
 
-$(WW11BE_ELF): start.S link_wlbench.ld $(WW11BE_OBJ) $(WWIFI_CORE1) \
+$(WW11BE_FFT): $(WCC_CORE_DIR)/wl_tiled_fft256.c $(WCC_INC_DIR)/wl_tiled_fft256.h
+	@mkdir -p $(dir $@)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) \
+	    $(if $(WL_FFT256_PROF),-DWL_FFT256_PROF) -c $< -o $@
+
+$(WW11BE_VIT): $(WCC_CORE_DIR)/wl_tiled_viterbi.c $(WCC_INC_DIR)/wl_tiled_viterbi.h
+	@mkdir -p $(dir $@)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) -c $< -o $@
+
+$(WW11BE_ELF): start.S link_wlbench.ld $(WW11BE_OBJ) $(WW11BE_FFT) $(WW11BE_VIT) \
+               $(WWIFI_CORE1) \
                $(WWIFI_CORE2) $(WWIFI_RGC) $(WCC_STUB_OBJ) $(WCC_RUNTIME_OBJ) \
                $(BUILD)/wl_fast_zero.o
 	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(LDFLAGS_WB) start.S \
-	    $(WW11BE_OBJ) $(WWIFI_CORE1) $(WWIFI_CORE2) $(WWIFI_RGC) \
+	    $(WW11BE_OBJ) $(WW11BE_FFT) $(WW11BE_VIT) $(WWIFI_CORE1) $(WWIFI_CORE2) $(WWIFI_RGC) \
 	    $(WCC_STUB_OBJ) $(WCC_RUNTIME_OBJ) $(BUILD)/wl_fast_zero.o -o $@
 
 $(WW11BE_BIN): $(WW11BE_ELF)

@@ -538,7 +538,7 @@ P0.1 的 V1c 基线（`docs/COVERAGE-LEDGER.md`）推翻了 v3 的三条隐含�
 
 ---
 
-### P4.6｜WiFi 11be 整链下沉（FFT256 + Viterbi，2026-12-27 夜插入）
+### P4.6｜WiFi 11be 整链下沉（FFT256 + Viterbi，2026-12-27 夜插入；2026-12-28 完成）
 
 > 触发：P4.5 后 WiFi 整链 931,698 拍（CPU 1,285,287 = 1.38×）中
 > `ofdm_demodulate` FFT256×7 = **479,994（51.5%）** + `Viterbi` K=7 = **276,625（29.7%）**
@@ -549,6 +549,8 @@ Q15 twiddle 表）；Viterbi 接现有 `wl_tslice_viterbi_acs`（rev6 状态重�
 **出口**：`run-wlbench-wifi-11be` PASS（sig_ok=1、CPU/tiled LDPC 均 PASS、diff=0）、
 **WiFi 整链 ≤420k 拍（≥3× vs CPU 1,285,287）**；日常门禁全 PASS。详 `docs/P4.6-WIFI-OFFLOAD-PLAN.md`。
 **评估载体**：E3（WiFi 整链）+ E1（FFT256 / Viterbi 子段）。
+**结果（2026-12-28）**：整链 **349,590 拍 = 3.67×**（CPU 1,283,989）；Viterbi 70,693、tiled LDPC 59,362；
+FFT256 引擎 120,386（预缩 29.8k / stage1 28.7k / stage2 41.1k / stage3 20.1k）；报告 `docs/reports/P4.6-WIFI-TILED.md`。
 
 ---
 

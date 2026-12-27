@@ -91,6 +91,14 @@ def main() -> int:
     need(data_diffs == 0, f"data_diffs={data_diffs} (324 bits)")
     need(cw_diffs == 0, f"cw_diffs={cw_diffs} (648 bits)")
     need(it_hw >= 1, f"tiled iters={it_hw}")
+    if len(res) >= 18:
+        h_nz, llr_max = res[16], res[17]
+        print(f"  链路健全性: h_nz={h_nz}/234 llr_max={llr_max}")
+        need(h_nz == 234, f"h_nz={h_nz} (expect 234; wifi_y scaling degenerate?)")
+        need(llr_max >= 100, f"llr_max={llr_max} (expect ~2000)")
+    else:
+        print(f"FAIL: dump 缺少 P4.6 健全性字 (len={len(res)})")
+        fail += 1
     print("[PASS]" if fail == 0 else "[FAIL]")
     return 0 if fail == 0 else 1
 

@@ -1,0 +1,227 @@
+/* P4.6: tiled CGRA FFT256 engine (4x8x8 mixed-radix DIF, 16 tiles).
+ *
+ * Decomposition (DIF, in-place standard layout):
+ *   stage 1: radix-4, L=256, M=64 -> wl_tslice_fft4x2 (2 butterflies/tile).
+ *            A tile handles block pair (t=2u, 2u+1); 32 pairs -> 2 batches of
+ *            16 tiles (TSTEP=4), twiddle W256^{m*t} via wl_tslice_cmul16x8.
+ *            fft4x2 reads spad 16..31 and writes 0..15 (no in-place WAR), so
+ *            data gather runs with DSTB=16 while W gather/scatter use DSTB=0.
+ *   stage 2: radix-8, L=64, M=8, groups=4 (m0=0..3); per group 8 blocks
+ *            (t1=0..7) -> tiles=8, TSTEP=2; fft8 + cmul (W64^{m1*t1}).
+ *   stage 3: radix-8, L=8, M=1, 32 blocks of 8 contiguous complex ->
+ *            2 batches of 16 tiles (TSTEP=16); fft8 only.
+ * Per symbol: 2 + 4 + 2 = 8 batches. All symbols are processed stage-by-stage
+ * so kernel/IMEM switches happen only twice per chain call.
+ *
+ * Output storage is digit-reversed: for natural k = m0 + 4*m1 + 32*q2
+ * (m0=k&3, m1=(k>>2)&7, q2=k>>5), the data sits at complex slot
+ * 64*m0 + 8*m1 + q2 = wl_fft256_idx(k).
+ *
+ * Input prescale is done on the CPU: raw WiFi TD samples reach +-468k, while
+ * the tiled kernels wrap spad values beyond +-32767 (they are compiled for
+ * their +-8192 outline bound with 16-bit storage).  After the rounded >>5
+ * copy ((x+16)>>5) every value in all four stages stays <= ~14.6k, and
+ * X ~ (out << 5); measured max |diff| vs CPU fft256 = 72 LSB (rms ~19).
+ */
+#include <stdint.h>
+
+#include "cgracc_target.h"
+#include "gpcp_cgra_rt.h"
+#include "wl_tiled_fft256.h"
+
+#ifndef CGRA_TARGET_BASE
+#define CGRA_TARGET_BASE 0x80060000ul
+#endif
+
+extern void wl_tslice_fft8_spad(void);
+extern void wl_tslice_cmul16x8_spad(void);
+extern void wl_tslice_fft4x2_spad(void);
+extern void cgracc_spad_invalidate_keep_imem(void);
+
+#define FFT256_PRESCALE 4
+#define FFT256_TW_STAGE2_WORDS 2048u
+
+#ifdef WL_FFT256_PROF
+uint32_t g_fft256_prof[8];
+static inline uint32_t fft256_cyc(void)
+{
+    uint32_t x;
+    __asm__ __volatile__("rdcycle %0" : "=r"(x));
+    return x;
+}
+#define FP_T0(v) uint32_t v = fft256_cyc()
+#define FP_ADD(i, v) (g_fft256_prof[(i)] += fft256_cyc() - (v))
+#else
+#define FP_T0(v) do { } while (0)
+#define FP_ADD(i, v) do { } while (0)
+#endif
+
+static int32_t s_work[WL_FFT256_MAX_SYM][512] __attribute__((aligned(8)));
+static uint64_t s_tab[32] __attribute__((aligned(8)));
+
+static inline void fft256_agu_sync(uintptr_t base)
+{
+    /* CVA6 写缓冲会把配置写推迟到 run 之后，读回强制排空。 */
+    (void)*(volatile uint32_t *)(base + 0x0408u);
+    (void)*(volatile uint32_t *)(base + 0x0410u);
+    (void)*(volatile uint32_t *)(base + 0x0418u);
+}
+
+static inline void fft256_set_dstb(uintptr_t base, uint32_t dstb)
+{
+    cgracc_target_gather_dst(base, 128u, dstb);
+    (void)*(volatile uint32_t *)(base + 0x0418u);
+}
+
+static void fft256_setup(uintptr_t base, uint32_t tiles, uint32_t tstep,
+                         const uint64_t *tab, uint32_t n)
+{
+    cgracc_target_gather_setup_tab(base, 0u, tiles, 16u, tstep, 0u, 128u, 0u,
+                                   tab, n);
+    fft256_agu_sync(base);
+}
+
+/* stage 1 lanes (radix-4 pair): data words -> spad 0..15 in fft4x2 layout
+ *   spad 0..3 A re (RAM 128m+0)   spad 4..7  B re (128m+2)
+ *   spad 8..11 A im (128m+1)      spad 12..15 B im (128m+3)
+ * W lanes: wr rows m*128 (dst 16+m), wi rows (8+m)*128 (dst 24+m). */
+static void fft256_lanes_s1(void)
+{
+    uint32_t l, m;
+    for (l = 0; l < 16u; l++) {
+        uint32_t off;
+        if (l < 4u)
+            off = 128u * l;              /* A re */
+        else if (l < 8u)
+            off = 128u * (l - 4u) + 2u;  /* B re */
+        else if (l < 12u)
+            off = 128u * (l - 8u) + 1u;  /* A im */
+        else
+            off = 128u * (l - 12u) + 3u; /* B im */
+        s_tab[l] = ((uint64_t)l << 48) | (uint64_t)off;
+    }
+    for (m = 0; m < 8u; m++) {
+        s_tab[16u + m] = ((uint64_t)(16u + m) << 48) | (uint64_t)(m * 128u);
+        s_tab[24u + m] = ((uint64_t)(24u + m) << 48)
+                       | (uint64_t)((8u + m) * 128u);
+    }
+}
+
+/* radix-8 stage lanes: data 0..15 (re j=0..7 at spad 0..7, im at 8..15),
+ * W lanes 16..23 (wr -> spad 16..23) / 24..31 (wi -> spad 24..31).
+ * dim = rows-per-wr-block (8 for stage 2; with_w=0 for stage 3). */
+static void fft256_lanes_r8(uint32_t M, int with_w, uint32_t dim)
+{
+    uint32_t l, m;
+    for (l = 0; l < 16u; l++) {
+        uint32_t j = (l < 8u) ? l : (l - 8u);
+        uint32_t src = 2u * j * M + ((l >= 8u) ? 1u : 0u);
+        s_tab[l] = ((uint64_t)l << 48) | (uint64_t)src;
+    }
+    for (m = 0; m < 8u; m++) {
+        if (with_w) {
+            s_tab[16u + m] = ((uint64_t)(16u + m) << 48)
+                           | (uint64_t)(m * 2u * M);
+            s_tab[24u + m] = ((uint64_t)(24u + m) << 48)
+                           | (uint64_t)(dim * 2u * M + m * 2u * M);
+        } else {
+            s_tab[16u + m] = 0;
+            s_tab[24u + m] = 0;
+        }
+    }
+}
+
+
+void wl_tiled_fft256_chain(const int32_t *td, int td_stride_words,
+                           int td_off_words, int nsym, int32_t *out)
+{
+    const uintptr_t base = (uintptr_t)CGRA_TARGET_BASE;
+    const uint32_t tw = (uint32_t)WL_FFT256_TW_ADDR;
+    uint32_t s, g, b, i;
+
+    if (nsym <= 0)
+        return;
+    if (nsym > WL_FFT256_MAX_SYM)
+        nsym = WL_FFT256_MAX_SYM;
+
+    FP_T0(t_all);
+    /* ---- stage 0: CPU prescale copy (x + 16) >> 5 into s_work ----
+     * raw WiFi TD samples reach +-468k; tiled kernels (fft8/cmul16x8) wrap
+     * values beyond +-32767 (cgracc compiles to the +-8192 outline-bound
+     * with 16-bit storage), so the input must be scaled down before any
+     * array multiply.  After >>5 every stage stays <= ~14.6k and X = out<<5. */
+    for (s = 0; s < (uint32_t)nsym; s++) {
+        const int32_t *src = td + (int)(s * (uint32_t)td_stride_words)
+                                + td_off_words;
+        int32_t *dst = &s_work[s][0];
+        for (i = 0; i < 512u; i++)
+            dst[i] = (src[i] + 16) >> 5;
+    }
+    rt_dcache_flush();
+
+    FP_ADD(1, t_all);
+    /* ---- stage 1: radix-4 (fft4x2) + W256, 2 batches/symbol, TSTEP=4 ---- */
+    FP_T0(t_s1);
+    fft256_lanes_s1();
+    fft256_setup(base, 16u, 4u, s_tab, 32u);
+    for (s = 0; s < (uint32_t)nsym; s++) {
+        uint32_t *ws = (uint32_t *)&s_work[s][0];
+        for (b = 0; b < 2u; b++) {
+            uint32_t sw = (uint32_t)(uintptr_t)(ws + 64u * b);
+            /* 输入放 spad 16..31（DSTB=16），fft4x2 输出写 spad 0..15 */
+            fft256_set_dstb(base, 16u);
+            cgracc_target_gather_run_lb(base, 0, 0u, sw);
+            wl_tslice_fft4x2_spad();
+            /* fft4x2 的 spill 紧贴数据区末尾（32..），会盖掉 cmul 常驻常量
+             * 32..37；失效 spad owner（保留 IMEM）让 cmul 重传常量。 */
+            cgracc_spad_invalidate_keep_imem();
+            fft256_set_dstb(base, 0u);
+            cgracc_target_gather_run_lb(base, 0, 16u, tw + 4u * 64u * b);
+            wl_tslice_cmul16x8_spad();
+            cgracc_target_gather_run_lb(base, 1, 0u, sw);
+        }
+    }
+
+    FP_ADD(2, t_s1);
+    /* ---- stage 2: radix-8 on each m0 block (L=64, M=8), tiles=8, TSTEP=2 ---- */
+    FP_T0(t_s2);
+    fft256_lanes_r8(8u, 1, 8u);
+    fft256_setup(base, 8u, 2u, s_tab, 32u);
+    for (s = 0; s < (uint32_t)nsym; s++) {
+        uint32_t *ws = (uint32_t *)&s_work[s][0];
+        for (g = 0; g < 4u; g++) {
+            uint32_t sw = (uint32_t)(uintptr_t)(ws + 128u * g);
+            cgracc_target_gather_run_lb(base, 0, 0u, sw);
+            wl_tslice_fft8_spad();
+            cgracc_target_gather_run_lb(base, 0, 16u,
+                                        tw + 4u * FFT256_TW_STAGE2_WORDS);
+            wl_tslice_cmul16x8_spad();
+            cgracc_target_gather_run_lb(base, 1, 0u, sw);
+        }
+    }
+
+    FP_ADD(3, t_s2);
+    /* ---- stage 3: radix-8, L=8, M=1, 32 blocks -> 2 batches, TSTEP=16 ---- */
+    FP_T0(t_s3);
+    fft256_lanes_r8(1u, 0, 0u);
+    fft256_setup(base, 16u, 16u, s_tab, 32u);
+    for (s = 0; s < (uint32_t)nsym; s++) {
+        uint32_t *ws = (uint32_t *)&s_work[s][0];
+        uint32_t *os = (uint32_t *)(out + 512 * (int)s);
+        for (b = 0; b < 2u; b++) {
+            cgracc_target_gather_run_lb(base, 0, 0u,
+                                        (uint32_t)(uintptr_t)(ws + 256u * b));
+            wl_tslice_fft8_spad();
+            cgracc_target_gather_run_lb(base, 1, 0u,
+                                        (uint32_t)(uintptr_t)(os + 256u * b));
+        }
+    }
+
+    FP_ADD(4, t_s3);
+    FP_T0(t_fl);
+    rt_dcache_flush();
+    FP_ADD(5, t_fl);
+#ifdef WL_FFT256_PROF
+    g_fft256_prof[0] += fft256_cyc() - t_all;
+#endif
+}

@@ -1535,10 +1535,13 @@ run-wlbench-wifi-11be:
 	    wlbench_wifi_11be
 	cd $(ROOT)/sw/soc && python3 ../../proto/compile.py --scenario wifi_11be
 	cd $(ROOT)/sw/soc && python3 ../../proto/emit.py --scenario wifi_11be
+	@test -f $(ROOT)/build/fft/fft256_tw.bin || \
+	    python3 $(ROOT)/../wlbench_cgra/tools/gen_fft256_tw.py $(ROOT)/build/fft/fft256_tw.bin
 	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(ROOT)/build/sw_wifi_tiled/wlbench_wifi_11be.bin@0x80000000 \
 	    --load $(ROOT)/build/proto/wifi_11be/stimulus.bin@0x80400000 \
-	    --results 0x80070000 --nwords 8 \
+	    --load $(ROOT)/build/fft/fft256_tw.bin@0x80800000 \
+	    --results 0x80070000 --nwords 10 \
 	    --max-cycles 30000000 \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wifi_11be_dump.txt
 	python3 $(ROOT)/tools/checks/check_wifi_11be.py \

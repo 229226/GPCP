@@ -45,6 +45,13 @@
 
 /* 纯 CPU 路径：跳过 ssb_fft.inc 的共享架构描述符环依赖，FFT 走 radix-2 CPU。 */
 #define PROTO_CPU_ONLY 1
+/* P4.6：FFT256 + Viterbi 走 tiled CGRA（可 -DWL_WIFI_NO_TILED_* 回退 A/B） */
+#ifndef WL_WIFI_NO_TILED_FFT
+#define WIFI_FFT_CGRA 1
+#endif
+#ifndef WL_WIFI_NO_TILED_VIT
+#define WIFI_VIT_CGRA 1
+#endif
 #include "wifi_stages.inc"
 
 #include "wl_wifi_ldpc.h"
@@ -85,6 +92,25 @@ int main(void)
     wifi_setup((const uint32_t *)0);
 
     /* ---- 整链阶段（除 decode）---- */
+#ifdef WL_WIFI_STAGE_PROF
+    {
+        uint32_t st[8], a;
+#define WST(i, call) do { a = rdcycle_(); call; st[i] = rdcycle_() - a; } while (0)
+        WST(0, wifi_dmrs());
+        WST(1, wifi_ofdm_demodulate_fft());
+        WST(2, wifi_estimate());
+        WST(3, wifi_equalise());
+        WST(4, wifi_demap());
+        t_chain = st[0] + st[1] + st[2] + st[3] + st[4];
+        for (i = 0; i < 5; i++) res[20 + i] = st[i];
+#ifdef WL_FFT256_PROF
+        {
+            extern uint32_t g_fft256_prof[8];
+            for (i = 0; i < 8; i++) res[25 + i] = g_fft256_prof[i];
+        }
+#endif
+    }
+#else
     t0 = rdcycle_();
     wifi_dmrs();
     wifi_ofdm_demodulate_fft();     /* 256 点 radix-2 CPU FFT */
@@ -92,6 +118,7 @@ int main(void)
     wifi_equalise();
     wifi_demap();
     t_chain = rdcycle_() - t0;
+#endif
 
     /* 解调输出的 LLR 打包（与 wifi_stages.inc 的 wifi_decode 完全同序） */
     for (i = 0; i < WIFI_SIG_TRELLIS; i++) {
@@ -155,6 +182,21 @@ int main(void)
     res[13] = t_pre;
     res[14] = cgracc_stub_err;
     res[15] = EXIT_MAGIC;
+    {
+        /* P4.6 防退化：确认 LLR 链路非零（旧缩放 bug 会让 h=0 → LLR 全 0
+         * 仍能通过 syndrome 检查）。 */
+        uint32_t h_nz = 0, llr_max = 0;
+        for (i = 0; i < WIFI_NDATA; i++)
+            if (wifi_h[i][0] || wifi_h[i][1]) h_nz++;
+        for (int s = 0; s < WIFI_NSYM; s++)
+            for (i = 0; i < WIFI_NDATA; i++) {
+                int32_t a = wifi_llr[s][i];
+                if (a < 0) a = -a;
+                if ((uint32_t)a > llr_max) llr_max = (uint32_t)a;
+            }
+        res[16] = h_nz;
+        res[17] = llr_max;
+    }
 
     __asm__ __volatile__("fence iorw, iorw" ::: "memory");
     mmio_w(EXIT_ADDR, EXIT_MAGIC);
