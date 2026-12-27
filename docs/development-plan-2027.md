@@ -696,6 +696,14 @@ tiled-smoke 841,706；Turbo 块级 805,419；PPA 240,454 cells / 362,378 µm² /
 
 ---
 
+### P4.21｜tiled LDPC rg 调度器 packed msg + tstep 缓存（2026-12-28 完成）
+
+- msg burst gather/scatter 改 0x0520 packed start（省 tstep/SRC/CTRL 写），post/msg tstep 缓存去重复写。
+- WiFi 整链 224,733→224,023（5.56×），tiled LDPC 54,632→53,954；`run-wlbench-wifi-ldpc` PASS（12层+3case 0 diff）。
+- 报告 `docs/reports/P4.21-RG-PACKED.md`。
+
+---
+
 ### P5｜能效、SoC 与收口（8–10 周）
 
 **目标**：补 pJ/bit、Gbps/W、Gbps/mm²；补 AXI-Stream SoC demo；论文 + 作品集收口。

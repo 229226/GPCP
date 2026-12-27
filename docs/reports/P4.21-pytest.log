@@ -1,0 +1,373 @@
+...........................F................................F........F.........................F...................... [ 50%]
+F..............................F.......F.............FF..F.............. [ 81%]
+....................................F......                              [100%]
+=================================== FAILURES ===================================
+__________________ TestBitwiseEndToEnd.test_imem_matches_dfg ___________________
+
+self = <test_bitwise.TestBitwiseEndToEnd testMethod=test_imem_matches_dfg>
+
+        def test_imem_matches_dfg(self):
+            lang = lowered("""%3 = load i32, i32* %0
+    %4 = and i32 %3, 240
+    %5 = ashr i32 %3, 2
+    %6 = and i32 %5, 15
+    %7 = or i32 %4, %6
+    %8 = shl i32 %7, 1
+    %9 = xor i32 %8, %7
+    store i32 %9, i32* %1""")
+            _cycles, grids = self._program(lang)
+            self.assertTrue(grids)
+            for x in INPUTS:
+                spad = {a: int(round(v * (1 << lang.scales[a])))
+                        for a, v in lang.consts.items()}
+                spad[lang.inputs["%0"]] = s32(x)
+                ref = dict(spad)
+                execute(lang.nodes, ref)
+                for g in grids:
+>                   run_prog(g, spad, regs_n=self.model.compute.registers,
+                             cols=self.model.interconnect.cols)
+
+tests/test_bitwise.py:283: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+grid = [[1986002944, 0, 0, 0, 0, 0, ...], [1986068484, 0, 0, 0, 0, 0, ...], [1986134021, 0, 0, 0, 0, 0, ...], [946012162, 0, 0, 0, 0, 0, ...], [1208745984, 0, 0, 0, 0, 0, ...], [1234173952, 0, 0, 0, 0, 0, ...], ...]
+spad = {4: 240, 5: 15, 0: 0}, sonam = 0, regs_n = 8, cols = 4
+
+    def run_prog(grid: list[list[int]], spad: dict[int, int], sonam: int = 0,
+                 regs_n: int = 16, cols: int = 4) -> dict[int, int]:
+        units = len(grid[0]) if grid else 0
+        regs = [[0] * regs_n for _ in range(units)]
+        link = [0] * units
+        acc = [0] * units
+    
+        for row in grid:
+            nregs = [r[:] for r in regs]
+            nlink = link[:]
+            for u in range(units):
+                w = row[u]
+                if w == 0:
+                    continue
+                op, sa, sb, dst, imm = _decode(w)
+    
+                def src(sel: int) -> int:
+                    if sel < 16:                   # 0..15 = r0..r15
+                        return regs[u][sel]
+                    if sel == 16:                  # SRC_N
+                        return link[u - cols] if u >= cols else 0
+                    if sel == 17:                  # SRC_E
+                        return link[u + 1] if u % cols < cols - 1 else 0
+                    if sel == 18:                  # SRC_S
+                        return link[u + cols] if u + cols < units else 0
+                    if sel == 19:                  # SRC_W
+                        return link[u - 1] if u % cols > 0 else 0
+                    if sel == 20:                  # SRC_ZERO
+                        return 0
+                    if sel == 21:                  # SRC_IMM：imm 按 16 位有符号扩展
+                        return _sx16(imm)
+                    if sel == 22:                  # SRC_ACC
+                        return acc[u]
+                    return link[u]                 # 23 = SRC_LINK
+    
+                a = src(sa)
+                b = src(sb)
+                v = None
+                if op == OP_MOV:
+                    v = a
+                elif op == OP_ADD:
+                    v = a + b
+                elif op == OP_SUB:
+                    v = a - b
+                elif op == OP_MUL:
+                    v = _sx16(a) * _sx16(b)
+                elif op == OP_SHR:
+                    v = _s32(a) >> (imm & 0x1F)     # $signed >>> ：算术右移
+                elif op == OP_SHL:
+                    v = a << (imm & 0x1F)
+                elif op == OP_AND:
+                    v = a & b
+                elif op == OP_XOR:
+                    v = a ^ b
+                elif op == OP_MAX:
+                    v = a if _s32(a) > _s32(b) else b
+                elif op == OP_MIN:
+                    v = a if _s32(a) < _s32(b) else b
+                elif op == OP_MAC:
+                    acc[u] = _s32(acc[u] + _sx16(a) * _sx16(b))
+                elif op == OP_MACL:
+                    acc[u] = _s32(acc[u] + _sx16(a) * _sx16(b))
+                    nlink[u] = acc[u]
+                elif op == OP_LACC:
+                    acc[u] = _s32(a)
+                    nlink[u] = acc[u]
+                elif op == OP_LD:
+                    ea = (a & 0x7FF) if imm & IND_IMM_FLAG else imm
+                    v = spad.get(ea, 0)
+                elif op == OP_ST:
+                    ea = (b & 0x7FF) if imm & IND_IMM_FLAG else imm
+                    spad[ea] = a
+                elif op == OP_ABS:
+                    v = abs(_s32(a))
+                elif op == OP_SHLV:
+                    v = a << (b & 0x1F)
+                elif op == OP_SHRV:
+                    v = _s32(a) >> (b & 0x1F)
+                elif op == OP_CLZ:
+                    u = a & 0xFFFFFFFF
+                    v = 32 - u.bit_length()
+                elif op == OP_POPC:
+                    v = bin(a & 0xFFFFFFFF).count("1")
+                elif op == OP_OR:
+                    v = a | b
+                elif op == OP_BSWAP:
+                    u = a & 0xFFFFFFFF
+                    v = int.from_bytes(u.to_bytes(4, "little"), "big")
+                if v is not None:
+                    v = _s32(v)
+>                   nregs[u][dst] = v
+E                   IndexError: list assignment index out of range
+
+cgracc/frontend/imemsim.py:129: IndexError
+____________ TestConstResidency.test_constants_go_to_resident_array ____________
+
+self = <test_hostgen.TestConstResidency testMethod=test_constants_go_to_resident_array>
+
+    def test_constants_go_to_resident_array(self):
+        lang = lang_of(
+            "define dso_local void @k(double* %0) {",
+            inputs={"%0": 0}, input_words={"%0": 4},
+            outputs={"%0": 8}, output_words={"%0": 1},
+            consts={4: 1.5}, scales={0: 15, 1: 15, 2: 15, 3: 15, 4: 1, 8: 15})
+        text = render_one(lang)
+        # 常量在常驻数组里，且带 spad 地址注释
+>       self.assertIn("cgracc_const_k[", text)
+E       AssertionError: 'cgracc_const_k[' not found in '/* 由 cgracc 生成，勿手改：内核的主机调用桩。\n * 与源码同名同签名；量化/搬运/启动/读回都在这里，主程序不需要改。\n * 运行时只依赖 cgracc_target.h 的三个 HAL 函数，不含任何 SoC 细节。\n * spad 地址是字索引（与硬件 ld/st 的 imm 一致）。\n *\n * 常量常驻：全局常量表/常量/返回字只在换内核后上传一次，之后每次调用\n * 只搬输入前缀和输出区间。主机若绕过桩直接改写 spad，请先调用\n * cgracc_spad_invalidate()。\n */\n#include <stdint.h>\n#include <string.h>\n#include "kernels.h"\n#include "cgracc_target.h"\n\nuint32_t cgracc_stub_sat;      /* 量化饱和次数 */\nuint32_t cgracc_stub_max;      /* 量化后最大 |raw| */\nuint32_t cgracc_stub_err;      /* 搬运/装载/启动失败次数 */\n\n/* 当前常驻在 spad 里的内核编号；-1 = 无常驻（外部改写过 spad） */\nstatic int cgracc_spad_owner = -1;\n\n/* 当前 IMEM 镜像属于哪个内核；-1 = 空。\n * 各内核的段装在自己的 word 偏移上会互相覆盖（wl_exp 的 3088 字从 0\n * 装入会压掉 crc24_step 偏移 1360 的第 1 段），所以换内核必须重装。\n * 2026-11-25：此前每个内核用各自的 static s_mirror_loaded 只装一次，\n * 两个多段内核交替调用时第二个内核跑到第一个内核的微码上（CRC24A\n * step/tail 交替实测 step 全错 tail 全对）。 */\nstatic int cgracc_imem_owner = -1;\n\n/* 静态 IMEM 分区位图：第 k 位 = 第 k 个内核的微码已常驻。\n * 各内核被分配到互不重叠的 (bank, 行) 区间，所以换内核不再重装。 */\nstatic unsigned long long cgracc_imem_loaded;\n/* IMEM 固定基址 + 冲突掩码：固定行区间；常驻位图命中即免重装，\n * 装载新内核时只驱逐区间重叠的已驻留内核（清对应位图位）。 */\nstatic const uint16_t cgracc_imem_base_row[1] = {0};\nstatic const unsigned long long cgracc_imem_conflict[1] = {0x0ULL};\n\n/* 通用异步叶核的常量常驻属主（按视图组 page 0/1 各一）。异步叶核\n * 的常量区随视图组各传一份；不同内核常量区可能落在同一偏移，故用\n * 属主标记在换内核时重传，避免第二次调用读到别层常量。 */\nstatic int cgracc_async_const_owner[2] = { -1, -1 };\n\n/* ---- 分核运行统计（-DCGRACC_STATS 打开；默认不编译，零开销）----\n * 记录每个内核的调用次数、常量区重传次数（换核）、微码重装次数。\n * 基准/性能分析用；不改变搬运/执行语义。 */\n#ifdef CGRACC_STATS\nstruct cgracc_kernel_stat {\n    uint32_t calls;        /* 桩被调用次数 */\n    uint32_t const_loads;  /* 常量区重传次数（换核后首次调用） */\n    uint32_t imem_loads;   /* 微码重装次数（换核后首次调用） */\n};\n#define CGRACC_STAT_N 1\nstatic struct cgracc_kernel_stat cgracc_stats[CGRACC_STAT_N];\nstatic const char *const cgracc_stat_names[CGRACC_STAT_N] = {\n    "k"\n};\nvoid cgracc_stats_reset(void)\n{\n    int _i;\n    for (_i = 0; _i < CGRACC_STAT_N; _i++) {\n        cgracc_stats[_i].calls = 0;\n        cgracc_stats[_i].const_loads = 0;\n        cgracc_stats[_i].imem_loads = 0;\n    }\n}\n/* out[0]=calls, out[1]=const_loads, out[2]=imem_loads */\nint cgracc_stats_get(int idx, uint32_t *out)\n{\n    if (!out || idx < 0 || idx >= CGRACC_STAT_N) return -1;\n    out[0] = cgracc_stats[idx].calls;\n    out[1] = cgracc_stats[idx].const_loads;\n    out[2] = cgracc_stats[idx].imem_loads;\n    return 0;\n}\nconst char *cgracc_stats_name(int idx)\n{\n    if (idx < 0 || idx >= CGRACC_STAT_N) return 0;\n    return cgracc_stat_names[idx];\n}\n#define CGRACC_STAT_CALL(i)    (cgracc_stats[(i)].calls++)\n#define CGRACC_STAT_CONST(i)   (cgracc_stats[(i)].const_loads++)\n#define CGRACC_STAT_IMEM(i)    (cgracc_stats[(i)].imem_loads++)\n#else\n#define CGRACC_STAT_CALL(i)    ((void)0)\n#define CGRACC_STAT_CONST(i)   ((void)0)\n#define CGRACC_STAT_IMEM(i)    ((void)0)\n#endif\n\nvoid cgracc_spad_invalidate(void)\n{\n    cgracc_spad_owner = -1;\n    cgracc_imem_owner = -1;\n    cgracc_imem_loaded = 0ull;\n    cgracc_async_const_owner[0] = -1;\n    cgracc_async_const_owner[1] = -1;\n}\n\n/* 只失效 spad 常驻区，保留 IMEM 分区（别的内核改写了 spad 数据时用；\n * 阵列/模型被复位后必须用 cgracc_spad_invalidate() 连 IMEM 一起失效）。 */\nvoid cgracc_spad_invalidate_keep_imem(void)\n{\n    cgracc_spad_owner = -1;\n    cgracc_async_const_owner[0] = -1;\n    cgracc_async_const_owner[1] = -1;\n}\n\n#define CGRACC_IN_BUF_WORDS 9\n#define CGRACC_OUT_BUF_WORDS 9\n\nstatic uint32_t cgracc_in_buf[CGRACC_IN_BUF_WORDS] __attribute__((aligned(8)));\nstatic uint32_t cgracc_out_buf[CGRACC_OUT_BUF_WORDS] __attribute__((aligned(8)));\n\n/* 切片核的 SPAD 常驻开关：地址生成引擎已把数据摆进 SPAD 时，\n * *_spad() 版本跳过上传/下载/回写，只做换核+装段+run。 */\nint cgracc_spad_only = 0;\n\n/* 2^q 用指数位直接构造（一次乘法），不走 for 循环的 14 步\n * 串行 double 乘法链 —— 实测它占一次 CGRA 调用的 ~83%，\n * 是单调用开销的最大头。乘 2 的幂在 FP 里是精确操作，语义不变。 */\nstatic double q_pow2(int q)\n{\n    union { double d; uint64_t u; } c;\n    c.u = (uint64_t)(1023 + q) << 52;\n    return c.d;\n}\n\nstatic uint32_t q_enc(double x, int q)\n{\n    double v = x * q_pow2(q), r;\n    r = (v >= 0.0) ? (v + 0.5) : (v - 0.5);\n    if (r > 2147483647.0) { cgracc_stub_sat++; return 0x7FFFFFFFu; }\n    if (r < -2147483648.0) { cgracc_stub_sat++; return 0x80000000u; }\n    {\n        int32_t iv = (int32_t)r;\n        uint32_t a = (iv < 0) ? (uint32_t)(-(int64_t)iv) : (uint32_t)iv;\n        if (a > cgracc_stub_max) cgracc_stub_max = a;\n        return (uint32_t)iv;\n    }\n}\nstatic double q_dec(uint32_t u, int q)\n{\n    return (double)(int32_t)u * q_pow2(-q);\n}\n\n/* 运行期全局表按字节地址取值（表在源码里是 double/结构体数组，\n * 桩只知道 spad 字布局，用 memcpy 避免对齐/别名问题）。 */\nstatic double q_rd_f64(const void *p)\n{\n    double d;\n    memcpy(&d, p, sizeof d);\n    return d;\n}\n\nstatic uint64_t q_rd_u64(const void *p)\n{\n    uint64_t u;\n    memcpy(&u, p, sizeof u);\n    return u;\n}\n\n/* 硬件循环寄存器写（REG_LOOP_CTRL 0x7C），由目标 HAL 实现；value=0 关闭 */\nint cgracc_target_reg_write(uintptr_t base, uint32_t reg, uint32_t value);\n/* 私有 spad 逐 tile 下载后的一次性 D$ 同步（目标 HAL 实现，无私有 spad 的\n * 目标可只保留声明）；比每次 download 都整片失效便宜得多。 */\nint cgracc_target_dcache_sync(uintptr_t base);\n\n/* ---- k：1 段，共 2 拍 ---- */\nvoid k(double * p0)\n{\n#ifdef CGRA_KERNEL_PROFILE\n    { extern void gpcp_vp_enter_kernel(const char *); gpcp_vp_enter_kernel("k"); }\n#endif\n    CGRACC_STAT_CALL(0);\n    int i, s;\n    for (i = 0; i < 9; i++) cgracc_in_buf[i] = 0;\n    for (i = 0; i < 4; i++)\n        cgracc_in_buf[0 + i] = q_enc(p0[i], k_in_p0_q[i]);\n    if (cgracc_target_upload(CGRA_TARGET_BASE, 0, cgracc_in_buf, 9))\n        { cgracc_stub_err++; return ; }\n    /* IMEM 固定基址 + 冲突驱逐：不冲突的核可共存 */\n    {\n        if (!(cgracc_imem_loaded & (1ull << 0))) {\n            CGRACC_STAT_IMEM(0);\n            cgracc_imem_loaded &= ~cgracc_imem_conflict[0];\n            for (s = 0; s < K_SEGMENTS; s++)\n                if (cgracc_target_load_segment(CGRA_TARGET_BASE,\n                        k_prog + k_seg_offset[s],\n                        k_seg_rows[s] * K_PES,\n                        0 * K_PES + k_seg_offset[s]))\n                    { cgracc_stub_err++; return ; }\n            cgracc_imem_loaded |= 1ull << 0;\n        }\n    }\n    /* 段行连续无段间控制：合并一次 run（IMEM 基址起，\n       2 拍）——段边界只是软件等待点 */\n    if (cgracc_target_run_row(CGRA_TARGET_BASE,\n            0, 2u))\n        { cgracc_stub_err++; return ; }\n    if (cgracc_target_download(CGRA_TARGET_BASE, 8, cgracc_out_buf + 0, 2))\n        { cgracc_stub_err++; return ; }\n    for (i = 0; i < 1; i++)\n        p0[i] = q_dec(cgracc_out_buf[0 + i], k_out_p0_q[i]);\n}\n'
+
+tests/test_hostgen.py:45: AssertionError
+_______________ TestOutputRanges.test_oversized_dma_is_rejected ________________
+
+self = <test_hostgen.TestOutputRanges testMethod=test_oversized_dma_is_rejected>
+
+    def test_oversized_dma_is_rejected(self):
+        """单次 DMA 超过 1024 字会被硬件静默截断：必须在编译期报错。"""
+        lang = lang_of("define dso_local void @k(double* %0) {",
+                       inputs={"%0": 0}, input_words={"%0": 2048},
+                       scales={0: 15})
+>       with self.assertRaises(RuntimeError) as cm:
+E       AssertionError: RuntimeError not raised
+
+tests/test_hostgen.py:164: AssertionError
+______________ TestIntMemoryEndToEnd.test_clang_int_array_kernel _______________
+
+self = <test_intmem.TestIntMemoryEndToEnd testMethod=test_clang_int_array_kernel>
+
+    def test_clang_int_array_kernel(self):
+        src = ("void copy4(const int *a, int *out)\n"
+               "{\n"
+               "    int i;\n"
+               "#pragma unroll\n"
+               "    for (i = 0; i < 4; i++)\n"
+               "        out[i] = a[i];\n"
+               "}\n")
+        cases = {"kernel": "copy4",
+                 "cases": [{"args": [[1, -2, 3, 7]], "expected": [1, -2, 3, 7]}]}
+        with tempfile.TemporaryDirectory() as td:
+            csrc = Path(td) / "copy.c"
+            ccase = Path(td) / "cases.json"
+            csrc.write_text(src, encoding="utf-8")
+            ccase.write_text(json.dumps(cases), encoding="utf-8")
+            bdir = Path(td) / "build"
+            r = subprocess.run(
+                [sys.executable, "-m", "cgracc", "compile-c",
+                 "--arch", "ref_4x4", "--target-path", str(TARGETS),
+                 "--src", str(csrc), "--auto", "--cases", str(ccase),
+                 "--emit", str(Path(td) / "prog.h"), "--emit-build", str(bdir)],
+                cwd=ROOT, capture_output=True, text=True)
+>           self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+E           AssertionError: 1 != 0 : compile-c --auto: /tmp/tmpllhln36r/copy.c
+E             扫描   内核 1 个，主机函数 0 个
+E             内核 copy4()                 8 节点     2 拍  微码    32 字  Q0…Q0  输入 4 字 @0，输出 4 字 @4，标量 0
+E             构建   -> /tmp/tmpllhln36r/build/partition.mk
+E             主机桩 -> /tmp/tmpllhln36r/build/host_stubs.c（1 个内核，同名同签名）
+E             微码   -> /tmp/tmpllhln36r/build/kernels.h
+E             微码   -> /tmp/tmpllhln36r/prog.h（1 个内核共用一个头文件）
+E           Traceback (most recent call last):
+E             File "/usr/lib/python3.10/runpy.py", line 196, in _run_module_as_main
+E               return _run_code(code, main_globals, None,
+E             File "/usr/lib/python3.10/runpy.py", line 86, in _run_code
+E               exec(code, run_globals)
+E             File "/mnt/d/Data/GPCP/cgracc/cgracc/__main__.py", line 4, in <module>
+E               raise SystemExit(main())
+E             File "/mnt/d/Data/GPCP/cgracc/cgracc/cli.py", line 490, in main
+E               return args.func(args)
+E             File "/mnt/d/Data/GPCP/cgracc/cgracc/clic.py", line 373, in cmd_compile_c
+E               return _compile_c_auto(args)
+E             File "/mnt/d/Data/GPCP/cgracc/cgracc/clic.py", line 1113, in _compile_c_auto
+E               est = _read_case_out(lang, out_keys, case, spad)
+E             File "/mnt/d/Data/GPCP/cgracc/cgracc/quant.py", line 97, in _read_case_out
+E               return [complex(_dequant(spad[base + i], _qof(lang, base + i)), 0.0)
+E             File "/mnt/d/Data/GPCP/cgracc/cgracc/quant.py", line 97, in <listcomp>
+E               return [complex(_dequant(spad[base + i], _qof(lang, base + i)), 0.0)
+E           KeyError: 4
+
+tests/test_intmem.py:144: AssertionError
+_____________ TestLoopEndToEnd.test_clang_runtime_loop_with_cases ______________
+
+self = <test_loops.TestLoopEndToEnd testMethod=test_clang_runtime_loop_with_cases>
+
+    def test_clang_runtime_loop_with_cases(self):
+        src = ("void scale_n(const double *x, double *out, int n)\n"
+               "{\n"
+               "    int i;\n"
+               "    for (i = 0; i < n; i++)\n"
+               "        out[i] = x[i] * 2.0;\n"
+               "}\n")
+        cases = {"kernel": "scale_n",
+                 "cases": [{"args": [[0.25, 0.5, -0.75]], "scalars": [3],
+                            "expected": [0.5, 1.0]},
+                           {"args": [[0.25, 0.5, -0.75]], "scalars": [1],
+                            "expected": [0.5]}]}
+        with tempfile.TemporaryDirectory() as td:
+            csrc = Path(td) / "scale.c"
+            ccase = Path(td) / "cases.json"
+            csrc.write_text(src, encoding="utf-8")
+            ccase.write_text(json.dumps(cases), encoding="utf-8")
+            r = subprocess.run(
+                [sys.executable, "-m", "cgracc", "compile-c",
+                 "--arch", "ref_4x4", "--target-path", str(TARGETS),
+                 "--src", str(csrc), "--auto", "--cases", str(ccase),
+                 "--emit", str(Path(td) / "prog.h")],
+                cwd=ROOT, capture_output=True, text=True)
+>           self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+E           AssertionError: 1 != 0 : compile-c --auto: /tmp/tmp1z8gzqhu/scale.c
+E             补充   内核 scale_n()：含运行期标量，按测试向量的取值区间编译
+E             扫描   内核 1 个，主机函数 0 个
+E             内核 scale_n()              58 节点    34 拍  微码   544 字  Q0…Q30  输入 3 字 @0，输出 3 字 @3，标量 1
+E             微码   -> /tmp/tmp1z8gzqhu/prog.h（1 个内核共用一个头文件）
+E           Traceback (most recent call last):
+E             File "/usr/lib/python3.10/runpy.py", line 196, in _run_module_as_main
+E               return _run_code(code, main_globals, None,
+E             File "/usr/lib/python3.10/runpy.py", line 86, in _run_code
+E               exec(code, run_globals)
+E             File "/mnt/d/Data/GPCP/cgracc/cgracc/__main__.py", line 4, in <module>
+E               raise SystemExit(main())
+E             File "/mnt/d/Data/GPCP/cgracc/cgracc/cli.py", line 490, in main
+E               return args.func(args)
+E             File "/mnt/d/Data/GPCP/cgracc/cgracc/clic.py", line 373, in cmd_compile_c
+E               return _compile_c_auto(args)
+E             File "/mnt/d/Data/GPCP/cgracc/cgracc/clic.py", line 1113, in _compile_c_auto
+E               est = _read_case_out(lang, out_keys, case, spad)
+E             File "/mnt/d/Data/GPCP/cgracc/cgracc/quant.py", line 97, in _read_case_out
+E               return [complex(_dequant(spad[base + i], _qof(lang, base + i)), 0.0)
+E             File "/mnt/d/Data/GPCP/cgracc/cgracc/quant.py", line 97, in <listcomp>
+E               return [complex(_dequant(spad[base + i], _qof(lang, base + i)), 0.0)
+E           KeyError: 3
+
+tests/test_loops.py:321: AssertionError
+____________________ TestExtract.test_outline_ir_end_to_end ____________________
+
+self = <test_outline.TestExtract testMethod=test_outline_ir_end_to_end>
+
+    def test_outline_ir_end_to_end(self):
+        """整 IR outline：新函数 + 原函数调用替换（结构验证）。"""
+        text = "\n".join([SIG] + BODY + ["}", ""])
+        new_ir, names, origins, report = outline_ir(text)
+        self.assertEqual(names, ["sub_vscale_1"])
+        self.assertEqual(origins, {"vscale"})
+        rep = report.get("sub_vscale_1")
+        self.assertEqual(rep[0], "kernel")
+>       self.assertGreater(rep[2]["density"], 0.5)   # 收益指标随预检返回
+E       AssertionError: 0.47 not greater than 0.5
+
+tests/test_outline.py:158: AssertionError
+________________ TestFFTRegionExtract.test_livein_and_signature ________________
+
+self = <test_outline.TestFFTRegionExtract testMethod=test_livein_and_signature>
+
+    def test_livein_and_signature(self):
+        sub, call, _ = extract_region(
+            FFT_SIG, self.body, "fft", "116", "165", "sub_fft",
+            types=FFT_TYPES)
+        sig = sub.splitlines()[0]
+        # x 指针由签名给出真实类型；n、inverse-bool、n-as-i64 是 live-in
+        self.assertIn("%struct.c* noundef %0", sig)
+        self.assertIn("i32 noundef %1", sig)
+>       self.assertIn("call void @sub_fft(%0, %1, %96)", call)
+E       AssertionError: 'call void @sub_fft(%0, %1, %96)' not found in '  call void @sub_fft(%0, %1, %2)'
+
+tests/test_outline.py:319: AssertionError
+_____________ TestRelayDedup.test_distinct_dest_pes_are_not_merged _____________
+
+self = <test_route.TestRelayDedup testMethod=test_distinct_dest_pes_are_not_merged>
+
+    def test_distinct_dest_pes_are_not_merged(self):
+        nodes, units = self._fanout(2, dest_pe=15)
+        units["c1"] = 14
+        units["k1"] = 14
+        out, _, hops = insert_routes(nodes, self.model, units, tag="u_", base=600)
+>       self.assertEqual(hops, 4, "两颗目标 PE 各需一对 st/ld")
+E       AssertionError: 0 != 4 : 两颗目标 PE 各需一对 st/ld
+
+tests/test_route.py:62: AssertionError
+_________ TestRelayDedup.test_one_store_one_load_per_value_and_dest_pe _________
+
+self = <test_route.TestRelayDedup testMethod=test_one_store_one_load_per_value_and_dest_pe>
+
+    def test_one_store_one_load_per_value_and_dest_pe(self):
+        nodes, units = self._fanout(3, dest_pe=15)
+        out, out_units, hops = insert_routes(nodes, self.model, units,
+                                             tag="t_", base=600)
+        sts, lds = self._relays(out)
+>       self.assertEqual(len(sts), 1, "同一个值只该写一次 spad")
+E       AssertionError: 0 != 1 : 同一个值只该写一次 spad
+
+tests/test_route.py:46: AssertionError
+____________ TestRelayDedup.test_route_slots_matches_insert_routes _____________
+
+self = <test_route.TestRelayDedup testMethod=test_route_slots_matches_insert_routes>
+
+    def test_route_slots_matches_insert_routes(self):
+        nodes, units = self._fanout(4, dest_pe=15)
+        slots = route_slots(nodes, self.model, units)
+        _, _, hops = insert_routes(nodes, self.model, units, tag="w_", base=600)
+>       self.assertEqual(slots * 2, hops)
+E       AssertionError: 2 != 0
+
+tests/test_route.py:68: AssertionError
+_____________________ TestHostAbi.test_stub_uses_only_hal ______________________
+
+self = <test_targets.TestHostAbi testMethod=test_stub_uses_only_hal>
+
+    def test_stub_uses_only_hal(self):
+        lang = Lang()
+        lang.sig = "define dso_local void @k(double* %0) {"
+        lang.inputs, lang.input_words = {"%0": 0}, {"%0": 4}
+        lang.outputs, lang.output_words = {"%0": 8}, {"%0": 1}
+        lang.consts = {4: 1.5}
+        lang.scales = {0: 15, 1: 15, 2: 15, 3: 15, 4: 1, 8: 15}
+    
+        class Part:
+            cycles = 2
+    
+        text = render([{"name": "k", "lang": lang, "parts": [Part()]}])
+        self.assertIn('#include "cgracc_target.h"', text)
+        self.assertIn("cgracc_target_upload", text)
+        self.assertIn("cgracc_target_run", text)
+        self.assertIn("cgracc_target_download", text)
+        # 常量进入常驻区：一次上传后 spad 常驻，不再每次调用重传
+>       self.assertIn("cgracc_const_k[2]", text)
+E       AssertionError: 'cgracc_const_k[2]' not found in '/* 由 cgracc 生成，勿手改：内核的主机调用桩。\n * 与源码同名同签名；量化/搬运/启动/读回都在这里，主程序不需要改。\n * 运行时只依赖 cgracc_target.h 的三个 HAL 函数，不含任何 SoC 细节。\n * spad 地址是字索引（与硬件 ld/st 的 imm 一致）。\n *\n * 常量常驻：全局常量表/常量/返回字只在换内核后上传一次，之后每次调用\n * 只搬输入前缀和输出区间。主机若绕过桩直接改写 spad，请先调用\n * cgracc_spad_invalidate()。\n */\n#include <stdint.h>\n#include <string.h>\n#include "kernels.h"\n#include "cgracc_target.h"\n\nuint32_t cgracc_stub_sat;      /* 量化饱和次数 */\nuint32_t cgracc_stub_max;      /* 量化后最大 |raw| */\nuint32_t cgracc_stub_err;      /* 搬运/装载/启动失败次数 */\n\n/* 当前常驻在 spad 里的内核编号；-1 = 无常驻（外部改写过 spad） */\nstatic int cgracc_spad_owner = -1;\n\n/* 当前 IMEM 镜像属于哪个内核；-1 = 空。\n * 各内核的段装在自己的 word 偏移上会互相覆盖（wl_exp 的 3088 字从 0\n * 装入会压掉 crc24_step 偏移 1360 的第 1 段），所以换内核必须重装。\n * 2026-11-25：此前每个内核用各自的 static s_mirror_loaded 只装一次，\n * 两个多段内核交替调用时第二个内核跑到第一个内核的微码上（CRC24A\n * step/tail 交替实测 step 全错 tail 全对）。 */\nstatic int cgracc_imem_owner = -1;\n\n/* 静态 IMEM 分区位图：第 k 位 = 第 k 个内核的微码已常驻。\n * 各内核被分配到互不重叠的 (bank, 行) 区间，所以换内核不再重装。 */\nstatic unsigned long long cgracc_imem_loaded;\n/* IMEM 固定基址 + 冲突掩码：固定行区间；常驻位图命中即免重装，\n * 装载新内核时只驱逐区间重叠的已驻留内核（清对应位图位）。 */\nstatic const uint16_t cgracc_imem_base_row[1] = {0};\nstatic const unsigned long long cgracc_imem_conflict[1] = {0x0ULL};\n\n/* 通用异步叶核的常量常驻属主（按视图组 page 0/1 各一）。异步叶核\n * 的常量区随视图组各传一份；不同内核常量区可能落在同一偏移，故用\n * 属主标记在换内核时重传，避免第二次调用读到别层常量。 */\nstatic int cgracc_async_const_owner[2] = { -1, -1 };\n\n/* ---- 分核运行统计（-DCGRACC_STATS 打开；默认不编译，零开销）----\n * 记录每个内核的调用次数、常量区重传次数（换核）、微码重装次数。\n * 基准/性能分析用；不改变搬运/执行语义。 */\n#ifdef CGRACC_STATS\nstruct cgracc_kernel_stat {\n    uint32_t calls;        /* 桩被调用次数 */\n    uint32_t const_loads;  /* 常量区重传次数（换核后首次调用） */\n    uint32_t imem_loads;   /* 微码重装次数（换核后首次调用） */\n};\n#define CGRACC_STAT_N 1\nstatic struct cgracc_kernel_stat cgracc_stats[CGRACC_STAT_N];\nstatic const char *const cgracc_stat_names[CGRACC_STAT_N] = {\n    "k"\n};\nvoid cgracc_stats_reset(void)\n{\n    int _i;\n    for (_i = 0; _i < CGRACC_STAT_N; _i++) {\n        cgracc_stats[_i].calls = 0;\n        cgracc_stats[_i].const_loads = 0;\n        cgracc_stats[_i].imem_loads = 0;\n    }\n}\n/* out[0]=calls, out[1]=const_loads, out[2]=imem_loads */\nint cgracc_stats_get(int idx, uint32_t *out)\n{\n    if (!out || idx < 0 || idx >= CGRACC_STAT_N) return -1;\n    out[0] = cgracc_stats[idx].calls;\n    out[1] = cgracc_stats[idx].const_loads;\n    out[2] = cgracc_stats[idx].imem_loads;\n    return 0;\n}\nconst char *cgracc_stats_name(int idx)\n{\n    if (idx < 0 || idx >= CGRACC_STAT_N) return 0;\n    return cgracc_stat_names[idx];\n}\n#define CGRACC_STAT_CALL(i)    (cgracc_stats[(i)].calls++)\n#define CGRACC_STAT_CONST(i)   (cgracc_stats[(i)].const_loads++)\n#define CGRACC_STAT_IMEM(i)    (cgracc_stats[(i)].imem_loads++)\n#else\n#define CGRACC_STAT_CALL(i)    ((void)0)\n#define CGRACC_STAT_CONST(i)   ((void)0)\n#define CGRACC_STAT_IMEM(i)    ((void)0)\n#endif\n\nvoid cgracc_spad_invalidate(void)\n{\n    cgracc_spad_owner = -1;\n    cgracc_imem_owner = -1;\n    cgracc_imem_loaded = 0ull;\n    cgracc_async_const_owner[0] = -1;\n    cgracc_async_const_owner[1] = -1;\n}\n\n/* 只失效 spad 常驻区，保留 IMEM 分区（别的内核改写了 spad 数据时用；\n * 阵列/模型被复位后必须用 cgracc_spad_invalidate() 连 IMEM 一起失效）。 */\nvoid cgracc_spad_invalidate_keep_imem(void)\n{\n    cgracc_spad_owner = -1;\n    cgracc_async_const_owner[0] = -1;\n    cgracc_async_const_owner[1] = -1;\n}\n\n#define CGRACC_IN_BUF_WORDS 9\n#define CGRACC_OUT_BUF_WORDS 9\n\nstatic uint32_t cgracc_in_buf[CGRACC_IN_BUF_WORDS] __attribute__((aligned(8)));\nstatic uint32_t cgracc_out_buf[CGRACC_OUT_BUF_WORDS] __attribute__((aligned(8)));\n\n/* 切片核的 SPAD 常驻开关：地址生成引擎已把数据摆进 SPAD 时，\n * *_spad() 版本跳过上传/下载/回写，只做换核+装段+run。 */\nint cgracc_spad_only = 0;\n\n/* 2^q 用指数位直接构造（一次乘法），不走 for 循环的 14 步\n * 串行 double 乘法链 —— 实测它占一次 CGRA 调用的 ~83%，\n * 是单调用开销的最大头。乘 2 的幂在 FP 里是精确操作，语义不变。 */\nstatic double q_pow2(int q)\n{\n    union { double d; uint64_t u; } c;\n    c.u = (uint64_t)(1023 + q) << 52;\n    return c.d;\n}\n\nstatic uint32_t q_enc(double x, int q)\n{\n    double v = x * q_pow2(q), r;\n    r = (v >= 0.0) ? (v + 0.5) : (v - 0.5);\n    if (r > 2147483647.0) { cgracc_stub_sat++; return 0x7FFFFFFFu; }\n    if (r < -2147483648.0) { cgracc_stub_sat++; return 0x80000000u; }\n    {\n        int32_t iv = (int32_t)r;\n        uint32_t a = (iv < 0) ? (uint32_t)(-(int64_t)iv) : (uint32_t)iv;\n        if (a > cgracc_stub_max) cgracc_stub_max = a;\n        return (uint32_t)iv;\n    }\n}\nstatic double q_dec(uint32_t u, int q)\n{\n    return (double)(int32_t)u * q_pow2(-q);\n}\n\n/* 运行期全局表按字节地址取值（表在源码里是 double/结构体数组，\n * 桩只知道 spad 字布局，用 memcpy 避免对齐/别名问题）。 */\nstatic double q_rd_f64(const void *p)\n{\n    double d;\n    memcpy(&d, p, sizeof d);\n    return d;\n}\n\nstatic uint64_t q_rd_u64(const void *p)\n{\n    uint64_t u;\n    memcpy(&u, p, sizeof u);\n    return u;\n}\n\n/* 硬件循环寄存器写（REG_LOOP_CTRL 0x7C），由目标 HAL 实现；value=0 关闭 */\nint cgracc_target_reg_write(uintptr_t base, uint32_t reg, uint32_t value);\n/* 私有 spad 逐 tile 下载后的一次性 D$ 同步（目标 HAL 实现，无私有 spad 的\n * 目标可只保留声明）；比每次 download 都整片失效便宜得多。 */\nint cgracc_target_dcache_sync(uintptr_t base);\n\n/* ---- k：1 段，共 2 拍 ---- */\nvoid k(double * p0)\n{\n#ifdef CGRA_KERNEL_PROFILE\n    { extern void gpcp_vp_enter_kernel(const char *); gpcp_vp_enter_kernel("k"); }\n#endif\n    CGRACC_STAT_CALL(0);\n    int i, s;\n    for (i = 0; i < 9; i++) cgracc_in_buf[i] = 0;\n    for (i = 0; i < 4; i++)\n        cgracc_in_buf[0 + i] = q_enc(p0[i], k_in_p0_q[i]);\n    if (cgracc_target_upload(CGRA_TARGET_BASE, 0, cgracc_in_buf, 9))\n        { cgracc_stub_err++; return ; }\n    /* IMEM 固定基址 + 冲突驱逐：不冲突的核可共存 */\n    {\n        if (!(cgracc_imem_loaded & (1ull << 0))) {\n            CGRACC_STAT_IMEM(0);\n            cgracc_imem_loaded &= ~cgracc_imem_conflict[0];\n            for (s = 0; s < K_SEGMENTS; s++)\n                if (cgracc_target_load_segment(CGRA_TARGET_BASE,\n                        k_prog + k_seg_offset[s],\n                        k_seg_rows[s] * K_PES,\n                        0 * K_PES + k_seg_offset[s]))\n                    { cgracc_stub_err++; return ; }\n            cgracc_imem_loaded |= 1ull << 0;\n        }\n    }\n    /* 段行连续无段间控制：合并一次 run（IMEM 基址起，\n       2 拍）——段边界只是软件等待点 */\n    if (cgracc_target_run_row(CGRA_TARGET_BASE,\n            0, 2u))\n        { cgracc_stub_err++; return ; }\n    if (cgracc_target_download(CGRA_TARGET_BASE, 8, cgracc_out_buf + 0, 2))\n        { cgracc_stub_err++; return ; }\n    for (i = 0; i < 1; i++)\n        p0[i] = q_dec(cgracc_out_buf[0 + i], k_out_p0_q[i]);\n}\n'
+
+tests/test_targets.py:89: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_bitwise.py::TestBitwiseEndToEnd::test_imem_matches_dfg - In...
+FAILED tests/test_hostgen.py::TestConstResidency::test_constants_go_to_resident_array
+FAILED tests/test_hostgen.py::TestOutputRanges::test_oversized_dma_is_rejected
+FAILED tests/test_intmem.py::TestIntMemoryEndToEnd::test_clang_int_array_kernel
+FAILED tests/test_loops.py::TestLoopEndToEnd::test_clang_runtime_loop_with_cases
+FAILED tests/test_outline.py::TestExtract::test_outline_ir_end_to_end - Asser...
+FAILED tests/test_outline.py::TestFFTRegionExtract::test_livein_and_signature
+FAILED tests/test_route.py::TestRelayDedup::test_distinct_dest_pes_are_not_merged
+FAILED tests/test_route.py::TestRelayDedup::test_one_store_one_load_per_value_and_dest_pe
+FAILED tests/test_route.py::TestRelayDedup::test_route_slots_matches_insert_routes
+FAILED tests/test_targets.py::TestHostAbi::test_stub_uses_only_hal - Assertio...
+11 failed, 222 passed, 98 subtests passed in 65.32s (0:01:05)

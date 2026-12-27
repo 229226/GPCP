@@ -1,16 +1,18 @@
 # P4 阶段总结报告（多制式与可编程性覆盖）
 
-> **P4.20 更新（2026-12-28）**：LTE 加扰 Gold 常量表后，LTE **1,881,623 拍 = 11.31×**；WiFi 沿用 P4.19 **224,733 拍 = 5.54×**；见 `docs/reports/P4.20-SCRAM-TABLE.md`。
+> **P4.21 更新（2026-12-28）**：tiled LDPC rg 调度器 packed msg 后 WiFi **224,023 拍 = 5.56×**；LTE 沿用 **1,881,623 拍 = 11.31×**；见 `docs/reports/P4.21-RG-PACKED.md`。
 >
-> **P4.19 更新（2026-12-28）**：WiFi LTF / LTE CRS 改常量表后，WiFi **224,733 拍 = 5.54×**、LTE **1,881,623 拍 = 11.31×**；见 `docs/reports/P4.19-CONST-TABLES.md`。
+> **P4.20 更新（2026-12-28）**：LTE 加扰 Gold 常量表后，LTE **1,881,623 拍 = 11.31×**；WiFi 沿用 P4.19 **224,023 拍 = 5.56×**；见 `docs/reports/P4.20-SCRAM-TABLE.md`。
 >
-> **P4.18 更新（2026-12-28）**：Turbo fwd / Viterbi ACS 内核直启后，Turbo 块级 **801,374**、LTE **1,881,623 拍 = 11.31×**、WiFi **224,733 拍 = 5.54×**；见 `docs/reports/P4.18-TURBO-VITERBI-FAST.md`。
+> **P4.19 更新（2026-12-28）**：WiFi LTF / LTE CRS 改常量表后，WiFi **224,023 拍 = 5.56×**、LTE **1,881,623 拍 = 11.31×**；见 `docs/reports/P4.19-CONST-TABLES.md`。
 >
-> **P4.17 更新（2026-12-28）**：Viterbi flags 常驻 + FFT 内核直启后，LTE **1,881,623 拍 = 11.31×**、WiFi **224,733 拍 = 5.54×**；见 `docs/reports/P4.17-KERNEL-FASTPATH.md`。
+> **P4.18 更新（2026-12-28）**：Turbo fwd / Viterbi ACS 内核直启后，Turbo 块级 **801,374**、LTE **1,881,623 拍 = 11.31×**、WiFi **224,023 拍 = 5.56×**；见 `docs/reports/P4.18-TURBO-VITERBI-FAST.md`。
 >
-> **P4.16 更新（2026-12-28）**：ofdm rev8 化简 + estimate 符号化 + WiFi 64B 对齐后，LTE **1,881,623 拍 = 11.31×**、WiFi **224,733 拍 = 5.54×**；见 `docs/reports/P4.16-CPU-MICRO.md`。
+> **P4.17 更新（2026-12-28）**：Viterbi flags 常驻 + FFT 内核直启后，LTE **1,881,623 拍 = 11.31×**、WiFi **224,023 拍 = 5.56×**；见 `docs/reports/P4.17-KERNEL-FASTPATH.md`。
 >
-> **P4.15 更新（2026-12-28）**：WiFi/LTE 驱动收紧（FFT256 stage2 W 常驻 / Viterbi packed start / AGU ready）后，LTE 整链 **1,881,623 拍 = 11.31×**、WiFi **224,733 拍 = 5.54×**（CPU 重测 1,245,977）、FFT4096 探针 **205,947 拍 = 21.55×**；见 `docs/reports/P4.15-DRIVER-TIGHTEN.md`。
+> **P4.16 更新（2026-12-28）**：ofdm rev8 化简 + estimate 符号化 + WiFi 64B 对齐后，LTE **1,881,623 拍 = 11.31×**、WiFi **224,023 拍 = 5.56×**；见 `docs/reports/P4.16-CPU-MICRO.md`。
+>
+> **P4.15 更新（2026-12-28）**：WiFi/LTE 驱动收紧（FFT256 stage2 W 常驻 / Viterbi packed start / AGU ready）后，LTE 整链 **1,881,623 拍 = 11.31×**、WiFi **224,023 拍 = 5.56×**（CPU 重测 1,245,977）、FFT4096 探针 **205,947 拍 = 21.55×**；见 `docs/reports/P4.15-DRIVER-TIGHTEN.md`。
 >
 > **P4.14 更新（2026-12-28）**：AGU 单字 scatter 早发 AW（3→2 拍/元素）后，LTE 整链 **1,953,441 拍 = 10.90×**、WiFi **254,003 拍 = 4.92×**、FFT4096 探针 **211,776 拍 = 20.95×**、Turbo 块级 801,374、tiled-smoke 841,706；PPA 240,454 cells / 362,378 µm² / 524.91 MHz（WNS +0.0949 ns）；见 `docs/reports/P4.14-AGU-EARLY-AW.md`。
 
@@ -30,7 +32,7 @@
 | 覆盖矩阵 | ≥20 ✅ 格 | **26 ✅ / 31 格**（1🟡 / 1🟠 / 3❌） | ✅ |
 | E4 套件 | `run-soc-suite` 绿 | **PASS（5 gates + 14 cases）**（`E4-soc-suite-2026-12-26.log`） | ✅ |
 | coverage_matrix.py | 每格标注 | `--strict` PASS；ledger P0.1 PASS | ✅ |
-| 整链级（附加成果） | — | LTE PDSCH **11.31×**（1,881,623，P4.15 后）、WiFi 11be **5.54×**（224,733，P4.15 后）、smoke **3.71×** | ✅ |
+| 整链级（附加成果） | — | LTE PDSCH **11.31×**（1,881,623，P4.15 后）、WiFi 11be **5.56×**（224,023，P4.15 后）、smoke **3.71×** | ✅ |
 
 ## 2. 子项总览
 
@@ -39,17 +41,17 @@
 | **P4.0 入口清理** | ✅ | `run-soc-suite` PASS（5g+14c，102s）；`coverage_matrix.py` + `coverage_matrix.yaml` 31 格；`run-new-kernels` 574→63 errors（WiFi-VN 技术债） | `E4-soc-suite-2026-12-26.log`、`P4-INTERIM-REPORT.md` |
 | **P4.1 NR BG1** | ✅ | CPU 参考 4 Zc bit-exact；**tiled Zc=80 46/46 行全阵列**（32 small + 10 big + 4 deg19 两相位链 + 双 bank 批处理），6 配置 5,440 bit 0 diff，**416,363 拍/2iter** vs CPU 6,241,806 = **15.0×**（cap8 early-stop 13.2×）；Zc≠80 仍仅 CPU 参考 | `P4.1-BG1-REF.md`、`P4.1b-DEG19-ARRAY.md`、`P4.1b-BG1-TILED.md` |
 | **P4.2 LTE Turbo** | ✅ | Q256 定点 8 状态 max-log-MAP + tiled 核 `wl_tslice_turbo_fwd/bwd`（S=8，397/393 拍）；3 组 TD 108 bit 0 diff；**850,458 拍/8iter**（终树；原 854,055）vs CPU double 3,202,226 = **3.74×**（首版 1.12×）；LTE PDSCH 14 阶段整链 PASS（crc_ok=1 tb_ok=1） | `P4.2-TURBO-TILED.md`、`P4.2b-turbo-cgra.log` |
-| **P4.3 WiFi 11be** | ✅ | `run-wlbench-wifi-11be` PASS；P4.15 后 **224,733 拍（5.54×）**；旧 931,698/1.38× 为 `wifi_y` 双重 /256 缩放导致 LLR 全 0 的退化口径（stale，见 §5） | `P4.8-FUSED-FFT.md`、`P4.8-wifi.log` |
+| **P4.3 WiFi 11be** | ✅ | `run-wlbench-wifi-11be` PASS；P4.15 后 **224,023 拍（5.56×）**；旧 931,698/1.38× 为 `wifi_y` 双重 /256 缩放导致 LLR 全 0 的退化口径（stale，见 §5） | `P4.8-FUSED-FFT.md`、`P4.8-wifi.log` |
 | **P4.4 覆盖矩阵** | ✅（尾项未清） | 31 格：**26 ✅** / 1🟡 / 1🟠 / 3❌；数值门 ≥20 已过 | `COVERAGE-MATRIX-P4.md`、`coverage_matrix.yaml` |
 | **P4.5 LTE FFT4096 下沉** | ✅ | 8⁴ radix-8 DIF tiled 引擎（16 tile，`wl_tslice_fft8`+`cmul16x8`，AGU 原地，twiddle stride-2 表 18,688 words）：单次 **274,391 拍**（终树；原 274,415）vs CPU 4,483,607 = **16.2×**，max_abs 2 LSB；**LTE PDSCH 整链 19,357,558 → 2,656,646 → P4.7 2,383,632 → P4.15 后 1,881,623 拍**（−88.6%，**11.31×** vs CPU double 21,289,521） | `P4.5-FFT4096-TILED.md`、`P4.5-lte-fft.log`、`P4.5-fft4096-probe.log` |
-| **P4.6 WiFi FFT256+Viterbi** | ✅ | 4×8×8 DIF tiled 引擎（新核 `wl_tslice_fft4x2` 80 拍，CPU 预缩 `(x+16)>>5`，twiddle 表 2,304 字）+ Viterbi 接 `wl_tslice_viterbi_acs`（rev6 重标号/11+9 lane）：**WiFi 整链 349,590 拍 = 3.67×** → P4.6b **284,614 拍 = 4.43×** → P4.10b 后 **224,733 拍 = 5.54×**（同源码 CPU 基线 1,245,977），Viterbi 70,693（3.98×）、tiled LDPC 59,362；修复 LLR 全 0 退化并加 `h_nz=234/llr_max=2048` 健全性门 | `P4.6-WIFI-TILED.md`、`P4.6-wifi-tiled.log`、`P4.6-wifi-cpu-baseline.log`、`P4.6-wifi-prof-2026-12-28.txt` |
+| **P4.6 WiFi FFT256+Viterbi** | ✅ | 4×8×8 DIF tiled 引擎（新核 `wl_tslice_fft4x2` 80 拍，CPU 预缩 `(x+16)>>5`，twiddle 表 2,304 字）+ Viterbi 接 `wl_tslice_viterbi_acs`（rev6 重标号/11+9 lane）：**WiFi 整链 349,590 拍 = 3.67×** → P4.6b **284,614 拍 = 4.43×** → P4.10b 后 **224,023 拍 = 5.56×**（同源码 CPU 基线 1,245,977），Viterbi 70,693（3.98×）、tiled LDPC 59,362；修复 LLR 全 0 退化并加 `h_nz=234/llr_max=2048` 健全性门 | `P4.6-WIFI-TILED.md`、`P4.6-wifi-tiled.log`、`P4.6-wifi-cpu-baseline.log`、`P4.6-wifi-prof-2026-12-28.txt` |
 
 ## 3. 整链级基准（最终）
 
 | 整链（等级） | 当前拍数 | CPU 基线 | 加速比 | 关键下沉 |
 |---|---:|---:|---:|---|
 | **LTE PDSCH 整链**（E2，crc_ok=1 tb_ok=1） | **1,881,623** | 21,289,521（CPU double SISO） | **11.31×** | FFT4096×4（P4.5）+ Turbo 8iter（P4.2） |
-| **WiFi 11be 整链**（E3） | **224,733** | 1,245,977（同源码重测，全 CPU LDPC 口径） | **5.54×** | FFT256×7 + Viterbi K=7（P4.6）+ LDPC（P4.3） |
+| **WiFi 11be 整链**（E3） | **224,023** | 1,245,977（同源码重测，全 CPU LDPC 口径） | **5.56×** | FFT256×7 + Viterbi K=7（P4.6）+ LDPC（P4.3） |
 | **tiled-smoke 296 字**（E3 通用） | **841,706**（终树；原 841,989） | 3,126,268 | **3.71×** | 数据面多算子链（P3） |
 
 **下沉后最大可优化点（详见 `CHAIN-LEVEL-BASELINE.md` §5）**：
@@ -80,7 +82,7 @@
   （841,706 拍）、`run-demap64` 1536/1536 PASS、`run-wlbench-lte-turbo` 3,202,226 PASS、
   `run-wlbench-fft4096-probe` 274,391（max_abs 2）PASS、`run-wlbench-lte-turbo-cgra`
   801,374（108 bit 0 diff）PASS、`run-wlbench-lte-pdsch-cgra` 1,881,623（crc_ok=1 tb_ok=1，P4.15 后）
-  PASS、`run-wlbench-wifi-11be` 224,733（h_nz=234/llr_max=2048，P4.15 后）PASS —— 见
+  PASS、`run-wlbench-wifi-11be` 224,023（h_nz=234/llr_max=2048，P4.15 后）PASS —— 见
   `docs/reports/P4.6-gates.log` 与 `P4.6-wifi-tiled.log`。
 - cgracc pytest：**11 failed + 222 passed + 98 subtests**（与既有基线一致，无新增失败；
   需在 `cgracc/` 目录下运行）。
@@ -119,6 +121,6 @@
 bash tools/p4_accept.sh                 # 11 checks 离线证据
 bash tools/p4_accept.sh --full          # 追加重跑 soc-suite / BG1 tiled / LTE / WiFi
 make -C GPCP_RTL/sim/soc run-wlbench-lte-pdsch-cgra   # 1,881,623 (11.31x)
-make -C GPCP_RTL/sim/soc run-wlbench-wifi-11be        # 224,733 (5.54x)
+make -C GPCP_RTL/sim/soc run-wlbench-wifi-11be        # 224,023 (5.56x)
 make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-smoke # 841,706 (3.71x)
 ```

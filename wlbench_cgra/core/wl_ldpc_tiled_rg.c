@@ -38,6 +38,7 @@ extern void wl_tslice_ldpcbig_patch(int deg);
 
 static int rg_patched_deg = -1;
 static uint32_t rg_tiles_cur = 0xFFFFFFFFu;
+static uint32_t rg_tstep_cur = 0xFFFFFFFFu, rg_mod_cur = 0xFFFFFFFFu;
 
 static inline void rg_set_shape(const wl_tiled_rg_desc_t *d, uint32_t tiles)
 {
@@ -50,6 +51,11 @@ static inline void rg_set_shape(const wl_tiled_rg_desc_t *d, uint32_t tiles)
 
 static inline void rg_set_tstep(uint32_t tstep, uint32_t mod)
 {
+    /* P4.21：同一 tstep/mod 不重复写（post 27、msg 0 交替，每 group 少 2 次写） */
+    if (rg_tstep_cur == tstep && rg_mod_cur == mod)
+        return;
+    rg_tstep_cur = tstep;
+    rg_mod_cur = mod;
     *(volatile uint64_t *)(uintptr_t)(CGRA_TARGET_BASE + RG_G_TSTEP) =
         ((uint64_t)(mod & 0xFFFFu) << 32) | (uint64_t)(tstep & 0xFFFFu);
 }
@@ -93,6 +99,30 @@ static inline void rg_run(uint32_t lane_base, int dir, uint32_t src_byte)
     }
 }
 
+/* P4.21：msg burst 用 0x0520 packed start（SRC 高半 + tstep=1[31:16] +
+ * burst[13] + lane_base=8[11:6] + dir[1] + start[0]）省 SRC/tstep/CTRL 三次写。 */
+static inline void rg_run_msg_burst(int dir, uint32_t src_byte)
+{
+    uint32_t i;
+    uint64_t w;
+    __asm__ __volatile__("fence iorw, iorw" ::: "memory");
+    w = ((uint64_t)src_byte << 32)
+      | (1ULL << 16)
+      | (1ULL << 13)
+      | ((uint64_t)RG_MSG_LBASE << 6)
+      | ((uint64_t)(dir != 0) << 1)
+      | 1ULL;
+    *(volatile uint64_t *)(uintptr_t)(CGRA_TARGET_BASE + 0x0520u) = w;
+    rg_tstep_cur = 1u;
+    rg_mod_cur = 0u;
+    for (i = 0; i < 400000u; i++) {
+        uint32_t st = *(volatile uint32_t *)(uintptr_t)
+            (CGRA_TARGET_BASE + RG_G_CTRL);
+        if ((st & 2u) && !(st & 1u))
+            return;
+    }
+}
+
 static inline void rg_xfer(const wl_tiled_rg_desc_t *d, uint32_t g, int dir,
                            uint32_t src_byte, int is_post)
 {
@@ -100,8 +130,7 @@ static inline void rg_xfer(const wl_tiled_rg_desc_t *d, uint32_t g, int dir,
         rg_set_tstep(1u, d->zc);
         rg_run(0u, dir, src_byte);
     } else if (d->msg_burst) {
-        rg_set_tstep(1u, 0u);
-        rg_run(RG_MSG_LBASE | RG_BURST, dir, src_byte);
+        rg_run_msg_burst(dir, src_byte);
     } else {
         rg_set_tstep(d->layer_deg[d->grp_layer[g]], 0u);
         rg_run(RG_MSG_LBASE, dir, src_byte);
@@ -175,6 +204,8 @@ void wl_tiled_rg_preheat(void)
     /* TDST=128、DSTB=0（bank0）固定；shape 缓存失效强制下一组重写。 */
     *(volatile uint64_t *)(uintptr_t)(CGRA_TARGET_BASE + RG_G_TDST) = 128u;
     rg_tiles_cur = 0xFFFFFFFFu;
+    rg_tstep_cur = 0xFFFFFFFFu;
+    rg_mod_cur = 0xFFFFFFFFu;
 }
 
 #endif /* WL_CGRA_TILED */
