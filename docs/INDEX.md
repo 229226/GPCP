@@ -50,6 +50,7 @@
 | **P4.2 LTE Turbo tiled CGRA + PDSCH 整链（S=8 流水，108 bit 0 diff，854k/8iter = 3.74×；整链 19.36M）** | `docs/reports/P4.2-TURBO-TILED.md` / `docs/reports/P4.2c-lte-pdsch-cgra.log` |
 | **整链级基准与阶段分解（LTE 整链 1.10×、WiFi 1.38×、smoke 3.71×；最大可优化点=FFT 18.07M=93.3%）** | `docs/reports/CHAIN-LEVEL-BASELINE.md` |
 | **P4.5 FFT4096 下沉 tiled CGRA（16.2×，单次 274k；LTE 整链 2,659,645 拍 = 8.0×；P4.7 后 2,383,632 = 8.93×）** | `docs/reports/P4.5-FFT4096-TILED.md` / `docs/reports/P4.5-lte-fft.log` |
+| **P4.20 LTE 加扰 Gold 常量表（LTE 1,881,623=11.31×）** | `docs/reports/P4.20-SCRAM-TABLE.md` / `P4.20-lte.log` |
 | **P4.19 Gold 序列常量表（WiFi LTF / LTE CRS；WiFi 224,733=5.54×；LTE 1,886,381=11.29×）** | `docs/reports/P4.19-CONST-TABLES.md` / `P4.19-lte.log` / `P4.19-wifi.log` |
 | **P4.18 Turbo fwd / Viterbi ACS 内核直启（Turbo 801,374；LTE 1,890,280=11.26×；WiFi 235,394=5.36×）** | `docs/reports/P4.18-TURBO-VITERBI-FAST.md` / `P4.18-lte.log` / `P4.18-wifi.log` |
 | **P4.17 Viterbi flags 常驻 + FFT 内核直启（LTE 1,895,312=11.23×；WiFi 236,292=5.34×；FFT4096 202,342=21.93×）** | `docs/reports/P4.17-KERNEL-FASTPATH.md` / `P4.17-lte.log` / `P4.17-wifi.log` / `P4.17-gates.log` |

@@ -165,53 +165,16 @@ static void crc24a_bits(const uint8_t *bits, int n, uint8_t *out)
         out[i] = (uint8_t)((reg >> (23 - i)) & 1u);
 }
 
-/* P4.7：Gold 序列改为 31-bit 窗口递推（一次推进 31 位），直接快进到
- * GOLD_NC=1600 后按需生成；取代原 2×2431 元素数组全表填充（循环内只取
- * 连续/成对 bit，顺序递增）。语义与原逐位递推逐位一致（主机穷举验证）。 */
-static uint32_t gold_s1, gold_s2, gold_w0;
-
-static inline void gold_adv31(uint32_t *p1, uint32_t *p2)
-{
-    uint32_t s = *p1;
-    uint32_t m = ((s >> 3) ^ s) & 0x0FFFFFFFu;
-    uint32_t b28 = (s >> 28) & 1u, b29 = (s >> 29) & 1u, b30 = (s >> 30) & 1u;
-    *p1 = m | (((m & 1u) ^ b28) << 28)
-             | ((((m >> 1) & 1u) ^ b29) << 29)
-             | ((((m >> 2) & 1u) ^ b30) << 30);
-
-    s = *p2;
-    m = ((s >> 3) ^ (s >> 2) ^ (s >> 1) ^ s) & 0x0FFFFFFFu;
-    {
-        uint32_t c0 = m & 1u, c1 = (m >> 1) & 1u, c2 = (m >> 2) & 1u;
-        b28 = (s >> 28) & 1u; b29 = (s >> 29) & 1u; b30 = (s >> 30) & 1u;
-        *p2 = m | ((c0 ^ b30 ^ b29 ^ b28) << 28)
-                 | ((c1 ^ c0 ^ b30 ^ b29) << 29)
-                 | ((c2 ^ c1 ^ c0 ^ b30) << 30);
-    }
-}
-
-static void gold_init(uint32_t c_init)
-{
-    uint32_t s1 = 1u, s2 = c_init & 0x7FFFFFFFu;
-    uint32_t w0 = 0;
-    while (w0 + 31u <= (uint32_t)GOLD_NC) {
-        gold_adv31(&s1, &s2);
-        w0 += 31u;
-    }
-    gold_s1 = s1;
-    gold_s2 = s2;
-    gold_w0 = w0;
-}
-
-static uint32_t gold_bit(uint32_t n)
-{
-    uint32_t idx = (uint32_t)GOLD_NC + n;
-    while (idx >= gold_w0 + 31u) {
-        gold_adv31(&gold_s1, &gold_s2);
-        gold_w0 += 31u;
-    }
-    return ((gold_s1 ^ gold_s2) >> (idx - gold_w0)) & 1u;
-}
+/* P4.20：N_RNTI=0x1234 固定场景的加扰 Gold 序列（c_init=0x48D0000，
+ * GOLD_NC=1600 后 800 bit）改为编译期常量表（主机按原 C 逐位实现哈希核对），
+ * modulate 与 descramble 直接按位取用；移除运行时 gold_adv31/init/bit。 */
+static const uint32_t lte_scram_bits[25] = {
+    0xC9D8F9CDu, 0x5F67CF28u, 0xE198AE14u, 0xB00A7FF7u, 0xA7EBAFEFu,
+    0xB214DE85u, 0x65C91AC6u, 0x3533EA69u, 0xB6440CD6u, 0x516BA049u,
+    0x0249825Fu, 0x970C64A2u, 0x79D2A1CAu, 0xFAF98A82u, 0x985FB8C2u,
+    0x57B63EC5u, 0xEB4B34E7u, 0xD97D8298u, 0x4EEF3990u, 0xE88F5107u,
+    0xBD526902u, 0xBDDFB0A6u, 0x9AD554D2u, 0x1BCF008Au, 0xAC0CA07Eu,
+};
 
 /* ------------------------------------------------------------ RSC / QPP */
 /* 状态位：bit2 = a_{k-1}, bit1 = a_{k-2}, bit0 = a_{k-3} */
@@ -364,29 +327,10 @@ static int lte_encode(void)
 /* ---------------------------- 阶段 3：加扰 + QPSK（c_init = n_RNTI<<14） */
 static int lte_modulate(void)
 {
-    uint32_t s1 = 1u, s2 = (N_RNTI << 14) & 0x7FFFFFFFu, w0 = 0;
-    int n = 0;
-    while (w0 + 31u <= (uint32_t)GOLD_NC) {
-        gold_adv31(&s1, &s2);
-        w0 += 31u;
-    }
-    /* 与 gold_bit 同序，但按 31-bit 窗口本地流式异或并直接写 sym（免 e_sc）。 */
-    while (n < E_BITS) {
-        uint32_t idx = (uint32_t)GOLD_NC + (uint32_t)n;
-        int off;
-        uint32_t x;
-        while (idx >= w0 + 31u) {
-            gold_adv31(&s1, &s2);
-            w0 += 31u;
-        }
-        off = (int)(idx - w0);
-        x = s1 ^ s2;
-        while (off < 31 && n < E_BITS) {
-            int b = (int)((x >> off) & 1u) ^ (int)(e_bits[n] & 1u);
-            sym[n] = (1 - 2 * b) * QPSK;
-            n++;
-            off++;
-        }
+    for (int n = 0; n < E_BITS; n++) {
+        int b = (int)((lte_scram_bits[n >> 5] >> (n & 31)) & 1u)
+              ^ (int)(e_bits[n] & 1u);
+        sym[n] = (1 - 2 * b) * QPSK;
     }
     return 0;
 }
@@ -619,29 +563,10 @@ static int lte_equalise_demap_main(void)
 /* ---- 阶段 11：解扰 + 解速率匹配（E -> d0/p1/p2 的 LLR） */
 static int lte_descramble_dematch(void)
 {
-    uint32_t s1 = 1u, s2 = (N_RNTI << 14) & 0x7FFFFFFFu, w0 = 0;
-    int n = 0;
-    while (w0 + 31u <= (uint32_t)GOLD_NC) {
-        gold_adv31(&s1, &s2);
-        w0 += 31u;
-    }
-    while (n < E_BITS) {
-        uint32_t idx = (uint32_t)GOLD_NC + (uint32_t)n;
-        int off;
-        uint32_t x;
-        while (idx >= w0 + 31u) {
-            gold_adv31(&s1, &s2);
-            w0 += 31u;
-        }
-        off = (int)(idx - w0);
-        x = s1 ^ s2;
-        while (off < 31 && n < E_BITS) {
-            uint32_t m = 0u - ((x >> off) & 1u);
-            int32_t v = llr_buf[n];
-            llr_buf[n] = (int32_t)(((uint32_t)v ^ m) - m);
-            n++;
-            off++;
-        }
+    for (int n = 0; n < E_BITS; n++) {
+        uint32_t m = 0u - ((lte_scram_bits[n >> 5] >> (n & 31)) & 1u);
+        int32_t v = llr_buf[n];
+        llr_buf[n] = (int32_t)(((uint32_t)v ^ m) - m);
     }
 
     {

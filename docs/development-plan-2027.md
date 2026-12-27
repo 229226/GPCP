@@ -687,6 +687,15 @@ tiled-smoke 841,706；Turbo 块级 805,419；PPA 240,454 cells / 362,378 µm² /
 
 ---
 
+### P4.20｜LTE 加扰/解扰 Gold 改常量表（2026-12-28 完成）
+
+- N_RNTI=0x1234 的 800-bit 加扰序列改 `lte_scram_bits[25]` 常量表（主机逐位哈希核对），
+  modulate/demap 扁平循环；移除运行时 gold_adv31/init/bit。
+- modulate 17,465→14,735、demap 30,581→27,546；LTE 整链 1,886,381→1,881,623（11.31×）。
+- 报告 `docs/reports/P4.20-SCRAM-TABLE.md`。
+
+---
+
 ### P5｜能效、SoC 与收口（8–10 周）
 
 **目标**：补 pJ/bit、Gbps/W、Gbps/mm²；补 AXI-Stream SoC demo；论文 + 作品集收口。

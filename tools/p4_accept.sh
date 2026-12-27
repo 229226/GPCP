@@ -55,6 +55,7 @@ check_lte_fft() {
     grep -q "crc_ok=1 tb_ok=1 stub_err=0 cycles=1895312" docs/reports/P4.17-lte.log &&
     grep -q "crc_ok=1 tb_ok=1 stub_err=0 cycles=1890280" docs/reports/P4.18-lte.log &&
     grep -q "crc_ok=1 tb_ok=1 stub_err=0 cycles=1886381" docs/reports/P4.19-lte.log &&
+    grep -q "crc_ok=1 tb_ok=1 stub_err=0 cycles=1881623" docs/reports/P4.20-lte.log &&
     grep -q "max_abs=2" docs/reports/P4.17-fft4096-probe.log
 }
 check_wifi_tiled() {
