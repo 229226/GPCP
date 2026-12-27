@@ -97,7 +97,7 @@
         "run-wlbench-lte-turbo-cgra",
         "run-wlbench-lte-pdsch-cgra"
       ],
-      "note": "Q256 定点 tiled CGRA 递推 3 组 108 bit 0 diff（2.86M/8iter）；LTE PDSCH 整链 crc_ok=1 tb_ok=1（21.35M 拍）"
+      "note": "Q256 定点 tiled CGRA 递推（S=8 流水）3 组 108 bit 0 diff（854k/8iter，CPU double 3.74×）；LTE PDSCH 整链 crc_ok=1 tb_ok=1（19.36M 拍）"
     },
     {
       "standard": "NR",

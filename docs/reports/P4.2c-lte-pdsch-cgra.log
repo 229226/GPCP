@@ -58,8 +58,8 @@ make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
   wl_tslice_d19mg23  段=1 行=23 run=1 装载=1
   wl_tslice_d19mg0123 段=1 行=23 run=1 装载=1
   wl_tslice_d19mg4   段=1 行=23 run=1 装载=1
-  wl_tslice_turbo_fwd 段=1 行=157 run=1 装载=1
-  wl_tslice_turbo_bwd 段=1 行=153 run=1 装载=1
+  wl_tslice_turbo_fwd 段=1 行=397 run=1 装载=1
+  wl_tslice_turbo_bwd 段=1 行=393 run=1 装载=1
   wl_tslice_demap64_g0 段=3 行=294 run=1 装载=3
   wl_tslice_demap64_g1 段=3 行=294 run=1 装载=3
   wl_tslice_demap64_g2 段=3 行=294 run=1 装载=3
@@ -130,21 +130,20 @@ env -u LD_LIBRARY_PATH ../../sim/soc/build_tiled/Vgpcp_soc \
     --results 0x80070000 --nwords 6 \
     --max-cycles 40000000 \
     --dump ../../sim/soc/build_tiled/wlbench_lte_pdsch_cgra_dump.txt
-[tb] loaded ../../build/sw_cgra_tiled_smoke/wlbench_lte_pdsch_cgra.bin   449296 bytes @ 0x80000000
+[tb] loaded ../../build/sw_cgra_tiled_smoke/wlbench_lte_pdsch_cgra.bin   455112 bytes @ 0x80000000
 [tb] loaded ../../build/proto/lte_pdsch/stimulus.bin    70160 bytes @ 0x80400000
 [tb] loaded ../../build/proto/lte_pdsch/stimulus.bin    70160 bytes @ 0x80600000
 [tb] loaded ../../build/fft/twiddle.bin                 88032 bytes @ 0x80100000
 [tb] 10000000 cycles...
-[tb] 20000000 cycles...
 
-[tb] exit after 21348568 cycles
+[tb] exit after 19360402 cycles
 word 0 0x0000000100000001
-word 1 0x000000000145b5bf
+word 1 0x0000000001275f76
 word 2 0x57725ad60000600d
 word 3 0x2029b5e1290694c2
 word 4 0x57725ad6000000c5
 word 5 0x0000b5e1290694c2
 python3 ../../tools/checks/check_wlbench_lte_pdsch_cgra.py \
     ../../sim/soc/build_tiled/wlbench_lte_pdsch_cgra_dump.txt
-[ OK ] LTE PDSCH full chain + tiled CGRA Turbo: crc_ok=1 tb_ok=1 stub_err=0 cycles=21345727
+[ OK ] LTE PDSCH full chain + tiled CGRA Turbo: crc_ok=1 tb_ok=1 stub_err=0 cycles=19357558
 make: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'

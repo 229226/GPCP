@@ -434,6 +434,112 @@ int cgracc_target_reg_write(uintptr_t base, uint32_t reg, uint32_t value)
     return 0;
 }
 
+/* tile 内连续写：0x130 bit14 = local word 自增（跨 64 自动翻 bank）。
+ * 一次 SEL + N 次 DATA，单 tile 直达 SPAD。用于 Turbo 每 chunk 的度量上传：
+ * 16 字约 17 次 MMIO 写，而短 DMA（24 字实测 ~475 拍）要付启动+done 确认
+ * 轮询的固定开销。调用方保证 spad_word 不跨 tile 边界。 */
+int cgracc_target_upload_inc(uintptr_t base, uint32_t spad_word,
+                             const uint32_t *src, uint32_t words)
+{
+    uint32_t i, tile, local;
+    if (words && src == 0)
+        return -1;
+    tile = (spad_word >> 7) & 0xFu;
+    local = spad_word & 0x7Fu;
+    if (words > CGRACC_TILED_WORDS_PER_TILE - local)
+        return -1;
+    if (words == 0)
+        return 0;
+    gpcp_cgra_write(base, TREG_SPAD_SEL,
+                    (1u << 14) | (tile << 7) |
+                    (((local >> 6) & 1u) << 6) | (local & 0x3Fu));
+    for (i = 0; i < words; i++)
+        gpcp_cgra_write(base, TREG_SPAD_DATA, src[i]);
+    t_fence();
+    return 0;
+}
+
+/* ---- 非阻塞 DMA 下行 + 快速等待（Turbo 递推驱动用）----
+ * download_async 只做参数校验与寄存器启动，不在本函数里轮询 done；
+ * 调用方发起后先做一段 CPU 工作（下一块度量装配 / LLR），再收尾。 */
+int cgracc_target_download_async(uintptr_t base, uint32_t spad_word,
+                                 uint32_t *dst, uint32_t words)
+{
+    if (words && dst == 0)
+        return -1;
+    if (words == 0)
+        return 0;
+    if (((uintptr_t)dst & 7u) != 0u)
+        return -1;
+    if (spad_word >= T_SPAD_WORDS || words > T_SPAD_WORDS - spad_word)
+        return -1;
+    if (t_dma_wait_idle(base))
+        return -1;
+    gpcp_cgra_write(base, TREG_DMA_RAM, (uint32_t)(uintptr_t)dst);
+    gpcp_cgra_write(base, TREG_DMA_LEN, words);
+    gpcp_cgra_write(base, TREG_DMA_CTRL,
+                    ((spad_word & 0xFFFu) << 2) | (1u << 1) | 1u);
+    t_fence();
+    /* 确认 start 生效（BUSY 置位或 done 被清，最多 16 读）：否则上一笔留下的
+     * done=1 会被后续单次状态读错当成本次已完成。确认后调用方只需轻量轮询
+     * done（cgracc_target_dma_wait_fast），不用每次再付 16 读的确认圈。 */
+    {
+        uint32_t g = 0;
+        for (;;) {
+            uint32_t st = gpcp_cgra_read(base, TREG_DMA_STAT);
+            if ((st & T_DMA_BUSY) || !(st & T_DMA_DONE))
+                break;
+            if (++g > 16u)
+                break;
+        }
+    }
+    return 0;
+}
+
+/* 等上面那笔 DMA 完成。download_async 返回前已确认 start 生效，所以这里
+ * 只做 done&&!busy 轮询（省掉 t_dma_wait_done 的 16 读确认圈）。 */
+int cgracc_target_dma_wait_fast(uintptr_t base)
+{
+    uint32_t g = 0;
+    for (;;) {
+        uint32_t s = gpcp_cgra_read(base, TREG_DMA_STAT);
+        if ((s & T_DMA_DONE) && !(s & T_DMA_BUSY))
+            return 0;
+        if (++g > 200000u)
+            return -1;
+    }
+}
+
+/* ---- 非阻塞阵列启动 + 等待（语义同 t_run_row_impl 的拆分）----
+ * run_row_async 只写 NUM_CYCLES[31]=start；array_wait 轮询同一地址
+ * （同址 store→load 保序，CVA6 NR_NI 下必须同址）。 */
+int cgracc_target_run_row_async(uintptr_t base, uint32_t row, uint32_t cycles)
+{
+    if (row > 0x1FFu)
+        return -1;
+    gpcp_cgra_write(base, GPCP_CGRA_NUM_CYCLES,
+                    (cycles & 0xFFFFu) | T_RUN_START | ((row & 0x3FFu) << 17));
+    return 0;
+}
+
+int cgracc_target_array_wait(uintptr_t base)
+{
+    uint32_t g = 0;
+    uint32_t st = gpcp_cgra_read(base, GPCP_CGRA_NUM_CYCLES);
+    while (!(st & (GPCP_CGRA_STATUS_BUSY | GPCP_CGRA_STATUS_DONE))) {
+        if (++g > RT_SPIN_LIMIT)
+            return -1;
+        st = gpcp_cgra_read(base, GPCP_CGRA_NUM_CYCLES);
+    }
+    g = 0;
+    while (st & GPCP_CGRA_STATUS_BUSY) {
+        if (++g > RT_SPIN_LIMIT)
+            return -1;
+        st = gpcp_cgra_read(base, GPCP_CGRA_NUM_CYCLES);
+    }
+    return 0;
+}
+
 /* 公开 HAL 入口：统计开关打开时包一层周期/字数计数，关闭时直接转发。 */
 int cgracc_target_upload(uintptr_t base, uint32_t spad_word,
                          const uint32_t *src, uint32_t words)

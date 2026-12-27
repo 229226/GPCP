@@ -1,22 +1,6 @@
-==== tq_s3 seed=0x1234 sigma=3.0 iters=8 ====
+==== matrix 0x1234 3.0 8 ====
 wrote build/ldpc/tq_s3.td: K=104 NPOL=108 iters=8 sigma=3.0 TB_match=True crc_ok=True
-word 0 0x000000005255544c
-word 1 0x000000080000006c
-word 2 0x61b03e6f61b03e6f
-word 3 0x0000600d002bb25d
-word 4 0xf20c865312f577d3
-word 5 0x001b7613018d07b3
-word 6 0x002b7693a2c69753
-word 7 0x02e7f7d3229486d3
-[ OK ] LTE Turbo K=104 NPOL=108 iters=8: 108 hard bits bit-exact (cycles=2863709, TB_prefix_ones=38)
-==== tq_s25 seed=0x5678 sigma=2.5 iters=4 ====
+[ OK ] LTE Turbo K=104 NPOL=108 iters=8: 108 hard bits bit-exact (cycles=854055, TB_prefix_ones=38)
+==== matrix 0x5678 2.5 4 ====
 wrote build/ldpc/tq_s25.td: K=104 NPOL=108 iters=4 sigma=2.5 TB_match=True crc_ok=True
-word 0 0x000000005255544c
-word 1 0x000000040000006c
-word 2 0x61b03e6f61b03e6f
-word 3 0x0000600d00161c4a
-word 4 0xf20c865312f577d3
-word 5 0x001b7613018d07b3
-word 6 0x002b7693a2c69753
-word 7 0x02e7f7d3229486d3
-[ OK ] LTE Turbo K=104 NPOL=108 iters=4: 108 hard bits bit-exact (cycles=1449034, TB_prefix_ones=38)
+[ OK ] LTE Turbo K=104 NPOL=108 iters=4: 108 hard bits bit-exact (cycles=444775, TB_prefix_ones=38)
