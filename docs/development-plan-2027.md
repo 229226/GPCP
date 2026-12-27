@@ -549,7 +549,7 @@ Q15 twiddle 表）；Viterbi 接现有 `wl_tslice_viterbi_acs`（rev6 状态重�
 **出口**：`run-wlbench-wifi-11be` PASS（sig_ok=1、CPU/tiled LDPC 均 PASS、diff=0）、
 **WiFi 整链 ≤420k 拍（≥3× vs CPU 1,285,287）**；日常门禁全 PASS。详 `docs/P4.6-WIFI-OFFLOAD-PLAN.md`。
 **评估载体**：E3（WiFi 整链）+ E1（FFT256 / Viterbi 子段）。
-**结果（2026-12-28）**：P4.6 首版 349,590 拍 = 3.67×；P4.6b 284,614（Viterbi 偏移回归）；**P4.10b 修正后 275,896 拍 = 4.53×**（CPU 1,250,074）；
+**结果（2026-12-28）**：P4.6 首版 349,590 拍 = 3.67×；P4.6b 284,614（Viterbi 偏移回归）；**P4.10b 修正后 272,783 拍 = 4.58×**（CPU 1,250,074）；
 Viterbi 69,668、tiled LDPC 56,673；FFT256 引擎 93,760（stage1 30.7k / stage2 42.6k / stage3 20.1k，预缩已入核）；报告 `docs/reports/P4.6-WIFI-TILED.md`。
 
 ---
@@ -578,7 +578,7 @@ FFT4096/FFT256 stage2 先 gather W 再单次融合核调用（省 owner 常量�
 LTE：CRC24A 半字节表（28k→4.5k）、rate_match 去 `%`、descramble 无分支、equalise int32、
 ofdm_mod 成对缓存行读（k 与 k+512 共用 D 行，写两顺序流 + CP）；WiFi：estimate 精确倒数乘移位、
 equalise 64-bit 读去死写。
-**结果（2026-12-28）**：**LTE 整链 2,383,632 → 2,083,873 拍（10.22×）**；**WiFi 284,614 → 275,896（4.53×）**；
+**结果（2026-12-28）**：**LTE 整链 2,383,632 → 2,083,873 拍（10.22×）**；**WiFi 284,614 → 272,783（4.58×）**；
 单次 FFT4096 274,391 → **244,236（18.17×，max_abs=2）**；`docs/reports/P4.8-FUSED-FFT.md`。
 **负结果**：fft4x2_tw 被 cgracc MUL_MAX 拒绝（原始 TD 需 ±1M bound 而乘操作数 ≤32767）；
 64×64 分块转置拷贝 868.9k（更慢）；Turbo 上传提前与下载重叠无收益（fill_meas 已盖住 DMA）。
@@ -606,6 +606,16 @@ demod 64-bit 读取；bench 写结果区前把 `rx_info/tb_bits` 复制到栈（
 在 normal 构建与 `tb_bits` 重叠被自身诊断字覆盖的问题，check 抓出）。
 **结果（2026-12-28）**：**LTE 整链 2,148,232 → 2,083,873 拍 = 10.22×**（首次跨 10×），crc/tb ok；
 `docs/reports/P4.10-LTE-10X.md`。
+
+---
+
+### P4.12/4.13｜LTE ofdm_mod 拷贝 2× 展开 + WiFi equalise 重排（2026-12-28 完成）
+
+- P4.12：`lte_ofdm_modulate` 位反序成对缓存行拷贝循环 2× 展开（tt+=2）→ ofdm_mod 695k→669k，
+  **LTE 整链 2,118,911 → 2,083,873 = 10.22×**；`docs/reports/P4.12-LTE-10X2.md`。
+- P4.13：`wifi_equalise` CGRA 路径改 k 外层/s 内层复用 yoff/h → equalise 33.9k→28.3k，
+  **WiFi 整链 275,896 → 272,783 = 4.58×**（CPU 1,250,074）；`docs/reports/P4.13-WIFI-EQUALISE.md`。
+- P4.11 负结果：FFT4096 merged 32-lane gather 使 LTE 2,130,284（+10k 更慢）已回退。
 
 ---
 

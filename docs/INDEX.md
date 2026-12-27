@@ -52,7 +52,7 @@
 | **P4.5 FFT4096 下沉 tiled CGRA（16.2×，单次 274k；LTE 整链 2,659,645 拍 = 8.0×；P4.7 后 2,383,632 = 8.93×）** | `docs/reports/P4.5-FFT4096-TILED.md` / `docs/reports/P4.5-lte-fft.log` |
 | **P4.10 LTE 小阶段再压 + 结果区/.bss 重叠修复（LTE 2,083,873 = 10.22×）** | `docs/reports/P4.10-LTE-10X.md` / `P4.10-lte-final.log` |
 | **P4.9 Turbo 切片核 S=10（Turbo 810,334=3.94×；LTE 整链 2,083,873=10.22×）** | `docs/reports/P4.9-TURBO-S10.md` / `P4.9-lte-final.log` / `P4.9-turbo-cgra.log` |
-| **P4.8 FFT8+twiddle 融合核 + LTE CPU 小阶段（LTE 2,083,873=10.22×；WiFi 275,896=4.53×；FFT4096 244,236）** | `docs/reports/P4.8-FUSED-FFT.md` / `P4.8-lte-final.log` / `P4.8-wifi.log` |
+| **P4.8 FFT8+twiddle 融合核 + LTE CPU 小阶段（LTE 2,083,873=10.22×；WiFi 272,783=4.58×；FFT4096 244,236）** | `docs/reports/P4.8-FUSED-FFT.md` / `P4.8-lte-final.log` / `P4.8-wifi.log` |
 | **P4.7 LTE CPU 阶段优化（Gold 流式/解扰去模/OFDM 64-bit 拷贝；2,383,632 拍 = 8.93×）** | `docs/reports/P4.7-LTE-CPU-STAGES.md` / `docs/reports/P4.7-lte-final.log` |
 | **P4.6 WiFi 11be 整链下沉（FFT256+Viterbi；P4.6b 后 284,614 拍 = 4.43×；修复 LLR 缩放退化）** | `docs/reports/P4.6-WIFI-TILED.md` / `docs/reports/P4.6-wifi-tiled.log` |
 | **P3.0 [5] 均衡+解调细分 profile（demap 44,005 拍）** | `docs/reports/P3.0-RX5-PROFILE.md` / `docs/reports/P3.0-rx5-profile.log` |

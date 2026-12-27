@@ -374,23 +374,26 @@ static int wifi_equalise(void)
 {
 #ifdef WIFI_FFT_CGRA
     /* 与 demap 融合：直接写 LLR（CGRA 路径无消费者读 wifi_eq）；
-     * 输出缓冲/h 均 8 字节对齐，每复点 1 次 64-bit 载入。 */
+     * 输出缓冲/h 均 8 字节对齐，每复点 1 次 64-bit 载入。
+     * P4.13：k 外层、s 内层 —— yoff/h 每对 k 只载入一次（原每符号重复 7 次）。 */
     const uint16_t *yo = wl_fft256_yoff;
-    for (int s = 0; s < WIFI_NSYM; s++) {
-        const uint64_t *o64 = (const uint64_t *)(const void *)s_fft_out[s];
-        for (int k = 0; k < WIFI_NDATA; k += 2) {
-            uint32_t w0 = yo[k], w1 = yo[k + 1];
+    const uint64_t *h64 = (const uint64_t *)(const void *)wifi_h;
+    for (int k = 0; k < WIFI_NDATA; k += 2) {
+        uint32_t w0 = yo[k], w1 = yo[k + 1];
+        uint64_t hv0 = h64[k], hv1 = h64[k + 1];
+        int32_t hr0 = (int32_t)(uint32_t)hv0;
+        int32_t hi0 = (int32_t)(uint32_t)(hv0 >> 32);
+        int32_t hr1 = (int32_t)(uint32_t)hv1;
+        int32_t hi1 = (int32_t)(uint32_t)(hv1 >> 32);
+        for (int s = 0; s < WIFI_NSYM; s++) {
+            const uint64_t *o64 = (const uint64_t *)(const void *)s_fft_out[s];
             uint64_t v0 = o64[w0 >> 1], v1 = o64[w1 >> 1];
-            uint64_t hv0 = ((const uint64_t *)(const void *)wifi_h)[k];
-            uint64_t hv1 = ((const uint64_t *)(const void *)wifi_h)[k + 1];
             int32_t yr0 = (int32_t)(uint32_t)v0 * 32;
             int32_t yi0 = (int32_t)(uint32_t)(v0 >> 32) * 32;
             int32_t yr1 = (int32_t)(uint32_t)v1 * 32;
             int32_t yi1 = (int32_t)(uint32_t)(v1 >> 32) * 32;
-            int32_t eq0 = yr0 * (int32_t)(uint32_t)hv0
-                        + yi0 * (int32_t)(uint32_t)(hv0 >> 32);
-            int32_t eq1 = yr1 * (int32_t)(uint32_t)hv1
-                        + yi1 * (int32_t)(uint32_t)(hv1 >> 32);
+            int32_t eq0 = yr0 * hr0 + yi0 * hi0;
+            int32_t eq1 = yr1 * hr1 + yi1 * hi1;
             wifi_llr[s][k] = eq0 >> 4;   /* H_SCALE=16 */
             wifi_llr[s][k + 1] = eq1 >> 4;
         }
