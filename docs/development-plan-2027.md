@@ -549,8 +549,22 @@ Q15 twiddle 表）；Viterbi 接现有 `wl_tslice_viterbi_acs`（rev6 状态重�
 **出口**：`run-wlbench-wifi-11be` PASS（sig_ok=1、CPU/tiled LDPC 均 PASS、diff=0）、
 **WiFi 整链 ≤420k 拍（≥3× vs CPU 1,285,287）**；日常门禁全 PASS。详 `docs/P4.6-WIFI-OFFLOAD-PLAN.md`。
 **评估载体**：E3（WiFi 整链）+ E1（FFT256 / Viterbi 子段）。
-**结果（2026-12-28）**：整链 **349,590 拍 = 3.67×**（CPU 1,283,989）；Viterbi 70,693、tiled LDPC 59,362；
-FFT256 引擎 120,386（预缩 29.8k / stage1 28.7k / stage2 41.1k / stage3 20.1k）；报告 `docs/reports/P4.6-WIFI-TILED.md`。
+**结果（2026-12-28）**：P4.6 首版 349,590 拍 = 3.67×；**P4.6b 后 284,614 拍 = 4.43×**（CPU 1,261,552）；
+Viterbi 69,668、tiled LDPC 56,673；FFT256 引擎 93,760（stage1 30.7k / stage2 42.6k / stage3 20.1k，预缩已入核）；报告 `docs/reports/P4.6-WIFI-TILED.md`。
+
+---
+
+### P4.7｜LTE 整链 CPU 阶段优化（2026-12-28 完成）
+
+> 触发：P4.5+4.6 后整链分解显示 CPU 侧 Gold/QPSK/解扰/清零/OFDM 拷贝仍占 ~0.6M；
+> 不动 RTL/cgracc，只改 `lte_stages.inc` 的 CPU 阶段实现。
+
+**做法**：Gold 31-bit 流式快进（取代 2×2431 数组全表填充）；`modulate` 流式异或直写 sym（去 e_sc）；
+`descramble` 流式解扰 + acc 下标自增去 `%`；`map_to_grid` 64-bit 展开清零；
+`ofdm_modulate` 64-bit 复点读写 + CP 复用；新增 `WL_LTE_STAGE_PROF` 剖分宏（避开 .bss 重叠）。
+**结果（2026-12-28）**：**LTE 整链 2,656,646 → 2,383,632 拍（−10.3%）= 8.93×**（CPU double 21,289,521），
+crc_ok=1 tb_ok=1；`docs/reports/P4.7-LTE-CPU-STAGES.md`。
+**下一步**：FFT4096 引擎融合核/合并 gather（目标整链 ≤2.1M / ≥10×）、Turbo CPU LLR ~288k。
 
 ---
 

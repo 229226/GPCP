@@ -7,7 +7,8 @@
  *
  * Processes nsym independent 256-point complex symbols in one call:
  *   input : interleaved int32 re/im at td[s*td_stride_words + td_off_words .. +511]
- *           (raw TD samples; engine CPU-prescales (x+16)>>5 into s_work)
+ *           (raw TD samples; stage1 gather reads TD directly and the fft4x2
+ *            kernel prescales each input by (x+16)>>5)
  *   output: out[s*512 ..] in mixed-radix digit-reversed order:
  *           natural frequency k -> slot wl_fft256_idx(k)
  *           value = DFT/256 scaled by 1/32 (fixed-point, >> per stage);

@@ -11,8 +11,7 @@
  *
  * Data flow per step (s_vwork int32 words):
  *   [0..127]   pm2 = pm[0..63] || pm[0..63]  (scatter writes both copies)
- *   [128..255] l0 copies at 128 + 8*t  (t = 0..15)
- *   [256..383] l1 copies at 256 + 8*t
+ *   [128..249] l0/l1 adjacent pairs at 128 + 8*t, 129 + 8*t (64-bit store)
  *   [384..511] flags copies at 384 + 8*t  (written once per call)
  *   [512 + n*64 + 4*t] decision words of step n, tile t
  * Gather (lanes 0..15, TSTEP=8, MOD=0): tile t reads pm2[8t..8t+7] (lanes 0..7),
@@ -100,7 +99,7 @@ static void vit_setup(uintptr_t base)
         else if (l == 8u)
             so = 128u;
         else if (l == 9u)
-            so = 256u;
+            so = 129u;
         else if (l == 10u)
             so = 384u;
         else
@@ -163,10 +162,9 @@ int wl_tiled_viterbi_k7(const int32_t *llr, int nsteps, uint8_t *out)
         int32_t l0 = llr[2 * n];
         int32_t l1 = llr[2 * n + 1];
         uint64_t de;
-        for (t = 0; t < 16; t++) {
-            s_vwork[128 + 8 * t] = l0;
-            s_vwork[256 + 8 * t] = l1;
-        }
+        for (t = 0; t < 16; t++)
+            ((uint64_t *)s_vwork)[16 + t] =
+                ((uint64_t)(uint32_t)l1 << 32) | (uint64_t)(uint32_t)l0;
         /* gather: TSTEP=8, MOD=0, 11 lanes (0..10: 8 pm + l0 + l1 + flags) */
         vit_tstep(base, 8u);
         vit_shape(base, 16u, 11u);

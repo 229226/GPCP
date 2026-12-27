@@ -805,15 +805,20 @@ void wl_tslice_cmul16x8_w64m(int32_t *data)
 /* P4.6：radix-4 DFT 蝶形 ×2（每 tile 2 个 4 点组，/4 缩放）。
  * 输入/输出区分开（避开 cgracc 调度对同址 load→store (WAR) 不建模）：
  *   输入 data[16..31]：16..19=A re, 20..23=B re, 24..27=A im, 28..31=B im
+ *   （P4.6b：输入是原始 WiFi TD 采样，核内先做 (x+16)>>5 预缩）
  *   输出 data[0..15] ：0..3=A re(y0..3), 4..7=B re, 8..11=A im, 12..15=B im
  * 输出布局正好是 wl_tslice_cmul16x8 的 zr[0..7]/zi[8..15]。
  * 16 tile × 2 组 = 32 个 4 点组/调用；Y[k]=Σ_n x[n] W4^{nk}（W4=-j），每输出 >>2。 */
 void wl_tslice_fft4x2(int32_t *data)
 {
-    int32_t ar0 = data[16], ar1 = data[17], ar2 = data[18], ar3 = data[19];
-    int32_t br0 = data[20], br1 = data[21], br2 = data[22], br3 = data[23];
-    int32_t ai0 = data[24], ai1 = data[25], ai2 = data[26], ai3 = data[27];
-    int32_t bi0 = data[28], bi1 = data[29], bi2 = data[30], bi3 = data[31];
+    int32_t ar0 = (data[16] + 16) >> 5, ar1 = (data[17] + 16) >> 5;
+    int32_t ar2 = (data[18] + 16) >> 5, ar3 = (data[19] + 16) >> 5;
+    int32_t br0 = (data[20] + 16) >> 5, br1 = (data[21] + 16) >> 5;
+    int32_t br2 = (data[22] + 16) >> 5, br3 = (data[23] + 16) >> 5;
+    int32_t ai0 = (data[24] + 16) >> 5, ai1 = (data[25] + 16) >> 5;
+    int32_t ai2 = (data[26] + 16) >> 5, ai3 = (data[27] + 16) >> 5;
+    int32_t bi0 = (data[28] + 16) >> 5, bi1 = (data[29] + 16) >> 5;
+    int32_t bi2 = (data[30] + 16) >> 5, bi3 = (data[31] + 16) >> 5;
     int32_t t0r, t0i, t1r, t1i, t2r, t2i, t3r, t3i;
     int32_t a0r, a0i, a1r, a1i, a2r, a2i, a3r, a3i;
     int32_t b0r, b0i, b1r, b1i, b2r, b2i, b3r, b3i;

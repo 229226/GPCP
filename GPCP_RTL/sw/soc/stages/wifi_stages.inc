@@ -87,36 +87,67 @@ static uint8_t wifi_sig[WIFI_SIG_TRELLIS], wifi_data[WIFI_DATA_INFO];
 static uint32_t wifi_sig_ok, wifi_data_ok, wifi_iters, wifi_syn;
 
 /* ------------------------------------------------------------ Gold QPSK */
-#define WIFI_GOLD_LEN  (2 * WIFI_NDATA + 1600 + 31)
-static uint32_t wgold_x1[WIFI_GOLD_LEN], wgold_x2[WIFI_GOLD_LEN];
-
-static void wifi_gold_init(uint32_t c_init)
+/* P4.6b：Gold 序列改为 31-bit 窗口一次推进 31 位（x1: b[i+31]=b[i+3]^b[i]；
+ * x2: b[i+31]=b[i+3]^b[i+2]^b[i+1]^b[i]），只提取实际用到的比特
+ * 1600..2067（wifi_ref_qpsk 仅用这 468 位），与原逐位递推逐位一致。
+ * 旧实现 2×2068 次逐位递推 + 16KB 表，占 dmrs ~42k 拍。 */
+static inline void wifi_lfsr31_adv(uint32_t *p1, uint32_t *p2)
 {
-    /* 只清零 x1 前缀 1..30（递推不会覆写）；x2[0..30] 由 c_init 赋值，
-     * 31 之后的全部由递推写入——省掉旧的 2*LEN 次整表清零。 */
-    for (uint32_t i = 1; i < 31u; i++)
-        wgold_x1[i] = 0;
-    wgold_x1[0] = 1;
-    for (uint32_t i = 0; i < 31u; i++)
-        wgold_x2[i] = (c_init >> i) & 1u;
-    for (uint32_t i = 0; i + 31u < WIFI_GOLD_LEN; i++) {
-        wgold_x1[i + 31] = wgold_x1[i + 3] ^ wgold_x1[i];
-        wgold_x2[i + 31] = wgold_x2[i + 3] ^ wgold_x2[i + 2]
-                         ^ wgold_x2[i + 1] ^ wgold_x2[i];
+    uint32_t s = *p1;
+    uint32_t m = ((s >> 3) ^ s) & 0x0FFFFFFFu;
+    uint32_t b28 = (s >> 28) & 1u, b29 = (s >> 29) & 1u, b30 = (s >> 30) & 1u;
+    *p1 = m | (((m & 1u) ^ b28) << 28) | ((((m >> 1) & 1u) ^ b29) << 29)
+             | ((((m >> 2) & 1u) ^ b30) << 30);
+
+    s = *p2;
+    m = ((s >> 3) ^ (s >> 2) ^ (s >> 1) ^ s) & 0x0FFFFFFFu;
+    {
+        uint32_t c0 = m & 1u, c1 = (m >> 1) & 1u, c2 = (m >> 2) & 1u;
+        b28 = (s >> 28) & 1u; b29 = (s >> 29) & 1u; b30 = (s >> 30) & 1u;
+        *p2 = m | ((c0 ^ b30 ^ b29 ^ b28) << 28)
+                 | ((c1 ^ c0 ^ b30 ^ b29) << 29)
+                 | ((c2 ^ c1 ^ c0 ^ b30) << 30);
     }
-}
-
-static uint32_t wifi_gold_bit(uint32_t n)
-{
-    return wgold_x1[1600u + n] ^ wgold_x2[1600u + n];
 }
 
 static void wifi_ref_qpsk(uint32_t c_init, int32_t *re, int32_t *im)
 {
-    wifi_gold_init(c_init);
-    for (int k = 0; k < WIFI_NDATA; k++) {
-        re[k] = (1 - 2 * (int32_t)wifi_gold_bit((uint32_t)(2 * k))) * WIFI_QPSK;
-        im[k] = (1 - 2 * (int32_t)wifi_gold_bit((uint32_t)(2 * k + 1))) * WIFI_QPSK;
+    uint32_t s1 = 1u, s2 = 0u;
+    int start = 0, n = 0, k = 0, have = 0;
+    const int total = 2 * WIFI_NDATA;
+    int i;
+
+    for (i = 0; i < 31; i++)
+        s2 |= ((c_init >> i) & 1u) << i;
+    while (start + 30 < 1600) {
+        wifi_lfsr31_adv(&s1, &s2);
+        start += 31;
+    }
+    /* P4.7：每窗口把 bit 成对直接写入 (re[k], im[k])，去掉逐 bit 分支。 */
+    while (n < total) {
+        int g0 = start, g1 = start + 31;
+        int lo = (1600 + n > g0) ? (1600 + n) : g0;
+        int hi = (1600 + total < g1) ? (1600 + total) : g1;
+        uint32_t x = s1 ^ s2;
+        int g = lo;
+        if (have) {
+            im[k] = ((x >> (g - g0)) & 1u) ? -WIFI_QPSK : WIFI_QPSK;
+            k++; have = 0; n++; g++;
+        }
+        while (g + 1 < hi) {
+            int off = g - g0;
+            re[k] = ((x >> off) & 1u) ? -WIFI_QPSK : WIFI_QPSK;
+            im[k] = ((x >> (off + 1)) & 1u) ? -WIFI_QPSK : WIFI_QPSK;
+            k++; n += 2; g += 2;
+        }
+        if (g < hi) {
+            re[k] = ((x >> (g - g0)) & 1u) ? -WIFI_QPSK : WIFI_QPSK;
+            have = 1; n++;
+        }
+        if (n >= total)
+            break;
+        wifi_lfsr31_adv(&s1, &s2);
+        start += 31;
     }
 }
 

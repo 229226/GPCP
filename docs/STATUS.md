@@ -11,7 +11,7 @@
 | **P2 FFT 族** | ✅ R2.2 完成（**专用参考，封存**） | `bash tools/p2_accept.sh` → PASS 5/5；R2.2 的 151,126 为 `G_BFP` 专用配置，不计入通用基线；见 `docs/P2-GENERALITY-PLAN.md` |
 | **P2.G 通用性专项** | ✅ **完成（G0–G4）** | held-out **35/48 = 72.9%**（门 ≥60%）；G3 `docs/reports/P2.G3-KERNELS.md`；G4 `docs/reports/P2.G4.md`；`G_BFP` 默认关闭（`CGRA_DSP_EXT`） |
 | **P3 EQ/demap/位域** | ✅ **完成（P3.0–P3.3、P3.5；P3.4 暂缓）** | [5] 70,029→**55,616**、demap −57.2%；[6] 90,604→**77,102**；[1] 61,802→**24,940**；coverage **91.6%**；smoke 296/296、**841,827 拍**、samebin **3.714×**；`docs/reports/P3-FINAL-REPORT.md` |
-| **P4 多制式** | ✅ **完成（P4.0–P4.6 收口，2026-12-28）** | `run-soc-suite` PASS（5g+14c）；**BG1 tiled 46/46 行全阵列**（deg19 双 bank），416k 拍/2iter（6 配置 0 diff，vs CPU 15.0×）；**LTE Turbo tiled + PDSCH 整链**（854k→终树 850,458/8iter = 3.74×；整链 P4.5 FFT4096 下沉后 **2,656,646 拍 = 8.0×** vs CPU）；**WiFi 11be 349,590 拍（3.67×，P4.6 FFT256+Viterbi 下沉；旧 931,698 为退化 LLR 口径）**；矩阵 **26✅/31**；`bash tools/p4_accept.sh` **11/11 PASS**；`docs/reports/P4-FINAL-REPORT.md` |
+| **P4 多制式** | ✅ **完成（P4.0–P4.6 收口，2026-12-28）** | `run-soc-suite` PASS（5g+14c）；**BG1 tiled 46/46 行全阵列**（deg19 双 bank），416k 拍/2iter（6 配置 0 diff，vs CPU 15.0×）；**LTE Turbo tiled + PDSCH 整链**（854k→终树 850,458/8iter = 3.74×；整链 P4.5 FFT4096 下沉后 2,656,646 → P4.7 CPU 阶段优化后 **2,383,632 拍 = 8.93×** vs CPU）；**WiFi 11be 349,590 → P4.6b 后 284,614 拍（4.43×，CPU 同源码 1,261,552；旧 931,698 为退化 LLR 口径）**；矩阵 **26✅/31**；`bash tools/p4_accept.sh` **11/11 PASS**；`docs/reports/P4-FINAL-REPORT.md` |
 
 ## 2. 当前主指标（口径：NR 1 PRB / 1 slot / seed=1）
 

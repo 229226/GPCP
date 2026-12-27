@@ -1,83 +1,75 @@
-# 整链级基准与阶段分解（2026-12-27 初测；2026-12-28 P4.6 更新）
+# 整链级基准与阶段分解（2026-12-27 初测；2026-12-28 P4.6b/P4.7 更新）
 
-> **最新状态（2026-12-28，P4.5 + P4.6 完成后）**
-> - **LTE PDSCH 整链**：**2,659,645 拍**（终树复测 2,656,646）vs CPU double 21,289,521 = **8.0×**
->   （P4.5 FFT4096 下沉；见 `docs/reports/P4.5-FFT4096-TILED.md`）。
-> - **WiFi 11be 整链**：**349,590 拍** vs 同源码 CPU 基线 1,283,989 = **3.67×**
->   （P4.6 FFT256 + Viterbi 下沉；见 `docs/reports/P4.6-WIFI-TILED.md`）。
-> - **tiled-smoke 296 字**：842,247 拍（P4.6 终树回归；原 841,989）vs 3,126,268 = 3.71×。
-> - 下文 §2/§3 的旧阶段分解保留作**优化前基线**；P4.6 后的 WiFi 阶段表见 §3.2。
->   注：§3.1 旧 WiFi 数据（931,698/1,285,287）是在 `wifi_y` 双重 /256 缩放 bug
->   （h=0 → LLR 全 0，退化解码）下测得，已被 §3.2 取代，引用时标 stale。
+> **最新状态（2026-12-28，P4.5 + P4.6b + P4.7 完成后）**
+> - **LTE PDSCH 整链**：**2,383,632 拍** vs CPU double 21,289,521 = **8.93×**
+>   （P4.5 FFT4096 下沉 + P4.7 CPU 阶段优化，`docs/reports/P4.7-LTE-CPU-STAGES.md`）。
+> - **WiFi 11be 整链**：**284,614 拍** vs 同源码 CPU 基线 1,261,552 = **4.43×**
+>   （P4.6 FFT256 + Viterbi 下沉 + P4.6b 预缩核内化/Gold 优化，`docs/reports/P4.6-WIFI-TILED.md`）。
+> - **tiled-smoke 296 字**：842,247 拍（P4.6 终树回归，本轮未重跑）vs 3,126,268 = 3.71×。
+> - 历史：P4.5 后 LTE 2,656,646（8.00×）；P4.6 首版 WiFi 349,590（3.67×）；
+>   P4.3 及更早 WiFi 931,698/1,285,287 为 `wifi_y` 双重 /256 退化口径（stale）。
 > 目的：回答两个问题 —— ① **整链级**加速比是多少（不看块级）；
 > ② 下沉之后，**整链最大可优化点**在哪里（阶段 × 拍数 × 占比 × 执行单元）。
-> 数据均为 SoC（CVA6 + tiled CGRA 16 tile）实测 `rdcycle`；阶段剖分为临时插桩
-> 一次测得（bench 已还原/保留宏开关）。
-> 证据：`docs/reports/chain-lte-cgra-prof-2026-12-27.txt`、
-> `docs/reports/chain-lte-cpu-baseline-2026-12-27.txt`、
-> `docs/reports/P4.6-wifi-prof-2026-12-28.txt`、`docs/reports/P4.6-wifi-tiled.log`、
-> `docs/reports/P4.6-wifi-cpu-baseline.log`、`docs/reports/P3.3-rx1-profile.log`。
+> 数据均为 SoC（CVA6 + tiled CGRA 16 tile）实测 `rdcycle`；阶段剖分为 prof 构建测得
+> （bench 保留 `WL_WIFI_STAGE_PROF`/`WL_FFT256_PROF`/`WL_LTE_STAGE_PROF` 宏开关）。
+> 证据：`docs/reports/P4.6-wifi-tiled.log`、`docs/reports/P4.6-wifi-cpu-baseline.log`、
+> `docs/reports/P4.6-wifi-prof-2026-12-28.txt`、`docs/reports/P4.7-lte-final.log`、
+> `docs/reports/P4.7-lte-prof-2026-12-28.txt`、`docs/reports/P4.6-gates.log`。
 
 ## 1. 整链级基准（绝对拍数，CPU 基线实测）
 
 | 整链（等级） | 当前拍数 | CPU 基线 | 加速比 | 下沉部分 | 结论 |
 |---|---:|---:|---:|---|---|
-| **LTE PDSCH 整链**（E2，2 符号 240RE QPSK / E=800 / CRC24A，crc_ok=1 tb_ok=1） | **2,659,645**（终树复测 2,656,646） | 21,289,521（同 bench 双精度 Turbo CPU 基线） | **8.00×** | Turbo + FFT4096（P4.2/P4.5） | 已下沉 FFT（原 93.3%） |
-| **WiFi 11be 整链**（E3，EHT SU 20MHz MCS0，7 符号） | **349,590** | 1,283,989（同源码关 tiled FFT/Viterbi，全 CPU LDPC 口径） | **3.67×** | FFT256 + Viterbi + LDPC（P4.6） | 已下沉 81.2% CPU 块 |
-| **tiled-smoke 296 字**（E3 通用整链，samebin） | **842,247** | 3,126,268 | **3.71×** | 数据面多算子，控制面仍 CPU | 终树回归 |
+| **LTE PDSCH 整链**（E2，2 符号 240RE QPSK / E=800 / CRC24A，crc_ok=1 tb_ok=1） | **2,383,632** | 21,289,521（同 bench 双精度 Turbo CPU 基线） | **8.93×** | Turbo + FFT4096 + CPU 小阶段优化（P4.2/P4.5/P4.7） | 已下沉 FFT/Turbo，CPU 拷贝/LLR 为剩余大头 |
+| **WiFi 11be 整链**（E3，EHT SU 20MHz MCS0，7 符号） | **284,614** | 1,261,552（同源码关 tiled FFT/Viterbi，全 CPU LDPC 口径） | **4.43×** | FFT256 + Viterbi + LDPC（P4.6/P4.6b） | 已下沉 81.2% CPU 块 |
+| **tiled-smoke 296 字**（E3 通用整链，samebin） | **842,247**（沿用 P4.6 回归） | 3,126,268 | **3.71×** | 数据面多算子，控制面仍 CPU | 本轮未重跑 |
 
-> LTE 终树复测（P4.6 回归）：Turbo 块级 850,458（原 854,055）、PDSCH 整链 2,656,646
-> （原 2,659,645）、FFT4096 单次 274,391（原 274,415）——差异来自 re-emit 后代码/桩地址变化，
-> 均 PASS；细节见 `docs/reports/P4.6-gates.log`。
-> 历史：P4.3/P4.5 之前 LTE 整链 19,357,558（1.10×）、WiFi 931,698（1.38×，退化 LLR 口径）。
+> 历史演进：LTE 19,357,558（P4.4 前 1.10×）→ 2,656,646（P4.5 后 8.00×）→ **2,383,632（8.93×）**；
+> WiFi 931,698（退化口径）→ 349,590（P4.6 3.67×）→ **284,614（4.43×）**。
+> 同源码 CPU 基线随 CPU 侧优化小幅变化：WiFi 1,283,989 → 1,261,552（Gold 流式/成对提取）。
 
-## 2. LTE PDSCH 整链阶段分解（优化前基线，CGRA Turbo 版，合计 19,358,133）
-
-| # | 阶段 | 拍数 | 占比 | 执行单元 | 状态 |
-|---:|---|---:|---:|---|---|
-| 6 | `ofdm_modulate`（FFT4096 ×2 正向 + CP/重排） | **9,081,829** | **46.9%** | CPU 标量 `fft4096_cpu` | 未下沉（P4.5 已换） |
-| 8 | `ofdm_demodulate`（FFT4096 ×2 反向 + RE 抽取） | **8,987,659** | **46.4%** | CPU 标量 `fft4096_cpu` | 未下沉（P4.5 已换） |
-| 12 | `decode`（Turbo 8 iter × 2 SISO，tiled CGRA） | 869,833 | 4.5% | CGRA（tiled Turbo） | 已下沉（块级 3.74×） |
-| 4 | `dmrs`（CRS 生成） | 98,448 | 0.51% | CPU | 未下沉 |
-| 11 | `demap`（解扰 + 解速率匹配） | 88,179 | 0.46% | CPU | 未下沉 |
-| 5 | `map_to_grid` | 81,178 | 0.42% | CPU | 未下沉 |
-| 3 | `modulate`（QPSK 映射） | 73,144 | 0.38% | CPU | 未下沉 |
-| 1 | `transport_block`（TB + CRC24A） | 28,281 | 0.15% | CPU | 未下沉 |
-| 2 | `encode`（Turbo 编码 + 速率匹配 E=800） | 26,922 | 0.14% | CPU | 未下沉 |
-| 10 | `equalise`（ZF 均衡） | 18,557 | 0.10% | CPU | 未下沉 |
-| 9 | `estimate`（LS 估计） | 3,142 | 0.02% | CPU | 未下沉 |
-| 0 | `setup` / `channel` | 961 | 0.005% | CPU | — |
-
-**FFT4096 合计 18,069,488 拍 = 93.35%**；P4.5 完成后 4×FFT4096 ≈ 4×274k（单次 274,391）≈ 1.10M
-（含 setup/AGU/调用开销约 1.37M），Turbo decode 约 850k，其余 CPU 阶段合计约 0.42M；
-**LTE 整链 2.66M = FFT ≈ 1.37M（51.6%）+ Turbo ≈ 0.85M（32.0%）+ 其余 CPU ≈ 0.44M（16.4%）**。
-
-## 3. WiFi 11be 整链阶段分解
-
-### 3.1 旧口径（优化前，退化 LLR，仅作历史对照，stale）
-FFT256 ×7 479,994（51.5%）+ Viterbi 276,625（29.7%）均为 CPU 标量；LDPC tiled 59,405（6.4%）；
-dmrs 54,845 / equalise 31,635 / estimate 15,066 / demap 14,062；整链 931,698（1.38×，退化 LLR）。
-
-### 3.2 P4.6 后（tiled FFT256 + Viterbi + LDPC；修复缩放后真实 LLR）
-整链 **349,590 拍** = t_chain 219,535 + Viterbi 70,693 + tiled LDPC 59,362
-（同源码 CPU 基线：t_chain 582,985 + Viterbi 281,259 + tiled LDPC 56,636 = 920,880；
-全 CPU LDPC 口径 1,283,989）。阶段剖分（prof 构建，`P4.6-wifi-prof-2026-12-28.txt`）：
+## 2. LTE PDSCH 整链阶段分解（P4.7 后，prof 构建，合计 2,383,734）
 
 | # | 阶段 | 拍数 | 占比 | 执行单元 | 状态 |
 |---:|---|---:|---:|---|---|
-| 2 | `ofdm_demodulate`（**FFT256 ×7**，tiled 4×8×8） | **120,386** | **34.4%** | CGRA + CPU 预缩 | 已下沉 |
-| — | — psc copy（(x+16)>>5，7×512 字） | 29,750 | 8.5% | CPU | 预缩 |
-| — | — stage1 radix-4+cmul（14 批） | 28,734 | 8.2% | CGRA | |
-| — | — stage2 radix-8+cmul（28 批） | 41,112 | 11.8% | CGRA | |
-| — | — stage3 radix-8（14 批） | 20,088 | 5.7% | CGRA | |
-| 6a | `Viterbi`（K=7，42 步，tiled `viterbi_acs`） | **70,693** | **20.2%** | CGRA | 已下沉（3.98×） |
-| 6b | `decode` LDPC（N648，tiled） | 59,362 | 17.0% | CGRA | 已下沉（~7.1×） |
-| 1 | `dmrs`（Gold QPSK LTF） | 42,367 | 12.1% | CPU | 未下沉 |
-| 4+5 | `equalise`+`demap`（融合） | 35,624 | 10.2% | CPU | 未下沉 |
-| 3 | `estimate`（LS） | 17,379 | 5.0% | CPU | 未下沉 |
-| — | 其余（开销/对齐） | ~4,000 | 1.1% | — | — |
+| 6 | `ofdm_modulate`（2×FFT4096 + CPU 拷贝/CP） | **783,004** | **32.8%** | CGRA 548k + CPU ~235k | 已下沉；CPU 拷贝大 |
+| 12 | `decode`（Turbo 8 iter × 2 SISO） | **870,926** | **36.5%** | CGRA + CPU LLR ~288k | 已下沉；CPU LLR 大 |
+| 8 | `ofdm_demodulate`（2×FFT4096 + RE 抽取） | **561,354** | **23.5%** | CGRA 548k + CPU 13k | 已下沉 |
+| 4 | `dmrs`（CRS） | 8,504 | 0.36% | CPU | Gold 流式后大降 |
+| 5 | `map_to_grid` | 32,071 | 1.35% | CPU | 64-bit 清零 |
+| 11 | `demap`（解扰 + 解速率匹配） | 32,483 | 1.36% | CPU | 流式解扰 + 去取模 |
+| 3 | `modulate`（加扰 + QPSK） | 17,441 | 0.73% | CPU | 融合去 e_sc |
+| 1 | `transport_block`（TB + CRC24A） | 28,170 | 1.18% | CPU | 未优化 |
+| 2 | `encode`（Turbo 编码 + 速率匹配） | 27,002 | 1.13% | CPU | 未优化 |
+| 10 | `equalise`（ZF 均衡） | 18,566 | 0.78% | CPU | 未优化 |
+| 9 | `estimate`（LS） | 3,127 | 0.13% | CPU | 未优化 |
+| 0/7/11 | `setup`/`channel`/`received` | 969 | 0.04% | CPU | — |
 
-## 4. tiled-smoke 296 字 阶段分解（P3.3 口径，841,479；当前门禁 842,247）
+FFT4096 合计 4 次调用 ≈ 1.10M（单次 probe 274,391；含 AGU/调度开销 4×FFT ≈1.37M 口径；
+本表按 prof 实测 2×FFT 调制 548k + 2×FFT 解调 548k 计）；Turbo decode 871k；
+其余 CPU 小阶段合计约 168k（拷贝 ~235k 另计在 ofdm_modulate 内，另 ~13k 为抽取/调用开销）。
+
+## 3. WiFi 11be 整链阶段分解（P4.6b 后）
+
+整链 **284,614 拍** = t_chain 158,273 + Viterbi 69,668 + tiled LDPC 56,673
+（同源码 CPU 基线：t_chain 548,918 + Viterbi 281,623 + CPU LDPC 431,011 = 1,261,552）。
+阶段剖分（prof 构建，`P4.6-wifi-prof-2026-12-28.txt`，含 ~3.5k rdcycle 开销）：
+
+| # | 阶段 | 拍数 | 占比 | 执行单元 | 状态 |
+|---:|---|---:|---:|---|---|
+| 2 | `ofdm_demodulate`（**FFT256 ×7**，tiled 4×8×8） | **93,760** | **58.0%**（t_chain 内） | CGRA | 已下沉 |
+| — | — stage1 radix-4+cmul（14 批，含核内预缩） | 30,678 | 19.0% | CGRA | |
+| — | — stage2 radix-8+cmul（28 批） | 42,557 | 26.3% | CGRA（gather 22,663 / kernel 17,937） | |
+| — | — stage3 radix-8（14 批） | 20,057 | 12.4% | CGRA | |
+| — | — setup + flush | 24 | 0.0% | HAL | |
+| 6a | `Viterbi`（K=7，42 步，tiled `viterbi_acs`） | **69,668** | **24.5%**（整链） | CGRA | 已下沉（4.04×） |
+| 6b | `decode` LDPC（N648，tiled） | 56,673 | 19.9% | CGRA | 已下沉（~7.2×） |
+| 4+5 | `equalise`+`demap`（融合） | 39,537 | 13.9% | CPU | 未下沉 |
+| 3 | `estimate`（LS） | 18,060 | 6.3% | CPU | 未下沉 |
+| 1 | `dmrs`（Gold QPSK LTF） | 10,413 | 3.7% | CPU | 流式 Gold + 成对提取 |
+| — | 其余（开销/对齐） | ~2,000 | 0.7% | — | — |
+
+## 4. tiled-smoke 296 字 阶段分解（P3.3 口径，841,479；当前门禁 842,247，沿用）
 
 | 项目 | 拍数 | 占比 |
 |---|---:|---:|
@@ -98,38 +90,38 @@ dmrs 54,845 / equalise 31,635 / estimate 15,066 / demap 14,062；整链 931,698�
 
 ## 5. 整链最大可优化点（2026-12-28 更新结论）
 
-**LTE PDSCH 整链（2.66M，8.0×）**：
-1. **FFT4096 引擎 ~1.37M（51.6%）**：已下沉但每批 AGU/调度开销占大头（4 次 FFT × 28 批×4 级），
-   进一步降需减少 AGU run 数（融合同批 gather/W、减少每符号级切换）或复用到多符号批处理；
-   参考量级：若 FFT 引擎再 −50%，整链 ≈ 1.95M（≈10.9×）。
-2. **Turbo decode 0.85M（32.0%）**：S=8 流水后剩余 CPU LLR ≈288k（168 拍/k）+ SISO 循环；
-   把 LLR 合并下沉到阵列可再压 ~0.25M（整链 ≈2.4M）。
-3. **其余 CPU 阶段 ~0.44M（16.4%）**：dmrs 98k、demap 88k、map 81k、modulate 73k 等小阶段，
-   单项 <0.6%，可批量 CPU 微优化或按阶段下沉。
+**LTE PDSCH 整链（2.384M，8.93×）**：
+1. **FFT4096 引擎 1.10M（4×274k，占 46%）**：每批 3 次 AGU run + 2 次核切换/常量重传 +
+   TSTEP/常量开销；融合 `fft8+twiddle` 单核 + data/W 32-lane 合并 gather + twiddle 移近数据
+   （≤64K 字内）可压引擎开销 25–35%（整链 ≈2.0M / 10.6×）。
+2. **`ofdm_modulate` CPU 拷贝 ~235k**：f 按 bit-rev 读跨 4KB 冲突（~29 拍/复点）；
+   FFT 输出序重排 / AGU 重排可再省 ~150k。
+3. **Turbo decode 871k（36.5%）**：阵列 SISO + 传输开销外，CPU LLR ~288k（~168 拍/k，
+   16 加载 + 28 次 max）；LLR 搬阵列或压缩算术可再省 100–200k。
+4. **`ofdm_demodulate` 561k**：其中 FFT 548k，与 1 同源受益。
+5. 其余 CPU 小阶段 ~174k（transport 28k / encode 27k / demap 32k / map 32k / equalise 18.6k…），单项 <2%。
 
-**WiFi 11be 整链（349.6k，3.67×）**：
-1. **FFT256 引擎 120k（34.4%）**：CPU 预缩 29.8k + stage2 41.1k + stage1 28.7k + stage3 20.1k；
-   最大子项是 stage2（4 批/符号、仅 8 tile 利用）与 CPU 预缩（8.3 拍/字）；
-   可再降 30–50k（如改 4×4×4×4 / 融合同批收发 / 优化预缩循环）。
-2. **Viterbi 70.7k（20.2%）**：42 步 × ~1.68k（核 334 + 2 次 AGU run + 配置）；
-   AGU 仍占约 60%，进一步降需减少每步 sweep 数（如 2 步合一/更宽核）。
-3. **tiled LDPC 59.4k（17.0%）**：N648 复用 LTE 大层链（353 拍/层组），对小码块利用率不高；
-   专门 N648 调度/减少重装可压到 ~30k。
-4. **CPU 侧 95k（27.2%）**：dmrs 42.4k、equalise+demap 35.6k、estimate 17.4k。
+**WiFi 11be 整链（284.6k，4.43×）**：
+1. **FFT256 引擎 93.8k（32.9%）**：stage2 42.6k（gather 22.7k + kernel 17.9k）、stage1 30.7k、
+   stage3 20.1k；融合核 + 合并 data/W gather + 减少常量重传可压 ~30k。
+2. **Viterbi 69.7k（24.5%）**：42 步 ×1.66k，核仅 334，AGU/配置 ~1.3k；恒定 TSTEP 布局/减少配置
+   可压 ~10–15k；进一步需 2 步/core 或跨步流水。
+3. **tiled LDPC 56.7k（19.9%）**：N648 小码块复用 LTE 大层链（24 组×~2.36k），专用调度可压 ~20k。
+4. **CPU 侧 68k（23.9%）**：equalise+demap 39.5k、estimate 18.1k、dmrs 10.4k；可微优化或下沉。
 
 **tiled-smoke 296 字（3.71×）**：无单一巨大块。若要继续：`lte_tick` 174k（20.7%）、
 `[3]` 113k（13.4%）、`init` 104k（12.4%）、`[2]`/`[9]` FFT8 链 host 转置/缩放 ~93k+57k。
 
-**一句话**：两个大整链的“未下沉大块”都已被拿下（LTE FFT 93.3%→已下沉、WiFi 81.2%→已下沉）；
-当前最大可优化点回到**已下沉引擎自身的搬运/调度开销**（LTE FFT 1.37M、WiFi FFT256 120k + Viterbi 71k）
-与少量 CPU 侧中小阶段。
+**一句话**：两个大整链的“未下沉大块”都已被拿下；当前最大可优化点回到
+**FFT 引擎自身的搬运/核切换开销（LTE 1.10M、WiFi 93.8k）**、**LTE ofdm_modulate 的 bit-rev CPU 拷贝 235k**、
+**Turbo CPU LLR 288k** 与**已下沉引擎的 AGU/Viterbi/LDPC 调度开销**。
 
 ## 6. 复现
 
 ```bash
-# LTE 整链（P4.5 后 2,659,645；终树 2,656,646）
+# LTE 整链（P4.7 后 2,383,632）
 make -C GPCP_RTL/sim/soc run-wlbench-lte-pdsch-cgra
-# WiFi 整链（P4.6 后 349,590）
+# WiFi 整链（P4.6b 后 284,614）
 make -C GPCP_RTL/sim/soc run-wlbench-wifi-11be
 # tiled-smoke
 make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-smoke
@@ -139,6 +131,8 @@ make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-smoke
 #   然后同 run-wlbench-wifi-11be 的 Vgpcp_soc 命令（--nwords 10）
 ```
 
-阶段剖分做法：LTE bench 在 `lte_setup`/各 `lte_*` 前后各取 `rdcycle` 写入
-`RESULT_BASE[16..31]`；WiFi bench `WL_WIFI_STAGE_PROF=1` 写 `RESULT_BASE[20..24]`，
-FFT 引擎 `WL_FFT256_PROF=1` 写 `g_fft256_prof[8]` 到 `RESULT_BASE[25..32]`，`--nwords 18` 读回。
+阶段剖分做法：LTE bench `WL_LTE_STAGE_PROF=1` 写 `RESULT_BASE[16..29]`（先存局部数组避免
+与 .bss 的 `yim` 重叠，末尾搬出），`--nwords 16`；WiFi bench `WL_WIFI_STAGE_PROF=1` 写
+`RESULT_BASE[20..24]`，FFT 引擎 `WL_FFT256_PROF=1` 写 `g_fft256_prof[8]` 到
+`RESULT_BASE[25..32]`（[6]/[7]=stage2 gather/kernel），`--nwords 17`；FFT4096 probe 用
+`WL_FFT4096_PROF=1` 写 `RESULT_BASE[7..14]`。

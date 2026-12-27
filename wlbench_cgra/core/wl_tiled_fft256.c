@@ -17,11 +17,12 @@
  * (m0=k&3, m1=(k>>2)&7, q2=k>>5), the data sits at complex slot
  * 64*m0 + 8*m1 + q2 = wl_fft256_idx(k).
  *
- * Input prescale is done on the CPU: raw WiFi TD samples reach +-468k, while
- * the tiled kernels wrap spad values beyond +-32767 (they are compiled for
- * their +-8192 outline bound with 16-bit storage).  After the rounded >>5
- * copy ((x+16)>>5) every value in all four stages stays <= ~14.6k, and
- * X ~ (out << 5); measured max |diff| vs CPU fft256 = 72 LSB (rms ~19).
+ * Input prescale is folded into stage 1: the data gather reads the raw WiFi
+ * TD samples directly (same interleaved word offsets as s_work) and the
+ * fft4x2 kernel applies (x+16)>>5 to its 16 inputs before the butterflies
+ * (raw TD reaches +-468k, which would wrap tiled 16-bit value storage; after
+ * >>5 every stage stays <= ~14.6k).  X ~ (out << 5); measured max |diff| vs
+ * CPU fft256 = 72 LSB (rms ~19).
  */
 #include <stdint.h>
 
@@ -137,7 +138,7 @@ void wl_tiled_fft256_chain(const int32_t *td, int td_stride_words,
 {
     const uintptr_t base = (uintptr_t)CGRA_TARGET_BASE;
     const uint32_t tw = (uint32_t)WL_FFT256_TW_ADDR;
-    uint32_t s, g, b, i;
+    uint32_t s, g, b;
 
     if (nsym <= 0)
         return;
@@ -145,20 +146,6 @@ void wl_tiled_fft256_chain(const int32_t *td, int td_stride_words,
         nsym = WL_FFT256_MAX_SYM;
 
     FP_T0(t_all);
-    /* ---- stage 0: CPU prescale copy (x + 16) >> 5 into s_work ----
-     * raw WiFi TD samples reach +-468k; tiled kernels (fft8/cmul16x8) wrap
-     * values beyond +-32767 (cgracc compiles to the +-8192 outline-bound
-     * with 16-bit storage), so the input must be scaled down before any
-     * array multiply.  After >>5 every stage stays <= ~14.6k and X = out<<5. */
-    for (s = 0; s < (uint32_t)nsym; s++) {
-        const int32_t *src = td + (int)(s * (uint32_t)td_stride_words)
-                                + td_off_words;
-        int32_t *dst = &s_work[s][0];
-        for (i = 0; i < 512u; i++)
-            dst[i] = (src[i] + 16) >> 5;
-    }
-    rt_dcache_flush();
-
     FP_ADD(1, t_all);
     /* ---- stage 1: radix-4 (fft4x2) + W256, 2 batches/symbol, TSTEP=4 ---- */
     FP_T0(t_s1);
@@ -166,11 +153,14 @@ void wl_tiled_fft256_chain(const int32_t *td, int td_stride_words,
     fft256_setup(base, 16u, 4u, s_tab, 32u);
     for (s = 0; s < (uint32_t)nsym; s++) {
         uint32_t *ws = (uint32_t *)&s_work[s][0];
+        const int32_t *tds = td + (int)(s * (uint32_t)td_stride_words)
+                                + td_off_words;
         for (b = 0; b < 2u; b++) {
             uint32_t sw = (uint32_t)(uintptr_t)(ws + 64u * b);
-            /* 输入放 spad 16..31（DSTB=16），fft4x2 输出写 spad 0..15 */
+            uint32_t st = (uint32_t)(uintptr_t)(tds + 64u * b);
+            /* 输入（原始 TD）放 spad 16..31（DSTB=16），fft4x2 核内预缩并输出 spad 0..15 */
             fft256_set_dstb(base, 16u);
-            cgracc_target_gather_run_lb(base, 0, 0u, sw);
+            cgracc_target_gather_run_lb(base, 0, 0u, st);
             wl_tslice_fft4x2_spad();
             /* fft4x2 的 spill 紧贴数据区末尾（32..），会盖掉 cmul 常驻常量
              * 32..37；失效 spad owner（保留 IMEM）让 cmul 重传常量。 */
@@ -191,12 +181,15 @@ void wl_tiled_fft256_chain(const int32_t *td, int td_stride_words,
         uint32_t *ws = (uint32_t *)&s_work[s][0];
         for (g = 0; g < 4u; g++) {
             uint32_t sw = (uint32_t)(uintptr_t)(ws + 128u * g);
-            cgracc_target_gather_run_lb(base, 0, 0u, sw);
-            wl_tslice_fft8_spad();
-            cgracc_target_gather_run_lb(base, 0, 16u,
+            { FP_T0(t_g); cgracc_target_gather_run_lb(base, 0, 0u, sw);
+              FP_ADD(6, t_g); }
+            { FP_T0(t_k); wl_tslice_fft8_spad(); FP_ADD(7, t_k); }
+            { FP_T0(t_g2); cgracc_target_gather_run_lb(base, 0, 16u,
                                         tw + 4u * FFT256_TW_STAGE2_WORDS);
-            wl_tslice_cmul16x8_spad();
-            cgracc_target_gather_run_lb(base, 1, 0u, sw);
+              FP_ADD(6, t_g2); }
+            { FP_T0(t_k2); wl_tslice_cmul16x8_spad(); FP_ADD(7, t_k2); }
+            { FP_T0(t_g3); cgracc_target_gather_run_lb(base, 1, 0u, sw);
+              FP_ADD(6, t_g3); }
         }
     }
 

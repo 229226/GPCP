@@ -571,7 +571,7 @@ WLKB_EMIT_ARGS := compile-c --auto \
        --outline-bound "wl_tslice_viterbi_acs:%0=-1000000000:1000000000" \
        --outline-bound "wl_tslice_turbo_fwd:%0=-268435456:268435456" \
        --outline-bound "wl_tslice_turbo_bwd:%0=-268435456:268435456" \
-       --outline-bound "wl_tslice_fft4x2:%0=-65536:65536") \
+       --outline-bound "wl_tslice_fft4x2:%0=-1048576:1048576") \
     --max-prog-words 16384 \
     -I $(abspath $(WC_INC_DIR)) -I $(abspath $(WC_CORE_DIR)) \
     --emit-host $(abspath $(CGRACC_WB_KB)) --emit-build $(abspath $(CGRACC_WB_KB))
@@ -1755,7 +1755,7 @@ WLPDSCH_BIN := $(BUILD)/wlbench_lte_pdsch_cgra.bin
 $(WLPDSCH_OBJ): $(BENCH)/wlbench_lte_pdsch_cgra_bm.c \
                 $(WCC_INC_DIR)/wl_turbo.h $(WCC_INC_DIR)/wl_tiled_fft4096.h \
                 stages/lte_stages.inc $(WCC_FLAGS_STAMP)
-	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) -I stages -I lib -I ops -I gen -c $< -o $@
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) -I stages -I lib -I ops -I gen $(if $(WL_LTE_STAGE_PROF),-DWL_LTE_STAGE_PROF) -c $< -o $@
 
 $(WLPDSCH_ELF): start.S link_wlbench.ld $(WLPDSCH_OBJ) \
                 $(WLTURBO_CORE1) $(WLTURBO_CORE2) $(BUILD)/wlfft/wl_tiled_fft4096.o \
@@ -1783,7 +1783,7 @@ WLFFT_BIN  := $(BUILD)/wlbench_fft4096_probe.bin
 $(WLFFT_OBJ): $(BENCH)/wlbench_fft4096_probe_bm.c \
               $(WCC_INC_DIR)/wl_tiled_fft4096.h $(WCC_FLAGS_STAMP)
 	@mkdir -p $(dir $@)
-	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) -I lib $(if $(WL_FFT4096_LEVELS),-DWL_FFT4096_LEVELS=$(WL_FFT4096_LEVELS)) $(if $(WL_FFT4096_NO_CPU),-DWL_FFT4096_PROBE_SKIP_CPU) $(if $(WL_FFT4096_AGUTEST),-DWL_FFT4096_PROBE_AGUTEST) $(if $(WL_FFT4096_RT),-DWL_FFT4096_PROBE_RT) $(if $(WL_FFT4096_DBG),-DWL_FFT4096_DBG) $(if $(WL_FFT4096_K16),-DWL_FFT4096_PROBE_K16) $(if $(WL_FFT4096_ST),-DWL_FFT4096_PROBE_ST) -c $< -o $@
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) -I lib $(if $(WL_FFT4096_PROF),-DWL_FFT4096_PROF) $(if $(WL_FFT4096_LEVELS),-DWL_FFT4096_LEVELS=$(WL_FFT4096_LEVELS)) $(if $(WL_FFT4096_NO_CPU),-DWL_FFT4096_PROBE_SKIP_CPU) $(if $(WL_FFT4096_AGUTEST),-DWL_FFT4096_PROBE_AGUTEST) $(if $(WL_FFT4096_RT),-DWL_FFT4096_PROBE_RT) $(if $(WL_FFT4096_DBG),-DWL_FFT4096_DBG) $(if $(WL_FFT4096_K16),-DWL_FFT4096_PROBE_K16) $(if $(WL_FFT4096_ST),-DWL_FFT4096_PROBE_ST) -c $< -o $@
 
 $(WLFFT_CORE): $(WCC_CORE_DIR)/wl_tiled_fft4096.c \
                $(WCC_INC_DIR)/wl_tiled_fft4096.h

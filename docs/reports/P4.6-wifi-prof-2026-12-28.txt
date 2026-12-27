@@ -1,5 +1,20 @@
-WiFi 11be tiled chain profile (2026-12-28, rdcycle; prof build adds small rdcycle overhead)
-checks: sig_ok=1 data_ok_cpu=1 data_ok_hw=1 diffs=0/0 stub=0 h_nz=234 llr_max=2048
-t_chain=215758 t_vit=70738 t_cpu_ldpc=422375 t_hw_ldpc=56574 t_pre=1785
-stages: dmrs=42367 fft256=120386 estimate=17379 equalise_demap=35624 demap=2
-fft256 engine: total=120259 psc_copy=29750 stage1_radix4=28734 stage2_radix8=41112 stage3_radix8=20088 flush=14
+cycles 773279
+timeout 0
+exit_code 600d
+word 0 0x0000000100000001
+word 1 0x0000000000000001
+word 2 0x0000000100000000
+word 3 0x0000000000000001
+word 4 0x000277ec00000001
+word 5 0x0006707400010fef
+word 6 0x000007220000dd91
+word 7 0x0000600d00000000
+word 8 0x00000800000000ea
+word 9 0x0000000000000000
+word 10 0x00016e40000028ad
+word 11 0x00009a710000468c
+word 12 0x00016dc300000002
+word 13 0x000077d600000005
+word 14 0x00004e590000a63d
+word 15 0x0000588700000013
+word 16 0x0000000000004611

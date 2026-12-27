@@ -49,8 +49,9 @@
 | **P4.3 WiFi 11be 全链复跑（931,698 拍，LDPC 7.24× / 整链 1.38×）** | `docs/reports/P4.3-wifi-11be.log` |
 | **P4.2 LTE Turbo tiled CGRA + PDSCH 整链（S=8 流水，108 bit 0 diff，854k/8iter = 3.74×；整链 19.36M）** | `docs/reports/P4.2-TURBO-TILED.md` / `docs/reports/P4.2c-lte-pdsch-cgra.log` |
 | **整链级基准与阶段分解（LTE 整链 1.10×、WiFi 1.38×、smoke 3.71×；最大可优化点=FFT 18.07M=93.3%）** | `docs/reports/CHAIN-LEVEL-BASELINE.md` |
-| **P4.5 FFT4096 下沉 tiled CGRA（16.2×，单次 274k；LTE 整链 2,659,645 拍 = 8.0×）** | `docs/reports/P4.5-FFT4096-TILED.md` / `docs/reports/P4.5-lte-fft.log` |
-| **P4.6 WiFi 11be 整链下沉（FFT256+Viterbi；349,590 拍 = 3.67×；修复 LLR 缩放退化）** | `docs/reports/P4.6-WIFI-TILED.md` / `docs/reports/P4.6-wifi-tiled.log` |
+| **P4.5 FFT4096 下沉 tiled CGRA（16.2×，单次 274k；LTE 整链 2,659,645 拍 = 8.0×；P4.7 后 2,383,632 = 8.93×）** | `docs/reports/P4.5-FFT4096-TILED.md` / `docs/reports/P4.5-lte-fft.log` |
+| **P4.7 LTE CPU 阶段优化（Gold 流式/解扰去模/OFDM 64-bit 拷贝；2,383,632 拍 = 8.93×）** | `docs/reports/P4.7-LTE-CPU-STAGES.md` / `docs/reports/P4.7-lte-final.log` |
+| **P4.6 WiFi 11be 整链下沉（FFT256+Viterbi；P4.6b 后 284,614 拍 = 4.43×；修复 LLR 缩放退化）** | `docs/reports/P4.6-WIFI-TILED.md` / `docs/reports/P4.6-wifi-tiled.log` |
 | **P3.0 [5] 均衡+解调细分 profile（demap 44,005 拍）** | `docs/reports/P3.0-RX5-PROFILE.md` / `docs/reports/P3.0-rx5-profile.log` |
 | **P3.1 QAM demap 下沉原型（三组 tslice 核 1536/1536 bit-exact）** | `docs/reports/P3.1-DEMAP-PROTO.md` |
 | **P3.1 demap 接链（AGU burst，[5] 70,029→55,616、demap −57.2%）** | `docs/reports/P3.1-DEMAP-CHAIN.md` / `docs/reports/P3.1-chain-profile.log` |

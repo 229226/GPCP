@@ -25,14 +25,40 @@ extern uint32_t cgracc_stub_err;
 static uint32_t rdcycles(void)
 {
     uint32_t x;
-    __asm__ __volatile__("rdcycle %0" : "=r"(x));
+    __asm__ __volatile__("rdcycle %0" : "=r"(x) : : "memory");
     return x;
 }
+
+#ifdef WL_LTE_STAGE_PROF
+static uint32_t lte_prof[16];
+#endif
 
 int main(void)
 {
     uint32_t t0 = rdcycles(), t1;
 
+#ifdef WL_LTE_STAGE_PROF
+    {
+        uint32_t a;
+#define LTS(i, call) do { a = rdcycles(); call; lte_prof[(i)] = rdcycles() - a; } while (0)
+        LTS(0, lte_setup((const uint32_t *)PARAM_BASE));
+        LTS(1, lte_received());
+        LTS(2, lte_transport_block());
+        LTS(3, lte_encode());
+        LTS(4, lte_modulate());
+        LTS(5, lte_dmrs());
+        LTS(6, lte_map_to_grid());
+        LTS(7, lte_ofdm_modulate());
+        LTS(8, lte_channel());
+        LTS(9, lte_ofdm_demodulate());
+        LTS(10, lte_estimate());
+        LTS(11, lte_equalise());
+        LTS(12, lte_demap());
+        LTS(13, lte_decode());
+#undef LTS
+    }
+    t1 = rdcycles();
+#else
     lte_setup((const uint32_t *)PARAM_BASE);
     lte_received();
     lte_transport_block();
@@ -48,6 +74,7 @@ int main(void)
     lte_demap();
     lte_decode();
     t1 = rdcycles();
+#endif
 
     RESULT_BASE[0] = lte_crc_ok;
     RESULT_BASE[1] = lte_tb_ok;
@@ -60,6 +87,10 @@ int main(void)
         RESULT_BASE[5 + (i >> 5)] |= (uint32_t)(rx_info[i] & 1u) << (i & 31u);
     for (int i = 0; i < A_TB; i++)
         RESULT_BASE[9 + (i >> 5)] |= (uint32_t)(tb_bits[i] & 1u) << (i & 31u);
+#ifdef WL_LTE_STAGE_PROF
+    /* 结果区 [16..31] 与 .bss(yim) 重叠：阶段计时先存 lte_prof，最后再搬出。 */
+    for (int i = 0; i < 16; i++) RESULT_BASE[16 + i] = lte_prof[i];
+#endif
     __asm__ __volatile__("fence iorw, iorw" ::: "memory");
     *(volatile uint32_t *)EXIT_ADDR = EXIT_MAGIC;
     return 0;
