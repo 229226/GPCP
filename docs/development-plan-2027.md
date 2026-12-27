@@ -568,6 +568,23 @@ crc_ok=1 tb_ok=1；`docs/reports/P4.7-LTE-CPU-STAGES.md`。
 
 ---
 
+### P4.8｜FFT8+twiddle 融合核 + LTE CPU 小阶段收尾（2026-12-28 完成）
+
+> 触发：P4.7 后 LTE 2.38M = FFT4096 4×274k（46%）+ ofdm_mod CPU 拷贝 235k + Turbo 870k；
+> WiFi 284.6k = FFT256 93.8k（stage2 42.6k）+ Viterbi 69.7k + CPU 68k。
+
+**做法**：新增融合核 `wl_tslice_fft8_tw`（fft8+cmul 逐位一致，308 拍/3 段 236 节点，常量 spad32..39）；
+FFT4096/FFT256 stage2 先 gather W 再单次融合核调用（省 owner 常量重传+核启动）；
+LTE：CRC24A 半字节表（28k→4.5k）、rate_match 去 `%`、descramble 无分支、equalise int32、
+ofdm_mod 成对缓存行读（k 与 k+512 共用 D 行，写两顺序流 + CP）；WiFi：estimate 精确倒数乘移位、
+equalise 64-bit 读去死写。
+**结果（2026-12-28）**：**LTE 整链 2,383,632 → 2,188,483 拍（9.73×）**；**WiFi 284,614 → 275,138（4.59×）**；
+单次 FFT4096 274,391 → **244,236（18.17×，max_abs=2）**；`docs/reports/P4.8-FUSED-FFT.md`。
+**负结果**：fft4x2_tw 被 cgracc MUL_MAX 拒绝（原始 TD 需 ±1M bound 而乘操作数 ≤32767）；
+64×64 分块转置拷贝 868.9k（更慢）；Turbo 上传提前与下载重叠无收益（fill_meas 已盖住 DMA）。
+
+---
+
 ### P5｜能效、SoC 与收口（8–10 周）
 
 **目标**：补 pJ/bit、Gbps/W、Gbps/mm²；补 AXI-Stream SoC demo；论文 + 作品集收口。

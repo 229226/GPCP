@@ -571,7 +571,8 @@ WLKB_EMIT_ARGS := compile-c --auto \
        --outline-bound "wl_tslice_viterbi_acs:%0=-1000000000:1000000000" \
        --outline-bound "wl_tslice_turbo_fwd:%0=-268435456:268435456" \
        --outline-bound "wl_tslice_turbo_bwd:%0=-268435456:268435456" \
-       --outline-bound "wl_tslice_fft4x2:%0=-1048576:1048576") \
+       --outline-bound "wl_tslice_fft4x2:%0=-1048576:1048576" \
+       --outline-bound "wl_tslice_fft8_tw:%0=-8192:8192") \
     --max-prog-words 16384 \
     -I $(abspath $(WC_INC_DIR)) -I $(abspath $(WC_CORE_DIR)) \
     --emit-host $(abspath $(CGRACC_WB_KB)) --emit-build $(abspath $(CGRACC_WB_KB))

@@ -846,3 +846,85 @@ void wl_tslice_fft4x2(int32_t *data)
     data[8] = a0i; data[9] = a1i; data[10] = a2i; data[11] = a3i;
     data[12] = b0i; data[13] = b1i; data[14] = b2i; data[15] = b3i;
 }
+
+/* P4.8：fft8 + twiddle 融合核（fft8 完全相同的 /8 运算 + cmul16x8 的 Q15 复乘）。
+ * 输入 data[0..7]=re, data[8..15]=im, data[16..23]=wr, data[24..31]=wi；
+ * 输出 data[0..7]/[8..15] = ((y*w + 16384)>>15)，与 fft8 后接 cmul16x8 逐位一致。 */
+void wl_tslice_fft8_tw(int32_t *data)
+{
+    int32_t ur, ui, vr, vi, dr, di;
+    int32_t or0, oi0, or1, oi1, or2, oi2, or3, oi3;
+    int32_t or4, oi4, or5, oi5, or6, oi6, or7, oi7;
+
+    /* 第 1 级：len=8，蝶形对 (n, n+4)，输出各 /2 */
+    ur = data[0]; ui = data[8]; vr = data[4]; vi = data[12];
+    data[0] = (ur + vr) >> 1; data[8] = (ui + vi) >> 1;
+    data[4] = (ur - vr) >> 1; data[12] = (ui - vi) >> 1;
+
+    ur = data[1]; ui = data[9]; vr = data[5]; vi = data[13];
+    data[1] = (ur + vr) >> 1; data[9] = (ui + vi) >> 1;
+    dr = ur - vr; di = ui - vi;
+    data[5] = (dr * 11585 + di * 11585) >> 15;
+    data[13] = (di * 11585 - dr * 11585) >> 15;
+
+    ur = data[2]; ui = data[10]; vr = data[6]; vi = data[14];
+    data[2] = (ur + vr) >> 1; data[10] = (ui + vi) >> 1;
+    data[6] = (ui - vi) >> 1; data[14] = (vr - ur) >> 1;
+
+    ur = data[3]; ui = data[11]; vr = data[7]; vi = data[15];
+    data[3] = (ur + vr) >> 1; data[11] = (ui + vi) >> 1;
+    dr = ur - vr; di = ui - vi;
+    data[7] = (di * 11585 - dr * 11585) >> 15;
+    data[15] = (-(dr * 11585 + di * 11585)) >> 15;
+
+    /* 第 2 级：len=4 */
+    ur = data[0]; ui = data[8]; vr = data[2]; vi = data[10];
+    data[0] = (ur + vr) >> 1; data[8] = (ui + vi) >> 1;
+    data[2] = (ur - vr) >> 1; data[10] = (ui - vi) >> 1;
+    ur = data[1]; ui = data[9]; vr = data[3]; vi = data[11];
+    data[1] = (ur + vr) >> 1; data[9] = (ui + vi) >> 1;
+    dr = ur - vr; di = ui - vi;
+    data[3] = di >> 1; data[11] = (-dr) >> 1;
+
+    ur = data[4]; ui = data[12]; vr = data[6]; vi = data[14];
+    data[4] = (ur + vr) >> 1; data[12] = (ui + vi) >> 1;
+    data[6] = (ur - vr) >> 1; data[14] = (ui - vi) >> 1;
+    ur = data[5]; ui = data[13]; vr = data[7]; vi = data[15];
+    data[5] = (ur + vr) >> 1; data[13] = (ui + vi) >> 1;
+    dr = ur - vr; di = ui - vi;
+    data[7] = di >> 1; data[15] = (-dr) >> 1;
+
+    /* 第 3 级：len=2，输出按自然序 */
+    ur = data[0]; ui = data[8]; vr = data[1]; vi = data[9];
+    or0 = (ur + vr) >> 1; oi0 = (ui + vi) >> 1;
+    or4 = (ur - vr) >> 1; oi4 = (ui - vi) >> 1;
+
+    ur = data[2]; ui = data[10]; vr = data[3]; vi = data[11];
+    or2 = (ur + vr) >> 1; oi2 = (ui + vi) >> 1;
+    or6 = (ur - vr) >> 1; oi6 = (ui - vi) >> 1;
+
+    ur = data[4]; ui = data[12]; vr = data[5]; vi = data[13];
+    or1 = (ur + vr) >> 1; oi1 = (ui + vi) >> 1;
+    or5 = (ur - vr) >> 1; oi5 = (ui - vi) >> 1;
+
+    ur = data[6]; ui = data[14]; vr = data[7]; vi = data[15];
+    or3 = (ur + vr) >> 1; oi3 = (ui + vi) >> 1;
+    or7 = (ur - vr) >> 1; oi7 = (ui - vi) >> 1;
+
+#define TW8_STORE(k, xr, xi) do {                                            \
+        int32_t wr_ = data[16 + (k)];                                        \
+        int32_t wi_ = data[24 + (k)];                                        \
+        int32_t zr_ = (xr), zi_ = (xi);                                      \
+        data[(k)] = (zr_ * wr_ - zi_ * wi_ + 16384) >> 15;                   \
+        data[8 + (k)] = (zr_ * wi_ + zi_ * wr_ + 16384) >> 15;               \
+    } while (0)
+    TW8_STORE(0, or0, oi0);
+    TW8_STORE(1, or1, oi1);
+    TW8_STORE(2, or2, oi2);
+    TW8_STORE(3, or3, oi3);
+    TW8_STORE(4, or4, oi4);
+    TW8_STORE(5, or5, oi5);
+    TW8_STORE(6, or6, oi6);
+    TW8_STORE(7, or7, oi7);
+#undef TW8_STORE
+}

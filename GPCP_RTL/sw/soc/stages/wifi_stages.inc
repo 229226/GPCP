@@ -80,7 +80,7 @@ static int32_t s_fft_out[WIFI_NSYM][2 * WIFI_NFFT] __attribute__((aligned(8)));
 #else
 #define WIFI_Y(s, k, c) (wifi_y[(s)][(k)][(c)])
 #endif
-static int32_t wifi_h[WIFI_NDATA][2];
+static int32_t wifi_h[WIFI_NDATA][2] __attribute__((aligned(8)));
 static int32_t wifi_llr[WIFI_NSYM][WIFI_NDATA];
 static int32_t wifi_ltf_re[WIFI_NDATA], wifi_ltf_im[WIFI_NDATA];
 static uint8_t wifi_sig[WIFI_SIG_TRELLIS], wifi_data[WIFI_DATA_INFO];
@@ -319,24 +319,35 @@ static int wifi_ofdm_demodulate_fft(void)
 static int wifi_ofdm_demodulate_fft(void) { return wifi_ofdm_demodulate_impl(1); }
 #endif
 
+/* 精确除 1,000,000 的定点倒数（den = 4*QPSK^2/H_SCALE = 1e6）：
+ * 避免 CVA6 迭代除法器（约 30+ 拍/次 × 468 次）；mag*281474977>>48
+ * 与无符号 floor(mag/1e6) 在 |acc| <= 2^30 内逐值一致（主机验证）。 */
+static inline int32_t wifi_est_div(int32_t acc)
+{
+    uint32_t neg = (acc < 0);
+    uint32_t mag = (uint32_t)(neg ? -(int64_t)acc : (int64_t)acc)
+                 + 500000u;
+    uint32_t q = (uint32_t)(((int64_t)mag * 281474977LL) >> 48);
+    return neg ? -(int32_t)q : (int32_t)q;
+}
+
 static int wifi_estimate(void)
 {
     const int64_t den = (int64_t)2 * 2 * WIFI_QPSK * WIFI_QPSK / WIFI_H_SCALE;
 #if defined(WIFI_FFT_CGRA)
     {
-        const int32_t den32 = (int32_t)den;
         const uint16_t *yo = wl_fft256_yoff;
         const int32_t *o1 = s_fft_out[WIFI_LTF0];
         const int32_t *o2 = s_fft_out[WIFI_LTF1];
         for (int k = 0; k < WIFI_NDATA; k++) {
             uint32_t w = yo[k];
-            int32_t y1r = o1[w] << 5, y1i = o1[w + 1] << 5;
-            int32_t y2r = o2[w] << 5, y2i = o2[w + 1] << 5;
+            int32_t y1r = o1[w] * 32, y1i = o1[w + 1] * 32;
+            int32_t y2r = o2[w] * 32, y2i = o2[w + 1] * 32;
             int32_t lr = wifi_ltf_re[k], li = wifi_ltf_im[k];
             int32_t accr = y1r * lr + y1i * li + y2r * lr + y2i * li;
             int32_t acci = y1i * lr - y1r * li + y2i * lr - y2r * li;
-            wifi_h[k][0] = (accr >= 0 ? accr + den32 / 2 : accr - den32 / 2) / den32;
-            wifi_h[k][1] = (acci >= 0 ? acci + den32 / 2 : acci - den32 / 2) / den32;
+            wifi_h[k][0] = wifi_est_div(accr);
+            wifi_h[k][1] = wifi_est_div(acci);
         }
     }
 #else
@@ -362,22 +373,29 @@ static int32_t wifi_eq[WIFI_NSYM][WIFI_NDATA];
 static int wifi_equalise(void)
 {
 #ifdef WIFI_FFT_CGRA
-    /* 与 demap 融合：同一遍里算 eq 与 LLR（省一遍 wifi_eq 的写/读往返）。 */
+    /* 与 demap 融合：直接写 LLR（CGRA 路径无消费者读 wifi_eq）；
+     * 输出缓冲/h 均 8 字节对齐，每复点 1 次 64-bit 载入。 */
     const uint16_t *yo = wl_fft256_yoff;
     for (int s = 0; s < WIFI_NSYM; s++) {
-        const int32_t *o = s_fft_out[s];
+        const uint64_t *o64 = (const uint64_t *)(const void *)s_fft_out[s];
         for (int k = 0; k < WIFI_NDATA; k += 2) {
             uint32_t w0 = yo[k], w1 = yo[k + 1];
-            int32_t yr0 = o[w0] << 5, yi0 = o[w0 + 1] << 5;
-            int32_t yr1 = o[w1] << 5, yi1 = o[w1 + 1] << 5;
-            int32_t eq0 = yr0 * wifi_h[k][0] + yi0 * wifi_h[k][1];
-            int32_t eq1 = yr1 * wifi_h[k + 1][0] + yi1 * wifi_h[k + 1][1];
-            wifi_eq[s][k] = eq0;
-            wifi_eq[s][k + 1] = eq1;
+            uint64_t v0 = o64[w0 >> 1], v1 = o64[w1 >> 1];
+            uint64_t hv0 = ((const uint64_t *)(const void *)wifi_h)[k];
+            uint64_t hv1 = ((const uint64_t *)(const void *)wifi_h)[k + 1];
+            int32_t yr0 = (int32_t)(uint32_t)v0 * 32;
+            int32_t yi0 = (int32_t)(uint32_t)(v0 >> 32) * 32;
+            int32_t yr1 = (int32_t)(uint32_t)v1 * 32;
+            int32_t yi1 = (int32_t)(uint32_t)(v1 >> 32) * 32;
+            int32_t eq0 = yr0 * (int32_t)(uint32_t)hv0
+                        + yi0 * (int32_t)(uint32_t)(hv0 >> 32);
+            int32_t eq1 = yr1 * (int32_t)(uint32_t)hv1
+                        + yi1 * (int32_t)(uint32_t)(hv1 >> 32);
             wifi_llr[s][k] = eq0 >> 4;   /* H_SCALE=16 */
             wifi_llr[s][k + 1] = eq1 >> 4;
         }
     }
+    (void)wifi_eq;
     return 0;
 #else
     for (int s = 0; s < WIFI_NSYM; s++)

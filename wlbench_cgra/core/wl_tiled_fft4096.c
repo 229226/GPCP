@@ -33,7 +33,7 @@
 #endif
 
 extern void wl_tslice_fft8_spad(void);
-extern void wl_tslice_cmul16x8_spad(void);
+extern void wl_tslice_fft8_tw_spad(void);
 
 /* level table word-base (32-bit words) inside fft4096_tw.bin (levels 0..2) */
 static const uint32_t s_tw_base[3] = { 0u, 16384u, 18432u };
@@ -178,33 +178,23 @@ void wl_tiled_fft4096(int32_t *x)
                 }
 #ifdef WL_FFT4096_PROF
                 FP_ADD(1, tg);
-                FP_T0(tk);
-#endif
-                wl_tslice_fft8_spad();
-#ifdef WL_FFT4096_DBG
-                if (lvl == 0u && g == 0u && t0 == 0u)
-                    (void)cgracc_target_download(base, 128u, g_fft_dbg_a, 16);
-#endif
-#ifdef WL_FFT4096_PROF
-                FP_ADD(3, tk);
-#endif
-#ifdef WL_FFT4096_PROF
                 FP_T0(tw);
 #endif
+                /* P4.8：W 先 gather 到 spad16..31，再由融合核 fft8+twiddle 一次算完 */
                 if (cgracc_target_gather_run_lb(base, 0, 16u, src_w) != 0) {
                     return;
                 }
 #ifdef WL_FFT4096_PROF
                 FP_ADD(2, tw);
-                FP_T0(tm);
+                FP_T0(tk);
 #endif
-                wl_tslice_cmul16x8_spad();
+                wl_tslice_fft8_tw_spad();
 #ifdef WL_FFT4096_DBG
                 if (lvl == 0u && g == 0u && t0 == 0u)
                     (void)cgracc_target_download(base, 128u, g_fft_dbg_b, 16);
 #endif
 #ifdef WL_FFT4096_PROF
-                FP_ADD(4, tm);
+                FP_ADD(3, tk);
                 FP_T0(ts);
 #endif
                 if (cgracc_target_gather_run_lb(base, 1, 0u, src_d) != 0) {

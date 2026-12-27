@@ -35,6 +35,7 @@
 #endif
 
 extern void wl_tslice_fft8_spad(void);
+extern void wl_tslice_fft8_tw_spad(void);
 extern void wl_tslice_cmul16x8_spad(void);
 extern void wl_tslice_fft4x2_spad(void);
 extern void cgracc_spad_invalidate_keep_imem(void);
@@ -183,11 +184,10 @@ void wl_tiled_fft256_chain(const int32_t *td, int td_stride_words,
             uint32_t sw = (uint32_t)(uintptr_t)(ws + 128u * g);
             { FP_T0(t_g); cgracc_target_gather_run_lb(base, 0, 0u, sw);
               FP_ADD(6, t_g); }
-            { FP_T0(t_k); wl_tslice_fft8_spad(); FP_ADD(7, t_k); }
             { FP_T0(t_g2); cgracc_target_gather_run_lb(base, 0, 16u,
                                         tw + 4u * FFT256_TW_STAGE2_WORDS);
               FP_ADD(6, t_g2); }
-            { FP_T0(t_k2); wl_tslice_cmul16x8_spad(); FP_ADD(7, t_k2); }
+            { FP_T0(t_k); wl_tslice_fft8_tw_spad(); FP_ADD(7, t_k); }
             { FP_T0(t_g3); cgracc_target_gather_run_lb(base, 1, 0u, sw);
               FP_ADD(6, t_g3); }
         }

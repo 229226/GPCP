@@ -104,14 +104,33 @@ static uint32_t lte_crc_ok, lte_rv;
 static uint8_t rx_info[K_INFO];
 
 /* 38.212 7.1 gCRC24A */
+/* P4.8：CRC24A 原逐 bit 内层 24 次移位（80×24=1920 次分支移位，transport
+ * 阶段 28k）。24 步移位是 GF(2) 线性变换 f(reg)，按 6 个 4-bit 半字节查表异或
+ * 实现（f(reg ^ bit<<23) = xor_k tab[k][nibble_k]）；表由主机按原算法生成并
+ * 对随机向量逐位验证等价。 */
+static const uint32_t crc24a_f_tab[6][16] = {
+    {0x000000u, 0x864CFBu, 0x8AD50Du, 0x0C99F6u, 0x93E6E1u, 0x15AA1Au, 0x1933ECu, 0x9F7F17u,
+     0xA18139u, 0x27CDC2u, 0x2B5434u, 0xAD18CFu, 0x3267D8u, 0xB42B23u, 0xB8B2D5u, 0x3EFE2Eu},
+    {0x000000u, 0xC54E89u, 0x0CD1E9u, 0xC99F60u, 0x19A3D2u, 0xDCED5Bu, 0x15723Bu, 0xD03CB2u,
+     0x3347A4u, 0xF6092Du, 0x3F964Du, 0xFAD8C4u, 0x2AE476u, 0xEFAAFFu, 0x26359Fu, 0xE37B16u},
+    {0x000000u, 0x668F48u, 0xCD1E90u, 0xAB91D8u, 0x1C71DBu, 0x7AFE93u, 0xD16F4Bu, 0xB7E003u,
+     0x38E3B6u, 0x5E6CFEu, 0xF5FD26u, 0x93726Eu, 0x24926Du, 0x421D25u, 0xE98CFDu, 0x8F03B5u},
+    {0x000000u, 0x71C76Cu, 0xE38ED8u, 0x9249B4u, 0x41514Bu, 0x309627u, 0xA2DF93u, 0xD318FFu,
+     0x82A296u, 0xF365FAu, 0x612C4Eu, 0x10EB22u, 0xC3F3DDu, 0xB234B1u, 0x207D05u, 0x51BA69u},
+    {0x000000u, 0x8309D7u, 0x805F55u, 0x035682u, 0x86F251u, 0x05FB86u, 0x06AD04u, 0x85A4D3u,
+     0x8BA859u, 0x08A18Eu, 0x0BF70Cu, 0x88FEDBu, 0x0D5A08u, 0x8E53DFu, 0x8D055Du, 0x0E0C8Au},
+    {0x000000u, 0x911C49u, 0xA47469u, 0x356820u, 0xCEA429u, 0x5FB860u, 0x6AD040u, 0xFBCC09u,
+     0x1B04A9u, 0x8A18E0u, 0xBF70C0u, 0x2E6C89u, 0xD5A080u, 0x44BCC9u, 0x71D4E9u, 0xE0C8A0u},
+};
+
 static void crc24a_bits(const uint8_t *bits, int n, uint8_t *out)
 {
     uint32_t reg = 0;
     for (int i = 0; i < n; i++) {
-        reg ^= (uint32_t)(bits[i] & 1u) << 23;
-        for (int j = 0; j < 24; j++)
-            reg = (reg & 0x800000u) ? (((reg << 1) ^ 0x864CFBu) & 0xFFFFFFu)
-                                    : ((reg << 1) & 0xFFFFFFu);
+        uint32_t r = reg ^ ((uint32_t)(bits[i] & 1u) << 23);
+        reg = crc24a_f_tab[0][r & 15u] ^ crc24a_f_tab[1][(r >> 4) & 15u]
+            ^ crc24a_f_tab[2][(r >> 8) & 15u] ^ crc24a_f_tab[3][(r >> 12) & 15u]
+            ^ crc24a_f_tab[4][(r >> 16) & 15u] ^ crc24a_f_tab[5][(r >> 20) & 15u];
     }
     for (int i = 0; i < 24; i++)
         out[i] = (uint8_t)((reg >> (23 - i)) & 1u);
@@ -258,8 +277,14 @@ static void rate_match(const uint8_t *d, const uint8_t *p1, const uint8_t *p2,
         w[NPOL + 2 * i] = v1[i];
         w[NPOL + 2 * i + 1] = v2[i];
     }
-    for (int j = 0; j < E_BITS; j++)
-        e_bits[j] = w[(k0 + (uint32_t)j) % kw];
+    {
+        uint32_t wi = k0;
+        for (int j = 0; j < E_BITS; j++) {
+            e_bits[j] = w[wi];
+            if (++wi == kw)
+                wi = 0;
+        }
+    }
 }
 
 /* --------------------------------------------------------- 阶段状态与激励 */
@@ -417,8 +442,36 @@ static int lte_ofdm_modulate(void)
             const uint64_t *f64 = (const uint64_t *)f;
             uint64_t *t64 = (uint64_t *)t;
             int k;
-            /* P4.7：每复点 1 次 64-bit 读 + 1 次 64-bit 写（原 2+2 字）；
-             * 尾部 CP_LEN 点复用同一结果同时写 CP 前缀。 */
+#if defined(LTE_FFT_CGRA)
+            /* P4.8：rev8 是 4 个 3-bit 八进制数字的反序：k 的 bit9..11→
+             * j 的 bit0..2，故 j 偶且同 16B D$ 行 (j,j+1) 对应 natural
+             * (k,k+512)（k bit9=0）。成对读一行，f 读 miss 减半；写 t 的
+             * k/k+512 两个顺序流；最后一块 hi=3 的上流 3808..4095 同时写
+             * CP 前缀。 */
+            {
+                int hi, tt;
+                for (hi = 0; hi < 4; hi++) {
+                    for (tt = 0; tt < 512; tt++) {
+                        uint32_t k = (uint32_t)(hi * 1024 + tt);
+                        uint32_t rr = LTE_FFT_REV(k);
+                        uint64_t v0 = f64[rr], v1 = f64[rr + 1];
+                        int32_t re0 = (int32_t)(uint32_t)v0 * TD_SCALE;
+                        int32_t im0 = -((int32_t)(uint32_t)(v0 >> 32)) * TD_SCALE;
+                        int32_t re1 = (int32_t)(uint32_t)v1 * TD_SCALE;
+                        int32_t im1 = -((int32_t)(uint32_t)(v1 >> 32)) * TD_SCALE;
+                        uint64_t o0 = ((uint64_t)(uint32_t)im0 << 32)
+                                    | (uint64_t)(uint32_t)re0;
+                        uint64_t o1 = ((uint64_t)(uint32_t)im1 << 32)
+                                    | (uint64_t)(uint32_t)re1;
+                        t64[CP_LEN + k] = o0;
+                        t64[CP_LEN + k + 512] = o1;
+                        if (hi == 3 && tt >= 224)
+                            t64[tt - 224] = o1;
+                    }
+                }
+            }
+#else
+            /* P4.7：每复点 1 次 64-bit 读 + 1 次 64-bit 写；尾部 CP_LEN 点复用。 */
             for (k = 0; k < NFFT - CP_LEN; k++) {
                 uint32_t rr = LTE_FFT_REV((uint32_t)k);
                 uint64_t v = f64[rr];
@@ -437,6 +490,7 @@ static int lte_ofdm_modulate(void)
                 t64[CP_LEN + k] = out;
                 t64[k - (NFFT - CP_LEN)] = out;
             }
+#endif
         }
     }
     __asm__ __volatile__("fence iorw, iorw" ::: "memory");
@@ -502,12 +556,12 @@ static int lte_equalise_demap_main(void)
         for (int r = 0; r < NRE; r++) {
             if (r % CRS_STEP == 0)
                 continue;
-            int64_t yr = (int64_t)yre[s][r] << 4;
-            int64_t yi = (int64_t)yim[s][r] << 4;
-            int64_t er = yr * hre[s] + yi * him[s];
-            int64_t ei = yi * hre[s] - yr * him[s];
-            llr_buf[2 * m] = (int32_t)(er >> LLR_SHIFT);
-            llr_buf[2 * m + 1] = (int32_t)(ei >> LLR_SHIFT);
+            int32_t yr = yre[s][r] * 16;
+            int32_t yi = yim[s][r] * 16;
+            int32_t er = yr * hre[s] + yi * him[s];
+            int32_t ei = yi * hre[s] - yr * him[s];
+            llr_buf[2 * m] = er >> LLR_SHIFT;
+            llr_buf[2 * m + 1] = ei >> LLR_SHIFT;
             m++;
         }
     }
@@ -536,8 +590,9 @@ static int lte_descramble_dematch(void)
         off = (int)(idx - w0);
         x = s1 ^ s2;
         while (off < 31 && n < E_BITS) {
-            if ((x >> off) & 1u)
-                llr_buf[n] = -llr_buf[n];
+            uint32_t m = 0u - ((x >> off) & 1u);
+            int32_t v = llr_buf[n];
+            llr_buf[n] = (int32_t)(((uint32_t)v ^ m) - m);
             n++;
             off++;
         }
