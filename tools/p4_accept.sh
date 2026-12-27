@@ -53,7 +53,7 @@ check_matrix() {
 
 run "P4.0-socs" "E4 run-soc-suite PASS (5 gates + 14 cases)" check_socs
 run "P4.1-bg1-cpu" "BG1 CPU ref 4 Zc bit-exact evidence" check_bg1_cpu
-run "P4.1b-bg1-tiled" "BG1 hybrid tiled 42 rows + 4 CPU evidence" check_bg1_tiled
+run "P4.1b-bg1-tiled" "BG1 tiled 46/46 rows (deg19 two-phase chains) evidence" check_bg1_tiled
 run "P4.2-lte" "LTE Turbo K=104 CPU ref evidence" check_lte
 run "P4.3-wifi" "WiFi 11be full PHY PASS evidence" check_wifi
 run "P4.matrix" "coverage matrix 31 cells / >=23 OK" check_matrix
@@ -81,5 +81,5 @@ if printf '%s\n' "${STATUS[@]}" | grep -q FAIL; then
     echo "RESULT: FAIL"
     exit 1
 fi
-echo "RESULT: PASS (${#IDS[@]} checks; P4.1 deg19 / P4.2 tiled 仍为后续)"
+echo "RESULT: PASS (${#IDS[@]} checks; P4.1 Zc!=80 tiled / P4.2 tiled 仍为后续)"
 exit 0
