@@ -1833,6 +1833,8 @@ int wl_ldpc_decode_cgra_inplace(int32_t *llr, int max_iter, uint8_t *cw)
  *   msg[lbase + ((r>>4)*deg + k)*16 + (r&15)]（跳最后迭代时不写回）。
  * 优化：不另开 v2c[]/pos_k[] 栈数组（x 原地覆盖 post）；zero_msg /
  * skip_msg_out 分支外提；k 循环 4× 展开减少循环开销。 */
+/* 每行 80 个位置两两配对（r0=2j, r0+1），两条独立 min-sum 链交错执行，
+ * 隐藏 load-use 延迟并减少循环开销；配对不跨 16 元素 chunk（chunk 16 偶）。 */
 static void wl_bg1_cpu_layer(const wl_bg1_layer_t *L, int32_t *post,
                              int32_t *msg, int zero_msg, int skip_msg_out)
 {
@@ -1841,75 +1843,109 @@ static void wl_bg1_cpu_layer(const wl_bg1_layer_t *L, int32_t *post,
     const uint8_t *colp = L->col;
     const uint16_t *shp = L->sh;
     int32_t cbase[WL_BG1_MAXD], clim[WL_BG1_MAXD];
-    int r, k;
+    int j, k;
 
     for (k = 0; k < deg; k++) {
         int base = (int)colp[k] * WL_BG1_TILED_ZC;
         cbase[k] = base + (int)shp[k];
         clim[k] = base + WL_BG1_TILED_ZC;
     }
-    for (r = 0; r < WL_BG1_TILED_ZC; r++) {
-        int32_t min1 = 0x7fffffff, min2 = 0x7fffffff;
-        int idx1 = -1, sm = 0;
-        const int mrow = lbase + ((r >> 4) * deg) * 16 + (r & 15);
-        const int32_t *mp = msg + mrow;
+    for (j = 0; j < WL_BG1_TILED_ZC / 2; j++) {
+        const int r0 = j * 2, r1 = r0 + 1;
+        const int mrow = lbase + ((r0 >> 4) * deg) * 16 + (r0 & 15);
+        int32_t *mp = msg + mrow;
+        int32_t m1a = 0x7fffffff, m2a = 0x7fffffff, m1b = 0x7fffffff, m2b = 0x7fffffff;
+        int ia = -1, ib = -1, sma = 0, smb = 0;
         if (zero_msg) {
 #pragma GCC unroll 4
             for (k = 0; k < deg; k++) {
-                int idx = cbase[k] + r;
-                int32_t x, a;
-                if (idx >= clim[k]) idx -= WL_BG1_TILED_ZC;
-                x = post[idx];
-                if (x > 32000) x = 32000;
-                if (x < -32000) x = -32000;
-                post[idx] = x;
-                sm ^= x >> 31;
-                a = x < 0 ? -x : x;
-                if (a < min1) { min2 = min1; min1 = a; idx1 = k; }
-                else if (a < min2) { min2 = a; }
+                int idx0 = cbase[k] + r0, idx1 = cbase[k] + r1;
+                int32_t x0, x1, a0, a1;
+                if (idx0 >= clim[k]) idx0 -= WL_BG1_TILED_ZC;
+                if (idx1 >= clim[k]) idx1 -= WL_BG1_TILED_ZC;
+                x0 = post[idx0];
+                x1 = post[idx1];
+                if (x0 > 32000) x0 = 32000;
+                if (x0 < -32000) x0 = -32000;
+                if (x1 > 32000) x1 = 32000;
+                if (x1 < -32000) x1 = -32000;
+                post[idx0] = x0;
+                post[idx1] = x1;
+                sma ^= x0 >> 31;
+                smb ^= x1 >> 31;
+                a0 = x0 < 0 ? -x0 : x0;
+                a1 = x1 < 0 ? -x1 : x1;
+                if (a0 < m1a) { m2a = m1a; m1a = a0; ia = k; }
+                else if (a0 < m2a) { m2a = a0; }
+                if (a1 < m1b) { m2b = m1b; m1b = a1; ib = k; }
+                else if (a1 < m2b) { m2b = a1; }
             }
         } else {
 #pragma GCC unroll 4
             for (k = 0; k < deg; k++) {
-                int idx = cbase[k] + r;
-                int32_t x, a;
-                if (idx >= clim[k]) idx -= WL_BG1_TILED_ZC;
-                x = post[idx] - mp[k * 16];
-                if (x > 32000) x = 32000;
-                if (x < -32000) x = -32000;
-                post[idx] = x;
-                sm ^= x >> 31;
-                a = x < 0 ? -x : x;
-                if (a < min1) { min2 = min1; min1 = a; idx1 = k; }
-                else if (a < min2) { min2 = a; }
+                int idx0 = cbase[k] + r0, idx1 = cbase[k] + r1;
+                int32_t x0, x1, a0, a1;
+                if (idx0 >= clim[k]) idx0 -= WL_BG1_TILED_ZC;
+                if (idx1 >= clim[k]) idx1 -= WL_BG1_TILED_ZC;
+                x0 = post[idx0] - mp[k * 16];
+                x1 = post[idx1] - mp[k * 16 + 1];
+                if (x0 > 32000) x0 = 32000;
+                if (x0 < -32000) x0 = -32000;
+                if (x1 > 32000) x1 = 32000;
+                if (x1 < -32000) x1 = -32000;
+                post[idx0] = x0;
+                post[idx1] = x1;
+                sma ^= x0 >> 31;
+                smb ^= x1 >> 31;
+                a0 = x0 < 0 ? -x0 : x0;
+                a1 = x1 < 0 ? -x1 : x1;
+                if (a0 < m1a) { m2a = m1a; m1a = a0; ia = k; }
+                else if (a0 < m2a) { m2a = a0; }
+                if (a1 < m1b) { m2b = m1b; m1b = a1; ib = k; }
+                else if (a1 < m2b) { m2b = a1; }
             }
         }
         if (skip_msg_out) {
 #pragma GCC unroll 4
             for (k = 0; k < deg; k++) {
-                int idx = cbase[k] + r;
-                int32_t x, mag, mask, e;
-                if (idx >= clim[k]) idx -= WL_BG1_TILED_ZC;
-                x = post[idx];
-                mag = (k == idx1) ? min2 : min1;
-                mag = mag - ((mag + 3) >> 2);
-                mask = sm ^ (x >> 31);
-                e = (mag ^ mask) - mask;
-                post[idx] = x + e;
+                int idx0 = cbase[k] + r0, idx1 = cbase[k] + r1;
+                int32_t x0, x1, mag0, mag1, e0, e1, mask0, mask1;
+                if (idx0 >= clim[k]) idx0 -= WL_BG1_TILED_ZC;
+                if (idx1 >= clim[k]) idx1 -= WL_BG1_TILED_ZC;
+                x0 = post[idx0];
+                x1 = post[idx1];
+                mag0 = (k == ia) ? m2a : m1a;
+                mag1 = (k == ib) ? m2b : m1b;
+                mag0 -= (mag0 + 3) >> 2;
+                mag1 -= (mag1 + 3) >> 2;
+                mask0 = sma ^ (x0 >> 31);
+                mask1 = smb ^ (x1 >> 31);
+                e0 = (mag0 ^ mask0) - mask0;
+                e1 = (mag1 ^ mask1) - mask1;
+                post[idx0] = x0 + e0;
+                post[idx1] = x1 + e1;
             }
         } else {
 #pragma GCC unroll 4
             for (k = 0; k < deg; k++) {
-                int idx = cbase[k] + r;
-                int32_t x, mag, mask, e;
-                if (idx >= clim[k]) idx -= WL_BG1_TILED_ZC;
-                x = post[idx];
-                mag = (k == idx1) ? min2 : min1;
-                mag = mag - ((mag + 3) >> 2);
-                mask = sm ^ (x >> 31);
-                e = (mag ^ mask) - mask;
-                post[idx] = x + e;
-                msg[mrow + k * 16] = e;
+                int idx0 = cbase[k] + r0, idx1 = cbase[k] + r1;
+                int32_t x0, x1, mag0, mag1, e0, e1, mask0, mask1;
+                if (idx0 >= clim[k]) idx0 -= WL_BG1_TILED_ZC;
+                if (idx1 >= clim[k]) idx1 -= WL_BG1_TILED_ZC;
+                x0 = post[idx0];
+                x1 = post[idx1];
+                mag0 = (k == ia) ? m2a : m1a;
+                mag1 = (k == ib) ? m2b : m1b;
+                mag0 -= (mag0 + 3) >> 2;
+                mag1 -= (mag1 + 3) >> 2;
+                mask0 = sma ^ (x0 >> 31);
+                mask1 = smb ^ (x1 >> 31);
+                e0 = (mag0 ^ mask0) - mask0;
+                e1 = (mag1 ^ mask1) - mask1;
+                post[idx0] = x0 + e0;
+                post[idx1] = x1 + e1;
+                mp[k * 16] = e0;
+                mp[k * 16 + 1] = e1;
             }
         }
     }
@@ -2017,10 +2053,7 @@ static void wl_bg1_fill_cw(const int32_t *post, uint8_t *cw)
                    | ((((uint32_t)post[i + 1] >> 31)) << 8)
                    | ((((uint32_t)post[i + 2] >> 31)) << 16)
                    | ((((uint32_t)post[i + 3] >> 31)) << 24);
-        cw[i]     = (uint8_t)(w);
-        cw[i + 1] = (uint8_t)(w >> 8);
-        cw[i + 2] = (uint8_t)(w >> 16);
-        cw[i + 3] = (uint8_t)(w >> 24);
+        __builtin_memcpy(cw + i, &w, 4);
     }
 }
 
