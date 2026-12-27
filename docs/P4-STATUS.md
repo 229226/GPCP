@@ -1,6 +1,6 @@
 # P4 进度表（多制式与可编程性覆盖）
 
-> 更新：2026-12-28；入口报告：`docs/reports/P4-FINAL-REPORT.md`（收尾时建）。
+> 更新：2026-12-28；**P4 已收口**，入口报告：`docs/reports/P4-FINAL-REPORT.md`。
 > 上游：P3 已收口（`docs/reports/P3-FINAL-REPORT.md`）。
 
 ## 1. 目标与出口（development-plan-2027 §6 P4）
@@ -58,8 +58,8 @@
 
 ## 5. 验收入口
 
-- `bash tools/p4_accept.sh`（离线证据+校验器，9 checks PASS）；`--full` 可重跑
-  soc-suite / BG1 tiled / LTE / WiFi 门。
+- `bash tools/p4_accept.sh`（离线证据+校验器，**11 checks PASS**，含 P4.5/P4.6 证据）；`--full` 可重跑
+  soc-suite / BG1 tiled / LTE / WiFi 门（终树日志 `docs/reports/P4-accept-full.log`）。
 - 当前 P4 出口差距：P4.1 Zc≠80 仍只有 CPU 参考（Zc80 已 46/46 全 tiled）；
   P4.2 已上阵列并接 LTE PDSCH 整链，加速比提到 **3.74×**（S=8 + 流水重叠）；
   覆盖矩阵 31 格 **26✅**（数值门已过，1🟡/1🟠/3❌ 未清）。

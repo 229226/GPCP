@@ -5,8 +5,8 @@
 [P4.1-bg1-cpu] BG1 CPU ref 4 Zc bit-exact evidence
 [PASS] P4.1-bg1-cpu BG1 CPU ref 4 Zc bit-exact evidence
 
-[P4.1b-bg1-tiled] BG1 hybrid tiled 42 rows + 4 CPU evidence
-[PASS] P4.1b-bg1-tiled BG1 hybrid tiled 42 rows + 4 CPU evidence
+[P4.1b-bg1-tiled] BG1 tiled 46/46 rows (deg19 two-phase chains) evidence
+[PASS] P4.1b-bg1-tiled BG1 tiled 46/46 rows (deg19 two-phase chains) evidence
 
 [P4.2-lte] LTE Turbo K=104 CPU ref evidence
 [PASS] P4.2-lte LTE Turbo K=104 CPU ref evidence
@@ -14,9 +14,15 @@
 [P4.3-wifi] WiFi 11be full PHY PASS evidence
 [PASS] P4.3-wifi WiFi 11be full PHY PASS evidence
 
+[P4.5-lte-fft] LTE FFT4096 tiled + PDSCH full chain PASS evidence
+[PASS] P4.5-lte-fft LTE FFT4096 tiled + PDSCH full chain PASS evidence
+
+[P4.6-wifi-tiled] WiFi 11be tiled FFT256+Viterbi PASS evidence (h_nz/llr guard)
+[PASS] P4.6-wifi-tiled WiFi 11be tiled FFT256+Viterbi PASS evidence (h_nz/llr guard)
+
 [P4.matrix] coverage matrix 31 cells / >=23 OK
 [PASS] P4.matrix coverage matrix 31 cells / >=23 OK
-    OK cells 23
+    OK cells 26
 
 [P4.ladder] bench ladder P0.2 PASS
 [PASS] P4.ladder bench ladder P0.2 PASS
@@ -25,7 +31,7 @@
 
 [P4.truth] TRUTH P0.4 PASS
 [PASS] P4.truth TRUTH P0.4 PASS
-      冲突数=0  stale 条目=6  缺失字段=0
+      冲突数=0  stale 条目=7  缺失字段=0
     P0.4 RESULT: PASS
 
 [P4.ledger] coverage ledger P0.1 PASS
@@ -40,12 +46,12 @@
 
 [P4.full.bg1t] rerun run-wlbench-ldpc-bg1-tiled
 [PASS] P4.full.bg1t rerun run-wlbench-ldpc-bg1-tiled
-    [ OK ] BG1 tiled hybrid zc=80: 5440 bits bit-exact, iters=2, cycles=1537700
+    [ OK ] BG1 tiled hybrid zc=80: 5440 bits bit-exact, iters=2, cycles=411026
     make: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
 
 [P4.full.lte] rerun run-wlbench-lte-turbo
 [PASS] P4.full.lte rerun run-wlbench-lte-turbo
-    [ OK ] LTE Turbo K=104 NPOL=108 iters=8: 108 hard bits bit-exact (cycles=3195675, TB_prefix_ones=38)
+    [ OK ] LTE Turbo K=104 NPOL=108 iters=8: 108 hard bits bit-exact (cycles=3202226, TB_prefix_ones=38)
     make: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
 
 [P4.full.wifi] rerun run-wlbench-wifi-11be
@@ -56,9 +62,11 @@
 ==== P4 acceptance summary ====
 PASS P4.0-socs          E4 run-soc-suite PASS (5 gates + 14 cases)
 PASS P4.1-bg1-cpu       BG1 CPU ref 4 Zc bit-exact evidence
-PASS P4.1b-bg1-tiled    BG1 hybrid tiled 42 rows + 4 CPU evidence
+PASS P4.1b-bg1-tiled    BG1 tiled 46/46 rows (deg19 two-phase chains) evidence
 PASS P4.2-lte           LTE Turbo K=104 CPU ref evidence
 PASS P4.3-wifi          WiFi 11be full PHY PASS evidence
+PASS P4.5-lte-fft       LTE FFT4096 tiled + PDSCH full chain PASS evidence
+PASS P4.6-wifi-tiled    WiFi 11be tiled FFT256+Viterbi PASS evidence (h_nz/llr guard)
 PASS P4.matrix          coverage matrix 31 cells / >=23 OK
 PASS P4.ladder          bench ladder P0.2 PASS
 PASS P4.truth           TRUTH P0.4 PASS
@@ -67,4 +75,4 @@ PASS P4.full.socs       rerun run-soc-suite
 PASS P4.full.bg1t       rerun run-wlbench-ldpc-bg1-tiled
 PASS P4.full.lte        rerun run-wlbench-lte-turbo
 PASS P4.full.wifi       rerun run-wlbench-wifi-11be
-RESULT: PASS (13 checks; P4.1 deg19 / P4.2 tiled 仍为后续)
+RESULT: PASS (15 checks; 剩余 gap 见 docs/reports/P4-FINAL-REPORT.md)

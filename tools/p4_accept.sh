@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# P4 验收入口（当前阶段：P4.0/P4.1/P4.2 首步/P4.3；P4 尚未全部收口）。
+# P4 验收入口（P4.0–P4.6 收口；离线证据 + 校验器；--full 重跑 P4 门）。
 # 用法：
 #   bash tools/p4_accept.sh          # 读已保存证据 + 校验器（秒级）
 #   bash tools/p4_accept.sh --full   # 重跑较快的 P4 门（soc-suite/BG1 tiled/LTE/WiFi）
@@ -46,6 +46,15 @@ check_wifi() {
     grep -q "\[PASS\]" docs/reports/P4.3-wifi-11be.log &&
     grep -q "931698" docs/reports/P4.3-wifi-11be.log
 }
+check_lte_fft() {
+    grep -q "crc_ok=1 tb_ok=1 stub_err=0 cycles=2659645" docs/reports/P4.5-lte-fft.log &&
+    grep -q "max_abs=2" docs/reports/P4.5-fft4096-probe.log
+}
+check_wifi_tiled() {
+    grep -q "\[PASS\]" docs/reports/P4.6-wifi-tiled.log &&
+    grep -q "h_nz=234/234" docs/reports/P4.6-wifi-tiled.log &&
+    grep -q "349590" docs/reports/P4.6-wifi-tiled.log
+}
 check_matrix() {
     python3 tools/coverage_matrix.py --strict >/dev/null || return 1
     python3 -c 'import json,sys; d=json.load(open("docs/coverage_matrix.yaml")); n=sum(1 for r in d["rows"] if r["status"]=="✅"); print("OK cells",n); sys.exit(0 if n>=23 else 1)'
@@ -56,6 +65,8 @@ run "P4.1-bg1-cpu" "BG1 CPU ref 4 Zc bit-exact evidence" check_bg1_cpu
 run "P4.1b-bg1-tiled" "BG1 tiled 46/46 rows (deg19 two-phase chains) evidence" check_bg1_tiled
 run "P4.2-lte" "LTE Turbo K=104 CPU ref evidence" check_lte
 run "P4.3-wifi" "WiFi 11be full PHY PASS evidence" check_wifi
+run "P4.5-lte-fft" "LTE FFT4096 tiled + PDSCH full chain PASS evidence" check_lte_fft
+run "P4.6-wifi-tiled" "WiFi 11be tiled FFT256+Viterbi PASS evidence (h_nz/llr guard)" check_wifi_tiled
 run "P4.matrix" "coverage matrix 31 cells / >=23 OK" check_matrix
 run "P4.ladder" "bench ladder P0.2 PASS" python3 tools/check_bench_ladder.py
 run "P4.truth" "TRUTH P0.4 PASS" python3 tools/check_truth.py
@@ -81,5 +92,5 @@ if printf '%s\n' "${STATUS[@]}" | grep -q FAIL; then
     echo "RESULT: FAIL"
     exit 1
 fi
-echo "RESULT: PASS (${#IDS[@]} checks; 剩余: P4.1 Zc!=80 tiled / P4.2 覆盖矩阵尾项与终版报告)"
+echo "RESULT: PASS (${#IDS[@]} checks; 剩余 gap 见 docs/reports/P4-FINAL-REPORT.md)"
 exit 0

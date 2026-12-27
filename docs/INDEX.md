@@ -40,7 +40,8 @@
 | **P2.G4 通用性验收（held-out 35/48 = 72.9%）** | `docs/reports/P2.G4.md` / `.csv` / `.json` |
 | P3 进度/候选清单 | `docs/P3-STATUS.md` |
 | **P3 阶段总结报告（P3.0–P3.5，841,827 拍、coverage 91.6%）** | `docs/reports/P3-FINAL-REPORT.md` |
-| **P4 进度表（P4.0 清理 + P4.1 BG1）** | `docs/P4-STATUS.md` |
+| **P4 进度表（P4.0–P4.6 收口）** | `docs/P4-STATUS.md` |
+| **P4 终版总结报告（P4.0–P4.6；验收 11/11）** | `docs/reports/P4-FINAL-REPORT.md` |
 | **P4 中期进展报告（P4.0–P4.3，含剩余 gap）** | `docs/reports/P4-INTERIM-REPORT.md` |
 | **P4 覆盖矩阵基线（15 格：7✅/3🟡/1🟠/4❌）** | `docs/COVERAGE-MATRIX-P4.md` / `docs/coverage_matrix.yaml` |
 | **P4.1 NR BG1 CPU 参考译码（4 Zc bit-exact，SoC 门）** | `docs/reports/P4.1-BG1-REF.md` / `docs/reports/P4.1-bg1-soc.log` |
