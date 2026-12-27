@@ -453,22 +453,37 @@ static int lte_ofdm_modulate(void)
             {
                 int hi, tt;
                 for (hi = 0; hi < 4; hi++) {
-                    for (tt = 0; tt < 512; tt++) {
-                        uint32_t k = (uint32_t)(hi * 1024 + tt);
-                        uint32_t rr = LTE_FFT_REV(k);
-                        uint64_t v0 = f64[rr], v1 = f64[rr + 1];
-                        int32_t re0 = (int32_t)(uint32_t)v0 * TD_SCALE;
-                        int32_t im0 = -((int32_t)(uint32_t)(v0 >> 32)) * TD_SCALE;
-                        int32_t re1 = (int32_t)(uint32_t)v1 * TD_SCALE;
-                        int32_t im1 = -((int32_t)(uint32_t)(v1 >> 32)) * TD_SCALE;
-                        uint64_t o0 = ((uint64_t)(uint32_t)im0 << 32)
-                                    | (uint64_t)(uint32_t)re0;
-                        uint64_t o1 = ((uint64_t)(uint32_t)im1 << 32)
-                                    | (uint64_t)(uint32_t)re1;
-                        t64[CP_LEN + k] = o0;
-                        t64[CP_LEN + k + 512] = o1;
-                        if (hi == 3 && tt >= 224)
-                            t64[tt - 224] = o1;
+                    for (tt = 0; tt < 512; tt += 2) {
+                        uint32_t k0 = (uint32_t)(hi * 1024 + tt);
+                        uint32_t k1 = k0 + 1u;
+                        uint32_t rr0 = LTE_FFT_REV(k0);
+                        uint32_t rr1 = LTE_FFT_REV(k1);
+                        uint64_t a0 = f64[rr0], b0 = f64[rr0 + 1];
+                        uint64_t a1 = f64[rr1], b1 = f64[rr1 + 1];
+                        int32_t re00 = (int32_t)(uint32_t)a0 * TD_SCALE;
+                        int32_t im00 = -((int32_t)(uint32_t)(a0 >> 32)) * TD_SCALE;
+                        int32_t re01 = (int32_t)(uint32_t)b0 * TD_SCALE;
+                        int32_t im01 = -((int32_t)(uint32_t)(b0 >> 32)) * TD_SCALE;
+                        int32_t re10 = (int32_t)(uint32_t)a1 * TD_SCALE;
+                        int32_t im10 = -((int32_t)(uint32_t)(a1 >> 32)) * TD_SCALE;
+                        int32_t re11 = (int32_t)(uint32_t)b1 * TD_SCALE;
+                        int32_t im11 = -((int32_t)(uint32_t)(b1 >> 32)) * TD_SCALE;
+                        uint64_t o00 = ((uint64_t)(uint32_t)im00 << 32)
+                                     | (uint64_t)(uint32_t)re00;
+                        uint64_t o01 = ((uint64_t)(uint32_t)im01 << 32)
+                                     | (uint64_t)(uint32_t)re01;
+                        uint64_t o10 = ((uint64_t)(uint32_t)im10 << 32)
+                                     | (uint64_t)(uint32_t)re10;
+                        uint64_t o11 = ((uint64_t)(uint32_t)im11 << 32)
+                                     | (uint64_t)(uint32_t)re11;
+                        t64[CP_LEN + k0] = o00;
+                        t64[CP_LEN + k0 + 512] = o01;
+                        t64[CP_LEN + k1] = o10;
+                        t64[CP_LEN + k1 + 512] = o11;
+                        if (hi == 3 && tt >= 224) {
+                            t64[tt - 224] = o01;
+                            t64[tt + 1 - 224] = o11;
+                        }
                     }
                 }
             }
