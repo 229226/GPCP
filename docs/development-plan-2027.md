@@ -549,7 +549,7 @@ Q15 twiddle 表）；Viterbi 接现有 `wl_tslice_viterbi_acs`（rev6 状态重�
 **出口**：`run-wlbench-wifi-11be` PASS（sig_ok=1、CPU/tiled LDPC 均 PASS、diff=0）、
 **WiFi 整链 ≤420k 拍（≥3× vs CPU 1,285,287）**；日常门禁全 PASS。详 `docs/P4.6-WIFI-OFFLOAD-PLAN.md`。
 **评估载体**：E3（WiFi 整链）+ E1（FFT256 / Viterbi 子段）。
-**结果（2026-12-28）**：P4.6 首版 349,590 拍 = 3.67×；**P4.6b 后 284,614 拍 = 4.43×**（CPU 1,250,074）；
+**结果（2026-12-28）**：P4.6 首版 349,590 拍 = 3.67×；P4.6b 284,614（Viterbi 偏移回归）；**P4.10b 修正后 275,896 拍 = 4.53×**（CPU 1,250,074）；
 Viterbi 69,668、tiled LDPC 56,673；FFT256 引擎 93,760（stage1 30.7k / stage2 42.6k / stage3 20.1k，预缩已入核）；报告 `docs/reports/P4.6-WIFI-TILED.md`。
 
 ---
