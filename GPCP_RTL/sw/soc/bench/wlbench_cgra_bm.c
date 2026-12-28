@@ -187,15 +187,21 @@ int main(void)
         for (k = 0; k < 8; k++) pr[52 + k] = g_wl_prof_rx6[k];
         for (k = 0; k < 4; k++) pr[60 + k] = g_wl_prof_p1[k];
         for (k = 0; k < 4; k++) pr[64 + k] = g_wl_prof_p2[k];
-        /* P4.33/P4.34/P4.37：smoke 点窗口 6-counter 差分 → RESULT_BASE[528..551]
+        /* P4.33/P4.34/P4.37/P4.38/P4.39：smoke 点窗口 6-counter 差分 →
+         *   RESULT_BASE[528..569] 与 [2] 子项 [570..573]
          *   [528..533]=init  [534..539]=lte_tick  [540..545]=[3] 噪声+写 grid
          *   [546..551]=[6] 解扰+RM+LDPC 译码+CRC  [552..557]=[2] TX IFFT+CP+信道卷积
-         *   （[6]/[2] 段为 0 cycles/1 array_busy/3 issued/4 nop/15 dma_beats/64 agu_busy） */
+         *   [558..563]=[5] 均衡+解调  [564..569]=[9] RX FFT
+         *   （各段为 0 cycles/1 array_busy/3 issued/4 nop/15 dma_beats/64 agu_busy）
+         *   [570..573]=[2] 子项 rdcycle：TX FFT / CP 拷贝 / ph_conv_channel */
         {
             extern uint64_t g_wl_win_lte[6];
             extern uint64_t g_wl_win_t3[6];
             extern uint64_t g_wl_win_t6[6];
             extern uint64_t g_wl_win_t2[6];
+            extern uint64_t g_wl_win_t5[6];
+            extern uint64_t g_wl_win_t9[6];
+            extern uint64_t g_wl_prof_t2sub[4];
             uint32_t *wp2 = (uint32_t *)(RESULT_BASE + 528u * 4u);
             for (k = 0; k < 6; k++) {
                 wp2[0 + k] = win_init[k];
@@ -203,7 +209,11 @@ int main(void)
                 wp2[12 + k] = (uint32_t)g_wl_win_t3[k];
                 wp2[18 + k] = (uint32_t)g_wl_win_t6[k];
                 wp2[24 + k] = (uint32_t)g_wl_win_t2[k];
+                wp2[30 + k] = (uint32_t)g_wl_win_t5[k];
+                wp2[36 + k] = (uint32_t)g_wl_win_t9[k];
             }
+            for (k = 0; k < 4; k++)
+                wp2[42 + k] = (uint32_t)g_wl_prof_t2sub[k];
         }
     }
 #else

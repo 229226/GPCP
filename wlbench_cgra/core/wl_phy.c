@@ -1904,6 +1904,25 @@ static uint32_t g_wl_win_t2_pre[6];
 #define WIN_T2_ADD() do { \
     static const uint32_t _wi2[6] = { 0u, 1u, 3u, 4u, 15u, 64u }; \
     for (int _k = 0; _k < 6; _k++) g_wl_win_t2[_k] += wl_win_rd(_wi2[_k]) - g_wl_win_t2_pre[_k]; } while (0)
+/* P4.39：[5] 均衡+解调 与 [9] RX FFT 段窗口 6-counter（同 T6 指数） */
+uint64_t g_wl_win_t5[6];
+static uint32_t g_wl_win_t5_pre[6];
+#define WIN_T5_PRE() do { \
+    static const uint32_t _wi5[6] = { 0u, 1u, 3u, 4u, 15u, 64u }; \
+    for (int _k = 0; _k < 6; _k++) g_wl_win_t5_pre[_k] = wl_win_rd(_wi5[_k]); } while (0)
+#define WIN_T5_ADD() do { \
+    static const uint32_t _wi5[6] = { 0u, 1u, 3u, 4u, 15u, 64u }; \
+    for (int _k = 0; _k < 6; _k++) g_wl_win_t5[_k] += wl_win_rd(_wi5[_k]) - g_wl_win_t5_pre[_k]; } while (0)
+uint64_t g_wl_win_t9[6];
+static uint32_t g_wl_win_t9_pre[6];
+#define WIN_T9_PRE() do { \
+    static const uint32_t _wi9[6] = { 0u, 1u, 3u, 4u, 15u, 64u }; \
+    for (int _k = 0; _k < 6; _k++) g_wl_win_t9_pre[_k] = wl_win_rd(_wi9[_k]); } while (0)
+#define WIN_T9_ADD() do { \
+    static const uint32_t _wi9[6] = { 0u, 1u, 3u, 4u, 15u, 64u }; \
+    for (int _k = 0; _k < 6; _k++) g_wl_win_t9[_k] += wl_win_rd(_wi9[_k]) - g_wl_win_t9_pre[_k]; } while (0)
+/* P4.39：[2] 段内部子项计时（rdcycle）：0=TX FFT(core2/core) 1=CP 拷贝 2=ph_conv_channel */
+uint64_t g_wl_prof_t2sub[4];
 #else
 #define PROF_MARK(i) do { } while (0)
 #define WIN_T3_PRE() do { } while (0)
@@ -1912,6 +1931,10 @@ static uint32_t g_wl_win_t2_pre[6];
 #define WIN_T6_ADD() do { } while (0)
 #define WIN_T2_PRE() do { } while (0)
 #define WIN_T2_ADD() do { } while (0)
+#define WIN_T5_PRE() do { } while (0)
+#define WIN_T5_ADD() do { } while (0)
+#define WIN_T9_PRE() do { } while (0)
+#define WIN_T9_ADD() do { } while (0)
 #endif
 
 /* ================================================================ 主链路 */
@@ -2495,11 +2518,17 @@ int phy_run(wl_phy_ctx *p, const wl_phy_cfg *c, double snr_db,
         for (sym = 0; sym < n_sym; sym += 2) {
             int npair = (sym + 1 < n_sym) ? 2 : 1;
             int j;
+#ifdef WL_PROFILE
+            uint32_t _t2s;
+#endif
             for (j = 0; j < npair; j++)
                 ph_fill_tx_buffer(p, sym + j, n_sc, qm, &bitpos, coded_cap,
                                   off, dmrs_sym, seed, s_fx_tx_pair[j]);
             PROF_MARK(8);
             WIN_T2_PRE();
+#ifdef WL_PROFILE
+            _t2s = (uint32_t)wl_rdcycle();
+#endif
             if (npair == 2)
                 ph_fft64_fx_core2(s_fx_tx_pair[0], s_fx_tx_pair[1], 1,
                                   off, n_sc, 0, 0, 0, 0,
@@ -2507,9 +2536,14 @@ int phy_run(wl_phy_ctx *p, const wl_phy_cfg *c, double snr_db,
             else
                 ph_fft64_fx_core(s_fx_tx_pair[0], 1, off, n_sc, 0, 0);
             p->st.fft_ops += (int64_t)(n_fft / 2) * ph_log2i(n_fft) * npair;
-
+#ifdef WL_PROFILE
+            { uint32_t _n = (uint32_t)wl_rdcycle(); g_wl_prof_t2sub[0] += _n - _t2s; _t2s = _n; }
+#endif
             for (j = 0; j < npair; j++) {
                 int i2;
+#ifdef WL_PROFILE
+                uint32_t _t2c = (uint32_t)wl_rdcycle();
+#endif
                 if (npair == 2) {
                     /* TX 输出已直接写进 td[cp..cp+63]；只需补前 cp 个循环前缀 */
                     for (i2 = 0; i2 < cp; i2++)
@@ -2520,8 +2554,14 @@ int phy_run(wl_phy_ctx *p, const wl_phy_cfg *c, double snr_db,
                     for (i2 = 0; i2 < n_fft; i2++)
                         s_fx_td_pair[j][cp + i2] = s_fx_tx_pair[j][i2];
                 }
+#ifdef WL_PROFILE
+                { uint32_t _n = (uint32_t)wl_rdcycle(); g_wl_prof_t2sub[1] += _n - _t2c; _t2c = _n; }
+#endif
                 ph_conv_channel(s_fx_td_pair[j], n_fft + cp, p->h_ir, L,
                                 0.0, &rng);
+#ifdef WL_PROFILE
+                { uint32_t _n = (uint32_t)wl_rdcycle(); g_wl_prof_t2sub[2] += _n - _t2c; _t2c = _n; }
+#endif
                 if (npair != 2) {
                     for (i2 = 0; i2 < n_fft; i2++)
                         s_fx_rx_pair[j][i2] = s_fx_td_pair[j][cp + i2];
@@ -2530,6 +2570,7 @@ int phy_run(wl_phy_ctx *p, const wl_phy_cfg *c, double snr_db,
             WIN_T2_ADD();
             PROF_MARK(2);
 
+            WIN_T9_PRE();
             if (npair == 2)
                 ph_fft64_fx_core2(s_fx_td_pair[0] + cp, s_fx_td_pair[1] + cp, 0,
                                   0, 0, s_fft_qre2[0], s_fft_qim2[0],
@@ -2539,6 +2580,7 @@ int phy_run(wl_phy_ctx *p, const wl_phy_cfg *c, double snr_db,
                                  s_fft_qre2[0], s_fft_qim2[0]);
             p->st.fft_ops += (int64_t)(n_fft / 2) * ph_log2i(n_fft) * npair;
             PROF_MARK(9);
+            WIN_T9_ADD();
             WIN_T3_PRE();
 
             for (j = 0; j < npair; j++) {
@@ -2808,6 +2850,7 @@ rx_block:
             p->st.snr_n++;
         }
         PROF_MARK(4);
+        WIN_T5_PRE();
 
         /* 6) sigma2_eff（与 double 路径同一合并公式，转 Q20） */
         {
@@ -3139,6 +3182,7 @@ rx_block:
             p->st.evm_acc += ph_sqrt_fast((double)evm_err2 / (double)evm_ref2);
             p->st.evm_n++;
         }
+        WIN_T5_ADD();
         goto fx_rx_done;
     }
 #endif
