@@ -164,19 +164,27 @@ static inline void wl_sin_cos(double x, double *s, double *c)
     y = x - (double)k * (WL_PI * 0.5);
     y2 = y * y;
 
+    /* P4.64：两级 Taylor 完全展开（预置倒数常数，替代每项除法）。 */
     ts = y;
     term = y;
-    for (q = 3; q <= 15; q += 2) {
-        term *= -y2 / (double)((q - 1) * q);
-        ts += term;
-    }
+    term *= -y2 * (1.0 / 6.0);   ts += term;
+    term *= -y2 * (1.0 / 20.0);  ts += term;
+    term *= -y2 * (1.0 / 42.0);  ts += term;
+    term *= -y2 * (1.0 / 72.0);  ts += term;
+    term *= -y2 * (1.0 / 110.0); ts += term;
+    term *= -y2 * (1.0 / 156.0); ts += term;
+    term *= -y2 * (1.0 / 210.0); ts += term;
 
     tc = 1.0;
     term = 1.0;
-    for (q = 2; q <= 16; q += 2) {
-        term *= -y2 / (double)((q - 1) * q);
-        tc += term;
-    }
+    term *= -y2 * (1.0 / 2.0);   tc += term;
+    term *= -y2 * (1.0 / 12.0);  tc += term;
+    term *= -y2 * (1.0 / 30.0);  tc += term;
+    term *= -y2 * (1.0 / 56.0);  tc += term;
+    term *= -y2 * (1.0 / 90.0);  tc += term;
+    term *= -y2 * (1.0 / 132.0); tc += term;
+    term *= -y2 * (1.0 / 182.0); tc += term;
+    term *= -y2 * (1.0 / 240.0); tc += term;
 
     switch (((k % 4) + 4) % 4) {
     case 0: *s = ts;  *c = tc;  break;
