@@ -2119,10 +2119,26 @@ static void ph_rm_store_cb(int32_t *llr_cb, const int16_t *e, int ecb)
     if (start + first < ncb)
         ph_zero_i32_fast(llr_cb + start + first, ncb - start - first);
 
-    for (jj = 0; jj < first; jj++)
-        llr_cb[start + jj] = ph_clip_i16(e[jj]);
+    /* P4.43：copy 段（实测 ~10.5k 拍，占 [6] 的 RM 14.0k 大头）优化：
+     * - tiled 路径 demap LLR 已限幅 ±4096（fx_llr_d2 / wl_phy_demap 均 clamp），
+     *   ph_clip_i16(±32000) 是 no-op → 直接符号扩展；
+     * - 64-bit 合并两次 32-bit store（write-through 写事务减半）。 */
+    {
+        jj = 0;
+        while (jj < first && (((uintptr_t)(llr_cb + start + jj)) & 7u) != 0) {
+            llr_cb[start + jj] = (int32_t)e[jj];
+            jj++;
+        }
+        for (; jj + 1 < first; jj += 2) {
+            uint64_t w2 = ((uint64_t)(uint32_t)(int32_t)e[jj + 1] << 32) |
+                          (uint32_t)(int32_t)e[jj];
+            *(uint64_t *)(void *)(llr_cb + start + jj) = w2;
+        }
+        if (jj < first)
+            llr_cb[start + jj] = (int32_t)e[jj];
+    }
     for (jj = 0; jj < wrap; jj++)
-        llr_cb[jj] = ph_clip_i16(e[first + jj]);
+        llr_cb[jj] = (int32_t)e[first + jj];
 }
 
 static int ph_cb_rx(wl_phy_ctx *p, const wl_phy_cfg *c, wl_cb_meta *m,
