@@ -3567,7 +3567,18 @@ static void ph_fill_tx_buffer(wl_phy_ctx *p, int sym, int n_sc, int qm,
 {
     int i, is_dmrs = (sym == dmrs_sym[0] || sym == dmrs_sym[1]);
 
-    for (i = 0; i < n_sc; i++) s_grid_row[i] = ph_mk(0.0, 0.0);
+    /* P4.56：整行都会被填满时（DMRS 或本符号数据未被 coded_cap 截断）
+     * 跳过 12×16B 的预清零；只有截断/空符号才需要。 */
+    {
+        int full = is_dmrs;
+        if (!is_dmrs) {
+            int nb0 = n_sc * qm;
+            if (*bitpos + nb0 > coded_cap) nb0 = coded_cap - *bitpos;
+            full = (nb0 == n_sc * qm);
+        }
+        if (!full)
+            for (i = 0; i < n_sc; i++) s_grid_row[i] = ph_mk(0.0, 0.0);
+    }
     if (is_dmrs) {
         int dk = (sym == dmrs_sym[0]) ? 0 : 1;
         ph_gold gold;
