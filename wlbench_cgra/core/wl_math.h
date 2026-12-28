@@ -104,12 +104,24 @@ static inline double wl_log(double x)
     while (x < 1.0)  { x *= 2.0; k--; }
     z = (x - 1.0) / (x + 1.0);
     z2 = z * z;
+    /* P4.61：16 项 atanh 级数展开 + 预置倒数常数（原每项一次除法）。 */
+    sum = z;
     term = z;
-    sum = 0.0;
-    for (i = 1; i <= 31; i += 2) {
-        sum += term / (double)i;
-        term *= z2;
-    }
+    term *= z2; sum += term * (1.0 / 3.0);
+    term *= z2; sum += term * (1.0 / 5.0);
+    term *= z2; sum += term * (1.0 / 7.0);
+    term *= z2; sum += term * (1.0 / 9.0);
+    term *= z2; sum += term * (1.0 / 11.0);
+    term *= z2; sum += term * (1.0 / 13.0);
+    term *= z2; sum += term * (1.0 / 15.0);
+    term *= z2; sum += term * (1.0 / 17.0);
+    term *= z2; sum += term * (1.0 / 19.0);
+    term *= z2; sum += term * (1.0 / 21.0);
+    term *= z2; sum += term * (1.0 / 23.0);
+    term *= z2; sum += term * (1.0 / 25.0);
+    term *= z2; sum += term * (1.0 / 27.0);
+    term *= z2; sum += term * (1.0 / 29.0);
+    term *= z2; sum += term * (1.0 / 31.0);
     return 2.0 * sum + (double)k * WL_LN2;
 }
 
