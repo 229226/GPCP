@@ -408,10 +408,14 @@ static void ldpc_encode_z80(const uint8_t *info, uint8_t *cw, int packed)
             uint64_t lo = blk[c].lo;
             uint64_t hi = blk[c].hi & 0xFFFFu;
             uint8_t *d = cw + c * 10;
-            for (i = 0; i < 8; i++)
-                d[i] = (uint8_t)((lo >> (i << 3)) & 0xFFu);
-            d[8] = (uint8_t)(hi & 0xFFu);
-            d[9] = (uint8_t)((hi >> 8) & 0xFFu);
+            /* P4.46：10 字节打包写改 5 次 16-bit 写（cw 2 字节对齐），
+             * 写事务减半（原 10 次 8-bit 写/块 ×52 块，写穿 D$ 代价高）。 */
+            uint16_t *d2 = (uint16_t *)(void *)d;
+            d2[0] = (uint16_t)(lo & 0xFFFFu);
+            d2[1] = (uint16_t)((lo >> 16) & 0xFFFFu);
+            d2[2] = (uint16_t)((lo >> 32) & 0xFFFFu);
+            d2[3] = (uint16_t)((lo >> 48) & 0xFFFFu);
+            d2[4] = (uint16_t)(hi & 0xFFFFu);
         }
 #ifdef WL_PROFILE
         g_wl_prof_enc[3] += ldpc_rdcycle() - _pt;

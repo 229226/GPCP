@@ -90,7 +90,7 @@ static wl_ph_c s_map_tmp[WL_PHY_MAX_SC];    /* QAM 映射输出 */
 static wl_ph_c s_hacc[WL_PHY_MAX_SC];       /* DMRS 累加 */
 static wl_ph_c s_smooth[WL_PHY_MAX_SC];     /* 信道估计平滑 */
 /* TX 编码紧凑码字（52 块 × 10 字节 = 520 B），速率匹配直接按位展开。 */
-static uint8_t s_cw_pack[WL_LDPC_N_HOST / 8];
+static uint8_t s_cw_pack[WL_LDPC_N_HOST / 8] __attribute__((aligned(2)));
 
 /* ================================================================ 基础 */
 void ph_zero(void *p, uint32_t n)
