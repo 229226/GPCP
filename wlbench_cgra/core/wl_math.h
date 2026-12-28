@@ -68,6 +68,31 @@ static inline double wl_exp(double x)
     return wl_scale2(sum, k);
 }
 
+/* P4.40：EESM 热点专用快速 exp：同一范围归约后 10 阶 Horner 多项式
+ * （|r|<=ln2/2，截断误差 <3e-13 相对）；与 18 项 Taylor 循环相比去掉
+ * 每项 int->double + 除法 + 循环控制，仅 10 乘 10 加。仅用于 wl_eff_sinr。 */
+static inline double wl_exp_fast(double x)
+{
+    double r, p;
+    int k;
+    if (x > 700.0) x = 700.0;
+    if (x < -700.0) x = -700.0;
+    k = (int)(x * WL_INV_LN2 + (x >= 0.0 ? 0.5 : -0.5));
+    r = x - (double)k * WL_LN2;
+    p = 2.7557319223985893e-07;          /* 1/10! */
+    p = p * r + 2.7557319223985893e-06;  /* 1/9!  */
+    p = p * r + 2.4801587301587302e-05;  /* 1/8!  */
+    p = p * r + 1.9841269841269841e-04;  /* 1/7!  */
+    p = p * r + 1.3888888888888889e-03;  /* 1/6!  */
+    p = p * r + 8.3333333333333333e-03;  /* 1/5!  */
+    p = p * r + 4.1666666666666667e-02;  /* 1/4!  */
+    p = p * r + 1.6666666666666667e-01;  /* 1/3!  */
+    p = p * r + 5.0000000000000000e-01;  /* 1/2!  */
+    p = p * r + 1.0;                     /* 1/1!  */
+    p = p * r + 1.0;                     /* 1/0!  */
+    return wl_scale2(p, k);
+}
+
 /* log(x)：先规格化到 [1,2)，再用 atanh 级数。 */
 static inline double wl_log(double x)
 {
