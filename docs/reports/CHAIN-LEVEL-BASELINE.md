@@ -131,7 +131,7 @@ CPU ofdm 位反序拷贝 **165,470（8.99%）**；RE 抽取 **11,298（0.61%）*
 **tiled-smoke 296 字（3.71×，841,706）**：无单一巨大块。`lte_tick` 174k（20.7%）、`[3]` 113k（13.4%）、
 `init` 104k（12.4%）、`[2]`/`[9]` FFT8 链 host 转置/缩放 93k+57k。
 
-**一句话**：P4.19–P4.25 将 Gold 序列常表化、LDPC rg 调度紧凑化、跳过 WiFi 未消费训练符号并启用热点对象/LDPC 驱动 -O3 -funroll-loops，LTE 达 11.55×、WiFi 181.2k（5.58× vs -O3 CPU）；当前最大可优化点仍是 **LTE FFT4096 批调度/搬运（803k）**、
+**一句话**：P4.19–P4.25 将 Gold 序列常表化、LDPC rg 调度紧凑化、跳过 WiFi 未消费训练符号并启用热点对象/LDPC 驱动 -O3 -funroll-loops，LTE 达 11.55×、WiFi 181.2k（5.58× vs -O3 CPU）；当前最大可优化点仍是 **LTE FFT4096 批调度/搬运（4×200.6k=803k；内部 P4.25 实测：scatter 73.1k 占 35.4% 单价 2.23 拍/字、fft8 53.5k 占 25.9%、data_gather 39.8k、w_gather 30.2k，搬运合计 69.3%）**、
 **LTE Turbo CPU LLR（~288k）**、**LTE ofdm 拷贝（165k）** 与 **WiFi t_chain CPU equalise/estimate（31k）**
 以及 **Viterbi/LDPC 搬运开销**。
 
