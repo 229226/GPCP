@@ -216,7 +216,9 @@ static int wifi_ofdm_demodulate_impl(int use_fft)
 {
     static int32_t ar[WIFI_NFFT], ai[WIFI_NFFT], dft[2 * WIFI_NFFT];
     const int32_t *td = (const int32_t *)WIFI_TD;
-    for (int s = 0; s < WIFI_NSYM; s++) {
+    /* P4.23：STF 符号 0 不参与信道估计/解调（estimate 用 LTF 1/2，解码用 SIG 3 + DATA 4..6），
+     * 跳过其 FFT 计算（s_fft_out[0]/wifi_y[0] 保持清零且无消费者）。 */
+    for (int s = WIFI_LTF0; s < WIFI_NSYM; s++) {
         const int32_t *sp = td + s * WIFI_SYM_WORDS + 2 * WIFI_CP;
         for (int n = 0; n < WIFI_NFFT; n++) {
             ar[n] = sp[2 * n];
@@ -282,8 +284,9 @@ static int wifi_ofdm_demodulate(void) { return wifi_ofdm_demodulate_impl(0); }
 static int wifi_ofdm_demodulate_fft(void)
 {
     const int32_t *td = (const int32_t *)WIFI_TD;
-    wl_tiled_fft256_chain(td, WIFI_SYM_WORDS, 2 * WIFI_CP,
-                          WIFI_NSYM, &s_fft_out[0][0]);
+    /* 跳过 STF 符号 0：处理 1..6（6 符号）直接写入 s_fft_out[1..6]。 */
+    wl_tiled_fft256_chain(td + WIFI_SYM_WORDS, WIFI_SYM_WORDS, 2 * WIFI_CP,
+                          WIFI_NSYM - 1, &s_fft_out[1][0]);
     return 0;
 }
 #else
@@ -361,7 +364,8 @@ static int wifi_equalise(void)
         int32_t hi0 = (int32_t)(uint32_t)(hv0 >> 32);
         int32_t hr1 = (int32_t)(uint32_t)hv1;
         int32_t hi1 = (int32_t)(uint32_t)(hv1 >> 32);
-        for (int s = 0; s < WIFI_NSYM; s++) {
+        /* P4.22：SIG/DATA 解码只需符号 3..6 的 LLR；STF/LTF(0..2) 的均衡无消费者 */
+        for (int s = WIFI_SIG_SYM; s < WIFI_NSYM; s++) {
             const uint64_t *o64 = (const uint64_t *)(const void *)s_fft_out[s];
             uint64_t v0 = o64[w0 >> 1], v1 = o64[w1 >> 1];
             int32_t yr0 = (int32_t)(uint32_t)v0 * 32;
@@ -377,7 +381,7 @@ static int wifi_equalise(void)
     (void)wifi_eq;
     return 0;
 #else
-    for (int s = 0; s < WIFI_NSYM; s++)
+    for (int s = WIFI_SIG_SYM; s < WIFI_NSYM; s++)
         for (int k = 0; k < WIFI_NDATA; k++)
             wifi_eq[s][k] = WIFI_Y(s, k, 0) * wifi_h[k][0]
                           + WIFI_Y(s, k, 1) * wifi_h[k][1];
@@ -390,7 +394,7 @@ static int wifi_demap(void)
 #ifdef WIFI_FFT_CGRA
     return 0;   /* 已在 wifi_equalise 中融合完成 */
 #else
-    for (int s = 0; s < WIFI_NSYM; s++)
+    for (int s = WIFI_SIG_SYM; s < WIFI_NSYM; s++)
         for (int k = 0; k < WIFI_NDATA; k++)
             wifi_llr[s][k] = wifi_eq[s][k] >> 4;   /* H_SCALE=16 */
     return 0;

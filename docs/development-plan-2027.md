@@ -704,6 +704,14 @@ tiled-smoke 841,706；Turbo 块级 805,419；PPA 240,454 cells / 362,378 µm² /
 
 ---
 
+### P4.22｜WiFi 跳过未消费训练符号（2026-12-28 完成）
+
+- STF 符号0 无消费者：tiled/CPU 路径 FFT 只算符号1..6（6 符号）；equalise/demap 只算 SIG/DATA 符号3..6。
+- FFT256 69,183→60,069、equalise 28,291→18,564；WiFi 整链 224,023→205,156（−18,867，5.60×，
+  CPU 同源码基线 1,245,977→1,149,123 同步跳过）。报告 `docs/reports/P4.22-SKIP-TRAINING.md`。
+
+---
+
 ### P5｜能效、SoC 与收口（8–10 周）
 
 **目标**：补 pJ/bit、Gbps/W、Gbps/mm²；补 AXI-Stream SoC demo；论文 + 作品集收口。
