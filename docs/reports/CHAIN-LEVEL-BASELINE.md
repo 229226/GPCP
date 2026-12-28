@@ -1,6 +1,13 @@
 # 整链级基准与阶段分解（2026-12-27 初测；2026-12-28 P4.26 更新；P4.27 加利用率 §7；P4.28 补 AGU busy）
 
-> **P4.29 注（最新）**：WiFi 整链补 AGU 阶段级剖分探针（`wlbench_wifi_11be.c` 8 次
+> **P4.30 注（最新）**：WiFi FFT256 内部 AGU 剖分（prof 构建 `WL_FFT256_PROF`，采样
+> `perf_read(PERF_AGU_BUSY)`，`g_fft256_prof[8..18]`，结果字 `res[25..44]`）。实测 FFT256
+> AGU **31,212 拍** = stage1 12,396（39.7%）+ stage2 9,515（30.5%）+ stage3 9,301（29.8%）；
+> 按操作 **scatter 18,674（59.8%）** > data gather 9,312（29.8%）> W gather 3,226（10.3%）；
+> 每批 scatter 恰为 gather 的 2.0 倍（517 vs 258 / 261 vs 130）。默认构建门禁复测 **181,346 拍
+> （5.57×）** 与 P4.29 完全一致。详见 `P4.30-FFT256-AGU-PROFILE.md`。
+
+> **P4.29 注**：WiFi 整链补 AGU 阶段级剖分探针（`wlbench_wifi_11be.c` 8 次
 > `perf_read(PERF_AGU_BUSY)` 快照 → 结果字 `[19..26]`，checker 打印）。实测 WiFi AGU 忙
 > 62,205 拍 **100% 来自三个已下沉 CGRA 阶段**——FFT256 **31,211 拍（50.2%）**、Viterbi
 > **19,775 拍（31.8%，占该阶段 42.5%）**、tiled LDPC **11,219 拍（18.0%，占 25.1%）**；
@@ -236,3 +243,20 @@ estimate/equalise/demap/viterbi → 结果字 `[19..25]` raw；窗口 B LDPC →
 （门禁：WiFi **181,346 拍**（P4.29 门禁，+32 探针插桩），t_chain 90,175 / t_vit 46,490 /
 t_hw_ldpc 44,681，PASS，日志 `P4.29-wifi.log`。剖分结论：AGU 100% 在已下沉 CGRA 阶段内，
 CPU 阶段 AGU=0；下一步 AGU 优化按 FFT256 → Viterbi → LDPC 顺序定靶。）
+
+### 7.2 WiFi FFT256 AGU 内部剖分（P4.30，2026-12-28）
+
+prof 构建：`BUILD=../../build/sw_wifi_tiled_prof WCC_TILED=1 WL_BSS_CLEAR=0
+WL_WIFI_STAGE_PROF=1 WL_FFT256_PROF=1`（`wl_tiled_fft256.c` `g_fft256_prof[8..18]` →
+`res[25..44]`；dump `GPCP_RTL/sim/soc/build_tiled/wifi_11be_prof_dump.txt`）。
+
+| stage（批数） | AGU 总（拍） | 占总 AGU | 占 stage 时间 | 明细（每批平均） |
+|---|---:|---:|---:|---|
+| stage1 radix-4+cmul（12 批） | **12,396** | **39.7%** | 52.0%（23,853） | data gather 3,096（258/批）+ W gather 3,096（258/批）+ scatter 6,204（517/批） |
+| stage2 radix-8（24 批） | **9,515** | **30.5%** | 41.5%（22,950） | W 常驻 130（1 次）+ data gather 3,120（130/批）+ scatter 6,265（261/批） |
+| stage3 radix-8（12 批） | **9,301** | **29.8%** | 64.0%（14,545） | gather 3,096（258/批）+ scatter 6,205（517/批） |
+| **合计** | **31,212** | **100%** | — | 明细和 = stage 总（闭合）；≈ P4.29 默认构建 31,211（+1 拍） |
+
+按操作：**scatter 18,674（59.8%）** > data gather 9,312（29.8%）> W gather 3,226（10.3%）。
+规律：**每批 scatter = 2.0 × gather**（写吞吐为读的一半）。默认构建门禁复测 181,346 拍
+与 P4.29 完全一致（不改行为）。

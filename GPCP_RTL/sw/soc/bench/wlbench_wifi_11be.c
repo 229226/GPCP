@@ -37,8 +37,8 @@
  *   [19..25] AGU 阶段快照（P4.29，agu_snap 累计 agu_busy，窗口 A）：entry / dmrs /
  *            fft256 / estimate / equalise / demap / viterbi 之后各一次
  *   [26]    AGU LDPC（窗口 B，perf_clear 后 tiled LDPC 的 agu_busy）
- *           注：WL_WIFI_STAGE_PROF 构建下 res[20..24] 被阶段拍数复用（AGU 剖分
- *           仅默认构建有效）
+ *           注：仅默认构建有效；prof 构建（WL_WIFI_STAGE_PROF）下 res[20..24]=
+ *           阶段拍数、res[25..44]=g_fft256_prof[0..19]（P4.30 含 AGU 内部剖分）
  *   [64..128] 65 个 CGRA 性能计数器（perf.h 索引 0..64，64=agu_busy；窗口 A
  *             链+Viterbi + 窗口 B tiled LDPC；tb --nwords 65）
  */
@@ -134,8 +134,8 @@ int main(void)
         for (i = 0; i < 5; i++) res[20 + i] = st[i];
 #ifdef WL_FFT256_PROF
         {
-            extern uint32_t g_fft256_prof[8];
-            for (i = 0; i < 8; i++) res[25 + i] = g_fft256_prof[i];
+            extern uint32_t g_fft256_prof[20];
+            for (i = 0; i < 20; i++) res[25 + i] = g_fft256_prof[i];
         }
 #endif
     }
@@ -222,6 +222,7 @@ int main(void)
         res[64 + i] = perf_a[i] + perf_read((uint32_t)i);
     res[64 + 0] = perf_a[0] + perf_read(PERF_CYCLES);  /* 分母最后采样 */
 
+#ifndef WL_WIFI_STAGE_PROF
     /* window B：LDPC 的 AGU（perf_clear 后唯一快照，即 LDPC AGU 本身） */
     wifi_agu_snap();  /* after tiled LDPC （窗口 B） */
     res[26] = agu_snap[7];
@@ -232,6 +233,10 @@ int main(void)
         for (i = 0; i < 7; i++)
             res[19 + i] = agu_snap[i];
     }
+#else
+    /* prof 构建：res[20..24]=阶段拍数、res[25..44]=g_fft256_prof[0..19]，
+     * AGU 阶段剖分（res[19..26]）不再写出（默认构建专用）。 */
+#endif
     syn_hw = (uint32_t)wl_wifi_syndrome_ok(cw_hw);
     data_ok_hw = syn_hw;
 
