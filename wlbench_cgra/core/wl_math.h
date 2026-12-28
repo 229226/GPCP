@@ -23,9 +23,14 @@ static inline double wl_sqrt(double x)
 {
     double g;
     int i;
+    union { double d; uint64_t u; } v;
     if (x <= 0.0) return 0.0;
-    g = x > 1.0 ? x : 1.0;
-    for (i = 0; i < 48; i++)
+    /* P4.65：bit-hack 初值（误差~3%）+ 6 次 Newton（相对误差 <1e-15），
+     * 替代 48 次从 x 起步的 Newton（48 次除法）。 */
+    v.d = x;
+    v.u = 0x1FF8000000000000ULL + (v.u >> 1);
+    g = v.d;
+    for (i = 0; i < 6; i++)
         g = 0.5 * (g + x / g);
     return g;
 }
