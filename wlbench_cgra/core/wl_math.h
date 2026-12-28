@@ -59,12 +59,27 @@ static inline double wl_exp(double x)
     if (x < -700.0) x = -700.0;
     k = (int)(x * WL_INV_LN2 + (x >= 0.0 ? 0.5 : -0.5));
     r = x - (double)k * WL_LN2;
+    /* P4.62：18 项 Taylor 完全展开（保留每次 r/i 除法顺序，逐位一致），去循环分支。 */
     sum = 1.0;
     term = 1.0;
-    for (i = 1; i <= 18; i++) {
-        term *= r / (double)i;
-        sum += term;
-    }
+    term *= r / 1.0;  sum += term;
+    term *= r / 2.0;  sum += term;
+    term *= r / 3.0;  sum += term;
+    term *= r / 4.0;  sum += term;
+    term *= r / 5.0;  sum += term;
+    term *= r / 6.0;  sum += term;
+    term *= r / 7.0;  sum += term;
+    term *= r / 8.0;  sum += term;
+    term *= r / 9.0;  sum += term;
+    term *= r / 10.0; sum += term;
+    term *= r / 11.0; sum += term;
+    term *= r / 12.0; sum += term;
+    term *= r / 13.0; sum += term;
+    term *= r / 14.0; sum += term;
+    term *= r / 15.0; sum += term;
+    term *= r / 16.0; sum += term;
+    term *= r / 17.0; sum += term;
+    term *= r / 18.0; sum += term;
     return wl_scale2(sum, k);
 }
 
