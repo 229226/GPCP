@@ -2529,6 +2529,12 @@ int phy_run(wl_phy_ctx *p, const wl_phy_cfg *c, double snr_db,
     bitpos = 0;
 #if defined(WL_CGRA_TILED) && defined(WL_PHY_FX_FFT)
     if (n_fft == 64) {
+        /* P4.45：TX 缓冲窗口外（[0,off) 与 [off+n_sc,64)）永远为 0——进链前
+         * 一次清两缓冲即可；省掉 ph_fill_tx_buffer 每符号 64 点全清（14 次）。 */
+        for (i = 0; i < 64; i++) {
+            s_fx_tx_pair[0][i] = ph_mk(0.0, 0.0);
+            s_fx_tx_pair[1][i] = ph_mk(0.0, 0.0);
+        }
         /* 两符号打包：一次 stage1/stage2 内核各处理两个 64 点 FFT；
          * map/DMRS/CP/信道卷积仍按符号顺序，噪声 RNG 也按原顺序。 */
         for (sym = 0; sym < n_sym; sym += 2) {
@@ -3439,7 +3445,7 @@ static void ph_fill_tx_buffer(wl_phy_ctx *p, int sym, int n_sc, int qm,
         }
         *bitpos += n_sc * qm;
     }
-    for (i = 0; i < 64; i++) tx[i] = ph_mk(0.0, 0.0);
+    /* P4.45：窗口外保持 0 由入口一次清零保证（原每符号全清 64 点，14 次）。 */
     for (i = 0; i < n_sc; i++) tx[off + i] = s_grid_row[i];
 }
 
