@@ -62,24 +62,24 @@ static inline double wl_exp(double x)
     /* P4.62：18 项 Taylor 完全展开（保留每次 r/i 除法顺序，逐位一致），去循环分支。 */
     sum = 1.0;
     term = 1.0;
-    term *= r / 1.0;  sum += term;
-    term *= r / 2.0;  sum += term;
-    term *= r / 3.0;  sum += term;
-    term *= r / 4.0;  sum += term;
-    term *= r / 5.0;  sum += term;
-    term *= r / 6.0;  sum += term;
-    term *= r / 7.0;  sum += term;
-    term *= r / 8.0;  sum += term;
-    term *= r / 9.0;  sum += term;
-    term *= r / 10.0; sum += term;
-    term *= r / 11.0; sum += term;
-    term *= r / 12.0; sum += term;
-    term *= r / 13.0; sum += term;
-    term *= r / 14.0; sum += term;
-    term *= r / 15.0; sum += term;
-    term *= r / 16.0; sum += term;
-    term *= r / 17.0; sum += term;
-    term *= r / 18.0; sum += term;
+    term *= r * (1.0 / 1.0);  sum += term;
+    term *= r * (1.0 / 2.0);  sum += term;
+    term *= r * (1.0 / 3.0);  sum += term;
+    term *= r * (1.0 / 4.0);  sum += term;
+    term *= r * (1.0 / 5.0);  sum += term;
+    term *= r * (1.0 / 6.0);  sum += term;
+    term *= r * (1.0 / 7.0);  sum += term;
+    term *= r * (1.0 / 8.0);  sum += term;
+    term *= r * (1.0 / 9.0);  sum += term;
+    term *= r * (1.0 / 10.0); sum += term;
+    term *= r * (1.0 / 11.0); sum += term;
+    term *= r * (1.0 / 12.0); sum += term;
+    term *= r * (1.0 / 13.0); sum += term;
+    term *= r * (1.0 / 14.0); sum += term;
+    term *= r * (1.0 / 15.0); sum += term;
+    term *= r * (1.0 / 16.0); sum += term;
+    term *= r * (1.0 / 17.0); sum += term;
+    term *= r * (1.0 / 18.0); sum += term;
     return wl_scale2(sum, k);
 }
 
