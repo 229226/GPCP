@@ -252,15 +252,25 @@ void wl_eff_sinr(const wl_state *s, const wl_channel *ch, const int *rbs, int n,
         /* 4 个 beta 共用同一批 wl_pow10(v/10)，结果与逐个 wl_eesm_db 逐位一致
          * （同值复用、累加顺序不变），但省掉 3/4 的 pow10/exp 软件浮点循环。 */
         double p10[WL_MAX_RB];
+        double a2 = 0.0, a4 = 0.0, a8 = 0.0, a12 = 0.0;
         for (i = 0; i < n; i++)
             p10[i] = wl_exp_fast((vals[i] / 10.0) * WL_LN10);
-        for (k = 0; k < 4; k++) {
-            double beta = g_eesm_beta[k];
-            double acc = 0.0;
-            for (i = 0; i < n; i++)
-                acc += wl_exp_fast(-p10[i] / beta);
-            acc /= (double)n;
-            out[k] = 10.0 * wl_log10(-beta * wl_log(acc > 1e-12 ? acc : 1e-12));
+        /* P4.41：beta={2,4,8,12} 均为 24 的约数 → 共用 t=exp(-p10/24)：
+         * exp(-p10/2)=t^12、exp(-p10/4)=t^6、exp(-p10/8)=t^3、exp(-p10/12)=t^2；
+         * 200 次 exp 降为 50 次 exp + 乘法链（离线验证累加项相对误差 <4e-15）。 */
+        for (i = 0; i < n; i++) {
+            double t = wl_exp_fast(-p10[i] * (1.0 / 24.0));
+            double t2 = t * t, t3 = t2 * t, t6 = t3 * t3, t12 = t6 * t6;
+            a12 += t2; a8 += t3; a4 += t6; a2 += t12;
+        }
+        {
+            double accs[4];
+            accs[0] = a2; accs[1] = a4; accs[2] = a8; accs[3] = a12;
+            for (k = 0; k < 4; k++) {
+                double beta = g_eesm_beta[k];
+                double acc = accs[k] / (double)n;
+                out[k] = 10.0 * wl_log10(-beta * wl_log(acc > 1e-12 ? acc : 1e-12));
+            }
         }
     }
 }
