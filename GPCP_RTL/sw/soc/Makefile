@@ -1756,7 +1756,7 @@ WLPDSCH_BIN := $(BUILD)/wlbench_lte_pdsch_cgra.bin
 $(WLPDSCH_OBJ): $(BENCH)/wlbench_lte_pdsch_cgra_bm.c \
                 $(WCC_INC_DIR)/wl_turbo.h $(WCC_INC_DIR)/wl_tiled_fft4096.h \
                 stages/lte_stages.inc $(WCC_FLAGS_STAMP)
-	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -O3 -funroll-loops -I$(CGRACC_WB_KB) -I stages -I lib -I ops -I gen $(if $(WL_LTE_STAGE_PROF),-DWL_LTE_STAGE_PROF) -c $< -o $@
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -O3 -funroll-loops -I$(CGRACC_WB_KB) -I stages -I lib -I ops -I gen $(if $(WL_LTE_STAGE_PROF),-DWL_LTE_STAGE_PROF) $(if $(WL_LTE_WIN_PROF),-DWL_LTE_WIN_PROF=$(WL_LTE_WIN_PROF)) -c $< -o $@
 
 $(WLPDSCH_ELF): start.S link_wlbench.ld $(WLPDSCH_OBJ) \
                 $(WLTURBO_CORE1) $(WLTURBO_CORE2) $(BUILD)/wlfft/wl_tiled_fft4096.o \

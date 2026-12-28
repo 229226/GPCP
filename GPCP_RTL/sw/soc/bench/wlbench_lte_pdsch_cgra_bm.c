@@ -26,6 +26,12 @@
 extern uint32_t cgracc_stub_err;
 #define EXIT_MAGIC 0x600Du
 
+/* P4.33：prof 构建（WL_LTE_STAGE_PROF）下窗口 65-counter 差分选择：
+ *   0=decode（默认）1=ofdm_modulate 2=ofdm_demodulate → RESULT_BASE[64..128] */
+#ifndef WL_LTE_WIN_PROF
+#define WL_LTE_WIN_PROF 0
+#endif
+
 static uint32_t rdcycles(void)
 {
     uint32_t x;
@@ -48,7 +54,10 @@ int main(void)
 #ifdef WL_LTE_STAGE_PROF
     {
         uint32_t a;
+        uint32_t pre[CGRA_PERF_N_TILED];
 #define LTS(i, call) do { a = rdcycles(); call; lte_prof[(i)] = rdcycles() - a; } while (0)
+#define LWPRE() do { for (int wi = 0; wi < CGRA_PERF_N_TILED; wi++) pre[wi] = perf_read((uint32_t)wi); } while (0)
+#define LWDIF() do { for (int wi = 0; wi < CGRA_PERF_N_TILED; wi++) RESULT_BASE[64 + wi] = perf_read((uint32_t)wi) - pre[wi]; } while (0)
         LTS(0, lte_setup((const uint32_t *)PARAM_BASE));
         LTS(1, lte_received());
         LTS(2, lte_transport_block());
@@ -56,14 +65,34 @@ int main(void)
         LTS(4, lte_modulate());
         LTS(5, lte_dmrs());
         LTS(6, lte_map_to_grid());
+#if WL_LTE_WIN_PROF == 1
+        LWPRE();
+#endif
         LTS(7, lte_ofdm_modulate());
+#if WL_LTE_WIN_PROF == 1
+        LWDIF();
+#endif
         LTS(8, lte_channel());
+#if WL_LTE_WIN_PROF == 2
+        LWPRE();
+#endif
         LTS(9, lte_ofdm_demodulate());
+#if WL_LTE_WIN_PROF == 2
+        LWDIF();
+#endif
         LTS(10, lte_estimate());
         LTS(11, lte_equalise());
         LTS(12, lte_demap());
+#if WL_LTE_WIN_PROF == 0
+        LWPRE();
+#endif
         LTS(13, lte_decode());
+#if WL_LTE_WIN_PROF == 0
+        LWDIF();
+#endif
 #undef LTS
+#undef LWPRE
+#undef LWDIF
     }
     t1 = rdcycles();
 #else
@@ -107,10 +136,14 @@ int main(void)
     /* 结果区 [16..31] 与 .bss(yim) 重叠：阶段计时先存 lte_prof，最后再搬出。 */
     for (int i = 0; i < 16; i++) RESULT_BASE[16 + i] = lte_prof[i];
 #endif
+#ifndef WL_LTE_STAGE_PROF
     /* 65 个 CGRA 性能计数器（perf.h 索引 0..64，64=agu_busy）→ 结果区 [64..128] */
     for (int i = 0; i < CGRA_PERF_N_TILED; i++)
         RESULT_BASE[64 + i] = perf_read((uint32_t)i);
     RESULT_BASE[64 + 0] = perf_read(PERF_CYCLES);  /* 分母最后采样 */
+#else
+    /* prof 构建：RESULT_BASE[64..128] = 选定窗口 65-counter 差分（见 LTS 块） */
+#endif
     __asm__ __volatile__("fence iorw, iorw" ::: "memory");
     *(volatile uint32_t *)EXIT_ADDR = EXIT_MAGIC;
     return 0;

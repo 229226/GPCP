@@ -1871,8 +1871,24 @@ static inline uint64_t wl_rdcycle(void)
     uint64_t _now = wl_rdcycle(); \
     g_wl_prof[i] += _now - g_wl_prof_t; \
     g_wl_prof_t = _now; } while (0)
+/* P4.33：smoke 最大点窗口 5-counter 累计（perf.h idx: 0 cycles, 1 array_busy,
+ * 54 state_dma, 56 state_cpu, 64 agu_busy）；[3] = 每符号收端噪声+写 grid 段。 */
+uint64_t g_wl_win_t3[5];
+static uint32_t g_wl_win_t3_pre[5];
+static inline uint32_t wl_win_rd(uint32_t idx)
+{
+    return *(volatile uint32_t *)(0x50000100u + 4u * idx);
+}
+#define WIN_T3_PRE() do { \
+    static const uint32_t _wi[5] = { 0u, 1u, 54u, 56u, 64u }; \
+    for (int _k = 0; _k < 5; _k++) g_wl_win_t3_pre[_k] = wl_win_rd(_wi[_k]); } while (0)
+#define WIN_T3_ADD() do { \
+    static const uint32_t _wi[5] = { 0u, 1u, 54u, 56u, 64u }; \
+    for (int _k = 0; _k < 5; _k++) g_wl_win_t3[_k] += wl_win_rd(_wi[_k]) - g_wl_win_t3_pre[_k]; } while (0)
 #else
 #define PROF_MARK(i) do { } while (0)
+#define WIN_T3_PRE() do { } while (0)
+#define WIN_T3_ADD() do { } while (0)
 #endif
 
 /* ================================================================ 主链路 */
@@ -2498,6 +2514,7 @@ int phy_run(wl_phy_ctx *p, const wl_phy_cfg *c, double snr_db,
                                  s_fft_qre2[0], s_fft_qim2[0]);
             p->st.fft_ops += (int64_t)(n_fft / 2) * ph_log2i(n_fft) * npair;
             PROF_MARK(9);
+            WIN_T3_PRE();
 
             for (j = 0; j < npair; j++) {
                 int sy = sym + j, i2;
@@ -2522,6 +2539,7 @@ int phy_run(wl_phy_ctx *p, const wl_phy_cfg *c, double snr_db,
                                             (double)qi * (1.0 / 4096.0));
                 }
             }
+            WIN_T3_ADD();
             PROF_MARK(3);
         }
     } else

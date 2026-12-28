@@ -152,8 +152,15 @@ int main(void)
         extern uint64_t g_wl_prof_p2[4];
         int k;
         uint64_t *pr = (uint64_t *)(RESULT_BASE + 384u * 4u);
+        uint32_t wi0[5];
+        uint32_t win_init[5];
+        static const uint32_t widx[5] = { 0u, 1u, 54u, 56u, 64u };
         __asm__ __volatile__("rdcycle %0" : "=r"(t0));
+        for (k = 0; k < 5; k++)
+            wi0[k] = gpcp_cgra_read(CGRA_TARGET_BASE, 0x0100u + 4u * widx[k]);
         wl_state_init(&g_state, &cfg);
+        for (k = 0; k < 5; k++)
+            win_init[k] = gpcp_cgra_read(CGRA_TARGET_BASE, 0x0100u + 4u * widx[k]) - wi0[k];
         __asm__ __volatile__("rdcycle %0" : "=r"(t1));
         for (k = 0; k < 12; k++) g_wl_prof[k] = 0;
         for (k = 0; k < 8; k++) g_wl_prof_tx[k] = 0;
@@ -180,6 +187,19 @@ int main(void)
         for (k = 0; k < 8; k++) pr[52 + k] = g_wl_prof_rx6[k];
         for (k = 0; k < 4; k++) pr[60 + k] = g_wl_prof_p1[k];
         for (k = 0; k < 4; k++) pr[64 + k] = g_wl_prof_p2[k];
+        /* P4.33：smoke 最大点窗口 5-counter 差分 → RESULT_BASE[528..542]
+         *   [528..532]=init  [533..537]=lte_tick  [538..542]=[3] 噪声+写 grid
+         *   (idx 0 cycles / 1 array_busy / 54 state_dma / 56 state_cpu / 64 agu_busy) */
+        {
+            extern uint64_t g_wl_win_lte[5];
+            extern uint64_t g_wl_win_t3[5];
+            uint32_t *wp2 = (uint32_t *)(RESULT_BASE + 528u * 4u);
+            for (k = 0; k < 5; k++) {
+                wp2[0 + k] = win_init[k];
+                wp2[5 + k] = (uint32_t)g_wl_win_lte[k];
+                wp2[10 + k] = (uint32_t)g_wl_win_t3[k];
+            }
+        }
     }
 #else
     wl_state_init(&g_state, &cfg);

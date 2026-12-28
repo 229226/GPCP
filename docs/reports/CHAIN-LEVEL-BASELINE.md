@@ -1,6 +1,13 @@
 # 整链级基准与阶段分解（2026-12-27 初测；2026-12-28 P4.26 更新；P4.27 加利用率 §7；P4.28 补 AGU busy）
 
-> **P4.32 注（最新）**：补「未下沉 CPU 段」窗口表（`WL_WIFI_WIN_PROF=3`，
+> **P4.33 注（最新）**：三条整链的最大可优化点窗口利用率表补齐（LTE 3 点 + smoke 3 点，
+> WiFi 见 P4.31/P4.32）。LTE：decode 窗 774,840 拍 阵列 22.4%（U_slot 99.8%）/ AGU 0 /
+> DMA 13.1% / 标量 64.6%；ofdm_modulate 526,374：17.1% / 99.1% / AGU 41.4% / 标量 41.3%；
+> ofdm_demodulate 372,610：24.2% / 99.1% / AGU 58.4% / 标量 17.1%。smoke：lte_tick 174,166 /
+> [3] 113,211 / init 104,412 三点阵列/AGU/DMA=0、标量 100%（5-counter 子集）→ 应软件下沉。
+> 门禁复测：LTE 1,757,442 PASS、smoke 841,715 PASS。详见 `P4.33-ALLCHAINS-WINDOW-UTIL.md`。
+
+> **P4.32 注**：补「未下沉 CPU 段」窗口表（`WL_WIFI_WIN_PROF=3`，
 > estimate+equalise+demap）：窗口 31,403 拍，阵列 0% / AGU 0 / DMA 0 / 总线 0 /
 > 标量 100%（STATE_CPU 31,774）→ 判定「应软件下沉/向量化」。规则澄清：第 2 段
 > 「最大可优化点」= **启用 CGRA 下沉后的整链最大可优化点**（不限于已下沉程序，含
@@ -301,3 +308,20 @@ WL_WIFI_STAGE_PROF=1 WL_FFT256_PROF=1`（`wl_tiled_fft256.c` `g_fft256_prof[8..1
 判定：三个程序核内微码均到软件极限（U_slot 98.9~99.7%），但阵列只占窗口 18.6~29.9%；
 FFT256 的 AGU 50.0%（scatter 59.8% 且 2×gather）→ 改硬件优先；Viterbi AGU 42.0%+标量 27.3%；
 LDPC 标量 56.8% 最大 → 软件调度空间最大。
+
+### 7.4 LTE / tiled-smoke 最大可优化点窗口利用率（P4.33，2026-12-28）
+
+LTE：`WL_LTE_STAGE_PROF=1` + `WL_LTE_WIN_PROF=0/1/2`（0=decode 1=ofdm_mod 2=ofdm_demod），
+窗口 65-counter 差分 → `RESULT_BASE[64..128]`。smoke：`WL_PROFILE=1` 构建，窗口 5-counter
+子集（cycles/array_busy/state_dma/state_cpu/agu_busy）→ `RESULT_BASE[528..542]`。
+
+| 指标（窗口口径） | LTE decode | LTE ofdm_mod | LTE ofdm_demod | smoke lte_tick | smoke [3] 噪声 | smoke init |
+|---|---:|---:|---:|---:|---:|---:|
+| 窗口拍数 | 774,840 | 526,374 | 372,610 | 174,166 | 113,211 | 104,412 |
+| 阵列 U_time | 22.4% | 17.1% | 24.2% | 0% | 0% | 0% |
+| U_slot / U_pe_run | 99.8% | 99.1% | 99.1% | — | — | — |
+| AGU busy % | 0% | 41.4% | 58.4% | 0 | 0 | 0 |
+| DMA busy % | 13.1% | 0.2% | 0.3% | 0 | 0 | 0 |
+| 标量 % | 64.6% | 41.3% | 17.1% | 100.0% | 100.2% | 100.0% |
+| 总线 B/拍（%峰值） | 0.30（3.8%） | 2.29（28.6%） | 3.24（40.4%） | — | — | — |
+| 均 burst / agu_ar | 24.5 / 0 | 1.0 / 84,224 | 1.0 / 84,224 | — | — | — |
