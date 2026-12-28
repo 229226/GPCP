@@ -1,4 +1,18 @@
-# 整链级基准与阶段分解（2026-12-27 初测；2026-12-28 P4.26 更新）
+# 整链级基准与阶段分解（2026-12-27 初测；2026-12-28 P4.26 更新；P4.27 加利用率 §7；P4.28 补 AGU busy）
+
+> **P4.28 注（最新）**：RTL 新增 AGU 专用忙计数器 `perf_agu_busy`（perf 索引 64 @0x0200，
+> `g_busy` = G_GATH/G_SCAT/G_BURST/G_SHUF/G_BFP），bench/checker 扩到 65 计数器
+> （`--nwords 65`，smoke `--nwords 192` 尾部 +1 字），PPA 240,676 cells / 361,599.07 µm² /
+> 541.01 MHz（WNS +0.1516 ns）。门禁实测：LTE **1,757,442 拍（12.11×）**、WiFi **181,314 拍
+> （5.57×）**、tiled-smoke **841,715 拍（3.71×）**。**AGU 忙占比：LTE 24.8%（435,368 拍）、
+> WiFi 34.3%（62,204 拍）、smoke 4.5%（38,063 拍，其中 shuffle 7,308 拍）**——AGU 是 LTE/WiFi
+> 最忙的 CGRA 硬件部件；四类拆分（阵+AGU+DMA+标量）LTE 20.1/24.8/5.9/≈49.2%、
+> WiFi 19.3/34.3/0.6/≈45.7%、smoke 5.2/4.5/0.4/≈89.9%。详见 §7 与 `P4.28-AGU-BUSY.md`。
+
+> **P4.27 注**：本轮仅补硬件利用率采集（bench 结果区 `[64..127]` perf 计数器），阶段分解仍按
+> P4.26 口径；插桩重建后门禁实测 LTE **1,758,591 拍（12.11×）**、WiFi **181,241 拍（5.58×）**、
+> tiled-smoke **841,706 拍（3.71×）**（LTE −4,360 / WiFi +9 为对象布局抖动，算法未改）。
+> 首轮利用率与瓶颈判定见 §7 与 `docs/reports/P4.27-HW-UTILIZATION.md`。
 
 > **最新状态（2026-12-28，P4.26 完成后）**
 > - **LTE PDSCH 整链**：**1,762,951 拍** vs CPU double 21,289,521 = **12.08×**
@@ -31,9 +45,9 @@
 
 | 整链（等级） | 当前拍数 | CPU 基线 | 加速比 | 下沉部分 | 结论 |
 |---|---:|---:|---:|---|---|
-| **LTE PDSCH 整链**（E2，2 符号 240RE QPSK / E=800 / CRC24A，crc_ok=1 tb_ok=1） | **1,762,951** | 21,289,521（同 bench 双精度 Turbo CPU 基线） | **12.08×** | Turbo(S=10)+FFT4096 融合/直启/W 常驻+CPU 小阶段+AGU 早发 AW/ready+ofdm rev 化简+常表+demap 收集+热点 -O3（P4.2..P4.26） | 已下沉 FFT/Turbo，CPU 拷贝/LLR 为剩余大头 |
-| **WiFi 11be 整链**（E3，EHT SU 20MHz MCS0，7 符号） | **181,232** | 1,010,731（同源码关 tiled FFT/Viterbi，同 -O3 构建，全 CPU LDPC 口径） | **5.58×** | FFT256(6符号)+Viterbi+LDPC+AGU ready/直启+LTF 常表+rg packed msg+跳过训练符号+热点 -O3+LDPC 驱动/调度 -O3（P4.6..P4.25） | 已下沉 FFT256/Viterbi/LDPC |
-| **tiled-smoke 296 字**（E3 通用整链，samebin） | **841,706**（P4.17 门禁） | 3,126,268 | **3.71×** | 数据面多算子，控制面仍 CPU | P4.19 全量门禁 PASS |
+| **LTE PDSCH 整链**（E2，2 符号 240RE QPSK / E=800 / CRC24A，crc_ok=1 tb_ok=1） | **1,757,442**（P4.28 门禁） | 21,289,521（同 bench 双精度 Turbo CPU 基线） | **12.11×** | Turbo(S=10)+FFT4096 融合/直启/W 常驻+CPU 小阶段+AGU 早发 AW/ready+ofdm rev 化简+常表+demap 收集+热点 -O3（P4.2..P4.26）+P4.28 AGU busy 计数器（RTL） | 已下沉 FFT/Turbo；AGU 忙 24.8% 为最忙 CGRA 部件，标量仍 ≈49.2% |
+| **WiFi 11be 整链**（E3，EHT SU 20MHz MCS0，7 符号） | **181,314**（P4.28 门禁） | 1,010,731（同源码关 tiled FFT/Viterbi，同 -O3 构建，全 CPU LDPC 口径） | **5.57×** | FFT256(6符号)+Viterbi+LDPC+AGU ready/直启+LTF 常表+rg packed msg+跳过训练符号+热点 -O3+LDPC 驱动/调度 -O3（P4.6..P4.25）+P4.28 AGU busy 计数器（RTL） | 已下沉 FFT256/Viterbi/LDPC；AGU 忙 34.3% 为最忙 CGRA 部件，标量 ≈45.7% |
+| **tiled-smoke 296 字**（E3 通用整链，samebin） | **841,715**（P4.28 门禁） | 3,126,268 | **3.71×** | 数据面多算子，控制面仍 CPU | P4.28 全量门禁 PASS（AGU 4.5%，shuffle 7,308 拍） |
 
 > 演进：LTE 19,357,558（1.10×）→ 2,656,646（P4.5 8.00×）→ 2,383,632（P4.7 8.93×）
 > → 2,188,483（P4.8 9.73×）→ 2,148,232（P4.9 9.91×）→ 2,120,078（P4.10 10.04×）
@@ -140,11 +154,11 @@ w_gather 30.2k→P4.26 W 复用后 ~10.2k、setup 2.5k。）
 ## 6. 复现
 
 ```bash
-# LTE 整链（P4.26 后 1,762,951）
+# LTE 整链（P4.28 门禁 1,757,442）
 make -C GPCP_RTL/sim/soc run-wlbench-lte-pdsch-cgra
-# WiFi 整链（P4.25 后 181,232）
+# WiFi 整链（P4.28 门禁 181,314）
 make -C GPCP_RTL/sim/soc run-wlbench-wifi-11be
-# tiled-smoke
+# tiled-smoke（P4.28 门禁 841,715）
 make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-smoke
 # FFT4096 探针
 make -C GPCP_RTL/sim/soc run-wlbench-fft4096-probe
@@ -154,3 +168,46 @@ make -C GPCP_RTL/sim/soc run-wlbench-fft4096-probe
 阶段剖分：LTE `WL_LTE_STAGE_PROF=1`（`RESULT_BASE[16..29]`，`--nwords 16`）；
 WiFi `WL_WIFI_STAGE_PROF=1` + `WL_FFT256_PROF=1`（`RESULT_BASE[20..32]`，`--nwords 17`）；
 FFT4096 `WL_FFT4096_PROF=1`（`RESULT_BASE[7..14]`）。
+
+## 7. 整链硬件部件利用率（P4.28：含 AGU busy 首轮实测，2026-12-28）
+
+> 采集：LTE/WiFi bench 结果区 `[64..128]` 写 perf.h 的 **65** 个计数器（`--nwords 65`；
+> idx64 = `perf_agu_busy` @ MMIO 0x0200，P4.28 新增）；smoke 结果字 `[313..377]`
+> （`--nwords 192`）。`GPCP_RTL/tools/checks/cgra_util_report.py` 统一口径并在 checker 打印；
+> tiled-smoke 用 `cgra_util_chain.py`。日志：`P4.28-lte.log`、`P4.28-wifi.log`、
+> `P4.28-tiled-smoke.log`；报告 `P4.28-AGU-BUSY.md`。
+> 口径：U_time=array_busy/perf_cycles；U_slot=(issued−nop)/issued；
+> U_pe_run=Σpe_active/(16×array_busy)；U_pe_all=Σpe_active/(16×perf_cycles)；
+> **AGU 忙 = `g_busy`（G_GATH/G_SCAT/G_BURST/G_SHUF/G_BFP 非空闲拍）/perf_cycles**，
+> 与 DMA 拷贝引擎互斥、与阵列可重叠（未联合计数，不入互斥账本）；`shuf_cycles` ⊂ AGU 忙；
+> 带宽峰值=64-bit AXI 单向 8 B/拍（实测=dma_beats×8/拍）；「整链归一化」分母=实测整链拍数
+> （阵列/DMA/AGU 取计数拍、CPU 取余量；perf 观测窗/整链：LTE 100.2%、WiFi 105.8%、smoke 99.9%）。
+> **四类拆分** = 阵列 + AGU + DMA + 标量（标量 = 余量 − AGU，假设 AGU 忙拍落在 CPU 桶内且与阵列零重叠）。
+
+| 指标 | LTE PDSCH（1,757,442） | WiFi 11be（181,314） | tiled-smoke（841,715） |
+|---|---|---|---|
+| 互斥账本（perf 窗） | 阵 20.1%（353,536）/ DMA 5.9%（103,995）/ CPU 74.0%（1,303,048），合计 100.0% | 阵 18.2%（34,986）/ DMA 0.6%（1,170）/ CPU 81.0%（155,358），合计 99.9% | 阵 5.2%（43,805）/ DMA 0.4%（3,091）/ CPU 94.5%，合计 100% |
+| **AGU 忙（idx64，新）** | **24.73% 窗 / 24.77% 整链（435,368 拍）** | **32.44% 窗 / 34.31% 整链（62,204 拍）** | **4.53% 窗 / 4.52% 整链（38,063 拍）** |
+| 其中 SPAD shuffle（⊂ AGU） | 0 拍 | 0 拍 | 7,308 拍（占 AGU 忙 19.2%） |
+| agu_ar（AR 次数） | 168,448（2.58 拍/AR） | 21,704（2.87 拍/AR） | 1,511（25.2 拍/AR） |
+| **四类拆分（整链归一化）** | 阵 20.12% + AGU 24.77% + DMA 5.92% + 标量 ≈49.19% | 阵 19.30% + AGU 34.31% + DMA 0.65% + 标量 ≈45.75% | 阵 5.20% + AGU 4.52% + DMA 0.37% + 标量 ≈89.91% |
+| 硬件合计（阵+AGU+DMA） | 50.81% | 54.25% | 10.09% |
+| U_time / U_pe_all | 20.1% / 20.0% | 18.2% / 18.1%（整链 19.3% / 19.2%） | 5.2% / 5.2% |
+| U_slot / U_pe_run | 99.5% / 99.5% | 99.4% / 99.4% | 99.7% / 99.7% |
+| 阵列 runs / 均次拍数 | 992 / 356.4 拍 | 126 / 277.7 拍 | 289 / 151.6 拍 |
+| SPAD bank 冲突 / word 冲突 | 0.00% / 0 | 0.00% / 0 | 0.00% / 0 |
+| dma_busy / starts / words / beats / bursts（均 burst） | 5.9% / 404 / 45,024 / 330,848 / 300,820（1.1） | 0.6% / 8 / 1,056 / 43,040 / 39,559（1.1） | 0.4% / 37 / 2,745 / 26,849 / 3,077（8.7） |
+| DMA 等待占 DMA 忙（ar/aw/b/data） | 1.7%（1,058/706/0/0） | 5.6%（66/0/0/0） | 4.9%（150/0/0/0） |
+| 总线带宽（整链归一） | 1.51 B/拍 = 18.83% 峰值 | 1.90 B/拍 = 23.74% 峰值 | 0.26 B/拍 = 3.19% 峰值 |
+| imem_writes / mmio_spad_wr/rd | 17,632 / 7,544 / 2 | 1,056 / 184 / 0 | 2,478 / 164 / 3 |
+
+**判定**：三条整链均远未到硬件瓶颈——**AGU 是 LTE/WiFi 最忙的 CGRA 硬件部件（24.8% / 34.3%，
+高于阵列 20.1% / 19.3%）**，DMA 5.9% / 0.6% / 0.4%，AXI 带宽 18.8% / 23.7% / 3.2% 峰值，
+硬件合计仅 50.8% / 54.3% / 10.1%；已下沉核内 U_slot≈99.5%+（发射槽无 NOP 气泡）。析出 AGU 后
+CPU 标量仍占 49.2% / 45.7% / 89.9%。下一步：① AGU 搬运优化（LTE FFT4096 单字 scatter
+均 burst 1.1、2.58 拍/AR → burst scatter/收紧；WiFi AGU 34.3% 最高）：AGU 忙降 10% 按实测
+拍数线性推算 LTE −43.5k→12.42×、WiFi −6.2k→5.77×、smoke −3.8k→3.73×；② 继续下沉 CPU 标量
+（LTE Turbo LLR ~288k、ofdm 拷贝 165k；WiFi estimate/equalise/LLR 打包；smoke lte_tick/init），
+而非加 PE/加带宽。遗留：AGU 与阵列重叠未联合计数（四类拆分依赖零重叠假设）。
+（P4.27 首轮仅阵列/DMA/CPU：1,758,591 拍时阵 20.1%/DMA 5.9%/CPU 74.0%、WiFi 19.3/0.6/80.1、
+smoke 5.2/0.4/94.4，见 `P4.27-HW-UTILIZATION.md`。）

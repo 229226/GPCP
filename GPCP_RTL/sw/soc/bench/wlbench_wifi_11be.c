@@ -33,6 +33,9 @@
  *   [13] t_pre           wl_wifi_preheat() 的 rdcycle（一次性）
  *   [14] stub_err
  *   [15] 0x600D
+ *   [16] h_nz  [17] llr_max  [18] sig_cpu_diff
+ *   [64..128] 65 个 CGRA 性能计数器（perf.h 索引 0..64，64=agu_busy；窗口 A
+ *             链+Viterbi + 窗口 B tiled LDPC；tb --nwords 65）
  */
 #include <stdint.h>
 #include <stddef.h>
@@ -40,6 +43,7 @@
 #include "wl_compat.h"
 #include "gpcp_cgra.h"
 #include "soc_io.h"
+#include "perf.h"
 #include "gpcp_cgra_rt.h"
 #include "cgracc_target.h"
 
@@ -79,6 +83,7 @@ static uint32_t count_diff_u8(const uint8_t *a, const uint8_t *b, int n)
 int main(void)
 {
     volatile uint32_t *res = RESULT_BASE;
+    uint32_t perf_a[CGRA_PERF_N_TILED];   /* perf 窗口 A 快照（链 + Viterbi，栈上） */
     static int32_t sig_llr[2 * WIFI_SIG_TRELLIS];
     static int32_t data_llr[WIFI_DATA_CODED];
     static int32_t data_llr_cpu[WIFI_DATA_CODED];
@@ -91,6 +96,9 @@ int main(void)
     int i, m;
 
     wifi_setup((const uint32_t *)0);
+
+    /* perf 窗口 A 从链开始计：dmrs..demap + Viterbi（不含 CPU 参考/预热） */
+    perf_clear();
 
     /* ---- 整链阶段（除 decode）---- */
 #ifdef WL_WIFI_STAGE_PROF
@@ -145,6 +153,9 @@ int main(void)
     for (i = WIFI_SIG_INFO; i < WIFI_SIG_TRELLIS; i++)
         if (sig_ref[i] != 0)
             sig_ok = 0;
+    /* perf 窗口 A 快照（在 CPU 参考 Viterbi 与 CPU LDPC 参考之前） */
+    for (i = 0; i < CGRA_PERF_N_TILED; i++) perf_a[i] = perf_read((uint32_t)i);
+    perf_a[0] = perf_read(PERF_CYCLES);
 #ifdef WIFI_VIT_CGRA
     /* P4.10b：对同一 LLR 跑 CPU 参考，逐位比较 42 bit SIG 输出
      * （旧检查只看尾 6 位为 0，无法抓 tiled Viterbi 数据错）。 */
@@ -174,9 +185,16 @@ int main(void)
     wl_wifi_preheat();              /* 一次性预热，不计入解码拍数 */
     t_pre = rdcycle_() - t0;
 
+    /* perf 窗口 B 只计 tiled LDPC（预热/CPU 参考已排除） */
+    perf_clear();
     t0 = rdcycle_();
     it_hw = (uint32_t)wl_wifi_decode_cgra_tiled(data_llr_hw, 10, cw_hw);
     t_hw_ldpc = rdcycle_() - t0;
+    /* 65 个性能计数器：窗口 A（链+Viterbi）+ 窗口 B（tiled LDPC，紧跟 t_hw_ldpc
+     * 快照，不含后续校验/结果打包的 CPU 开销）→ [64..128] */
+    for (i = 0; i < CGRA_PERF_N_TILED; i++)
+        res[64 + i] = perf_a[i] + perf_read((uint32_t)i);
+    res[64 + 0] = perf_a[0] + perf_read(PERF_CYCLES);  /* 分母最后采样 */
     syn_hw = (uint32_t)wl_wifi_syndrome_ok(cw_hw);
     data_ok_hw = syn_hw;
 

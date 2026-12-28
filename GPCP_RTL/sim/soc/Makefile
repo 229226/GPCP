@@ -255,7 +255,7 @@ run-wlbench-lte-pdsch-cgra:
 	    --load $(ROOT)/build/proto/lte_pdsch/stimulus.bin@0x80600000 \
 	    --load $(ROOT)/build/fft/twiddle.bin@0x80100000 \
 	    --load $(ROOT)/build/fft/fft4096_tw.bin@0x80700000 \
-	    --results 0x80070000 --nwords 6 \
+	    --results 0x80070000 --nwords 65 \
 	    --max-cycles 40000000 \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_lte_pdsch_cgra_dump.txt
 	python3 $(ROOT)/tools/checks/check_wlbench_lte_pdsch_cgra.py \
@@ -1339,10 +1339,10 @@ run-wl-ldpc-cgra-sym:
 #   [0..309)    v5 结果（schema 5）
 #   [309]       0x574C4243 ("WLBC")
 #   [310]       slots          [311] seed     [312] 0x600D
-#   [313..377)  64 个 CGRA 性能计数器
-#   [377/378]   minstret 低/高
-#   [379/380]   cgracc_stub_err / cgracc_stub_sat
-# 共 381 字 → tb `--nwords 191`（64-bit word，覆盖 382 个 32-bit 字）。
+#   [313..378)  65 个 CGRA 性能计数器（perf.h 索引 0..64；64=agu_busy）
+#   [378/379]   minstret 低/高
+#   [380/381]   cgracc_stub_err / cgracc_stub_sat（[382] wl_rt_cgra_off）
+# 共 382 字 → tb `--nwords 192`（64-bit word，覆盖 384 个 32-bit 字）。
 #
 # 独立 BUILD 目录（不与主链 / WLKB 混产物）。WL_BSS_CLEAR=0 只跳过 start.S 的
 # .bss 清零（Verilator RAM 初值即 0）；wl_state_init 的清零走 wl_fast_zero.o。
@@ -1377,7 +1377,7 @@ run-wlbench-cgra-chain-smoke: all
 	    WL_BM_SLOTS=1 WL_BM_SEED=1 wlbench_cgra_bm
 	env -u LD_LIBRARY_PATH $(BIN) \
 	    --load $(WCC_CHAIN_BUILD)/wlbench_cgra_bm.bin@0x80000000 \
-	    --results 0x81E00000 --nwords 191 \
+	    --results 0x81E00000 --nwords 192 \
 	    --max-cycles $(WCC_CHAIN_MAX_CYCLES) \
 	    --dump $(ROOT)/$(OBJ)/wlbench_cgra_chain_dump.txt
 	python3 $(ROOT)/tools/checks/check_wlbench_cgra_chain.py \
@@ -1402,7 +1402,7 @@ run-wlbench-cgra-tiled-smoke: run-wlbench-ldpc-layers
 	    WL_BM_SLOTS=1 WL_BM_SEED=1 wlbench_cgra_bm
 	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(WCC_TILED_BUILD)/wlbench_cgra_bm.bin@0x80000000 \
-	    --results 0x81E00000 --nwords 191 \
+	    --results 0x81E00000 --nwords 192 \
 	    --max-cycles $(WCC_CHAIN_MAX_CYCLES) \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_tiled_dump.txt
 	python3 $(ROOT)/tools/checks/check_wlbench_cgra_chain.py \
@@ -1428,13 +1428,13 @@ run-wlbench-cgra-samebin-ab:
 	python3 -c "import struct,pathlib; pathlib.Path(r'$(ROOT)/build/rt_switch_off.bin').write_bytes(struct.pack('<I', 0x0FF1C6A3))"
 	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(WCC_TILED_BUILD)/wlbench_cgra_bm.bin@0x80000000 \
-	    --results 0x81E00000 --nwords 191 \
+	    --results 0x81E00000 --nwords 192 \
 	    --max-cycles $(WCC_CHAIN_MAX_CYCLES) \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_samebin_cgra_dump.txt
 	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(WCC_TILED_BUILD)/wlbench_cgra_bm.bin@0x80000000 \
 	    --load $(ROOT)/build/rt_switch_off.bin@0x81E00800 \
-	    --results 0x81E00000 --nwords 191 \
+	    --results 0x81E00000 --nwords 192 \
 	    --max-cycles $(WCC_CHAIN_MAX_CYCLES) \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_samebin_cpu_dump.txt
 	python3 $(ROOT)/tools/checks/check_wlbench_cgra_chain.py \
@@ -1542,7 +1542,7 @@ run-wlbench-wifi-11be:
 	    --load $(ROOT)/build/sw_wifi_tiled/wlbench_wifi_11be.bin@0x80000000 \
 	    --load $(ROOT)/build/proto/wifi_11be/stimulus.bin@0x80400000 \
 	    --load $(ROOT)/build/fft/fft256_tw.bin@0x80800000 \
-	    --results 0x80070000 --nwords 10 \
+	    --results 0x80070000 --nwords 65 \
 	    --max-cycles 30000000 \
 	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wifi_11be_dump.txt
 	python3 $(ROOT)/tools/checks/check_wifi_11be.py \

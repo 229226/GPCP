@@ -14,11 +14,12 @@
  *   [WL_RESULT_WORDS + 1]      slots
  *   [WL_RESULT_WORDS + 2]      seed
  *   [WL_RESULT_WORDS + 3]      0x600D 结尾字
- *   [WL_RESULT_WORDS + 4 .. +67]  64 个 CGRA 性能计数器（perf.h 索引）
- *   [WL_RESULT_WORDS + 68/+69]    rdinstret 低/高
- *   [WL_RESULT_WORDS + 70]        cgracc_stub_err（搬运/装载/启动失败次数）
- *   [WL_RESULT_WORDS + 71]        cgracc_stub_sat（量化饱和次数）
- * 共 309+72 = 381 个 32-bit 字；tb 侧 `--nwords 191`（64-bit）即可覆盖。
+ *   [WL_RESULT_WORDS + 4 .. +68]  65 个 CGRA 性能计数器（perf.h 索引 0..64，64=agu_busy）
+ *   [WL_RESULT_WORDS + 69/+70]    rdinstret 低/高
+ *   [WL_RESULT_WORDS + 71]        cgracc_stub_err（搬运/装载/启动失败次数）
+ *   [WL_RESULT_WORDS + 72]        cgracc_stub_sat（量化饱和次数）
+ *   [WL_RESULT_WORDS + 73]        wl_rt_cgra_off（运行时 CGRA 开关）
+ * 共 309+74 = 383 个 32-bit 字；tb 侧 `--nwords 192`（64-bit）即可覆盖。
  *
  * 与 `run-wlbench-smoke`（主仓 wlbench）的区别：主链用主仓 core；本镜像用变体
  * core（C-BLK@1 叶核编排 + 变体 CRC）。与 `run-wlbench-cgra-smoke`（WLKB 194 字
@@ -192,13 +193,13 @@ int main(void)
     res[WL_RESULT_WORDS + 2] = (uint32_t)WL_BM_SEED;
     res[WL_RESULT_WORDS + 3] = EXIT_MAGIC;
 
-    /* 64 个性能计数器（perf.h 的索引） */
+    /* 65 个性能计数器（perf.h 的索引 0..64；64=agu_busy @0x0200） */
 #ifndef WL_CPU_ONLY
-    for (i = 0; i < 64; i++)
+    for (i = 0; i < 65; i++)
         res[WL_RESULT_WORDS + 4 + i] =
             gpcp_cgra_read(CGRA_TARGET_BASE, 0x0100u + 4u * (uint32_t)i);
 #else
-    for (i = 0; i < 64; i++)
+    for (i = 0; i < 65; i++)
         res[WL_RESULT_WORDS + 4 + i] = 0;
 #endif
 
@@ -206,18 +207,18 @@ int main(void)
     {
         uint64_t instret;
         __asm__ __volatile__("rdinstret %0" : "=r"(instret));
-        res[WL_RESULT_WORDS + 68] = (uint32_t)instret;
-        res[WL_RESULT_WORDS + 69] = (uint32_t)(instret >> 32);
+        res[WL_RESULT_WORDS + 69] = (uint32_t)instret;
+        res[WL_RESULT_WORDS + 70] = (uint32_t)(instret >> 32);
     }
 
     /* 桩反向证据：B0 的唯一下沉通道是 CRC，两个计数都必须为 0。 */
 #ifndef WL_CPU_ONLY
-    res[WL_RESULT_WORDS + 70] = cgracc_stub_err;
-    res[WL_RESULT_WORDS + 71] = cgracc_stub_sat;
-    res[WL_RESULT_WORDS + 72] = g_wl_rt_cgra_off;
+    res[WL_RESULT_WORDS + 71] = cgracc_stub_err;
+    res[WL_RESULT_WORDS + 72] = cgracc_stub_sat;
+    res[WL_RESULT_WORDS + 73] = g_wl_rt_cgra_off;
 #else
-    res[WL_RESULT_WORDS + 70] = 0;
     res[WL_RESULT_WORDS + 71] = 0;
+    res[WL_RESULT_WORDS + 72] = 0;
 #endif
 
     /* 结果区要能被 testbench 从 RAM 直接读到 */

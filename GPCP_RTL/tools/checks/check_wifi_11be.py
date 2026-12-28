@@ -9,8 +9,16 @@ Result layout (32-bit words at 0x80070000, dump packs 64-bit words low/high):
   [9]  t_chain      [10] t_vit   [11] t_cpu_ldpc   [12] t_hw_ldpc   [13] t_pre
   [14] stub_err     [15] 0x600D
   [16] h_nz         [17] llr_max     [18] sig_cpu_diff (tiled vs CPU 42 bits)
+  [64..128] 65 个 CGRA 性能计数器（perf.h 索引 0..64，64=agu_busy；窗口 A 链+Viterbi
+            + 窗口 B tiled LDPC）
 """
 import sys
+
+from cgra_util_report import compute, format_report
+
+PERF_OFF = 64          # 结果字 [64..128] = perf.h 65 个计数器（[128] 为 idx64 agu_busy）
+PERF_N = 65
+PERF_WORDS = 129       # 需要 --nwords 65（65 个 64-bit 字 = 130 个 32-bit 字）
 
 
 def parse_dump(path):
@@ -107,6 +115,24 @@ def main() -> int:
     else:
         print(f"FAIL: dump 缺少 P4.6 健全性字 (len={len(res)})")
         fail += 1
+    util_lines = []
+    if len(res) < PERF_WORDS:
+        print(f"FAIL: dump 缺 perf 计数器 [{PERF_OFF}..{PERF_WORDS - 1}] "
+              f"(len={len(res)}, 需要 --nwords 65)")
+        fail += 1
+    else:
+        perf = res[PERF_OFF:PERF_OFF + PERF_N]
+        if perf[0] == 0:
+            print("FAIL: perf_cycles=0 (perf 计数器未采集)")
+            fail += 1
+        else:
+            u = compute(perf, chain_cycles=t_hw)
+            util_lines = format_report(u, chain_cycles=t_hw)
+            if abs(u["ledger"] - 1.0) > 0.02:
+                print(f"FAIL: perf 账本不一致: 阵列+DMA+CPU={u['ledger']:.4f} (expect ~1.0)")
+                fail += 1
+    for line in util_lines:
+        print(line)
     print("[PASS]" if fail == 0 else "[FAIL]")
     return 0 if fail == 0 else 1
 

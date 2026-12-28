@@ -41,12 +41,12 @@ from checklib import parse_dump, words32            # noqa: E402
 EPI = 0x600D
 MARKER = 0x574C4243
 
-# 尾部协议长度（32-bit 字）：marker/slots/seed/epi + 64 perf + minstret(2)
-# + stub_err/stub_sat。与 sw/soc/bench/wlbench_cgra_bm.c 头部注释一致。
-TAIL_WORDS = 72
-PERF_OFF, PERF_N = 4, 64
-MINSTRET_OFF = 68
-STUB_ERR_OFF, STUB_SAT_OFF = 70, 71
+# 尾部协议长度（32-bit 字）：marker/slots/seed/epi + 65 perf（含 64=agu_busy）
+# + minstret(2) + stub_err/stub_sat + wl_rt_cgra_off。与 wlbench_cgra_bm.c 一致。
+TAIL_WORDS = 73
+PERF_OFF, PERF_N = 4, 65
+MINSTRET_OFF = 69
+STUB_ERR_OFF, STUB_SAT_OFF = 71, 72
 
 # CGRA 性能计数器索引（sw/include/perf.h）
 PERF_ARRAY_BUSY, PERF_ARRAY_RUNS, PERF_INST_ISSUED, PERF_DMA_BEATS = 1, 2, 3, 15
