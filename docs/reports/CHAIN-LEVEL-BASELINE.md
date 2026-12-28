@@ -1,6 +1,13 @@
 # 整链级基准与阶段分解（2026-12-27 初测；2026-12-28 P4.26 更新；P4.27 加利用率 §7；P4.28 补 AGU busy）
 
-> **P4.34 注（最新）**：NR 整链（=此前所称 tiled-smoke 296 字，`run-wlbench-cgra-tiled-smoke`，
+> **P4.35 注（最新）**：双口径（含仿真 / 实际运行）定稿：每链剔除「非真实基带函数」
+> （NR 278,269 拍 = init+pack+[1]+[3]+mac 信道/到达+EVM+info 回写；LTE 4 拍；WiFi 0）后：
+> NR 实际运行 **563,446 拍 / CPU 2,850,876 = 5.06×**（含仿真 841,715 = 3.71×）；
+> LTE 1,757,438 = 12.11×；WiFi 181,346 = 5.57×。实际运行 top3：NR lte_tick 174,424
+> (31.0%) / TX IFFT+CP+卷积 93,580 / 解扰+RM+LDPC 77,863；最大点两口径同（NR lte_tick、
+> LTE decode、WiFi FFT256）。详见 `P4.35-DUAL-CALIBER.md`。
+
+> **P4.34 注**：NR 整链（=此前所称 tiled-smoke 296 字，`run-wlbench-cgra-tiled-smoke`，
 > TRUTH C-02/P-10）三个最大点窗口补 `dma_beats`（6-counter 子集）→ **总线带宽占用率 0.0%**
 > （lte_tick 174,184 / [3] 114,469 / init 104,432 拍）；门禁复测 841,715 PASS（`P4.34-nr.log`）。
 > 术语：**NR 整链 = tiled-smoke**；**LTE 整链 = LTE PDSCH**（LTE 唯一 CGRA 整链门禁）；
