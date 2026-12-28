@@ -1122,6 +1122,7 @@ static int32_t s_fxhl_re[WL_PHY_MAX_SC], s_fxhl_im[WL_PHY_MAX_SC];
 static int32_t s_fxhe_re[WL_PHY_MAX_SC], s_fxhe_im[WL_PHY_MAX_SC];
 static int32_t s_fxeq_re[WL_PHY_MAX_SC], s_fxeq_im[WL_PHY_MAX_SC];
 static uint32_t s_fx_invp[WL_PHY_MAX_SC];
+static int64_t s_fx_eqar[WL_PHY_MAX_SC], s_fx_eqai[WL_PHY_MAX_SC];  /* P4.54：h*invp 预乘 */
 static int32_t s_fft_qre[64], s_fft_qim[64];
 #endif /* WL_CGRA_TILED && WL_PHY_FX_FFT */
 
@@ -1437,21 +1438,26 @@ void wl_phy_map(const uint8_t *bits, int nbits, int qm, wl_ph_c *out)
                                         -0.154327392578125, -0.462982177734375,
                                          0.77166748046875,  1.080108642578125,
                                          0.462982177734375,  0.154327392578125 };
-        const double *axd = (qm == 2) ? axd2 : ((qm == 4) ? axd4 : axd8);
-        for (i = 0; i < ns; i++) {
-            const uint8_t *b = bits + i * qm;
-            int v1, v2;
-            if (qm == 2) {
-                v1 = b[0] & 1;
-                v2 = b[1] & 1;
-            } else if (qm == 4) {
-                v1 = ((b[0] & 1) << 1) | (b[1] & 1);
-                v2 = ((b[2] & 1) << 1) | (b[3] & 1);
-            } else {
-                v1 = ((b[0] & 1) << 2) | ((b[1] & 1) << 1) | (b[2] & 1);
-                v2 = ((b[3] & 1) << 2) | ((b[4] & 1) << 1) | (b[5] & 1);
+        /* P4.54：按 qm 特化三个循环（分支移出 RE 循环）。 */
+        if (qm == 2) {
+            for (i = 0; i < ns; i++) {
+                const uint8_t *b = bits + i * 2;
+                out[i] = ph_mk(axd2[b[0] & 1], axd2[b[1] & 1]);
             }
-            out[i] = ph_mk(axd[v1], axd[v2]);
+        } else if (qm == 4) {
+            for (i = 0; i < ns; i++) {
+                const uint8_t *b = bits + i * 4;
+                int v1 = ((b[0] & 1) << 1) | (b[1] & 1);
+                int v2 = ((b[2] & 1) << 1) | (b[3] & 1);
+                out[i] = ph_mk(axd4[v1], axd4[v2]);
+            }
+        } else {
+            for (i = 0; i < ns; i++) {
+                const uint8_t *b = bits + i * 6;
+                int v1 = ((b[0] & 1) << 2) | ((b[1] & 1) << 1) | (b[2] & 1);
+                int v2 = ((b[3] & 1) << 2) | ((b[4] & 1) << 1) | (b[5] & 1);
+                out[i] = ph_mk(axd8[v1], axd8[v2]);
+            }
         }
         return;
     }
@@ -2528,7 +2534,21 @@ int phy_run(wl_phy_ctx *p, const wl_phy_cfg *c, double snr_db,
 #ifdef WL_PROFILE
     { uint64_t _pt = wl_rdcycle();
 #endif
-    for (i = 0; i < info_len - 24; i++) p->info[i] = (uint8_t)(ph_u32(&rng) & 1u);
+    {
+        int nb_info = info_len - 24;
+        /* P4.54：8× 展开（每 bit 仍各取一次 ph_u32，序列逐位不变），减循环开销。 */
+        for (i = 0; i + 8 <= nb_info; i += 8) {
+            p->info[i + 0] = (uint8_t)(ph_u32(&rng) & 1u);
+            p->info[i + 1] = (uint8_t)(ph_u32(&rng) & 1u);
+            p->info[i + 2] = (uint8_t)(ph_u32(&rng) & 1u);
+            p->info[i + 3] = (uint8_t)(ph_u32(&rng) & 1u);
+            p->info[i + 4] = (uint8_t)(ph_u32(&rng) & 1u);
+            p->info[i + 5] = (uint8_t)(ph_u32(&rng) & 1u);
+            p->info[i + 6] = (uint8_t)(ph_u32(&rng) & 1u);
+            p->info[i + 7] = (uint8_t)(ph_u32(&rng) & 1u);
+        }
+        for (; i < nb_info; i++) p->info[i] = (uint8_t)(ph_u32(&rng) & 1u);
+    }
     crc_tx = ph_crc24(p->info, info_len - 24);
     for (i = 0; i < 24; i++)
         p->info[info_len - 24 + i] = (uint8_t)((crc_tx >> (23 - i)) & 1u);
@@ -3023,6 +3043,8 @@ rx_block:
                     s2sum_q20 += (int64_t)1 << 40;
                 }
                 s_fx_invp[ii] = invp;
+                s_fx_eqar[ii] = (int64_t)hr * (int64_t)invp;
+                s_fx_eqai[ii] = (int64_t)hi * (int64_t)invp;
             }
             s2d_q20 = s2sum_q20 / n_sc;
             if (s2d_q20 < 1) s2d_q20 = 1;
@@ -3075,10 +3097,13 @@ rx_block:
                         uint32_t invp = s_fx_invp[ii];
                         int32_t eqr = 0, eqi = 0;
                         if (invp != 0) {
-                            int64_t nr = (int64_t)yr * hr + (int64_t)yi * hi;
-                            int64_t ni = (int64_t)yi * hr - (int64_t)yr * hi;
-                            eqr = (int32_t)((nr * (int64_t)invp) >> 30);
-                            eqi = (int32_t)((ni * (int64_t)invp) >> 30);
+                            /* P4.54：hr*invp / hi*invp 已在 _t5pre 预乘（整数精确），
+                             * 每点 4 次 int64 乘降为 2 次。 */
+                            int64_t ar = s_fx_eqar[ii], ai = s_fx_eqai[ii];
+                            int64_t nr = (int64_t)yr * ar + (int64_t)yi * ai;
+                            int64_t ni = (int64_t)yi * ar - (int64_t)yr * ai;
+                            eqr = (int32_t)(nr >> 30);
+                            eqi = (int32_t)(ni >> 30);
                             if (eqr > 16384) eqr = 16384;
                             if (eqr < -16384) eqr = -16384;
                             if (eqi > 16384) eqi = 16384;
