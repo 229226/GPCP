@@ -1428,7 +1428,16 @@ void wl_phy_map(const uint8_t *bits, int nbits, int qm, wl_ph_c *out)
         static const int ax4[4] = { -31086, -10362, 31086, 10362 };
         static const int ax8[8] = { -35393, -25286, -5057, -15171,
                                      25286, 35393, 15171, 5057 };
-        const int *ax = (qm == 2) ? ax2 : ((qm == 4) ? ax4 : ax8);
+        /* P4.52：星座电平预转 double（×2^-15 为精确 2 的幂，逐位一致），
+         * 省每 RE 两次 int→double 转换 + 两次 double 乘。 */
+        static const double axd2[2] = { -0.70709228515625, 0.70709228515625 };
+        static const double axd4[4] = { -0.94866943359375, -0.31622314453125,
+                                         0.94866943359375,  0.31622314453125 };
+        static const double axd8[8] = { -1.080108642578125, -0.77166748046875,
+                                        -0.154327392578125, -0.462982177734375,
+                                         0.77166748046875,  1.080108642578125,
+                                         0.462982177734375,  0.154327392578125 };
+        const double *axd = (qm == 2) ? axd2 : ((qm == 4) ? axd4 : axd8);
         for (i = 0; i < ns; i++) {
             const uint8_t *b = bits + i * qm;
             int v1, v2;
@@ -1442,8 +1451,7 @@ void wl_phy_map(const uint8_t *bits, int nbits, int qm, wl_ph_c *out)
                 v1 = ((b[0] & 1) << 2) | ((b[1] & 1) << 1) | (b[2] & 1);
                 v2 = ((b[3] & 1) << 2) | ((b[4] & 1) << 1) | (b[5] & 1);
             }
-            out[i] = ph_mk((double)ax[v1] * 3.0517578125e-05,
-                           (double)ax[v2] * 3.0517578125e-05);
+            out[i] = ph_mk(axd[v1], axd[v2]);
         }
         return;
     }
