@@ -173,6 +173,7 @@ void wl_tiled_fft4096(int32_t *x)
 
         {
         int kfirst = 1;
+        if (lvl == 0u) {
         for (g = 0; g < groups; g++) {
             for (t0 = 0; t0 < M; t0 += 16u) {
 #ifdef WL_FFT4096_ONEBATCH
@@ -220,6 +221,54 @@ void wl_tiled_fft4096(int32_t *x)
                 FP_ADD(5, ts);
 #endif
                 FP_CNT();
+            }
+        }
+        } else {
+            /* P4.26：lvl1/2 的 W 只依赖 t0（同 t0 下所有 group 相同；lvl2 M=8 仅 t0=0，
+             * 64 组共用同一张 W）。按 t0 外层、g 内层，W 每 t0 只 gather 一次常驻
+             * spad16..31（fft8_tw 只写 0..15、常量 32..39），g 内层只搬 data。 */
+            for (t0 = 0; t0 < M; t0 += 16u) {
+                uint32_t src_w = (uint32_t)WL_FFT4096_TW_ADDR
+                               + 4u * (s_tw_base[lvl] + 2u * t0);         /* byte */
+#ifdef WL_FFT4096_PROF
+                FP_T0(tw);
+#endif
+                if (cgracc_target_gather_run_lb_ready(base, 0, 16u, src_w) != 0) {
+                    return;
+                }
+#ifdef WL_FFT4096_PROF
+                FP_ADD(2, tw);
+#endif
+                for (g = 0; g < groups; g++) {
+                    uint32_t src_d = xb + 8u * (g * L + t0);              /* byte */
+#ifdef WL_FFT4096_PROF
+                    FP_T0(tg);
+#endif
+                    if (cgracc_target_gather_run_lb_ready(base, 0, 0u, src_d) != 0) {
+                        return;
+                    }
+#ifdef WL_FFT4096_PROF
+                    FP_ADD(1, tg);
+                    FP_T0(tk);
+#endif
+                    if (kfirst) {
+                        wl_tslice_fft8_tw_spad();
+                        kfirst = 0;
+                    } else if (cgracc_target_run_row(base, 113u, 308u) != 0) {
+                        return;
+                    }
+#ifdef WL_FFT4096_PROF
+                    FP_ADD(3, tk);
+                    FP_T0(ts);
+#endif
+                    if (cgracc_target_gather_run_lb_ready(base, 1, 0u, src_d) != 0) {
+                        return;
+                    }
+#ifdef WL_FFT4096_PROF
+                    FP_ADD(5, ts);
+#endif
+                    FP_CNT();
+                }
             }
         }
         }

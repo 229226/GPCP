@@ -737,6 +737,14 @@ tiled-smoke 841,706；Turbo 块级 805,419；PPA 240,454 cells / 362,378 µm² /
 
 ---
 
+### P4.26｜FFT4096 lvl1/2 twiddle 常驻复用（2026-12-28 完成）
+
+- `wlbench_cgra/core/wl_tiled_fft4096.c`：lvl1/2 循环改 `t0` 外层/`g` 内层，W 每 t0 gather 一次常驻 spad16..31（W gather 批 128→37）。
+- 结果：FFT4096 探针 200,630→**180,548**（−10.01%，24.58×）；LTE 整链 1,843,618→**1,762,951**（−80,667，12.08×；decode 768.1k 升至最大阶段 43.6%）。
+- 报告 `docs/reports/P4.26-FFT-W-REUSE.md`。
+
+---
+
 ### P5｜能效、SoC 与收口（8–10 周）
 
 **目标**：补 pJ/bit、Gbps/W、Gbps/mm²；补 AXI-Stream SoC demo；论文 + 作品集收口。
