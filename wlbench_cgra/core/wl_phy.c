@@ -1895,12 +1895,23 @@ static uint32_t g_wl_win_t6_pre[6];
 #define WIN_T6_ADD() do { \
     static const uint32_t _wi6[6] = { 0u, 1u, 3u, 4u, 15u, 64u }; \
     for (int _k = 0; _k < 6; _k++) g_wl_win_t6[_k] += wl_win_rd(_wi6[_k]) - g_wl_win_t6_pre[_k]; } while (0)
+/* P4.38：[2] TX IFFT+CP+信道卷积 段窗口 6-counter（同 T6 指数） */
+uint64_t g_wl_win_t2[6];
+static uint32_t g_wl_win_t2_pre[6];
+#define WIN_T2_PRE() do { \
+    static const uint32_t _wi2[6] = { 0u, 1u, 3u, 4u, 15u, 64u }; \
+    for (int _k = 0; _k < 6; _k++) g_wl_win_t2_pre[_k] = wl_win_rd(_wi2[_k]); } while (0)
+#define WIN_T2_ADD() do { \
+    static const uint32_t _wi2[6] = { 0u, 1u, 3u, 4u, 15u, 64u }; \
+    for (int _k = 0; _k < 6; _k++) g_wl_win_t2[_k] += wl_win_rd(_wi2[_k]) - g_wl_win_t2_pre[_k]; } while (0)
 #else
 #define PROF_MARK(i) do { } while (0)
 #define WIN_T3_PRE() do { } while (0)
 #define WIN_T3_ADD() do { } while (0)
 #define WIN_T6_PRE() do { } while (0)
 #define WIN_T6_ADD() do { } while (0)
+#define WIN_T2_PRE() do { } while (0)
+#define WIN_T2_ADD() do { } while (0)
 #endif
 
 /* ================================================================ 主链路 */
@@ -2488,6 +2499,7 @@ int phy_run(wl_phy_ctx *p, const wl_phy_cfg *c, double snr_db,
                 ph_fill_tx_buffer(p, sym + j, n_sc, qm, &bitpos, coded_cap,
                                   off, dmrs_sym, seed, s_fx_tx_pair[j]);
             PROF_MARK(8);
+            WIN_T2_PRE();
             if (npair == 2)
                 ph_fft64_fx_core2(s_fx_tx_pair[0], s_fx_tx_pair[1], 1,
                                   off, n_sc, 0, 0, 0, 0,
@@ -2515,6 +2527,7 @@ int phy_run(wl_phy_ctx *p, const wl_phy_cfg *c, double snr_db,
                         s_fx_rx_pair[j][i2] = s_fx_td_pair[j][cp + i2];
                 }
             }
+            WIN_T2_ADD();
             PROF_MARK(2);
 
             if (npair == 2)
