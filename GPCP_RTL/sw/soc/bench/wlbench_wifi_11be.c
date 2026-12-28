@@ -34,6 +34,11 @@
  *   [14] stub_err
  *   [15] 0x600D
  *   [16] h_nz  [17] llr_max  [18] sig_cpu_diff
+ *   [19..25] AGU 阶段快照（P4.29，agu_snap 累计 agu_busy，窗口 A）：entry / dmrs /
+ *            fft256 / estimate / equalise / demap / viterbi 之后各一次
+ *   [26]    AGU LDPC（窗口 B，perf_clear 后 tiled LDPC 的 agu_busy）
+ *           注：WL_WIFI_STAGE_PROF 构建下 res[20..24] 被阶段拍数复用（AGU 剖分
+ *           仅默认构建有效）
  *   [64..128] 65 个 CGRA 性能计数器（perf.h 索引 0..64，64=agu_busy；窗口 A
  *             链+Viterbi + 窗口 B tiled LDPC；tb --nwords 65）
  */
@@ -80,6 +85,15 @@ static uint32_t count_diff_u8(const uint8_t *a, const uint8_t *b, int n)
     return d;
 }
 
+/* AGU 阶段级剖分：agu_busy 快照（idx64 @0x0200）→ delta 存 res[19..26] */
+static uint32_t agu_snap[8];
+static int agu_n = 0;
+static void wifi_agu_snap(void)
+{
+    if (agu_n < 8)
+        agu_snap[agu_n++] = (uint32_t)perf_read(PERF_AGU_BUSY);
+}
+
 int main(void)
 {
     volatile uint32_t *res = RESULT_BASE;
@@ -99,6 +113,7 @@ int main(void)
 
     /* perf 窗口 A 从链开始计：dmrs..demap + Viterbi（不含 CPU 参考/预热） */
     perf_clear();
+    wifi_agu_snap();  /* entry */
 
     /* ---- 整链阶段（除 decode）---- */
 #ifdef WL_WIFI_STAGE_PROF
@@ -106,10 +121,15 @@ int main(void)
         uint32_t st[8], a;
 #define WST(i, call) do { a = rdcycle_(); call; st[i] = rdcycle_() - a; } while (0)
         WST(0, wifi_dmrs());
+        wifi_agu_snap();
         WST(1, wifi_ofdm_demodulate_fft());
+        wifi_agu_snap();
         WST(2, wifi_estimate());
+        wifi_agu_snap();
         WST(3, wifi_equalise());
+        wifi_agu_snap();
         WST(4, wifi_demap());
+        wifi_agu_snap();
         t_chain = st[0] + st[1] + st[2] + st[3] + st[4];
         for (i = 0; i < 5; i++) res[20 + i] = st[i];
 #ifdef WL_FFT256_PROF
@@ -122,10 +142,15 @@ int main(void)
 #else
     t0 = rdcycle_();
     wifi_dmrs();
+    wifi_agu_snap();
     wifi_ofdm_demodulate_fft();     /* 256 点 radix-2 CPU FFT */
+    wifi_agu_snap();
     wifi_estimate();
+    wifi_agu_snap();
     wifi_equalise();
+    wifi_agu_snap();
     wifi_demap();
+    wifi_agu_snap();
     t_chain = rdcycle_() - t0;
 #endif
 
@@ -154,6 +179,7 @@ int main(void)
         if (sig_ref[i] != 0)
             sig_ok = 0;
     /* perf 窗口 A 快照（在 CPU 参考 Viterbi 与 CPU LDPC 参考之前） */
+    wifi_agu_snap();  /* after Viterbi */
     for (i = 0; i < CGRA_PERF_N_TILED; i++) perf_a[i] = perf_read((uint32_t)i);
     perf_a[0] = perf_read(PERF_CYCLES);
 #ifdef WIFI_VIT_CGRA
@@ -195,6 +221,17 @@ int main(void)
     for (i = 0; i < CGRA_PERF_N_TILED; i++)
         res[64 + i] = perf_a[i] + perf_read((uint32_t)i);
     res[64 + 0] = perf_a[0] + perf_read(PERF_CYCLES);  /* 分母最后采样 */
+
+    /* window B：LDPC 的 AGU（perf_clear 后唯一快照，即 LDPC AGU 本身） */
+    wifi_agu_snap();  /* after tiled LDPC （窗口 B） */
+    res[26] = agu_snap[7];
+
+    /* AGU 阶段级剖分：window A raw agu_snap[0..6]（entry..vit），
+     * window B 在 perf_clear 之后，LDPC 后单次快照即 LDPC AGU。 */
+    {
+        for (i = 0; i < 7; i++)
+            res[19 + i] = agu_snap[i];
+    }
     syn_hw = (uint32_t)wl_wifi_syndrome_ok(cw_hw);
     data_ok_hw = syn_hw;
 

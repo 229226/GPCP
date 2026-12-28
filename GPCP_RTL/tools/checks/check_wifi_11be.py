@@ -9,6 +9,9 @@ Result layout (32-bit words at 0x80070000, dump packs 64-bit words low/high):
   [9]  t_chain      [10] t_vit   [11] t_cpu_ldpc   [12] t_hw_ldpc   [13] t_pre
   [14] stub_err     [15] 0x600D
   [16] h_nz         [17] llr_max     [18] sig_cpu_diff (tiled vs CPU 42 bits)
+  [19..25] AGU 阶段快照（agu_busy 累计，P4.29）：entry / dmrs / fft256 /
+            estimate / equalise / demap / viterbi 之后各一次（窗口 A）
+  [26]    AGU LDPC（窗口 B，perf_clear 后 tiled LDPC 的 agu_busy）
   [64..128] 65 个 CGRA 性能计数器（perf.h 索引 0..64，64=agu_busy；窗口 A 链+Viterbi
             + 窗口 B tiled LDPC）
 """
@@ -19,6 +22,36 @@ from cgra_util_report import compute, format_report
 PERF_OFF = 64          # 结果字 [64..128] = perf.h 65 个计数器（[128] 为 idx64 agu_busy）
 PERF_N = 65
 PERF_WORDS = 129       # 需要 --nwords 65（65 个 64-bit 字 = 130 个 32-bit 字）
+
+AGU_SNAP_OFF = 19      # [19..25] 窗口 A 累计 agu_busy 快照；[26] 窗口 B LDPC agu_busy
+AGU_SNAP_NAMES = ["entry", "dmrs", "fft256", "estimate", "equalise", "demap", "viterbi"]
+
+
+def print_agu_profile(res, t_vit, t_hw_ldpc):
+    """P4.29 WiFi AGU 阶段级剖分：相邻快照相减 → 各阶段 agu_busy 拍数。"""
+    if len(res) < AGU_SNAP_OFF + 8:
+        return
+    snaps = res[AGU_SNAP_OFF:AGU_SNAP_OFF + 8]
+    if not any(snaps):
+        print("  AGU 阶段剖分: 未采集（旧 dump 无 res[19..26]）")
+        return
+    total = res[PERF_OFF + 64] if len(res) > PERF_OFF + 64 else 0
+    a_total = snaps[6] - snaps[0]
+    ldpc = snaps[7]
+    stages = [(nm, snaps[i] - snaps[i - 1])
+              for i, nm in enumerate(AGU_SNAP_NAMES[1:], start=1)]
+    stages.append(("ldpc", ldpc))
+    print(f"  AGU 阶段剖分（agu_busy 拍；总 AGU {total} 拍 = 窗口A {a_total} + 窗口B LDPC {ldpc}）:")
+    for nm, d in stages:
+        extra = ""
+        if nm == "viterbi" and t_vit:
+            extra = f"（占该阶段 {d / t_vit * 100:.1f}%）"
+        elif nm == "ldpc" and t_hw_ldpc:
+            extra = f"（占该阶段 {d / t_hw_ldpc * 100:.1f}%）"
+        pct = d / total * 100 if total else 0.0
+        print(f"    {nm:9s} {d:7d} 拍  {pct:5.1f}%{extra}")
+    if abs((a_total + ldpc) - total) > 4:
+        print(f"  WARN: AGU 剖分合计 {a_total + ldpc} != perf[64] {total}（>4 拍）")
 
 
 def parse_dump(path):
@@ -133,6 +166,7 @@ def main() -> int:
                 fail += 1
     for line in util_lines:
         print(line)
+    print_agu_profile(res, t_vit, t_hw_ldpc)
     print("[PASS]" if fail == 0 else "[FAIL]")
     return 0 if fail == 0 else 1
 

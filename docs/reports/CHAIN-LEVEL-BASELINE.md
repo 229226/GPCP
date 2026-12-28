@@ -1,6 +1,13 @@
 # 整链级基准与阶段分解（2026-12-27 初测；2026-12-28 P4.26 更新；P4.27 加利用率 §7；P4.28 补 AGU busy）
 
-> **P4.28 注（最新）**：RTL 新增 AGU 专用忙计数器 `perf_agu_busy`（perf 索引 64 @0x0200，
+> **P4.29 注（最新）**：WiFi 整链补 AGU 阶段级剖分探针（`wlbench_wifi_11be.c` 8 次
+> `perf_read(PERF_AGU_BUSY)` 快照 → 结果字 `[19..26]`，checker 打印）。实测 WiFi AGU 忙
+> 62,205 拍 **100% 来自三个已下沉 CGRA 阶段**——FFT256 **31,211 拍（50.2%）**、Viterbi
+> **19,775 拍（31.8%，占该阶段 42.5%）**、tiled LDPC **11,219 拍（18.0%，占 25.1%）**；
+> dmrs/estimate/equalise/demap 的 AGU = 0（31,211+19,775+11,219=62,205 与 perf[64] 闭合）。
+> 门禁 WiFi **181,346 拍（5.57×）**（+32 探针插桩抖动，PASS）。详见 `P4.29-WIFI-AGU-PROFILE.md`。
+
+> **P4.28 注**：RTL 新增 AGU 专用忙计数器 `perf_agu_busy`（perf 索引 64 @0x0200，
 > `g_busy` = G_GATH/G_SCAT/G_BURST/G_SHUF/G_BFP），bench/checker 扩到 65 计数器
 > （`--nwords 65`，smoke `--nwords 192` 尾部 +1 字），PPA 240,676 cells / 361,599.07 µm² /
 > 541.01 MHz（WNS +0.1516 ns）。门禁实测：LTE **1,757,442 拍（12.11×）**、WiFi **181,314 拍
@@ -46,7 +53,7 @@
 | 整链（等级） | 当前拍数 | CPU 基线 | 加速比 | 下沉部分 | 结论 |
 |---|---:|---:|---:|---|---|
 | **LTE PDSCH 整链**（E2，2 符号 240RE QPSK / E=800 / CRC24A，crc_ok=1 tb_ok=1） | **1,757,442**（P4.28 门禁） | 21,289,521（同 bench 双精度 Turbo CPU 基线） | **12.11×** | Turbo(S=10)+FFT4096 融合/直启/W 常驻+CPU 小阶段+AGU 早发 AW/ready+ofdm rev 化简+常表+demap 收集+热点 -O3（P4.2..P4.26）+P4.28 AGU busy 计数器（RTL） | 已下沉 FFT/Turbo；AGU 忙 24.8% 为最忙 CGRA 部件，标量仍 ≈49.2% |
-| **WiFi 11be 整链**（E3，EHT SU 20MHz MCS0，7 符号） | **181,314**（P4.28 门禁） | 1,010,731（同源码关 tiled FFT/Viterbi，同 -O3 构建，全 CPU LDPC 口径） | **5.57×** | FFT256(6符号)+Viterbi+LDPC+AGU ready/直启+LTF 常表+rg packed msg+跳过训练符号+热点 -O3+LDPC 驱动/调度 -O3（P4.6..P4.25）+P4.28 AGU busy 计数器（RTL） | 已下沉 FFT256/Viterbi/LDPC；AGU 忙 34.3% 为最忙 CGRA 部件，标量 ≈45.7% |
+| **WiFi 11be 整链**（E3，EHT SU 20MHz MCS0，7 符号） | **181,346**（P4.29 门禁） | 1,010,731（同源码关 tiled FFT/Viterbi，同 -O3 构建，全 CPU LDPC 口径） | **5.57×** | FFT256(6符号)+Viterbi+LDPC+AGU ready/直启+LTF 常表+rg packed msg+跳过训练符号+热点 -O3+LDPC 驱动/调度 -O3（P4.6..P4.25）+P4.28 AGU busy 计数器（RTL）+P4.29 AGU 阶段剖分探针 | 已下沉 FFT256/Viterbi/LDPC；AGU 忙 34.3% 为最忙 CGRA 部件（FFT256 50.2%/Viterbi 31.8%/LDPC 18.0%），标量 ≈45.7% |
 | **tiled-smoke 296 字**（E3 通用整链，samebin） | **841,715**（P4.28 门禁） | 3,126,268 | **3.71×** | 数据面多算子，控制面仍 CPU | P4.28 全量门禁 PASS（AGU 4.5%，shuffle 7,308 拍） |
 
 > 演进：LTE 19,357,558（1.10×）→ 2,656,646（P4.5 8.00×）→ 2,383,632（P4.7 8.93×）
@@ -211,3 +218,21 @@ CPU 标量仍占 49.2% / 45.7% / 89.9%。下一步：① AGU 搬运优化（LTE 
 而非加 PE/加带宽。遗留：AGU 与阵列重叠未联合计数（四类拆分依赖零重叠假设）。
 （P4.27 首轮仅阵列/DMA/CPU：1,758,591 拍时阵 20.1%/DMA 5.9%/CPU 74.0%、WiFi 19.3/0.6/80.1、
 smoke 5.2/0.4/94.4，见 `P4.27-HW-UTILIZATION.md`。）
+
+### 7.1 WiFi AGU 阶段级剖分（P4.29，2026-12-28）
+
+探针：`wlbench_wifi_11be.c` 8 次 `perf_read(PERF_AGU_BUSY)` 快照（窗口 A entry/dmrs/fft256/
+estimate/equalise/demap/viterbi → 结果字 `[19..25]` raw；窗口 B LDPC → `[26]`），checker
+相邻相减打印。仅默认构建有效（`WL_WIFI_STAGE_PROF` 下 `res[20..24]` 被阶段拍数复用）。
+
+| 阶段 | AGU busy（拍） | 占总 AGU 62,205 | 占该阶段拍数 |
+|---|---:|---:|---:|
+| ofdm_demodulate（FFT256 ×6） | **31,211** | **50.2%** | —（阶段 prof 59,807 参考 ≈52%） |
+| Viterbi | **19,775** | **31.8%** | **42.5%**（/46,490） |
+| tiled LDPC | **11,219** | **18.0%** | **25.1%**（/44,681） |
+| dmrs / estimate / equalise / demap | 0 | 0.0% | — |
+| **合计** | **62,205** | **100%** | = perf[64]，闭合误差 0 拍 |
+
+（门禁：WiFi **181,346 拍**（P4.29 门禁，+32 探针插桩），t_chain 90,175 / t_vit 46,490 /
+t_hw_ldpc 44,681，PASS，日志 `P4.29-wifi.log`。剖分结论：AGU 100% 在已下沉 CGRA 阶段内，
+CPU 阶段 AGU=0；下一步 AGU 优化按 FFT256 → Viterbi → LDPC 顺序定靶。）
