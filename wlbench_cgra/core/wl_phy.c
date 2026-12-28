@@ -222,6 +222,10 @@ extern void wl_tslice_fft8_spad(void);
 
 static int32_t s_fx_fft_blk[256] __attribute__((aligned(8)));
 static int32_t s_fx_fft_blk2[256] __attribute__((aligned(8))); /* stage2 独立输入/输出区 */
+/* P4.49：TX core2 专用输入块（BSS 初始全零；TX 只写 [win_off,win_off+win_sc)，
+ * 窗口外永远为 0 → 不再每次调用清 256 字；窗口变化时一次性重清）。 */
+static int32_t s_fx_fft_blk_tx[256] __attribute__((aligned(8), section(".bss.p4_49")));
+static int s_tx_win_off = -1, s_tx_win_sc = -1;
 static wl_ph_c s_fx_tx_pair[2][64];
 static wl_ph_c s_fx_rx_pair[2][64];
 static wl_ph_c s_fx_td_pair[2][80];
@@ -789,6 +793,7 @@ static void ph_fft64_fx_core2(wl_ph_c *x0, wl_ph_c *x1, int inverse,
     int i, k0, k1, s;
     int lo = (win_sc > 0) ? win_off : 0;
     int hi = (win_sc > 0) ? (win_off + win_sc) : 64;
+    int32_t *blk = (qre1 != 0) ? s_fx_fft_blk : s_fx_fft_blk_tx;
     double max0 = 0.0, max1 = 0.0, sc0, sc1;
     int shv[2][8];
 #ifdef WL_PROFILE
@@ -814,8 +819,18 @@ static void ph_fft64_fx_core2(wl_ph_c *x0, wl_ph_c *x1, int inverse,
     if (qre1 != 0) { _tm = ph_fx_now(); g_wl_prof_rxf[5] += (uint64_t)(_tm - _ta); }
 #endif
 
-    if (win_sc > 0)
-        for (i = 0; i < 256; i++) s_fx_fft_blk[i] = 0;
+    if (qre1 != 0) {
+        /* RX 全窗口（win_sc=0）会写满 256 字；窗口模式才需要清。 */
+        if (win_sc > 0)
+            for (i = 0; i < 256; i++) blk[i] = 0;
+    } else if (((g_wl_rt_cgra_off & 1u) != 0u) ||
+               s_tx_win_off != win_off || s_tx_win_sc != win_sc) {
+        /* TX 专用块：CGRA 模式首用/窗口变化清一次（窗口外恒 0）；
+         * CPU 对照模式的 FFT8 会原地转置整个 256 字缓冲，必须每次重清。 */
+        for (i = 0; i < 256; i++) blk[i] = 0;
+        s_tx_win_off = win_off;
+        s_tx_win_sc = win_sc;
+    }
     if (win_sc <= 0 && lo == 0 && hi == 64) {
         /* RX 全窗口：8× 展开，地址/索引变常量偏移，消除每点地址计算。 */
         const double sc0i = inverse ? -sc0 : sc0;
@@ -824,8 +839,8 @@ static void ph_fft64_fx_core2(wl_ph_c *x0, wl_ph_c *x1, int inverse,
         for (w = 0; w < 8; w++) {
             const wl_ph_c *p0 = x0 + (w << 3);
             const wl_ph_c *p1 = x1 + (w << 3);
-            int32_t *o0r = s_fx_fft_blk + (w << 4);
-            int32_t *o0i = s_fx_fft_blk + ((8 + w) << 4);
+            int32_t *o0r = blk + (w << 4);
+            int32_t *o0i = blk + ((8 + w) << 4);
             int32_t *o1r = o0r + 8;
             int32_t *o1i = o0i + 8;
 #define PH_QPT(T) do { \
@@ -843,11 +858,11 @@ static void ph_fft64_fx_core2(wl_ph_c *x0, wl_ph_c *x1, int inverse,
         for (i = lo; i < hi; i++) {
             int t = i & 7, w = i >> 3;
             wl_ph_c v0 = x0[i], v1 = x1[i];
-            s_fx_fft_blk[w * 16 + t] = ph_fx_rd_rne(v0.re * sc0);
-            s_fx_fft_blk[(8 + w) * 16 + t] =
+            blk[w * 16 + t] = ph_fx_rd_rne(v0.re * sc0);
+            blk[(8 + w) * 16 + t] =
                 ph_fx_rd_rne((inverse ? -v0.im : v0.im) * sc0);
-            s_fx_fft_blk[w * 16 + 8 + t] = ph_fx_rd_rne(v1.re * sc1);
-            s_fx_fft_blk[(8 + w) * 16 + 8 + t] =
+            blk[w * 16 + 8 + t] = ph_fx_rd_rne(v1.re * sc1);
+            blk[(8 + w) * 16 + 8 + t] =
                 ph_fx_rd_rne((inverse ? -v1.im : v1.im) * sc1);
         }
     }
@@ -861,7 +876,7 @@ static void ph_fft64_fx_core2(wl_ph_c *x0, wl_ph_c *x1, int inverse,
 #endif
 #if defined(WL_CGRA_TILED) && defined(WL_PHY_FX_FFT)
     if ((g_wl_rt_cgra_off & 1u) == 0u) {
-        ph_fx_chain_run(s_fx_fft_blk, s_fx_fft_blk2);
+        ph_fx_chain_run(blk, s_fx_fft_blk2);
 #ifdef WL_PROFILE
         _tb = ph_fx_now(); g_wl_prof_fx[1] += (uint64_t)(_tb - _ta);
         if (qre1 != 0) g_wl_prof_rxf[1] += (uint64_t)(_tb - _ta);
@@ -874,7 +889,7 @@ static void ph_fft64_fx_core2(wl_ph_c *x0, wl_ph_c *x1, int inverse,
     } else
 #endif
     {
-    ph_fx_fft8_run(s_fx_fft_blk);
+    ph_fx_fft8_run(blk);
 #ifdef WL_PROFILE
     _ta = ph_fx_now(); g_wl_prof_fx[1] += (uint64_t)(_ta - _tb);
 #endif
@@ -906,7 +921,7 @@ static void ph_fft64_fx_core2(wl_ph_c *x0, wl_ph_c *x1, int inverse,
         const int tb = s ? 8 : 0;
         int32_t *dstb = s_fx_fft_blk2 + tb;
         for (k0 = 0; k0 < 8; k0++) {
-            const int32_t *pr = s_fx_fft_blk + k0 * 16 + tb;
+            const int32_t *pr = blk + k0 * 16 + tb;
             const int32_t *pi = pr + 128;
             int32_t *dst = dstb + k0;
             int32_t mb = 0, t, bl = 0, sh;
