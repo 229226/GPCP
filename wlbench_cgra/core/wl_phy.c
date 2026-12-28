@@ -2227,6 +2227,18 @@ static void ph_rm_store_cb(int32_t *llr_cb, const int16_t *e, int ecb)
             llr_cb[start + jj] = (int32_t)e[jj];
             jj++;
         }
+        /* P4.53：16 个 int32/迭代（8×64-bit）再减循环与地址开销。 */
+        for (; jj + 16 <= first; jj += 16) {
+            uint64_t *d = (uint64_t *)(void *)(llr_cb + start + jj);
+            d[0] = ((uint64_t)(uint32_t)(int32_t)e[jj + 1] << 32) | (uint32_t)(int32_t)e[jj];
+            d[1] = ((uint64_t)(uint32_t)(int32_t)e[jj + 3] << 32) | (uint32_t)(int32_t)e[jj + 2];
+            d[2] = ((uint64_t)(uint32_t)(int32_t)e[jj + 5] << 32) | (uint32_t)(int32_t)e[jj + 4];
+            d[3] = ((uint64_t)(uint32_t)(int32_t)e[jj + 7] << 32) | (uint32_t)(int32_t)e[jj + 6];
+            d[4] = ((uint64_t)(uint32_t)(int32_t)e[jj + 9] << 32) | (uint32_t)(int32_t)e[jj + 8];
+            d[5] = ((uint64_t)(uint32_t)(int32_t)e[jj + 11] << 32) | (uint32_t)(int32_t)e[jj + 10];
+            d[6] = ((uint64_t)(uint32_t)(int32_t)e[jj + 13] << 32) | (uint32_t)(int32_t)e[jj + 12];
+            d[7] = ((uint64_t)(uint32_t)(int32_t)e[jj + 15] << 32) | (uint32_t)(int32_t)e[jj + 14];
+        }
         for (; jj + 1 < first; jj += 2) {
             uint64_t w2 = ((uint64_t)(uint32_t)(int32_t)e[jj + 1] << 32) |
                           (uint32_t)(int32_t)e[jj];
