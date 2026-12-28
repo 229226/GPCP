@@ -1,6 +1,12 @@
 # 整链级基准与阶段分解（2026-12-27 初测；2026-12-28 P4.26 更新；P4.27 加利用率 §7；P4.28 补 AGU busy）
 
-> **P4.33 注（最新）**：三条整链的最大可优化点窗口利用率表补齐（LTE 3 点 + smoke 3 点，
+> **P4.34 注（最新）**：NR 整链（=此前所称 tiled-smoke 296 字，`run-wlbench-cgra-tiled-smoke`，
+> TRUTH C-02/P-10）三个最大点窗口补 `dma_beats`（6-counter 子集）→ **总线带宽占用率 0.0%**
+> （lte_tick 174,184 / [3] 114,469 / init 104,432 拍）；门禁复测 841,715 PASS（`P4.34-nr.log`）。
+> 术语：**NR 整链 = tiled-smoke**；**LTE 整链 = LTE PDSCH**（LTE 唯一 CGRA 整链门禁）；
+> **WiFi 整链 = 11be**。
+
+> **P4.33 注**：三条整链的最大可优化点窗口利用率表补齐（LTE 3 点 + smoke 3 点，
 > WiFi 见 P4.31/P4.32）。LTE：decode 窗 774,840 拍 阵列 22.4%（U_slot 99.8%）/ AGU 0 /
 > DMA 13.1% / 标量 64.6%；ofdm_modulate 526,374：17.1% / 99.1% / AGU 41.4% / 标量 41.3%；
 > ofdm_demodulate 372,610：24.2% / 99.1% / AGU 58.4% / 标量 17.1%。smoke：lte_tick 174,166 /
@@ -315,13 +321,13 @@ LTE：`WL_LTE_STAGE_PROF=1` + `WL_LTE_WIN_PROF=0/1/2`（0=decode 1=ofdm_mod 2=of
 窗口 65-counter 差分 → `RESULT_BASE[64..128]`。smoke：`WL_PROFILE=1` 构建，窗口 5-counter
 子集（cycles/array_busy/state_dma/state_cpu/agu_busy）→ `RESULT_BASE[528..542]`。
 
-| 指标（窗口口径） | LTE decode | LTE ofdm_mod | LTE ofdm_demod | smoke lte_tick | smoke [3] 噪声 | smoke init |
+| 指标（窗口口径） | LTE decode | LTE ofdm_mod | LTE ofdm_demod | NR lte_tick | NR [3] 噪声 | NR init |
 |---|---:|---:|---:|---:|---:|---:|
-| 窗口拍数 | 774,840 | 526,374 | 372,610 | 174,166 | 113,211 | 104,412 |
+| 窗口拍数 | 774,840 | 526,374 | 372,610 | 174,184 | 114,469 | 104,432 |
 | 阵列 U_time | 22.4% | 17.1% | 24.2% | 0% | 0% | 0% |
 | U_slot / U_pe_run | 99.8% | 99.1% | 99.1% | — | — | — |
 | AGU busy % | 0% | 41.4% | 58.4% | 0 | 0 | 0 |
 | DMA busy % | 13.1% | 0.2% | 0.3% | 0 | 0 | 0 |
 | 标量 % | 64.6% | 41.3% | 17.1% | 100.0% | 100.2% | 100.0% |
-| 总线 B/拍（%峰值） | 0.30（3.8%） | 2.29（28.6%） | 3.24（40.4%） | — | — | — |
+| 总线 B/拍（%峰值） | 0.30（3.8%） | 2.29（28.6%） | 3.24（40.4%） | 0（0.0%） | 0（0.0%） | 0（0.0%） |
 | 均 burst / agu_ar | 24.5 / 0 | 1.0 / 84,224 | 1.0 / 84,224 | — | — | — |
