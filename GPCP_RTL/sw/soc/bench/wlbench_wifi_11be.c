@@ -56,7 +56,8 @@
 
 /* 纯 CPU 路径：跳过 ssb_fft.inc 的共享架构描述符环依赖，FFT 走 radix-2 CPU。 */
 #define PROTO_CPU_ONLY 1
-/* P4.31：prof 构建下窗口 65-counter 采集选择：0=FFT256（默认）1=Viterbi 2=tiled LDPC */
+/* P4.31/P4.32：prof 构建下窗口 65-counter 采集选择：
+ *   0=FFT256（默认）1=Viterbi 2=tiled LDPC 3=estimate+equalise+demap（未下沉 CPU 段） */
 #ifndef WL_WIFI_WIN_PROF
 #define WL_WIFI_WIN_PROF 0
 #endif
@@ -128,6 +129,9 @@ int main(void)
 #if WL_WIFI_WIN_PROF == 0
         uint32_t pre[CGRA_PERF_N_TILED];
 #endif
+#if WL_WIFI_WIN_PROF == 3
+        uint32_t pre_c[CGRA_PERF_N_TILED];
+#endif
 #define WST(i, call) do { a = rdcycle_(); call; st[i] = rdcycle_() - a; } while (0)
         WST(0, wifi_dmrs());
         wifi_agu_snap();
@@ -141,12 +145,20 @@ int main(void)
         WST(1, wifi_ofdm_demodulate_fft());
 #endif
         wifi_agu_snap();
+#if WL_WIFI_WIN_PROF == 3
+        /* P4.32：未下沉 CPU 段（estimate+equalise+demap）窗口 65-counter 差分 */
+        for (i = 0; i < CGRA_PERF_N_TILED; i++) pre_c[i] = perf_read((uint32_t)i);
+#endif
         WST(2, wifi_estimate());
         wifi_agu_snap();
         WST(3, wifi_equalise());
         wifi_agu_snap();
         WST(4, wifi_demap());
         wifi_agu_snap();
+#if WL_WIFI_WIN_PROF == 3
+        for (i = 0; i < CGRA_PERF_N_TILED; i++)
+            res[64 + i] = perf_read((uint32_t)i) - pre_c[i];
+#endif
         t_chain = st[0] + st[1] + st[2] + st[3] + st[4];
         for (i = 0; i < 5; i++) res[20 + i] = st[i];
 #ifdef WL_FFT256_PROF

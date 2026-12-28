@@ -1,0 +1,196 @@
+env -u LD_LIBRARY_PATH make -C ../../sw/soc \
+    BUILD=../../build/sw_wifi_tiled WCC_TILED=1 WL_BSS_CLEAR=0 \
+    wlbench_wifi_11be
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -O3 -funroll-loops -falign-functions=64 -I../../../cgracc/build/wb_cgra_tiled -Istages \
+    -I/mnt/d/Data/GPCP/GPCP_RTL/sw/soc/gen  \
+     \
+     \
+     \
+     -c bench/wlbench_wifi_11be.c -o ../../build/sw_wifi_tiled/wlbench_wifi_11be.o
+In file included from bench/wlbench_wifi_11be.c:71:
+stages/wifi_stages.inc: In function ‘wifi_estimate’:
+stages/wifi_stages.inc:310:19: warning: unused variable ‘den’ [-Wunused-variable]
+  310 |     const int64_t den = (int64_t)2 * 2 * WIFI_QPSK * WIFI_QPSK / WIFI_H_SCALE;
+      |                   ^~~
+At top level:
+stages/wifi_stages.inc:562:12: warning: ‘wifi_decode’ defined but not used [-Wunused-function]
+  562 | static int wifi_decode(void)
+      |            ^~~~~~~~~~~
+stages/wifi_stages.inc:405:12: warning: ‘wifi_equalise_demap’ defined but not used [-Wunused-function]
+  405 | static int wifi_equalise_demap(void)
+      |            ^~~~~~~~~~~~~~~~~~~
+stages/wifi_stages.inc:281:12: warning: ‘wifi_ofdm_demodulate’ defined but not used [-Wunused-function]
+  281 | static int wifi_ofdm_demodulate(void) { return wifi_ofdm_demodulate_impl(0); }
+      |            ^~~~~~~~~~~~~~~~~~~~
+stages/wifi_stages.inc:276:12: warning: ‘wifi_ofdm_demodulate_cgra’ defined but not used [-Wunused-function]
+  276 | static int wifi_ofdm_demodulate_cgra(void)
+      |            ^~~~~~~~~~~~~~~~~~~~~~~~~
+stages/wifi_stages.inc:164:12: warning: ‘wifi_received’ defined but not used [-Wunused-function]
+  164 | static int wifi_received(void) { return 0; }
+      |            ^~~~~~~~~~~~~
+stages/wifi_stages.inc:51:35: warning: ‘busy’ defined but not used [-Wunused-variable]
+   51 | static uint32_t errs, runs, dmas, busy;
+      |                                   ^~~~
+stages/wifi_stages.inc:51:29: warning: ‘dmas’ defined but not used [-Wunused-variable]
+   51 | static uint32_t errs, runs, dmas, busy;
+      |                             ^~~~
+stages/wifi_stages.inc:51:23: warning: ‘runs’ defined but not used [-Wunused-variable]
+   51 | static uint32_t errs, runs, dmas, busy;
+      |                       ^~~~
+stages/wifi_stages.inc:51:17: warning: ‘errs’ defined but not used [-Wunused-variable]
+   51 | static uint32_t errs, runs, dmas, busy;
+      |                 ^~~~
+[wlkb] emit stamp 未变，跳过 emit
+[wlkb] emit 落位 OK：../../../cgracc/build/wb_cgra_tiled 下 5 个产物齐全且不比 stamp 旧
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -march=rv64gc -mabi=lp64d -mcmodel=medany -no-pie -nostdlib -nostartfiles -Wl,-T,link_wlbench.ld -Wl,--build-id=none start.S \
+    ../../build/sw_wifi_tiled/wlbench_wifi_11be.o ../../build/sw_wifi_tiled/ww11be/wl_tiled_fft256.o ../../build/sw_wifi_tiled/ww11be/wl_tiled_viterbi.o ../../build/sw_wifi_tiled/wwifi/wl_wifi_ldpc.o ../../build/sw_wifi_tiled/wwifi/wl_wifi_ldpc_cgra.o ../../build/sw_wifi_tiled/wwifi/wl_ldpc_tiled_rg.o \
+    ../../build/sw_wifi_tiled/wlbench_cgra_stubs.o ../../build/sw_wifi_tiled/cgracc_target_tiled.o ../../build/sw_wifi_tiled/wl_fast_zero.o -o ../../build/sw_wifi_tiled/wlbench_wifi_11be.elf
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-objcopy -O binary ../../build/sw_wifi_tiled/wlbench_wifi_11be.elf ../../build/sw_wifi_tiled/wlbench_wifi_11be.bin
+-rwxrwxrwx 1 root root 248620 Dec 28 18:49 ../../build/sw_wifi_tiled/wlbench_wifi_11be.bin
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+cd ../../sw/soc && python3 ../../proto/compile.py --scenario wifi_11be
+== wifi_11be ==
+scenario : wifi_11be (wifi/dl)
+ir sha   : 7bbd4a163233f2be  (1663 bytes)
+[OK ] target base    4x4 = 16 pe, 32 banks x 32 words, imem 512 cycles
+       0  received          -> control-core -               
+       1  dmrs              -> control-core ref_wifi_ltf    
+       2  ofdm_demodulate   -> array      dft256_cgra       802.11be 256 点 DFT 由 CVA6 标量执行；搜索选择 dft256_cgra
+       3  estimate          -> control-core -               
+       4  equalise          -> control-core -               
+       5  demap             -> control-core -               
+       6  decode            -> control-core wifi_ldpc_z27     802.11 N648 R1/2 (Z=27) 标量 min-sum
+[OK ] target whatif  8x8 = 64 pe, 64 banks x 64 words, imem 512 cycles
+       0  received          -> control-core -               
+       1  dmrs              -> control-core ref_wifi_ltf    
+       2  ofdm_demodulate   -> array      dft256_cgra       802.11be 256 点 DFT 由 CVA6 标量执行；搜索选择 dft256_cgra
+       3  estimate          -> control-core -               
+       4  equalise          -> control-core -               
+       5  demap             -> control-core -               
+       6  decode            -> control-core wifi_ldpc_z27     802.11 N648 R1/2 (Z=27) 标量 min-sum
+[ OK ] 换厨房测试：两个目标的 IR 摘要一致（1adab443fc9b223c）
+cd ../../sw/soc && python3 ../../proto/emit.py --scenario wifi_11be
+== wifi_11be ==
+scenario   : wifi_11be
+params hash: 0x09ee1d7c  (1663 字节 IR + 15232 字节激励)
+plan.h     : 7 个阶段，预算 100000 周期（1.000 ms @ 100000000 Hz）
+  0  received          control-core -
+  1  dmrs              control-core ref_wifi_ltf
+  2  ofdm_demodulate   array     dft256_cgra
+  3  estimate          control-core -
+  4  equalise          control-core -
+  5  demap             control-core -
+  6  decode            control-core wifi_ldpc_z27
+env -u LD_LIBRARY_PATH ../../sim/soc/build_tiled/Vgpcp_soc \
+    --load ../../build/sw_wifi_tiled/wlbench_wifi_11be.bin@0x80000000 \
+    --load ../../build/proto/wifi_11be/stimulus.bin@0x80400000 \
+    --load ../../build/fft/fft256_tw.bin@0x80800000 \
+    --results 0x80070000 --nwords 65 \
+    --max-cycles 30000000 \
+    --dump ../../sim/soc/build_tiled/wifi_11be_dump.txt
+[tb] loaded ../../build/sw_wifi_tiled/wlbench_wifi_11be.bin   248624 bytes @ 0x80000000
+[tb] loaded ../../build/proto/wifi_11be/stimulus.bin    15232 bytes @ 0x80400000
+[tb] loaded ../../build/fft/fft256_tw.bin                9216 bytes @ 0x80800000
+
+[tb] exit after 810354 cycles
+word 0 0x0000000100000001
+word 1 0x0000000000000001
+word 2 0x0000000100000000
+word 3 0x0000000000000001
+word 4 0x0001603f00000001
+word 5 0x000586be0000b59a
+word 6 0x0000072b0000ae89
+word 7 0x0000600d00000000
+word 8 0x000007e0000000ea
+word 9 0x0000000000000000
+word 10 0x000079eb00000000
+word 11 0x000079eb000079eb
+word 12 0x0000c72a000079eb
+word 13 0x0000000000002bd3
+word 14 0x0000000000000000
+word 15 0x0000000000000000
+word 16 0x0000000000000000
+word 17 0x0000000000000000
+word 18 0x0000000000000000
+word 19 0x0000000000000000
+word 20 0x0000000000000000
+word 21 0x0000000000000000
+word 22 0x0000000000000000
+word 23 0x0000000000000000
+word 24 0x0000000000000000
+word 25 0x0000000000000000
+word 26 0x0000000000000000
+word 27 0x0000000000000000
+word 28 0x0000000000000000
+word 29 0x0000000000000000
+word 30 0x0000000000000000
+word 31 0x0000000000000000
+word 32 0x000088aa0002ed7e
+word 33 0x00088aa00000007e
+word 34 0x0000000000000d20
+word 35 0x0001b4e000005100
+word 36 0x0005af000000c8a0
+word 37 0x0000c8a00001b4e0
+word 38 0x0000000000000000
+word 39 0x0000a82000000491
+word 40 0x0000000000000044
+word 41 0x0000000000000000
+word 42 0x0000000000000008
+word 43 0x000087d8000087d8
+word 44 0x000087d8000087d8
+word 45 0x000087d8000087d8
+word 46 0x000087d8000087d8
+word 47 0x000087d8000087d8
+word 48 0x000087d8000087d8
+word 49 0x000087d8000087d8
+word 50 0x000087d8000087d8
+word 51 0x0000000000000000
+word 52 0x0000000000000000
+word 53 0x0000000000000000
+word 54 0x0000000000000000
+word 55 0x0000000000000000
+word 56 0x0000000000000000
+word 57 0x0000000000000000
+word 58 0x0000000000000000
+word 59 0x0000004400000491
+word 60 0x0000042000025f49
+word 61 0x00000000000000b8
+word 62 0x00009a8600000420
+word 63 0x00000000000054c8
+word 64 0x000000000000f2fd
+python3 ../../tools/checks/check_wifi_11be.py \
+    ../../sim/soc/build_tiled/wifi_11be_dump.txt
+WiFi 11be EHT SU 20MHz (MCS0) 整链 + tiled LDPC 解码：
+  SIG Viterbi: sig_ok=1
+  CPU 参考 LDPC: data_ok=1 iters=1 syn=0
+  tiled 解码: syndrome_ok=1 iters=1 data_diffs=0 cw_diffs=0
+  magic=0x600d stub_err=0
+  拍数（rdcycle）：
+    dmrs..demap（FFT/估计/均衡/解调）: 90175
+    Viterbi（K=7 BCC）               : 46490
+    CPU 标量 LDPC（10 迭代早停）      : 362174
+    tiled LDPC（N648 描述表实例）     : 44681
+    tiled 一次性预热 preheat          : 1835
+    整链（CPU LDPC）                  : 498839
+    整链（tiled LDPC，不含预热）       : 181346
+    LDPC 解码加速比 CPU/tiled         : 8.11x
+    整链加速比 CPU/tiled               : 2.75x
+  链路健全性: h_nz=234/234 llr_max=2016
+  Viterbi 逐位对拍: sig_cpu_diff=0/42
+  [硬件利用率] perf_cycles=191870（整链 181346 拍，观测窗/整链 105.8%）
+    互斥账本: 阵列 18.2% (34986 拍) / DMA 0.6% (1169 拍) / CPU 81.0% (155465 拍)，合计 99.9%
+    CGRA 阵列: U_time 18.2%、U_slot 99.4%、U_pe_run 99.4%、U_pe_all 18.1%、MAC 0.0%、启动 126 次/均次 277.7 拍、SPAD bank 冲突 0.00%、word 冲突 0
+    AGU/DMA: dma_busy 0.6%，dma_starts 8、dma_words 1056、dma_beats 43040、dma_bursts 39558（均 burst 1.1 beat）；等待 ar/aw/b/data=68/0/0/0 拍（占 DMA 忙 5.8%）
+    AGU: 引擎忙 32.4%（62205 拍，g_busy；其中 SPAD shuffle 0 拍）、agu_ar 21704；与 DMA 拷贝引擎互斥、与阵列可重叠（不入互斥账本）；整链归一化 34.3%
+    总线带宽: 实测 1.79 B/拍 ÷ 峰值 8.00 B/拍（64-bit AXI 单向）= 22.43%；imem_writes 1056、mmio_spad_wr 184、mmio_spad_rd 0
+    整链归一化（分母=整链 181346 拍）: 阵列 19.3% (34986 拍) / DMA 0.6% (1169 拍) / CPU 80.1% (余量)；U_time 19.3%、U_pe_all 19.2%；dma_busy 0.6%、总线 1.90 B/拍 = 23.73% 峰值、AGU 忙 34.3%
+  AGU 阶段剖分（agu_busy 拍；总 AGU 62205 拍 = 窗口A 50986 + 窗口B LDPC 11219）:
+    dmrs            0 拍    0.0%
+    fft256      31211 拍   50.2%
+    estimate        0 拍    0.0%
+    equalise        0 拍    0.0%
+    demap           0 拍    0.0%
+    viterbi     19775 拍   31.8%（占该阶段 42.5%）
+    ldpc        11219 拍   18.0%（占该阶段 25.1%）
+[PASS]
