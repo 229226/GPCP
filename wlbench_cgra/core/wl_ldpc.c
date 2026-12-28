@@ -329,39 +329,20 @@ static void ldpc_encode_z80(const uint8_t *info, uint8_t *cw, int packed)
         const uint8_t *s = info + c * ZC;
         /* 每 8 个 0/1 字节压成一个字节：b = Σ bit_k·2^(8k)，乘以
          * Σ 2^(56-7k) 后取最高字节，正好把 8 个 bit 收到 bit0..7。 */
+        /* P4.57：8 个 0/1 字节一次 64-bit 加载 + &0x0101..（每字节只留 bit0），
+         * 替代 8 次逐字节加载；乘 0x0102.. 收集 8 bit 的算法不变。 */
         for (i = 0; i < 8; i++) {
-            const uint8_t *p = s + (i << 3);
-            uint64_t v = (uint64_t)(p[0] & 1u) |
-                         ((uint64_t)(p[1] & 1u) << 8) |
-                         ((uint64_t)(p[2] & 1u) << 16) |
-                         ((uint64_t)(p[3] & 1u) << 24) |
-                         ((uint64_t)(p[4] & 1u) << 32) |
-                         ((uint64_t)(p[5] & 1u) << 40) |
-                         ((uint64_t)(p[6] & 1u) << 48) |
-                         ((uint64_t)(p[7] & 1u) << 56);
+            uint64_t v = *(const uint64_t *)(const void *)(s + (i << 3));
+            v &= 0x0101010101010101ULL;
             uint32_t b8 = (uint32_t)((v * 0x0102040810204080ULL) >> 56) & 0xFFu;
             lo |= (uint64_t)b8 << (i << 3);
         }
         {
-            const uint8_t *p = s + 64;
-            uint64_t v = (uint64_t)(p[0] & 1u) |
-                         ((uint64_t)(p[1] & 1u) << 8) |
-                         ((uint64_t)(p[2] & 1u) << 16) |
-                         ((uint64_t)(p[3] & 1u) << 24) |
-                         ((uint64_t)(p[4] & 1u) << 32) |
-                         ((uint64_t)(p[5] & 1u) << 40) |
-                         ((uint64_t)(p[6] & 1u) << 48) |
-                         ((uint64_t)(p[7] & 1u) << 56);
+            uint64_t v = *(const uint64_t *)(const void *)(s + 64);
+            v &= 0x0101010101010101ULL;
             hi = ((uint64_t)((v * 0x0102040810204080ULL) >> 56) & 0xFFu);
-            p = s + 72;
-            v = (uint64_t)(p[0] & 1u) |
-                ((uint64_t)(p[1] & 1u) << 8) |
-                ((uint64_t)(p[2] & 1u) << 16) |
-                ((uint64_t)(p[3] & 1u) << 24) |
-                ((uint64_t)(p[4] & 1u) << 32) |
-                ((uint64_t)(p[5] & 1u) << 40) |
-                ((uint64_t)(p[6] & 1u) << 48) |
-                ((uint64_t)(p[7] & 1u) << 56);
+            v = *(const uint64_t *)(const void *)(s + 72);
+            v &= 0x0101010101010101ULL;
             hi |= ((uint64_t)((v * 0x0102040810204080ULL) >> 56) & 0xFFu) << 8;
         }
         blk[c].lo = lo;
