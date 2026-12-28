@@ -728,6 +728,15 @@ tiled-smoke 841,706；Turbo 块级 805,419；PPA 240,454 cells / 362,378 µm² /
 
 ---
 
+### P4.25｜WiFi tiled LDPC 驱动/调度对象 -O3 -funroll-loops（2026-12-28 完成）
+
+- Makefile：`wwifi/wl_wifi_ldpc.o`、`wwifi/wl_wifi_ldpc_cgra.o`、`wwifi/wl_ldpc_tiled_rg.o` 加 `-O3 -funroll-loops`（保留 `-fno-inline`）。
+- 结果：WiFi 190,360→181,232（5.58×；tiled LDPC 53,995→44,762，8.14×，−17.1%）；其余整链不变。
+- 负结果：运行时 `cgracc_target_tiled.o` 加 O3 破坏行为（h_nz=220 / tiled LDPC 375,518 / data_diffs=31），回退 -O2。
+- 报告 `docs/reports/P4.25-WIFI-LDPC-O3.md`。
+
+---
+
 ### P5｜能效、SoC 与收口（8–10 周）
 
 **目标**：补 pJ/bit、Gbps/W、Gbps/mm²；补 AXI-Stream SoC demo；论文 + 作品集收口。

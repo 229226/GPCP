@@ -97,7 +97,7 @@
         "run-wlbench-lte-turbo-cgra",
         "run-wlbench-lte-pdsch-cgra"
       ],
-      "note": "Q256 定点 tiled CGRA 递推（S=10）+ AGU 早发 AW/ready：Turbo 块级 766,279（8iter，108 bit 0 diff）；LTE PDSCH 整链 crc_ok=1 tb_ok=1 P4.24 后 1,843,618 拍（11.55× vs CPU double 21,289,521）；WiFi 11be 整链 tiled FFT256+Viterbi P4.24 后 190,360 拍（5.31× vs -O3 CPU 1,010,731，h_nz=234/llr_max=2016，sig_cpu_diff=0/42）；单次 FFT4096 200,630（22.12×）；PPA 240,454 cells / 362,378 µm² / 524.91 MHz（WNS +0.0949）"
+      "note": "Q256 定点 tiled CGRA 递推（S=10）+ AGU 早发 AW/ready：Turbo 块级 766,279（8iter，108 bit 0 diff）；LTE PDSCH 整链 crc_ok=1 tb_ok=1 P4.24 后 1,843,618 拍（11.55× vs CPU double 21,289,521）；WiFi 11be 整链 tiled FFT256+Viterbi+LDPC P4.25 后 181,232 拍（5.58× vs -O3 CPU 1,010,731，h_nz=234/llr_max=2016，sig_cpu_diff=0/42）；单次 FFT4096 200,630（22.12×）；PPA 240,454 cells / 362,378 µm² / 524.91 MHz（WNS +0.0949）"
     },
     {
       "standard": "NR",

@@ -1848,18 +1848,18 @@ $(WWIFI_OBJ): $(BENCH)/wlbench_wifi_ldpc.c $(WCC_INC_DIR)/wl_wifi_ldpc.h \
 
 $(WWIFI_CORE1): $(WC_CORE_DIR)/wl_wifi_ldpc.c $(WCC_FLAGS_STAMP)
 	@mkdir -p $(dir $@)
-	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) \
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -O3 -funroll-loops -I$(CGRACC_WB_KB) \
 	    -I$(abspath gen) -DWL_CGRA_LEAF=1 -fno-inline -c $< -o $@
 
 $(WWIFI_CORE2): $(WC_CORE_DIR)/wl_wifi_ldpc_cgra.c $(WCC_FLAGS_STAMP)
 	@mkdir -p $(dir $@)
-	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) \
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -O3 -funroll-loops -I$(CGRACC_WB_KB) \
 	    -I$(abspath gen) -DWL_CGRA_LEAF=1 -fno-inline -c $< -o $@
 
 $(WWIFI_RGC): $(WC_CORE_DIR)/wl_ldpc_tiled_rg.c $(WCC_INC_DIR)/wl_ldpc_tiled_rg.h \
               $(WCC_FLAGS_STAMP)
 	@mkdir -p $(dir $@)
-	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) \
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -O3 -funroll-loops -I$(CGRACC_WB_KB) \
 	    -fno-inline -c $< -o $@
 
 $(WWIFI_ELF): start.S link_wlbench.ld $(WWIFI_OBJ) $(WWIFI_CORE1) \
