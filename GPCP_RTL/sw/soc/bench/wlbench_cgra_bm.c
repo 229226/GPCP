@@ -205,6 +205,7 @@ int main(void)
             extern uint64_t g_wl_win_txf[6];
             extern uint64_t g_wl_win_ldpc[6];
             extern uint64_t g_wl_prof_t2sub[4];
+            extern uint64_t g_wl_prof_rxf[8];
             uint32_t *wp2 = (uint32_t *)(RESULT_BASE + 528u * 4u);
             for (k = 0; k < 6; k++) {
                 wp2[0 + k] = win_init[k];
@@ -219,6 +220,8 @@ int main(void)
             }
             for (k = 0; k < 4; k++)
                 wp2[42 + k] = (uint32_t)g_wl_prof_t2sub[k];
+            for (k = 0; k < 8; k++)
+                wp2[60 + k] = (uint32_t)g_wl_prof_rxf[k];
         }
     }
 #else

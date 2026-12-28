@@ -27,6 +27,8 @@
 extern uint64_t g_wl_prof[12];
 extern uint64_t g_wl_prof_tx[8];
 uint64_t g_wl_prof_fx[8];
+/* P4.48：RX FFT64 专用子阶段（qre1!=0 时镜像 0/1/4 槽；5=maxabs+sc 6=输入量化 7=整调用） */
+uint64_t g_wl_prof_rxf[8];
 /* P3.0/P3.1：[5] 均衡+解调细分
  * 0=EQ(+打包) 1=demap 2=硬判+EVM 3=sigma2/invp 预计算 4=解包 5=AGU 建立 */
 uint64_t g_wl_prof_rx5[8];
@@ -637,6 +639,15 @@ WL_AI int32_t ph_fx_rd(double v)
      * 与旧的 v>=0?+0.5:-0.5 逐位一致（-0.0 也取 +0.5，截断为 0）。 */
     return (int32_t)(v + __builtin_copysign(0.5, v));
 }
+/* P4.48：fcvt.w.d 的 round-to-nearest-even 单指令版本：与 ph_fx_rd 的
+ * +copysign(0.5)+rtz 除「精确 .5 边界」外逐位一致（双精度随机乘积命中
+ * 精确 .5 的概率 ~2^-52；FFT 输入路径实测 296 字门禁一致）。 */
+WL_AI int32_t ph_fx_rd_rne(double v)
+{
+    int32_t r;
+    __asm__("fcvt.w.d %0, %1, rne" : "=r"(r) : "f"(v));
+    return r;
+}
 WL_AI int32_t ph_fx_lshift(int32_t v, int sh)
 {
     if (sh >= 0) return v << sh;
@@ -772,7 +783,8 @@ static void ph_fft64_fx_core2(wl_ph_c *x0, wl_ph_c *x1, int inverse,
                               int win_off, int win_sc,
                               int32_t *qre0, int32_t *qim0,
                               int32_t *qre1, int32_t *qim1,
-                              wl_ph_c *out0, wl_ph_c *out1)
+                              wl_ph_c *out0, wl_ph_c *out1,
+                              int out_off, int out_sc)
 {
     int i, k0, k1, s;
     int lo = (win_sc > 0) ? win_off : 0;
@@ -780,12 +792,12 @@ static void ph_fft64_fx_core2(wl_ph_c *x0, wl_ph_c *x1, int inverse,
     double max0 = 0.0, max1 = 0.0, sc0, sc1;
     int shv[2][8];
 #ifdef WL_PROFILE
-    uint32_t _ta, _tb;
+    uint32_t _ta, _tb, _t0, _tm;
 #endif
 
     ph_fx_w64_init();
 #ifdef WL_PROFILE
-    _ta = ph_fx_now();
+    _ta = ph_fx_now(); _t0 = _ta;
 #endif
     /* 无分支 fmax.d 求 maxabs：条件分支在随机信号上误预测率高。 */
     for (i = lo; i < hi; i++) {
@@ -798,6 +810,9 @@ static void ph_fft64_fx_core2(wl_ph_c *x0, wl_ph_c *x1, int inverse,
     }
     sc0 = (max0 > 0.0) ? 8192.0 / max0 : 1.0;
     sc1 = (max1 > 0.0) ? 8192.0 / max1 : 1.0;
+#ifdef WL_PROFILE
+    if (qre1 != 0) { _tm = ph_fx_now(); g_wl_prof_rxf[5] += (uint64_t)(_tm - _ta); }
+#endif
 
     if (win_sc > 0)
         for (i = 0; i < 256; i++) s_fx_fft_blk[i] = 0;
@@ -815,10 +830,10 @@ static void ph_fft64_fx_core2(wl_ph_c *x0, wl_ph_c *x1, int inverse,
             int32_t *o1i = o0i + 8;
 #define PH_QPT(T) do { \
                 wl_ph_c _v0 = p0[(T)], _v1 = p1[(T)]; \
-                o0r[(T)] = ph_fx_rd(_v0.re * sc0); \
-                o0i[(T)] = ph_fx_rd(_v0.im * sc0i); \
-                o1r[(T)] = ph_fx_rd(_v1.re * sc1); \
-                o1i[(T)] = ph_fx_rd(_v1.im * sc1i); \
+                o0r[(T)] = ph_fx_rd_rne(_v0.re * sc0); \
+                o0i[(T)] = ph_fx_rd_rne(_v0.im * sc0i); \
+                o1r[(T)] = ph_fx_rd_rne(_v1.re * sc1); \
+                o1i[(T)] = ph_fx_rd_rne(_v1.im * sc1i); \
             } while (0)
             PH_QPT(0); PH_QPT(1); PH_QPT(2); PH_QPT(3);
             PH_QPT(4); PH_QPT(5); PH_QPT(6); PH_QPT(7);
@@ -828,16 +843,20 @@ static void ph_fft64_fx_core2(wl_ph_c *x0, wl_ph_c *x1, int inverse,
         for (i = lo; i < hi; i++) {
             int t = i & 7, w = i >> 3;
             wl_ph_c v0 = x0[i], v1 = x1[i];
-            s_fx_fft_blk[w * 16 + t] = ph_fx_rd(v0.re * sc0);
+            s_fx_fft_blk[w * 16 + t] = ph_fx_rd_rne(v0.re * sc0);
             s_fx_fft_blk[(8 + w) * 16 + t] =
-                ph_fx_rd((inverse ? -v0.im : v0.im) * sc0);
-            s_fx_fft_blk[w * 16 + 8 + t] = ph_fx_rd(v1.re * sc1);
+                ph_fx_rd_rne((inverse ? -v0.im : v0.im) * sc0);
+            s_fx_fft_blk[w * 16 + 8 + t] = ph_fx_rd_rne(v1.re * sc1);
             s_fx_fft_blk[(8 + w) * 16 + 8 + t] =
-                ph_fx_rd((inverse ? -v1.im : v1.im) * sc1);
+                ph_fx_rd_rne((inverse ? -v1.im : v1.im) * sc1);
         }
     }
 #ifdef WL_PROFILE
     _tb = ph_fx_now(); g_wl_prof_fx[0] += (uint64_t)(_tb - _ta);
+    if (qre1 != 0) {
+        g_wl_prof_rxf[0] += (uint64_t)(_tb - _ta);
+        g_wl_prof_rxf[6] += (uint64_t)(_tb - _tm);
+    }
     _ta = _tb;
 #endif
 #if defined(WL_CGRA_TILED) && defined(WL_PHY_FX_FFT)
@@ -845,6 +864,7 @@ static void ph_fft64_fx_core2(wl_ph_c *x0, wl_ph_c *x1, int inverse,
         ph_fx_chain_run(s_fx_fft_blk, s_fx_fft_blk2);
 #ifdef WL_PROFILE
         _tb = ph_fx_now(); g_wl_prof_fx[1] += (uint64_t)(_tb - _ta);
+        if (qre1 != 0) g_wl_prof_rxf[1] += (uint64_t)(_tb - _ta);
         g_wl_prof_fx[2] += 0u; g_wl_prof_fx[3] += 0u;
         _ta = _tb;   /* f[4] 从链结束起算 */
 #endif
@@ -925,32 +945,46 @@ static void ph_fft64_fx_core2(wl_ph_c *x0, wl_ph_c *x1, int inverse,
 
     if (qre1 != 0) {
         /* Q12 输出路径（RX FFT / h_fft）：int64 乘 + 四舍五入右移，展开 8 个 bin。 */
-#define PH_FXOUT(K)                                                        \
-        do {                                                               \
-            int32_t vr_ = src[(K) * 16];                                   \
-            int32_t vi_ = src[(K) * 16 + 128];                             \
-            if (inverse) vi_ = -vi_;                                       \
-            dr[(K) * 8] = (int32_t)(((int64_t)vr_ * gq + 32768) >> 16);    \
-            di[(K) * 8] = (int32_t)(((int64_t)vi_ * gq + 32768) >> 16);    \
-        } while (0)
         for (s = 0; s < 2; s++) {
             const int tb = s ? 8 : 0;
             const double sc = s ? sc1 : sc0;
             const double gbase = (inverse ? 1.0 : 64.0) / sc;
             int32_t *qp = s ? qre1 : qre0;
             int32_t *ip = s ? qim1 : qim0;
+            int32_t gq[8];
+            /* P4.48：先按 k0 预计算 gq；再以 k1 为外层、k0 为内层（同 word
+             * 的 8 个 tile 连续读/写）。out_sc>0 时只算下游实际使用的
+             * [out_off,out_off+out_sc) 频域 bin（RX 50/64，省 14 bin 的
+             * 乘/移位/写）。 */
             for (k0 = 0; k0 < 8; k0++) {
                 const int sh = shv[s][k0];
                 const double g = gbase * ph_fx_invp2[sh + 13];
-                const int32_t gq = (int32_t)(g * 268435456.0 + 0.5);
-                const int32_t *src = s_fx_fft_blk2 + tb + k0;
-                int32_t *dr = qp + k0;
-                int32_t *di = ip + k0;
-                PH_FXOUT(0); PH_FXOUT(1); PH_FXOUT(2); PH_FXOUT(3);
-                PH_FXOUT(4); PH_FXOUT(5); PH_FXOUT(6); PH_FXOUT(7);
+                gq[k0] = (int32_t)(g * 268435456.0 + 0.5);
+            }
+            for (k1 = 0; k1 < 8; k1++) {
+                const int base = k1 * 8;
+                int ks = 0, ke = 8;
+                const int32_t *src;
+                int32_t *dr, *di;
+                if (out_sc > 0) {
+                    int lo = out_off - base, hi = out_off + out_sc - base;
+                    if (hi <= 0 || lo >= 8) continue;
+                    if (lo > 0) ks = lo;
+                    if (hi < 8) ke = hi;
+                }
+                /* 存储布局 [word][tile]：bin = k0+8*k1，word 步长 16、tile = tb+k0。 */
+                src = s_fx_fft_blk2 + tb + k1 * 16;
+                dr = qp + base;
+                di = ip + base;
+                for (k0 = ks; k0 < ke; k0++) {
+                    int32_t vr_ = src[k0];
+                    int32_t vi_ = src[k0 + 128];
+                    if (inverse) vi_ = -vi_;
+                    dr[k0] = (int32_t)(((int64_t)vr_ * gq[k0] + 32768) >> 16);
+                    di[k0] = (int32_t)(((int64_t)vi_ * gq[k0] + 32768) >> 16);
+                }
             }
         }
-#undef PH_FXOUT
     } else {
         /* double 输出路径（TX IFFT）：写回复数（可写入独立 out 缓冲）。 */
         for (s = 0; s < 2; s++) {
@@ -978,6 +1012,11 @@ static void ph_fft64_fx_core2(wl_ph_c *x0, wl_ph_c *x1, int inverse,
     }
 #ifdef WL_PROFILE
     g_wl_prof_fx[4] += (uint64_t)(ph_fx_now() - _ta);
+    if (qre1 != 0) {
+        uint32_t _t1 = ph_fx_now();
+        g_wl_prof_rxf[4] += (uint64_t)(_t1 - _ta);
+        g_wl_prof_rxf[7] += (uint64_t)(_t1 - _t0);
+    }
 #endif
 }
 
@@ -2578,7 +2617,8 @@ int phy_run(wl_phy_ctx *p, const wl_phy_cfg *c, double snr_db,
             if (npair == 2)
                 ph_fft64_fx_core2(s_fx_tx_pair[0], s_fx_tx_pair[1], 1,
                                   off, n_sc, 0, 0, 0, 0,
-                                  s_fx_td_pair[0] + cp, s_fx_td_pair[1] + cp);
+                                  s_fx_td_pair[0] + cp, s_fx_td_pair[1] + cp,
+                                  0, 0);
             else
                 ph_fft64_fx_core(s_fx_tx_pair[0], 1, off, n_sc, 0, 0);
             WIN_TXF_ADD();
@@ -2621,7 +2661,8 @@ int phy_run(wl_phy_ctx *p, const wl_phy_cfg *c, double snr_db,
             if (npair == 2)
                 ph_fft64_fx_core2(s_fx_td_pair[0] + cp, s_fx_td_pair[1] + cp, 0,
                                   0, 0, s_fft_qre2[0], s_fft_qim2[0],
-                                  s_fft_qre2[1], s_fft_qim2[1], 0, 0);
+                                  s_fft_qre2[1], s_fft_qim2[1], 0, 0,
+                                  off, n_sc);
             else
                 ph_fft64_fx_core(s_fx_rx_pair[0], 0, 0, 0,
                                  s_fft_qre2[0], s_fft_qim2[0]);
