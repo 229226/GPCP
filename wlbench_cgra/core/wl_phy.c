@@ -515,30 +515,32 @@ static void ph_fx_chain_reload(void)
 }
 
 /* 8-lane × 16-tile 一遍搬运（lane 基址 24）：RAM↔SPAD，dstbase 0/8 选半区。 */
-static void ph_fch_agu_go(int dir, uint32_t src_bytes, uint32_t dstbase)
+static void ph_fch_agu_go(int dir, uint32_t src_bytes, uint32_t dstbase,
+                          uint32_t lanes, uint32_t lane_base)
 {
     uint32_t i;
+    PH_CH_REG64(0x0408u) = ((uint64_t)lanes << 32) | 16u;
     PH_CH_REG64(0x0418u) = ((uint64_t)dstbase << 32) | 128u;  /* tdst=128 */
     __asm__ __volatile__("fence iorw, iorw" ::: "memory");
     PH_CH_REG64(0x0400u) = ((uint64_t)src_bytes << 32) | 1u |
-                           ((uint32_t)(dir != 0) << 1) | (24u << 6) | (1u << 13);
+                           ((uint32_t)(dir != 0) << 1) | ((lane_base & 0x3Fu) << 6) |
+                           (1u << 13);
     for (i = 0; i < 400000u; i++) {
         uint32_t st = PH_CH_REG32(0x0400u);
         if ((st & 2u) && !(st & 1u)) return;
     }
 }
 
-static void ph_fx_chain_run(int32_t *in, int32_t *out)
+static void ph_fx_chain_run(int32_t *in, int32_t *out, int out_off, int out_sc)
 {
     uint32_t i;
     ph_fx_chain_init();
     if (!s_fch_cfg_valid) ph_fx_chain_reload();
     P2_T0(_p2g);
     /* gather：8-lane × 2 遍（行 0..7 → SPAD 字 0..7；行 8..15 → 字 8..15） */
-    PH_CH_REG64(0x0408u) = ((uint64_t)8u << 32) | 16u;   /* lanes=8, tiles=16 */
     PH_CH_REG64(0x0410u) = 1ull;                         /* tstep=1, mod=0 */
-    ph_fch_agu_go(0, (uint32_t)(uintptr_t)in, 0u);
-    ph_fch_agu_go(0, (uint32_t)(uintptr_t)(in + 128), 8u);
+    ph_fch_agu_go(0, (uint32_t)(uintptr_t)in, 0u, 8u, 24u);
+    ph_fch_agu_go(0, (uint32_t)(uintptr_t)(in + 128), 8u, 8u, 24u);
     P2_ACC(_p2g, 0);
     P2_T0(_p2r);
     PH_CH_REG32(0x055Cu) = 1u;
@@ -562,10 +564,18 @@ static void ph_fx_chain_run(int32_t *in, int32_t *out)
             s_fch_sh[12 + q] = (int8_t)(w3 >> (8 * q));
         }
     }
-    PH_CH_REG64(0x0408u) = ((uint64_t)8u << 32) | 16u;
     PH_CH_REG64(0x0410u) = 1ull;
-    ph_fch_agu_go(1, (uint32_t)(uintptr_t)out, 0u);
-    ph_fch_agu_go(1, (uint32_t)(uintptr_t)(out + 128), 8u);
+    {
+        /* P4.50：RX 输出只回写实际使用的 word 行（word = bin>>3）；
+         * TX 全窗口 out_sc=0 仍 8 个 word 全写。lanes 用 lane 表 24+k 起。 */
+        int k0s = 0, k0n = 8;
+        if (out_sc > 0) {
+            k0s = out_off >> 3;
+            k0n = ((out_off + out_sc - 1) >> 3) - k0s + 1;
+        }
+        ph_fch_agu_go(1, (uint32_t)(uintptr_t)out, 0u, (uint32_t)k0n, 24u + (uint32_t)k0s);
+        ph_fch_agu_go(1, (uint32_t)(uintptr_t)(out + 128), 8u, (uint32_t)k0n, 24u + (uint32_t)k0s);
+    }
     /* 还原 AGU 形状/目的基址到原 gather_setup 结束态（dstbase=0、tdst=128）：
      * LDPC 小层驱动假定 TDST=128 且从不重写它（reset 值）。 */
     PH_CH_REG64(0x0418u) = 128ull;
@@ -855,15 +865,15 @@ static void ph_fft64_fx_core2(wl_ph_c *x0, wl_ph_c *x1, int inverse,
 #undef PH_QPT
         }
     } else {
+        const double sc0i = inverse ? -sc0 : sc0;
+        const double sc1i = inverse ? -sc1 : sc1;
         for (i = lo; i < hi; i++) {
             int t = i & 7, w = i >> 3;
             wl_ph_c v0 = x0[i], v1 = x1[i];
             blk[w * 16 + t] = ph_fx_rd_rne(v0.re * sc0);
-            blk[(8 + w) * 16 + t] =
-                ph_fx_rd_rne((inverse ? -v0.im : v0.im) * sc0);
+            blk[(8 + w) * 16 + t] = ph_fx_rd_rne(v0.im * sc0i);
             blk[w * 16 + 8 + t] = ph_fx_rd_rne(v1.re * sc1);
-            blk[(8 + w) * 16 + 8 + t] =
-                ph_fx_rd_rne((inverse ? -v1.im : v1.im) * sc1);
+            blk[(8 + w) * 16 + 8 + t] = ph_fx_rd_rne(v1.im * sc1i);
         }
     }
 #ifdef WL_PROFILE
@@ -876,7 +886,7 @@ static void ph_fft64_fx_core2(wl_ph_c *x0, wl_ph_c *x1, int inverse,
 #endif
 #if defined(WL_CGRA_TILED) && defined(WL_PHY_FX_FFT)
     if ((g_wl_rt_cgra_off & 1u) == 0u) {
-        ph_fx_chain_run(blk, s_fx_fft_blk2);
+        ph_fx_chain_run(blk, s_fx_fft_blk2, out_off, out_sc);
 #ifdef WL_PROFILE
         _tb = ph_fx_now(); g_wl_prof_fx[1] += (uint64_t)(_tb - _ta);
         if (qre1 != 0) g_wl_prof_rxf[1] += (uint64_t)(_tb - _ta);
@@ -1015,13 +1025,13 @@ static void ph_fft64_fx_core2(wl_ph_c *x0, wl_ph_c *x1, int inverse,
             for (k0 = 0; k0 < 8; k0++) {
                 const int sh = shv[s][k0];
                 const double g = gbase * ph_fx_invp2[sh + 13];
+                const double gi = inverse ? -g : g;
                 const int32_t *src = s_fx_fft_blk2 + tb + k0;
                 wl_ph_c *dp = xp + k0;
 #define PH_TXOUT(K) do { \
                     wl_ph_c _z; \
                     _z.re = (double)src[(K) * 16] * g; \
-                    _z.im = (double)src[(8 + (K)) * 16] * g; \
-                    if (inverse) _z.im = -_z.im; \
+                    _z.im = (double)src[(8 + (K)) * 16] * gi; \
                     dp[8 * (K)] = _z; \
                 } while (0)
                 PH_TXOUT(0); PH_TXOUT(1); PH_TXOUT(2); PH_TXOUT(3);
