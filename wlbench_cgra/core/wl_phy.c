@@ -1921,6 +1921,23 @@ static uint32_t g_wl_win_t9_pre[6];
 #define WIN_T9_ADD() do { \
     static const uint32_t _wi9[6] = { 0u, 1u, 3u, 4u, 15u, 64u }; \
     for (int _k = 0; _k < 6; _k++) g_wl_win_t9[_k] += wl_win_rd(_wi9[_k]) - g_wl_win_t9_pre[_k]; } while (0)
+/* P4.47：算子级窗口 — TX FFT64 core2 与 LDPC 译码（为面板算子级切分提供实测窗口） */
+uint64_t g_wl_win_txf[6];
+static uint32_t g_wl_win_txf_pre[6];
+#define WIN_TXF_PRE() do { \
+    static const uint32_t _wif[6] = { 0u, 1u, 3u, 4u, 15u, 64u }; \
+    for (int _k = 0; _k < 6; _k++) g_wl_win_txf_pre[_k] = wl_win_rd(_wif[_k]); } while (0)
+#define WIN_TXF_ADD() do { \
+    static const uint32_t _wif[6] = { 0u, 1u, 3u, 4u, 15u, 64u }; \
+    for (int _k = 0; _k < 6; _k++) g_wl_win_txf[_k] += wl_win_rd(_wif[_k]) - g_wl_win_txf_pre[_k]; } while (0)
+uint64_t g_wl_win_ldpc[6];
+static uint32_t g_wl_win_ldpc_pre[6];
+#define WIN_LDPC_PRE() do { \
+    static const uint32_t _wil[6] = { 0u, 1u, 3u, 4u, 15u, 64u }; \
+    for (int _k = 0; _k < 6; _k++) g_wl_win_ldpc_pre[_k] = wl_win_rd(_wil[_k]); } while (0)
+#define WIN_LDPC_ADD() do { \
+    static const uint32_t _wil[6] = { 0u, 1u, 3u, 4u, 15u, 64u }; \
+    for (int _k = 0; _k < 6; _k++) g_wl_win_ldpc[_k] += wl_win_rd(_wil[_k]) - g_wl_win_ldpc_pre[_k]; } while (0)
 /* P4.39：[2] 段内部子项计时（rdcycle）：0=TX FFT(core2/core) 1=CP 拷贝 2=ph_conv_channel */
 uint64_t g_wl_prof_t2sub[4];
 #else
@@ -1935,6 +1952,10 @@ uint64_t g_wl_prof_t2sub[4];
 #define WIN_T5_ADD() do { } while (0)
 #define WIN_T9_PRE() do { } while (0)
 #define WIN_T9_ADD() do { } while (0)
+#define WIN_TXF_PRE() do { } while (0)
+#define WIN_TXF_ADD() do { } while (0)
+#define WIN_LDPC_PRE() do { } while (0)
+#define WIN_LDPC_ADD() do { } while (0)
 #endif
 
 /* ================================================================ 主链路 */
@@ -2164,8 +2185,10 @@ static int ph_cb_rx(wl_phy_ctx *p, const wl_phy_cfg *c, wl_cb_meta *m,
     RX6_ACC(_t6z, 1);   /* P3.2b：清零已并入 ph_rm_store_cb，保留槽位兼容解析 */
 
     RX6_T0(_t6ld);
+    WIN_LDPC_PRE();
     iters = wl_ldpc_decode(WL_LDPC_Z_HOST, p->llr_cb, ph_ldpc_iter(c), 1,
                            p->cw_cb);
+    WIN_LDPC_ADD();
     RX6_ACC(_t6ld, 3);
     m->iters = iters;
     p->st.ldpc_iters += iters;
@@ -2548,6 +2571,7 @@ int phy_run(wl_phy_ctx *p, const wl_phy_cfg *c, double snr_db,
                                   off, dmrs_sym, seed, s_fx_tx_pair[j]);
             PROF_MARK(8);
             WIN_T2_PRE();
+            WIN_TXF_PRE();
 #ifdef WL_PROFILE
             _t2s = (uint32_t)wl_rdcycle();
 #endif
@@ -2557,6 +2581,7 @@ int phy_run(wl_phy_ctx *p, const wl_phy_cfg *c, double snr_db,
                                   s_fx_td_pair[0] + cp, s_fx_td_pair[1] + cp);
             else
                 ph_fft64_fx_core(s_fx_tx_pair[0], 1, off, n_sc, 0, 0);
+            WIN_TXF_ADD();
             p->st.fft_ops += (int64_t)(n_fft / 2) * ph_log2i(n_fft) * npair;
 #ifdef WL_PROFILE
             { uint32_t _n = (uint32_t)wl_rdcycle(); g_wl_prof_t2sub[0] += _n - _t2s; _t2s = _n; }

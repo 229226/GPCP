@@ -192,6 +192,7 @@ int main(void)
          *   [528..533]=init  [534..539]=lte_tick  [540..545]=[3] 噪声+写 grid
          *   [546..551]=[6] 解扰+RM+LDPC 译码+CRC  [552..557]=[2] TX IFFT+CP+信道卷积
          *   [558..563]=[5] 均衡+解调  [564..569]=[9] RX FFT
+         *   [576..581]=TX FFT64（算子）  [582..587]=LDPC 译码（算子）
          *   （各段为 0 cycles/1 array_busy/3 issued/4 nop/15 dma_beats/64 agu_busy）
          *   [570..573]=[2] 子项 rdcycle：TX FFT / CP 拷贝 / ph_conv_channel */
         {
@@ -201,6 +202,8 @@ int main(void)
             extern uint64_t g_wl_win_t2[6];
             extern uint64_t g_wl_win_t5[6];
             extern uint64_t g_wl_win_t9[6];
+            extern uint64_t g_wl_win_txf[6];
+            extern uint64_t g_wl_win_ldpc[6];
             extern uint64_t g_wl_prof_t2sub[4];
             uint32_t *wp2 = (uint32_t *)(RESULT_BASE + 528u * 4u);
             for (k = 0; k < 6; k++) {
@@ -211,6 +214,8 @@ int main(void)
                 wp2[24 + k] = (uint32_t)g_wl_win_t2[k];
                 wp2[30 + k] = (uint32_t)g_wl_win_t5[k];
                 wp2[36 + k] = (uint32_t)g_wl_win_t9[k];
+                wp2[48 + k] = (uint32_t)g_wl_win_txf[k];
+                wp2[54 + k] = (uint32_t)g_wl_win_ldpc[k];
             }
             for (k = 0; k < 4; k++)
                 wp2[42 + k] = (uint32_t)g_wl_prof_t2sub[k];
