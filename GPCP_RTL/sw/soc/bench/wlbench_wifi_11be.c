@@ -41,6 +41,8 @@
  *           阶段拍数、res[25..44]=g_fft256_prof[0..19]（P4.30 含 AGU 内部剖分）
  *   [64..128] 65 个 CGRA 性能计数器（perf.h 索引 0..64，64=agu_busy；窗口 A
  *             链+Viterbi + 窗口 B tiled LDPC；tb --nwords 65）
+ *             注：prof 构建（WL_WIFI_STAGE_PROF）下 [64..128] 改为 FFT256 窗口
+ *             65-counter 差分（P4.31，被下沉程序窗口利用率）
  */
 #include <stdint.h>
 #include <stddef.h>
@@ -54,6 +56,10 @@
 
 /* 纯 CPU 路径：跳过 ssb_fft.inc 的共享架构描述符环依赖，FFT 走 radix-2 CPU。 */
 #define PROTO_CPU_ONLY 1
+/* P4.31：prof 构建下窗口 65-counter 采集选择：0=FFT256（默认）1=Viterbi 2=tiled LDPC */
+#ifndef WL_WIFI_WIN_PROF
+#define WL_WIFI_WIN_PROF 0
+#endif
 /* P4.6：FFT256 + Viterbi 走 tiled CGRA（可 -DWL_WIFI_NO_TILED_* 回退 A/B） */
 #ifndef WL_WIFI_NO_TILED_FFT
 #define WIFI_FFT_CGRA 1
@@ -119,10 +125,21 @@ int main(void)
 #ifdef WL_WIFI_STAGE_PROF
     {
         uint32_t st[8], a;
+#if WL_WIFI_WIN_PROF == 0
+        uint32_t pre[CGRA_PERF_N_TILED];
+#endif
 #define WST(i, call) do { a = rdcycle_(); call; st[i] = rdcycle_() - a; } while (0)
         WST(0, wifi_dmrs());
         wifi_agu_snap();
+        /* P4.31：FFT256 窗口（被下沉程序）65-counter 差分 → res[64..128] */
+#if WL_WIFI_WIN_PROF == 0
+        for (i = 0; i < CGRA_PERF_N_TILED; i++) pre[i] = perf_read((uint32_t)i);
         WST(1, wifi_ofdm_demodulate_fft());
+        for (i = 0; i < CGRA_PERF_N_TILED; i++)
+            res[64 + i] = perf_read((uint32_t)i) - pre[i];
+#else
+        WST(1, wifi_ofdm_demodulate_fft());
+#endif
         wifi_agu_snap();
         WST(2, wifi_estimate());
         wifi_agu_snap();
@@ -171,9 +188,22 @@ int main(void)
     }
 
     /* ---- SIG：K=7 Viterbi（CPU）；尾 6 位必须为 0 ---- */
+#if WL_WIFI_WIN_PROF == 1
+    /* P4.31：Viterbi 窗口 65-counter 差分 → res[64..128] */
+    {
+        uint32_t pre_v[CGRA_PERF_N_TILED];
+        for (i = 0; i < CGRA_PERF_N_TILED; i++) pre_v[i] = perf_read((uint32_t)i);
+        t0 = rdcycle_();
+        wifi_viterbi(sig_llr, WIFI_SIG_TRELLIS, sig_ref);
+        t_vit = rdcycle_() - t0;
+        for (i = 0; i < CGRA_PERF_N_TILED; i++)
+            res[64 + i] = perf_read((uint32_t)i) - pre_v[i];
+    }
+#else
     t0 = rdcycle_();
     wifi_viterbi(sig_llr, WIFI_SIG_TRELLIS, sig_ref);
     t_vit = rdcycle_() - t0;
+#endif
     sig_ok = 1;
     for (i = WIFI_SIG_INFO; i < WIFI_SIG_TRELLIS; i++)
         if (sig_ref[i] != 0)
@@ -216,11 +246,22 @@ int main(void)
     t0 = rdcycle_();
     it_hw = (uint32_t)wl_wifi_decode_cgra_tiled(data_llr_hw, 10, cw_hw);
     t_hw_ldpc = rdcycle_() - t0;
+#ifndef WL_WIFI_STAGE_PROF
     /* 65 个性能计数器：窗口 A（链+Viterbi）+ 窗口 B（tiled LDPC，紧跟 t_hw_ldpc
      * 快照，不含后续校验/结果打包的 CPU 开销）→ [64..128] */
     for (i = 0; i < CGRA_PERF_N_TILED; i++)
         res[64 + i] = perf_a[i] + perf_read((uint32_t)i);
     res[64 + 0] = perf_a[0] + perf_read(PERF_CYCLES);  /* 分母最后采样 */
+#else
+#if WL_WIFI_WIN_PROF == 2
+    /* P4.31：tiled LDPC 窗口（perf_clear 后窗口 B）65-counter → res[64..128] */
+    for (i = 0; i < CGRA_PERF_N_TILED; i++)
+        res[64 + i] = perf_read((uint32_t)i);
+    res[64 + 0] = perf_read(PERF_CYCLES);
+#else
+    /* prof 构建：res[64..128] = FFT256/Viterbi 窗口 65-counter 差分（见上） */
+#endif
+#endif
 
 #ifndef WL_WIFI_STAGE_PROF
     /* window B：LDPC 的 AGU（perf_clear 后唯一快照，即 LDPC AGU 本身） */
