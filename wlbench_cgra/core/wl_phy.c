@@ -3091,48 +3091,48 @@ rx_block:
                     if (nb2 > nleft2) nb2 = nleft2;
                     if (nb2 <= 0) break;
                     nsym2 = nb2 / qm;
-                    for (ii = 0; ii < n_sc; ii++) {
-                        int32_t hr = s_fxhe_re[ii], hi = s_fxhe_im[ii];
-                        int32_t yr = s_fxg_re[sym2][ii], yi = s_fxg_im[sym2][ii];
-                        uint32_t invp = s_fx_invp[ii];
-                        int32_t eqr = 0, eqi = 0;
-                        if (invp != 0) {
-                            /* P4.54：hr*invp / hi*invp 已在 _t5pre 预乘（整数精确），
-                             * 每点 4 次 int64 乘降为 2 次。 */
-                            int64_t ar = s_fx_eqar[ii], ai = s_fx_eqai[ii];
-                            int64_t nr = (int64_t)yr * ar + (int64_t)yi * ai;
-                            int64_t ni = (int64_t)yi * ar - (int64_t)yr * ai;
-                            eqr = (int32_t)(nr >> 30);
-                            eqi = (int32_t)(ni >> 30);
-                            if (eqr > 16384) eqr = 16384;
-                            if (eqr < -16384) eqr = -16384;
-                            if (eqi > 16384) eqi = 16384;
-                            if (eqi < -16384) eqi = -16384;
-                        }
-                        s_fxeq_re[ii] = eqr;
-                        s_fxeq_im[ii] = eqi;
-                        /* EVM：slice 到最近星座点（Q12），32-bit 精确切片
-                         * |eq|<=16384、s_fx_nrmq[3]=26545，乘积+偏置均在 int32 内 */
-                        RX5_T0(_t5ev);
-                        if (ii < nsym2) {
-                            int32_t tq;
-                            int kq, rr, ri, er, ei;
-                            tq = eqr * s_fx_nrmq[m2];
-                            kq = (tq + (M2 << 24)) >> 25;
-                            if (kq < 0) kq = 0;
-                            if (kq >= M2) kq = M2 - 1;
-                            rr = ax[kq];
-                            er = eqr - rr;
-                            tq = eqi * s_fx_nrmq[m2];
-                            kq = (tq + (M2 << 24)) >> 25;
-                            if (kq < 0) kq = 0;
-                            if (kq >= M2) kq = M2 - 1;
-                            ri = ax[kq];
-                            ei = eqi - ri;
-                            evm_err2 += (int64_t)er * er + (int64_t)ei * ei;
-                            evm_ref2 += (int64_t)rr * rr + (int64_t)ri * ri;
-                        }
-                        RX5_ACC(_t5ev, 6);
+                    {
+#define ZF_ONE(II) do { \
+                        int32_t hr = s_fxhe_re[(II)], hi = s_fxhe_im[(II)]; \
+                        int32_t yr = s_fxg_re[sym2][(II)], yi = s_fxg_im[sym2][(II)]; \
+                        uint32_t invp = s_fx_invp[(II)]; \
+                        int32_t eqr = 0, eqi = 0; \
+                        if (invp != 0) { \
+                            int64_t ar = s_fx_eqar[(II)], ai = s_fx_eqai[(II)]; \
+                            int64_t nr = (int64_t)yr * ar + (int64_t)yi * ai; \
+                            int64_t ni = (int64_t)yi * ar - (int64_t)yr * ai; \
+                            eqr = (int32_t)(nr >> 30); \
+                            eqi = (int32_t)(ni >> 30); \
+                            if (eqr > 16384) eqr = 16384; \
+                            if (eqr < -16384) eqr = -16384; \
+                            if (eqi > 16384) eqi = 16384; \
+                            if (eqi < -16384) eqi = -16384; \
+                        } \
+                        s_fxeq_re[(II)] = eqr; \
+                        s_fxeq_im[(II)] = eqi; \
+                        RX5_T0(_t5ev); \
+                        if ((II) < nsym2) { \
+                            int32_t tq; int kq, rr, ri, er, ei; \
+                            tq = eqr * s_fx_nrmq[m2]; \
+                            kq = (tq + (M2 << 24)) >> 25; \
+                            if (kq < 0) kq = 0; \
+                            if (kq >= M2) kq = M2 - 1; \
+                            rr = ax[kq]; er = eqr - rr; \
+                            tq = eqi * s_fx_nrmq[m2]; \
+                            kq = (tq + (M2 << 24)) >> 25; \
+                            if (kq < 0) kq = 0; \
+                            if (kq >= M2) kq = M2 - 1; \
+                            ri = ax[kq]; ei = eqi - ri; \
+                            evm_err2 += (int64_t)er * er + (int64_t)ei * ei; \
+                            evm_ref2 += (int64_t)rr * rr + (int64_t)ri * ri; \
+                        } \
+                        RX5_ACC(_t5ev, 6); \
+                    } while (0)
+                        /* P4.60：2-SC 展开（减循环分支/索引开销） */
+                        ii = 0;
+                        for (; ii + 1 < n_sc; ii += 2) { ZF_ONE(ii); ZF_ONE(ii + 1); }
+                        for (; ii < n_sc; ii++) ZF_ONE(ii);
+#undef ZF_ONE
                     }
                     RX5_T0(_t5pk);
                     for (si2 = 0; si2 < nsym2; si2++) {
