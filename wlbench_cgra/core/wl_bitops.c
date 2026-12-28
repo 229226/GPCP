@@ -395,10 +395,28 @@ int wl_scr_llr_mask_packed_blk(int16_t *llr, const uint64_t *mask, int n)
         i = base;
         if (((uintptr_t)(llr + i) & 7u) == 0u) {
             typedef uint64_t __attribute__((may_alias)) wl_u64a;
+            /* P4.44：8 元素/迭代（2×64-bit）+ 简化 SWAR 取负。
+             * tiled 路径 demap LLR 已限幅 ±4096，不会出现 0x8000(-32768) 饱和
+             * 边界，故用 -x = ((~x & 0x7FFF)+1) ^ (~x & 0x8000)，省掉旧
+             * wl_neg4_sat16 的 0x8000 检测（~5 条 ALU/组）。 */
+            for (; i + 8 <= lim; i += 8) {
+                uint32_t k = (uint32_t)(i - base);
+                uint64_t v0 = *(const wl_u64a *)(const void *)(llr + i);
+                uint64_t v1 = *(const wl_u64a *)(const void *)(llr + i + 4);
+                uint64_t mm0 = s_scr_m4[(mw >> k) & 15u];
+                uint64_t mm1 = s_scr_m4[(mw >> (k + 4)) & 15u];
+                uint64_t n0 = (((~v0 & 0x7FFF7FFF7FFF7FFFULL) + 0x0001000100010001ULL) ^
+                               (~v0 & 0x8000800080008000ULL));
+                uint64_t n1 = (((~v1 & 0x7FFF7FFF7FFF7FFFULL) + 0x0001000100010001ULL) ^
+                               (~v1 & 0x8000800080008000ULL));
+                *(wl_u64a *)(void *)(llr + i) = v0 ^ ((v0 ^ n0) & mm0);
+                *(wl_u64a *)(void *)(llr + i + 4) = v1 ^ ((v1 ^ n1) & mm1);
+            }
             for (; i + 4 <= lim; i += 4) {
                 uint64_t v = *(const wl_u64a *)(const void *)(llr + i);
                 uint64_t mm = s_scr_m4[(mw >> (i - base)) & 15u];
-                uint64_t nv = wl_neg4_sat16(v);
+                uint64_t nv = (((~v & 0x7FFF7FFF7FFF7FFFULL) + 0x0001000100010001ULL) ^
+                               (~v & 0x8000800080008000ULL));
                 *(wl_u64a *)(void *)(llr + i) = v ^ ((v ^ nv) & mm);
             }
         }
