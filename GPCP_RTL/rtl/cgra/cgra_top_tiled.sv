@@ -238,6 +238,8 @@ module cgra_top_tiled (
   // Implements the same indices as cgra_top so cgra_util.py can compute
   // utilisation on the tiled array: 0..15 global/instruction counters,
   // 22..37 per-PE active cycles, 38..53 per-PE MAC cycles, 54..56 state ledger.
+  // Tiled extensions live in 12/13/16..21/57..64; idx 64 (agu_busy) sits past
+  // the 64-entry 0x0100..0x01FC window at 0x0200 (= 0x0100 + 4*64, P4.28).
   logic [31:0] perf_cycles, perf_array_busy, perf_array_runs, perf_inst_issued;
   logic [31:0] perf_dma_busy, perf_dma_beats;
   logic [31:0] perf_inst_nop, perf_inst_mac, perf_inst_mul, perf_inst_ld;
@@ -252,6 +254,7 @@ module cgra_top_tiled (
   logic [31:0] perf_imem_writes, perf_mmio_spad_wr, perf_mmio_spad_rd;
   logic [31:0] perf_pe_divergence;
   logic [31:0] perf_agu_ar;    /* AGU 发起的 AXI AR 握手次数（burst 观测） */
+  logic [31:0] perf_agu_busy;  /* AGU 引擎忙（g_busy）拍数：索引 64，读 0x0200（P4.28） */
   logic [31:0] perf_shuf_cycles; /* AGU SPAD shuffle 占用拍数（R1d） */
   logic [15:0][31:0] perf_pe_active, perf_pe_mac;
   // per-tile op / run visibility exported from the tile generate block
@@ -310,6 +313,7 @@ module cgra_top_tiled (
       perf_mmio_spad_rd <= 32'd0;
       perf_pe_divergence <= 32'd0;
       perf_agu_ar       <= 32'd0;
+      perf_agu_busy     <= 32'd0;
       perf_shuf_cycles  <= 32'd0;
       for (int p = 0; p < 16; p++) begin
         perf_pe_active[p] <= 32'd0;
@@ -347,6 +351,7 @@ module cgra_top_tiled (
       perf_mmio_spad_rd <= 32'd0;
       perf_pe_divergence <= 32'd0;
       perf_agu_ar       <= 32'd0;
+      perf_agu_busy     <= 32'd0;
       perf_shuf_cycles  <= 32'd0;
       for (int p = 0; p < 16; p++) begin
         perf_pe_active[p] <= 32'd0;
@@ -355,6 +360,7 @@ module cgra_top_tiled (
     end else begin
       logic [4:0] n_nop, n_mac, n_mul, n_ld, n_st, n_alu;
       if (g_state == G_SHUF) perf_shuf_cycles <= perf_shuf_cycles + 32'd1;
+      if (g_busy)            perf_agu_busy   <= perf_agu_busy + 32'd1;
       n_nop = 5'd0; n_mac = 5'd0; n_mul = 5'd0;
       n_ld  = 5'd0; n_st  = 5'd0; n_alu = 5'd0;
       for (int p = 0; p < 16; p++) begin
@@ -472,6 +478,7 @@ module cgra_top_tiled (
     perf_mmio_spad_rd = 32'd0;
     perf_pe_divergence = 32'd0;
     perf_agu_ar = 32'd0;
+    perf_agu_busy = 32'd0;
     for (int p = 0; p < 16; p++) begin
       perf_pe_active[p] = 32'd0;
       perf_pe_mac[p] = 32'd0;
@@ -670,7 +677,10 @@ module cgra_top_tiled (
             rd_data = 64'b0;
         end
       endcase
-    end else
+    end else if (rd_addr == 17'h0200)
+      /* 索引 64：AGU 引擎忙拍数（0x0100 + 4*64；P4.28） */
+      rd_data = {32'b0, perf_agu_busy};
+    else
       rd_data = 64'b0;
   end
 

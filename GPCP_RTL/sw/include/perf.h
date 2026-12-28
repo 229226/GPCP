@@ -12,6 +12,8 @@
 #define CGRA_PERF_CTRL   0x50000068ul
 #define CGRA_PERF_BASE   0x50000100ul
 #define CGRA_PERF_N      64
+/* tiled 扩展：索引 64 在 0x0200（= BASE + 4*64，perf_read 公式自然覆盖）。 */
+#define CGRA_PERF_N_TILED 65
 
 /* 计数器索引（与 cgra_top.sv 的 perf_counters 映射一致）。 */
 #define PERF_CYCLES              0
@@ -56,6 +58,9 @@
  *   61 dma_bursts        AXI AR/AW 握手次数（DMA 事务数，含分块）
  *   62 agu_ar            AGU 发起的 AXI AR 握手次数（burst gather 观测）
  *   63 pe_divergence     16 个 tile 同拍 op 不一致的周期数（切片核恒 0）
+ *   64 agu_busy          AGU 引擎忙（g_busy）拍数（P4.28；读 0x0200，仅 tiled）
+ *                        = G_GATH/G_SCAT/G_BURST/G_SHUF/G_BFP 非空闲拍；
+ *                        与 dma_busy 互斥（不同引擎），与 array_busy 可能重叠
  * 12/13 为 SPAD bank/word 冲突（tiled 私有 2 bank/tile，PE 与 host 写同拍）；
  * 16..20 为 DMA 等待/启动计数；55 为 DMA 忙且等待的总拍数。
  */
@@ -66,6 +71,7 @@
 #define PERF_DMA_BURSTS          61
 #define PERF_AGU_AR              62
 #define PERF_PE_DIVERGENCE       63
+#define PERF_AGU_BUSY            64
 
 static inline void perf_clear(void)
 {

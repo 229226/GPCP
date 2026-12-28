@@ -1,0 +1,1293 @@
+make: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+env -u LD_LIBRARY_PATH make all CGRA_TILED=1 OBJ=sim/soc/build_tiled
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+cd ../.. && env -u LD_LIBRARY_PATH /mnt/d/Data/GPCP/GPCP_RTL/sim/soc/../../third_party/eda/oss-cad-suite/bin/verilator --cc --exe --build -O3 --build-jobs 4 --threads 1 --CFLAGS "-O3 -march=native" --top-module gpcp_soc -GCGRA_TILED=1 -DCGRA_TILED=1  -Wno-fatal -Wno-BLKANDNBLK -Wno-UNOPTFLAT -Wno-WIDTH -Wno-WIDTHTRUNC -Wno-WIDTHEXPAND -Wno-CASEINCOMPLETE -Wno-LATCH -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM -Wno-DECLFILENAME -Wno-INITIALDLY -Wno-USEBEFOREDECL -LDFLAGS /mnt/d/Data/GPCP/vp/build/gpcp_vp.o -Ithird_party/cva6/core/include -Ithird_party/cva6/vendor/pulp-platform/common_cells/include -Ithird_party/cva6/vendor/pulp-platform/axi/include -Ithird_party/cva6/corev_apu/register_interface/include -Ithird_party/cva6/core/cvfpu/src -Ithird_party/cva6/corev_apu/tb \
+	-f sim/soc/cva6.f rtl/cgra/cgra_pkg.sv rtl/cgra/cgra_desc_pkg.sv rtl/cgra/cgra_pe.sv rtl/cgra/cgra_pe_p3.sv rtl/cgra/cgra_array.sv rtl/cgra/cgra_buf.sv rtl/cgra/cgra_dff.sv rtl/cgra/cgra_spad_rowarch.sv rtl/cgra/spad_bank_bb64.sv rtl/cgra/cgra_top.sv rtl/cgra/cgra_top_tiled.sv rtl/soc/gpcp_soc.sv sim/soc/tb_soc.cpp --Mdir sim/soc/build_tiled -o Vgpcp_soc
+%Warning-MODDUP: third_party/cva6/core/pmp/include/riscv.sv:15:9: Duplicate declaration of package: 'riscv'
+   15 | package riscv;
+      |         ^~~~~
+                 third_party/cva6/core/include/riscv_pkg.sv:18:9: ... Location of original declaration
+   18 | package riscv;
+      |         ^~~~~
+                 ... For warning description see https://verilator.org/warn/MODDUP?v=5.055
+                 ... Use "/* verilator lint_off MODDUP */" and lint_on around source to disable this message.
+%Warning-MODDUP: third_party/cva6/core/cvfpu/vendor/opene906/E906_RTL_FACTORY/gen_rtl/clk/rtl/gated_clk_cell.v:16:8: Duplicate declaration of module: 'gated_clk_cell'
+   16 | module gated_clk_cell(
+      |        ^~~~~~~~~~~~~~
+                 third_party/cva6/core/cvfpu/vendor/openc910/C910_RTL_FACTORY/gen_rtl/clk/rtl/gated_clk_cell.v:16:8: ... Location of original declaration
+   16 | module gated_clk_cell(
+      |        ^~~~~~~~~~~~~~
+%Warning-PINMISSING: rtl/cgra/cgra_spad_rowarch.sv:171:24: Instance has missing pin: 'raddr2'
+  171 |         spad_bank_bb64 u_bank (
+      |                        ^~~~~~
+                     rtl/cgra/spad_bank_bb64.sv:16:25: ... Location of port declaration
+   16 |     input  logic [5:0]  raddr2,
+      |                         ^~~~~~
+                     ... For warning description see https://verilator.org/warn/PINMISSING?v=5.055
+                     ... Use "/* verilator lint_off PINMISSING */" and lint_on around source to disable this message.
+%Warning-PINMISSING: rtl/cgra/cgra_spad_rowarch.sv:171:24: Instance has missing pin: 'rdata2'
+  171 |         spad_bank_bb64 u_bank (
+      |                        ^~~~~~
+                     rtl/cgra/spad_bank_bb64.sv:17:25: ... Location of port declaration
+   17 |     output logic [31:0] rdata2,
+      |                         ^~~~~~
+%Warning-PINMISSING: rtl/cgra/cgra_spad_rowarch.sv:171:24: Instance has missing pin: 'raddr3'
+  171 |         spad_bank_bb64 u_bank (
+      |                        ^~~~~~
+                     rtl/cgra/spad_bank_bb64.sv:18:25: ... Location of port declaration
+   18 |     input  logic [5:0]  raddr3,
+      |                         ^~~~~~
+%Warning-PINMISSING: rtl/cgra/cgra_spad_rowarch.sv:171:24: Instance has missing pin: 'rdata3'
+  171 |         spad_bank_bb64 u_bank (
+      |                        ^~~~~~
+                     rtl/cgra/spad_bank_bb64.sv:19:25: ... Location of port declaration
+   19 |     output logic [31:0] rdata3
+      |                         ^~~~~~
+%Warning-MISINDENT: third_party/cva6/core/cvfpu/src/fpnew_pkg.sv:480:7: Misleading indentation
+  480 |       return 1'b0;
+      |       ^~~~~~
+                    third_party/cva6/core/cvfpu/src/fpnew_pkg.sv:477:5: ... Expected indentation matching this earlier statement's line:
+  477 |     for (int unsigned i = 0; i < NUM_FP_FORMATS; i++)
+      |     ^~~
+                    ... For warning description see https://verilator.org/warn/MISINDENT?v=5.055
+                    ... Use "/* verilator lint_off MISINDENT */" and lint_on around source to disable this message.
+%Warning-MISINDENT: third_party/cva6/core/cvfpu/src/fpnew_pkg.sv:498:7: Misleading indentation
+  498 |       return fp_format_e'(0);
+      |       ^~~~~~
+                    third_party/cva6/core/cvfpu/src/fpnew_pkg.sv:495:5: ... Expected indentation matching this earlier statement's line:
+  495 |     for (int unsigned i = 0; i < NUM_FP_FORMATS; i++)
+      |     ^~~
+%Warning-IMPLICIT: rtl/cgra/cgra_top.sv:203:10: Signal definition not found, creating implicitly: 'l1_fill_done'
+                                              : ... Suggested alternative: 'l1_fill_bank'
+  203 |   assign l1_fill_done = l1_filling && (l1_fill_row == l1_fill_nrows + 10'd1);
+      |          ^~~~~~~~~~~~
+                   ... For warning description see https://verilator.org/warn/IMPLICIT?v=5.055
+                   ... Use "/* verilator lint_off IMPLICIT */" and lint_on around source to disable this message.
+%Warning-IMPLICIT: rtl/soc/gpcp_soc.sv:224:27: Signal definition not found, creating implicitly: 'astate'
+  224 |         .dbg_soc_state(4'(astate))
+      |                           ^~~~~~
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_cast_multi.sv:117:27: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                             : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane....lane_instance.i_fpnew_cast_multi'
+  117 |   logic                   [0:NUM_INP_REGS][WIDTH-1:0]       inp_pipe_operands_q;
+      |                           ^
+                   ... For warning description see https://verilator.org/warn/ASCRANGE?v=5.055
+                   ... Use "/* verilator lint_off ASCRANGE */" and lint_on around source to disable this message.
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_cast_multi.sv:118:27: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                             : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane....lane_instance.i_fpnew_cast_multi'
+  118 |   logic                   [0:NUM_INP_REGS][NUM_FORMATS-1:0] inp_pipe_is_boxed_q;
+      |                           ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_cast_multi.sv:119:27: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                             : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane....lane_instance.i_fpnew_cast_multi'
+  119 |   fpnew_pkg::roundmode_e  [0:NUM_INP_REGS]                  inp_pipe_rnd_mode_q;
+      |                           ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_cast_multi.sv:120:27: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                             : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane....lane_instance.i_fpnew_cast_multi'
+  120 |   fpnew_pkg::operation_e  [0:NUM_INP_REGS]                  inp_pipe_op_q;
+      |                           ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_cast_multi.sv:121:27: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                             : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane....lane_instance.i_fpnew_cast_multi'
+  121 |   logic                   [0:NUM_INP_REGS]                  inp_pipe_op_mod_q;
+      |                           ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_cast_multi.sv:122:27: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                             : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane....lane_instance.i_fpnew_cast_multi'
+  122 |   fpnew_pkg::fp_format_e  [0:NUM_INP_REGS]                  inp_pipe_src_fmt_q;
+      |                           ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_cast_multi.sv:123:27: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                             : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane....lane_instance.i_fpnew_cast_multi'
+  123 |   fpnew_pkg::fp_format_e  [0:NUM_INP_REGS]                  inp_pipe_dst_fmt_q;
+      |                           ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_cast_multi.sv:124:27: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                             : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane....lane_instance.i_fpnew_cast_multi'
+  124 |   fpnew_pkg::int_format_e [0:NUM_INP_REGS]                  inp_pipe_int_fmt_q;
+      |                           ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_cast_multi.sv:125:27: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                             : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane....lane_instance.i_fpnew_cast_multi'
+  125 |   TagType                 [0:NUM_INP_REGS]                  inp_pipe_tag_q;
+      |                           ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_cast_multi.sv:126:27: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                             : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane....lane_instance.i_fpnew_cast_multi'
+  126 |   logic                   [0:NUM_INP_REGS]                  inp_pipe_mask_q;
+      |                           ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_cast_multi.sv:127:27: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                             : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane....lane_instance.i_fpnew_cast_multi'
+  127 |   AuxType                 [0:NUM_INP_REGS]                  inp_pipe_aux_q;
+      |                           ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_cast_multi.sv:128:27: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                             : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane....lane_instance.i_fpnew_cast_multi'
+  128 |   logic                   [0:NUM_INP_REGS]                  inp_pipe_valid_q;
+      |                           ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_cast_multi.sv:130:9: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                            : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane....lane_instance.i_fpnew_cast_multi'
+  130 |   logic [0:NUM_INP_REGS] inp_pipe_ready;
+      |         ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_pkg.sv:50:28: Ascending bit range vector: left < right of bit range: [0:4]
+   50 |   localparam fp_encoding_t [0:NUM_FP_FORMATS-1] FP_ENCODINGS  = '{
+      |                            ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_cast_multi.sv:331:27: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                             : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane....lane_instance.i_fpnew_cast_multi'
+  331 |   logic                   [0:NUM_MID_REGS]                    mid_pipe_input_sign_q;
+      |                           ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_cast_multi.sv:332:27: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                             : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane....lane_instance.i_fpnew_cast_multi'
+  332 |   logic signed            [0:NUM_MID_REGS][INT_EXP_WIDTH-1:0] mid_pipe_input_exp_q;
+      |                           ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_cast_multi.sv:333:27: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                             : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane....lane_instance.i_fpnew_cast_multi'
+  333 |   logic                   [0:NUM_MID_REGS][INT_MAN_WIDTH-1:0] mid_pipe_input_mant_q;
+      |                           ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_cast_multi.sv:334:27: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                             : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane....lane_instance.i_fpnew_cast_multi'
+  334 |   logic signed            [0:NUM_MID_REGS][INT_EXP_WIDTH-1:0] mid_pipe_dest_exp_q;
+      |                           ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_cast_multi.sv:335:27: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                             : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane....lane_instance.i_fpnew_cast_multi'
+  335 |   logic                   [0:NUM_MID_REGS]                    mid_pipe_src_is_int_q;
+      |                           ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_cast_multi.sv:336:27: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                             : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane....lane_instance.i_fpnew_cast_multi'
+  336 |   logic                   [0:NUM_MID_REGS]                    mid_pipe_dst_is_int_q;
+      |                           ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_cast_multi.sv:337:27: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                             : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane....lane_instance.i_fpnew_cast_multi'
+  337 |   fpnew_pkg::fp_info_t    [0:NUM_MID_REGS]                    mid_pipe_info_q;
+      |                           ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_cast_multi.sv:338:27: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                             : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane....lane_instance.i_fpnew_cast_multi'
+  338 |   logic                   [0:NUM_MID_REGS]                    mid_pipe_mant_zero_q;
+      |                           ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_cast_multi.sv:339:27: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                             : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane....lane_instance.i_fpnew_cast_multi'
+  339 |   logic                   [0:NUM_MID_REGS]                    mid_pipe_op_mod_q;
+      |                           ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_cast_multi.sv:340:27: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                             : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane....lane_instance.i_fpnew_cast_multi'
+  340 |   fpnew_pkg::roundmode_e  [0:NUM_MID_REGS]                    mid_pipe_rnd_mode_q;
+      |                           ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_cast_multi.sv:341:27: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                             : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane....lane_instance.i_fpnew_cast_multi'
+  341 |   fpnew_pkg::fp_format_e  [0:NUM_MID_REGS]                    mid_pipe_src_fmt_q;
+      |                           ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_cast_multi.sv:342:27: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                             : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane....lane_instance.i_fpnew_cast_multi'
+  342 |   fpnew_pkg::fp_format_e  [0:NUM_MID_REGS]                    mid_pipe_dst_fmt_q;
+      |                           ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_cast_multi.sv:343:27: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                             : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane....lane_instance.i_fpnew_cast_multi'
+  343 |   fpnew_pkg::int_format_e [0:NUM_MID_REGS]                    mid_pipe_int_fmt_q;
+      |                           ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_cast_multi.sv:344:27: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                             : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane....lane_instance.i_fpnew_cast_multi'
+  344 |   TagType                 [0:NUM_MID_REGS]                    mid_pipe_tag_q;
+      |                           ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_cast_multi.sv:345:27: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                             : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane....lane_instance.i_fpnew_cast_multi'
+  345 |   logic                   [0:NUM_MID_REGS]                    mid_pipe_mask_q;
+      |                           ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_cast_multi.sv:346:27: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                             : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane....lane_instance.i_fpnew_cast_multi'
+  346 |   AuxType                 [0:NUM_MID_REGS]                    mid_pipe_aux_q;
+      |                           ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_cast_multi.sv:347:27: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                             : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane....lane_instance.i_fpnew_cast_multi'
+  347 |   logic                   [0:NUM_MID_REGS]                    mid_pipe_valid_q;
+      |                           ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_cast_multi.sv:349:9: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                            : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane....lane_instance.i_fpnew_cast_multi'
+  349 |   logic [0:NUM_MID_REGS] mid_pipe_ready;
+      |         ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_noncomp.sv:93:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                         : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[2].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane...lane_instance.i_noncomp'
+   93 |   logic                  [0:NUM_INP_REGS][1:0][WIDTH-1:0] inp_pipe_operands_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_noncomp.sv:94:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                         : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[2].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane...lane_instance.i_noncomp'
+   94 |   logic                  [0:NUM_INP_REGS][1:0]            inp_pipe_is_boxed_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_noncomp.sv:95:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                         : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[2].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane...lane_instance.i_noncomp'
+   95 |   fpnew_pkg::roundmode_e [0:NUM_INP_REGS]                 inp_pipe_rnd_mode_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_noncomp.sv:96:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                         : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[2].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane...lane_instance.i_noncomp'
+   96 |   fpnew_pkg::operation_e [0:NUM_INP_REGS]                 inp_pipe_op_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_noncomp.sv:97:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                         : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[2].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane...lane_instance.i_noncomp'
+   97 |   logic                  [0:NUM_INP_REGS]                 inp_pipe_op_mod_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_noncomp.sv:98:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                         : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[2].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane...lane_instance.i_noncomp'
+   98 |   TagType                [0:NUM_INP_REGS]                 inp_pipe_tag_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_noncomp.sv:99:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                         : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[2].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane...lane_instance.i_noncomp'
+   99 |   logic                  [0:NUM_INP_REGS]                 inp_pipe_mask_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_noncomp.sv:100:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                          : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[2].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane...lane_instance.i_noncomp'
+  100 |   AuxType                [0:NUM_INP_REGS]                 inp_pipe_aux_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_noncomp.sv:101:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                          : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[2].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane...lane_instance.i_noncomp'
+  101 |   logic                  [0:NUM_INP_REGS]                 inp_pipe_valid_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_noncomp.sv:103:9: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                         : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[2].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane...lane_instance.i_noncomp'
+  103 |   logic [0:NUM_INP_REGS] inp_pipe_ready;
+      |         ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_divsqrt_th_64_multi.sv:96:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                                     : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[1].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane..lane_instance..gen_thmulti_c910_divsqrt.i_fpnew_divsqrt_th_64_c910'
+   96 |   logic                  [0:NUM_INP_REGS][1:0][WIDTH-1:0]       inp_pipe_operands_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_divsqrt_th_64_multi.sv:97:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                                     : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[1].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane..lane_instance..gen_thmulti_c910_divsqrt.i_fpnew_divsqrt_th_64_c910'
+   97 |   fpnew_pkg::roundmode_e [0:NUM_INP_REGS]                       inp_pipe_rnd_mode_q /*verilator split_var*/;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_divsqrt_th_64_multi.sv:98:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                                     : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[1].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane..lane_instance..gen_thmulti_c910_divsqrt.i_fpnew_divsqrt_th_64_c910'
+   98 |   fpnew_pkg::operation_e [0:NUM_INP_REGS]                       inp_pipe_op_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_divsqrt_th_64_multi.sv:99:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                                     : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[1].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane..lane_instance..gen_thmulti_c910_divsqrt.i_fpnew_divsqrt_th_64_c910'
+   99 |   fpnew_pkg::fp_format_e [0:NUM_INP_REGS]                       inp_pipe_dst_fmt_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_divsqrt_th_64_multi.sv:100:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[1].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane..lane_instance..gen_thmulti_c910_divsqrt.i_fpnew_divsqrt_th_64_c910'
+  100 |   TagType                [0:NUM_INP_REGS]                       inp_pipe_tag_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_divsqrt_th_64_multi.sv:101:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[1].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane..lane_instance..gen_thmulti_c910_divsqrt.i_fpnew_divsqrt_th_64_c910'
+  101 |   logic                  [0:NUM_INP_REGS]                       inp_pipe_mask_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_divsqrt_th_64_multi.sv:102:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[1].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane..lane_instance..gen_thmulti_c910_divsqrt.i_fpnew_divsqrt_th_64_c910'
+  102 |   AuxType                [0:NUM_INP_REGS]                       inp_pipe_aux_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_divsqrt_th_64_multi.sv:103:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[1].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane..lane_instance..gen_thmulti_c910_divsqrt.i_fpnew_divsqrt_th_64_c910'
+  103 |   logic                  [0:NUM_INP_REGS]                       inp_pipe_vec_op_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_divsqrt_th_64_multi.sv:104:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[1].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane..lane_instance..gen_thmulti_c910_divsqrt.i_fpnew_divsqrt_th_64_c910'
+  104 |   logic                  [0:NUM_INP_REGS]                       inp_pipe_valid_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_divsqrt_th_64_multi.sv:106:9: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                                     : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[1].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane..lane_instance..gen_thmulti_c910_divsqrt.i_fpnew_divsqrt_th_64_c910'
+  106 |   logic [0:NUM_INP_REGS] inp_pipe_ready;
+      |         ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_divsqrt_th_64_multi.sv:398:23: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[1].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane..lane_instance..gen_thmulti_c910_divsqrt.i_fpnew_divsqrt_th_64_c910'
+  398 |   logic               [0:NUM_OUT_REGS][WIDTH-1:0] out_pipe_result_q;
+      |                       ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_divsqrt_th_64_multi.sv:399:23: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[1].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane..lane_instance..gen_thmulti_c910_divsqrt.i_fpnew_divsqrt_th_64_c910'
+  399 |   fpnew_pkg::status_t [0:NUM_OUT_REGS]            out_pipe_status_q;
+      |                       ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_divsqrt_th_64_multi.sv:400:23: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[1].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane..lane_instance..gen_thmulti_c910_divsqrt.i_fpnew_divsqrt_th_64_c910'
+  400 |   TagType             [0:NUM_OUT_REGS]            out_pipe_tag_q;
+      |                       ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_divsqrt_th_64_multi.sv:401:23: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[1].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane..lane_instance..gen_thmulti_c910_divsqrt.i_fpnew_divsqrt_th_64_c910'
+  401 |   logic               [0:NUM_OUT_REGS]            out_pipe_mask_q;
+      |                       ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_divsqrt_th_64_multi.sv:402:23: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[1].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane..lane_instance..gen_thmulti_c910_divsqrt.i_fpnew_divsqrt_th_64_c910'
+  402 |   AuxType             [0:NUM_OUT_REGS]            out_pipe_aux_q;
+      |                       ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_divsqrt_th_64_multi.sv:403:23: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[1].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane..lane_instance..gen_thmulti_c910_divsqrt.i_fpnew_divsqrt_th_64_c910'
+  403 |   logic               [0:NUM_OUT_REGS]            out_pipe_valid_q;
+      |                       ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_divsqrt_th_64_multi.sv:405:9: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                                     : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[1].i_opgroup_block.gen_merged_slice.i_multifmt_slice.gen_num_lanes[0].active_lane..lane_instance..gen_thmulti_c910_divsqrt.i_fpnew_divsqrt_th_64_c910'
+  405 |   logic [0:NUM_OUT_REGS] out_pipe_ready;
+      |         ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_fma.sv:108:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[0].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane.lane_instance.i_fma'
+  108 |   logic                  [0:NUM_INP_REGS][2:0][WIDTH-1:0] inp_pipe_operands_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_fma.sv:109:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[0].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane.lane_instance.i_fma'
+  109 |   logic                  [0:NUM_INP_REGS][2:0]            inp_pipe_is_boxed_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_fma.sv:110:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[0].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane.lane_instance.i_fma'
+  110 |   fpnew_pkg::roundmode_e [0:NUM_INP_REGS]                 inp_pipe_rnd_mode_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_fma.sv:111:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[0].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane.lane_instance.i_fma'
+  111 |   fpnew_pkg::operation_e [0:NUM_INP_REGS]                 inp_pipe_op_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_fma.sv:112:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[0].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane.lane_instance.i_fma'
+  112 |   logic                  [0:NUM_INP_REGS]                 inp_pipe_op_mod_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_fma.sv:113:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[0].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane.lane_instance.i_fma'
+  113 |   TagType                [0:NUM_INP_REGS]                 inp_pipe_tag_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_fma.sv:114:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[0].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane.lane_instance.i_fma'
+  114 |   logic                  [0:NUM_INP_REGS]                 inp_pipe_mask_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_fma.sv:115:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[0].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane.lane_instance.i_fma'
+  115 |   AuxType                [0:NUM_INP_REGS]                 inp_pipe_aux_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_fma.sv:116:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[0].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane.lane_instance.i_fma'
+  116 |   logic                  [0:NUM_INP_REGS]                 inp_pipe_valid_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_fma.sv:118:9: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                     : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[0].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane.lane_instance.i_fma'
+  118 |   logic [0:NUM_INP_REGS] inp_pipe_ready;
+      |         ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_fma.sv:414:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[0].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane.lane_instance.i_fma'
+  414 |   logic                  [0:NUM_MID_REGS]                         mid_pipe_eff_sub_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_fma.sv:415:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[0].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane.lane_instance.i_fma'
+  415 |   logic signed           [0:NUM_MID_REGS][EXP_WIDTH-1:0]          mid_pipe_exp_prod_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_fma.sv:416:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[0].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane.lane_instance.i_fma'
+  416 |   logic signed           [0:NUM_MID_REGS][EXP_WIDTH-1:0]          mid_pipe_exp_diff_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_fma.sv:417:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[0].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane.lane_instance.i_fma'
+  417 |   logic signed           [0:NUM_MID_REGS][EXP_WIDTH-1:0]          mid_pipe_tent_exp_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_fma.sv:418:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[0].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane.lane_instance.i_fma'
+  418 |   logic                  [0:NUM_MID_REGS][SHIFT_AMOUNT_WIDTH-1:0] mid_pipe_add_shamt_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_fma.sv:419:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[0].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane.lane_instance.i_fma'
+  419 |   logic                  [0:NUM_MID_REGS]                         mid_pipe_sticky_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_fma.sv:420:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[0].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane.lane_instance.i_fma'
+  420 |   logic                  [0:NUM_MID_REGS][3*PRECISION_BITS+3:0]   mid_pipe_sum_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_fma.sv:421:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[0].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane.lane_instance.i_fma'
+  421 |   logic                  [0:NUM_MID_REGS]                         mid_pipe_final_sign_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_fma.sv:422:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[0].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane.lane_instance.i_fma'
+  422 |   fpnew_pkg::roundmode_e [0:NUM_MID_REGS]                         mid_pipe_rnd_mode_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_fma.sv:423:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[0].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane.lane_instance.i_fma'
+  423 |   logic                  [0:NUM_MID_REGS]                         mid_pipe_res_is_spec_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_fma.sv:424:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[0].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane.lane_instance.i_fma'
+  424 |   fp_t                   [0:NUM_MID_REGS]                         mid_pipe_spec_res_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_fma.sv:425:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[0].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane.lane_instance.i_fma'
+  425 |   fpnew_pkg::status_t    [0:NUM_MID_REGS]                         mid_pipe_spec_stat_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_fma.sv:426:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[0].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane.lane_instance.i_fma'
+  426 |   TagType                [0:NUM_MID_REGS]                         mid_pipe_tag_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_fma.sv:427:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[0].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane.lane_instance.i_fma'
+  427 |   logic                  [0:NUM_MID_REGS]                         mid_pipe_mask_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_fma.sv:428:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[0].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane.lane_instance.i_fma'
+  428 |   AuxType                [0:NUM_MID_REGS]                         mid_pipe_aux_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_fma.sv:429:26: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[0].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane.lane_instance.i_fma'
+  429 |   logic                  [0:NUM_MID_REGS]                         mid_pipe_valid_q;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_fma.sv:431:9: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                     : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[0].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane.lane_instance.i_fma'
+  431 |   logic [0:NUM_MID_REGS] mid_pipe_ready;
+      |         ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_fma.sv:655:23: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[0].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane.lane_instance.i_fma'
+  655 |   fp_t                [0:NUM_OUT_REGS] out_pipe_result_q;
+      |                       ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_fma.sv:656:23: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[0].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane.lane_instance.i_fma'
+  656 |   fpnew_pkg::status_t [0:NUM_OUT_REGS] out_pipe_status_q;
+      |                       ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_fma.sv:657:23: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[0].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane.lane_instance.i_fma'
+  657 |   TagType             [0:NUM_OUT_REGS] out_pipe_tag_q;
+      |                       ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_fma.sv:658:23: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[0].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane.lane_instance.i_fma'
+  658 |   logic               [0:NUM_OUT_REGS] out_pipe_mask_q;
+      |                       ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_fma.sv:659:23: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[0].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane.lane_instance.i_fma'
+  659 |   AuxType             [0:NUM_OUT_REGS] out_pipe_aux_q;
+      |                       ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_fma.sv:660:23: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[0].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane.lane_instance.i_fma'
+  660 |   logic               [0:NUM_OUT_REGS] out_pipe_valid_q;
+      |                       ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_fma.sv:662:9: Ascending bit range vector: left < right of bit range: [0:1]
+                                                                     : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[0].i_opgroup_block.gen_parallel_slices[1].active_format.i_fmt_slice.gen_num_lanes[0].active_lane.lane_instance.i_fma'
+  662 |   logic [0:NUM_OUT_REGS] out_pipe_ready;
+      |         ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_opgroup_multifmt_slice.sv:502:11: Ascending bit range vector: left < right of bit range: [0:2]
+                                                                                         : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice'
+  502 |     logic [0:NumPipeRegs][Width-1:0] byp_pipe_target_q;
+      |           ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_opgroup_multifmt_slice.sv:503:11: Ascending bit range vector: left < right of bit range: [0:2]
+                                                                                         : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice'
+  503 |     logic [0:NumPipeRegs][2:0]       byp_pipe_aux_q;
+      |           ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_opgroup_multifmt_slice.sv:504:11: Ascending bit range vector: left < right of bit range: [0:2]
+                                                                                         : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice'
+  504 |     logic [0:NumPipeRegs]            byp_pipe_valid_q;
+      |           ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_opgroup_multifmt_slice.sv:506:11: Ascending bit range vector: left < right of bit range: [0:2]
+                                                                                         : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.gen_merged_slice.i_multifmt_slice'
+  506 |     logic [0:NumPipeRegs] byp_pipe_ready;
+      |           ^
+%Warning-SELRANGE: third_party/cva6/core/pmp/src/pmp.sv:37:58: Selection index out of range: 9:8 outside 7:0
+                                                             : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.lsu_i.gen_mmu.i_cva6_mmu.i_ptw.i_pmp_ptw'
+   37 |       assign conf_addr_prev = (i == 0) ? '0 : conf_addr_i[i-1];
+      |                                                          ^
+                   ... For warning description see https://verilator.org/warn/SELRANGE?v=5.055
+                   ... Use "/* verilator lint_off SELRANGE */" and lint_on around source to disable this message.
+%Warning-SELRANGE: third_party/cva6/core/cva6_mmu/cva6_shared_tlb.sv:227:43: Selection index out of range: 2:2 outside 1:0
+                                                                           : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.lsu_i.gen_mmu.i_cva6_mmu.i_shared_tlb'
+  227 |             &(shared_tag_rd[i_gen].is_page[CVA6Cfg.PtLevels-1-x_gen] | (~v_st_enbl[i_req_q][HYP_EXT:0])):
+      |                                           ^
+%Warning-SELRANGE: third_party/cva6/core/cva6_mmu/cva6_shared_tlb.sv:229:61: Selection index out of range: 2:2 outside 1:0
+                                                                           : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.lsu_i.gen_mmu.i_cva6_mmu.i_shared_tlb'
+  229 |                               ((shared_tag_rd[i_gen].is_page[CVA6Cfg.PtLevels-1-x_gen][0] && (shared_tag_rd[i_gen].is_page[CVA6Cfg.PtLevels-2-x_gen][HYP_EXT] || shared_tag_rd[i_gen].is_page[CVA6Cfg.PtLevels-1-x_gen][HYP_EXT]))
+      |                                                             ^
+%Warning-SELRANGE: third_party/cva6/core/cva6_mmu/cva6_shared_tlb.sv:229:190: Selection index out of range: 2:2 outside 1:0
+                                                                            : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.lsu_i.gen_mmu.i_cva6_mmu.i_shared_tlb'
+  229 |                               ((shared_tag_rd[i_gen].is_page[CVA6Cfg.PtLevels-1-x_gen][0] && (shared_tag_rd[i_gen].is_page[CVA6Cfg.PtLevels-2-x_gen][HYP_EXT] || shared_tag_rd[i_gen].is_page[CVA6Cfg.PtLevels-1-x_gen][HYP_EXT]))
+      |                                                                                                                                                                                              ^
+%Warning-SELRANGE: third_party/cva6/core/cva6_mmu/cva6_shared_tlb.sv:230:61: Selection index out of range: 2:2 outside 1:0
+                                                                           : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.lsu_i.gen_mmu.i_cva6_mmu.i_shared_tlb'
+  230 |                             || (shared_tag_rd[i_gen].is_page[CVA6Cfg.PtLevels-1-x_gen][HYP_EXT] && (shared_tag_rd[i_gen].is_page[CVA6Cfg.PtLevels-2-x_gen][0] || shared_tag_rd[i_gen].is_page[CVA6Cfg.PtLevels-1-x_gen][0]))):
+      |                                                             ^
+%Warning-SELRANGE: third_party/cva6/core/cva6_mmu/cva6_shared_tlb.sv:230:190: Selection index out of range: 2:2 outside 1:0
+                                                                            : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.lsu_i.gen_mmu.i_cva6_mmu.i_shared_tlb'
+  230 |                             || (shared_tag_rd[i_gen].is_page[CVA6Cfg.PtLevels-1-x_gen][HYP_EXT] && (shared_tag_rd[i_gen].is_page[CVA6Cfg.PtLevels-2-x_gen][0] || shared_tag_rd[i_gen].is_page[CVA6Cfg.PtLevels-1-x_gen][0]))):
+      |                                                                                                                                                                                              ^
+%Warning-SELRANGE: third_party/cva6/core/cva6_mmu/cva6_shared_tlb.sv:231:61: Selection index out of range: 2:2 outside 1:0
+                                                                           : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.lsu_i.gen_mmu.i_cva6_mmu.i_shared_tlb'
+  231 |                                 shared_tag_rd[i_gen].is_page[CVA6Cfg.PtLevels-1-x_gen][0] && v_st_enbl[i_req_q][0] || shared_tag_rd[i_gen].is_page[CVA6Cfg.PtLevels-1-x_gen][HYP_EXT] && v_st_enbl[i_req_q][HYP_EXT]));
+      |                                                             ^
+%Warning-SELRANGE: third_party/cva6/core/cva6_mmu/cva6_shared_tlb.sv:231:147: Selection index out of range: 2:2 outside 1:0
+                                                                            : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.lsu_i.gen_mmu.i_cva6_mmu.i_shared_tlb'
+  231 |                                 shared_tag_rd[i_gen].is_page[CVA6Cfg.PtLevels-1-x_gen][0] && v_st_enbl[i_req_q][0] || shared_tag_rd[i_gen].is_page[CVA6Cfg.PtLevels-1-x_gen][HYP_EXT] && v_st_enbl[i_req_q][HYP_EXT]));
+      |                                                                                                                                                   ^
+%Warning-SELRANGE: third_party/cva6/core/cva6_mmu/cva6_shared_tlb.sv:666:17: Assigning 29 bits to only 27 bit number
+                                                                           : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.lsu_i.gen_mmu.i_cva6_mmu.i_shared_tlb'
+  666 |           gppn_i[CVA6Cfg.GPPNW-1:0] = pte[i][0].ppn[CVA6Cfg.GPPNW-1:0];
+      |                 ^
+%Warning-SELRANGE: third_party/cva6/core/cva6_mmu/cva6_shared_tlb.sv:666:17: Selection index out of range: 28:0 outside 26:0
+                                                                           : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.lsu_i.gen_mmu.i_cva6_mmu.i_shared_tlb'
+  666 |           gppn_i[CVA6Cfg.GPPNW-1:0] = pte[i][0].ppn[CVA6Cfg.GPPNW-1:0];
+      |                 ^
+%Warning-SELRANGE: third_party/cva6/core/cva6_mmu/cva6_tlb.sv:157:97: Selection index out of range: 2:2 outside 1:0
+                                                                    : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.lsu_i.gen_mmu.i_cva6_mmu.i_dtlb'
+  157 |           assign vpage_match      [i_gen][z_gen][x_gen] = x_gen == 0 ? 1 : tags_q[i_gen].is_page[CVA6Cfg.PtLevels-1-x_gen][z_gen];
+      |                                                                                                 ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_pkg.sv:60:17: Ascending bit range vector: left < right of bit range: [0:4]
+                                                                     : ... note: In instance 'gpcp_soc'
+   60 |   typedef logic [0:NUM_FP_FORMATS-1][31:0] fmt_unsigned_t;  
+      |                 ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_pkg.sv:204:23: Ascending bit range vector: left < right of bit range: [0:4]
+                                                                      : ... note: In instance 'gpcp_soc'
+  204 |   typedef unit_type_t [0:NUM_FP_FORMATS-1] fmt_unit_types_t;
+      |                       ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_pkg.sv:209:26: Ascending bit range vector: left < right of bit range: [0:3]
+                                                                      : ... note: In instance 'gpcp_soc'
+  209 |   typedef fmt_unsigned_t [0:NUM_OPGROUPS-1] opgrp_fmt_unsigned_t;
+      |                          ^
+%Warning-ASCRANGE: third_party/cva6/core/cvfpu/src/fpnew_pkg.sv:207:28: Ascending bit range vector: left < right of bit range: [0:3]
+                                                                      : ... note: In instance 'gpcp_soc'
+  207 |   typedef fmt_unit_types_t [0:NUM_OPGROUPS-1] opgrp_fmt_unit_types_t;
+      |                            ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:368:15: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  368 |       fus_busy[1] = fus_busy[0];
+      |               ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:371:15: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  371 |       fus_busy[1].csr = 1'b1;
+      |               ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:373:15: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  373 |       fus_busy[1].cvxif = 1'b1;
+      |               ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:376:23: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  376 |         NONE: fus_busy[1].none = 1'b1;
+      |                       ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:380:21: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  380 |             fus_busy[1].alu = 1'b1;
+      |                     ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:381:21: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  381 |             fus_busy[1].ctrl_flow = 1'b1;
+      |                     ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:382:21: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  382 |             fus_busy[1].csr = 1'b1;
+      |                     ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:384:21: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  384 |             fus_busy[1].store = 1'b1;
+      |                     ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:388:23: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  388 |               fus_busy[1].alu = 1'b1;
+      |                       ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:389:23: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  389 |               fus_busy[1].ctrl_flow = 1'b1;
+      |                       ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:390:23: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  390 |               fus_busy[1].csr = 1'b1;
+      |                       ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:393:23: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  393 |               fus_busy[1] = '1;
+      |                       ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:399:21: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  399 |             fus_busy[1].alu2 = 1'b1;
+      |                     ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:401:21: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  401 |             fus_busy[1].alu = 1'b1;
+      |                     ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:402:21: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  402 |             fus_busy[1].ctrl_flow = 1'b1;
+      |                     ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:403:21: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  403 |             fus_busy[1].csr = 1'b1;
+      |                     ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:408:19: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  408 |           fus_busy[1] = '1;
+      |                   ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:410:23: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  410 |         MULT: fus_busy[1].mult = 1'b1;
+      |                       ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:412:19: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  412 |           fus_busy[1].fpu = 1'b1;
+      |                   ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:413:19: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  413 |           fus_busy[1].fpu_vec = 1'b1;
+      |                   ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:415:21: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  415 |             fus_busy[1].load  = 1'b1;
+      |                     ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:416:21: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  416 |             fus_busy[1].store = 1'b1;
+      |                     ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:414:28: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  414 |           if (issue_instr_i[1].op inside {[FLD : FSB]}) begin
+      |                            ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:420:19: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  420 |           fus_busy[1].load  = 1'b1;
+      |                   ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:421:19: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  421 |           fus_busy[1].store = 1'b1;
+      |                   ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:423:21: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  423 |             fus_busy[1].fpu = 1'b1;
+      |                     ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:424:21: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  424 |             fus_busy[1].fpu_vec = 1'b1;
+      |                     ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:625:69: Selection index out of range: 2:2 outside 1:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  625 |         if (OPERANDS_PER_INSTR == 3 && ~x_issue_resp_i.register_read[2]) begin
+      |                                                                     ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:642:20: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  642 |           stall_raw[1] = 1'b1;   
+      |                    ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:634:25: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  634 |       if (!issue_instr_i[1].use_zimm && (!CVA6Cfg.FpPresent || (is_rs1_fpr(
+      |                         ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:635:28: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  635 |               issue_instr_i[1].op
+      |                            ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:638:31: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  638 |           ))) && issue_instr_i[1].rs1 == issue_instr_i[0].rd && issue_instr_i[1].rs1 != '0) begin
+      |                               ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:638:78: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  638 |           ))) && issue_instr_i[1].rs1 == issue_instr_i[0].rd && issue_instr_i[1].rs1 != '0) begin
+      |                                                                              ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:654:20: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  654 |           stall_raw[1] = 1'b1;   
+      |                    ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:647:28: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  647 |               issue_instr_i[1].op
+      |                            ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:650:31: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  650 |           ))) && issue_instr_i[1].rs2 == issue_instr_i[0].rd && issue_instr_i[1].rs2 != '0) begin
+      |                               ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:650:78: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  650 |           ))) && issue_instr_i[1].rs2 == issue_instr_i[0].rd && issue_instr_i[1].rs2 != '0) begin
+      |                                                                              ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:666:18: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  666 |         stall_raw[1] = 1'b1;
+      |                  ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:660:28: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  660 |               issue_instr_i[1].op
+      |                            ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:663:52: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  663 |           ) && issue_instr_i[0].rd == issue_instr_i[1].result[REG_ADDR_SIZE-1:0] :
+      |                                                    ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:664:28: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  664 |               issue_instr_i[1].op == OFFLOAD && OPERANDS_PER_INSTR == 3 ?
+      |                            ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:665:51: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  665 |               issue_instr_i[0].rd == issue_instr_i[1].result[REG_ADDR_SIZE-1:0] : 1'b0) begin
+      |                                                   ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:885:20: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  885 |         issue_ack_o[1] = 1'b0;
+      |                    ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:966:24: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  966 |           issue_instr_i[1].result[4:0], issue_instr_i[1].rs2[4:0], issue_instr_i[1].rs1[4:0]
+      |                        ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:966:54: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  966 |           issue_instr_i[1].result[4:0], issue_instr_i[1].rs2[4:0], issue_instr_i[1].rs1[4:0]
+      |                                                      ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:966:81: Selection index out of range: 1:1 outside 0:0
+                                                                      : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+  966 |           issue_instr_i[1].result[4:0], issue_instr_i[1].rs2[4:0], issue_instr_i[1].rs1[4:0]
+      |                                                                                 ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:1047:46: Selection index out of range: 1:1 outside 0:0
+                                                                       : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+ 1047 |         pc_n                  = issue_instr_i[1].pc;
+      |                                              ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:1048:46: Selection index out of range: 1:1 outside 0:0
+                                                                       : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+ 1048 |         is_compressed_instr_n = issue_instr_i[1].is_compressed;
+      |                                              ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:1049:46: Selection index out of range: 1:1 outside 0:0
+                                                                       : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+ 1049 |         branch_predict_n      = issue_instr_i[1].bp;
+      |                                              ^
+%Warning-SELRANGE: third_party/cva6/core/issue_read_operands.sv:1046:24: Selection index out of range: 1:1 outside 0:0
+                                                                       : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands'
+ 1046 |       if (issue_instr_i[1].fu == CTRL_FLOW) begin
+      |                        ^
+%Warning-SELRANGE: third_party/cva6/core/frontend/instr_queue.sv:393:52: Selection index out of range: 2:2 outside 1:0
+                                                                       : ... note: In instance 'gpcp_soc.u_core.i_cva6.i_frontend.i_instr_queue'
+  393 |           idx_ds_d = fetch_entry_fire[NID] ? idx_ds[2] : idx_ds[1];
+      |                                                    ^
+%Warning-SELRANGE: third_party/cva6/core/frontend/instr_queue.sv:458:22: Selection index out of range: 2:2 outside 1:0
+                                                                       : ... note: In instance 'gpcp_soc.u_core.i_cva6.i_frontend.i_instr_queue'
+  458 |           pc_d = pc_j[2];
+      |                      ^
+%Warning-SELRANGE: third_party/cva6/core/ex_stage.sv:321:35: Selection index out of range: 1:1 outside 0:0
+                                                           : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i'
+  321 |         one_cycle_data = fu_data_i[1];
+      |                                   ^
+%Warning-SELRANGE: third_party/cva6/core/ex_stage.sv:322:42: Selection index out of range: 1:1 outside 0:0
+                                                           : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i'
+  322 |         rs1_forwarding = rs1_forwarding_i[1];
+      |                                          ^
+%Warning-SELRANGE: third_party/cva6/core/ex_stage.sv:323:42: Selection index out of range: 1:1 outside 0:0
+                                                           : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i'
+  323 |         rs2_forwarding = rs2_forwarding_i[1];
+      |                                          ^
+%Warning-SELRANGE: third_party/cva6/core/ex_stage.sv:320:27: Selection index out of range: 1:1 outside 0:0
+                                                           : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i'
+  320 |       if (one_cycle_select[1]) begin
+      |                           ^
+%Warning-SELRANGE: third_party/cva6/core/ex_stage.sv:430:30: Selection index out of range: 1:1 outside 0:0
+                                                           : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i'
+  430 |         mult_data = fu_data_i[1];
+      |                              ^
+%Warning-SELRANGE: third_party/cva6/core/ex_stage.sv:429:23: Selection index out of range: 1:1 outside 0:0
+                                                           : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i'
+  429 |       if (mult_valid_i[1]) begin
+      |                       ^
+%Warning-SELRANGE: third_party/cva6/core/ex_stage.sv:464:33: Selection index out of range: 1:1 outside 0:0
+                                                           : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i'
+  464 |             fpu_data = fu_data_i[1];
+      |                                 ^
+%Warning-SELRANGE: third_party/cva6/core/ex_stage.sv:463:26: Selection index out of range: 1:1 outside 0:0
+                                                           : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i'
+  463 |           if (fpu_valid_i[1]) begin
+      |                          ^
+%Warning-SELRANGE: third_party/cva6/core/ex_stage.sv:537:30: Selection index out of range: 1:1 outside 0:0
+                                                           : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i'
+  537 |         lsu_data  = fu_data_i[1];
+      |                              ^
+%Warning-SELRANGE: third_party/cva6/core/ex_stage.sv:538:28: Selection index out of range: 1:1 outside 0:0
+                                                           : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i'
+  538 |         lsu_tinst = tinst_i[1];
+      |                            ^
+%Warning-SELRANGE: third_party/cva6/core/ex_stage.sv:536:22: Selection index out of range: 1:1 outside 0:0
+                                                           : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i'
+  536 |       if (lsu_valid_i[1]) begin
+      |                      ^
+%Warning-SELRANGE: third_party/cva6/core/ex_stage.sv:656:33: Selection index out of range: 1:1 outside 0:0
+                                                           : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i'
+  656 |           cvxif_data = fu_data_i[1];
+      |                                 ^
+%Warning-SELRANGE: third_party/cva6/core/ex_stage.sv:655:22: Selection index out of range: 1:1 outside 0:0
+                                                           : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i'
+  655 |         if (x_valid_i[1]) begin
+      |                      ^
+%Warning-MULTIDRIVEN: rtl/soc/gpcp_soc.sv:1132:53: Variable written to in always_ff also written by other process (IEEE 1800-2023 9.2.2.4): 'msip'
+                                                 : ... note: In instance 'gpcp_soc'
+                      rtl/soc/gpcp_soc.sv:1132:53: 
+ 1132 |                   16'h0000: if (core_req.w.strb[0]) msip <= core_req.w.data[31:0];
+      |                                                     ^~~~
+                      rtl/soc/gpcp_soc.sv:984:7: ... Location of other write
+  984 |       msip     <= 32'b0;
+      |       ^~~~
+                      ... For warning description see https://verilator.org/warn/MULTIDRIVEN?v=5.055
+                      ... Use "/* verilator lint_off MULTIDRIVEN */" and lint_on around source to disable this message.
+%Warning-MULTIDRIVEN: rtl/cgra/cgra_top_tiled.sv:2453:7: Variable written to in always_ff also written by other process (IEEE 1800-2023 9.2.2.4): 'seq_stg_en_q'
+                                                       : ... note: In instance 'gpcp_soc.g_cgra_tiled.u_cgra'
+                      rtl/cgra/cgra_top_tiled.sv:2453:7: 
+ 2453 |       seq_stg_en_q     <= 1'b0;
+      |       ^~~~~~~~~~~~
+                      rtl/cgra/cgra_top_tiled.sv:1242:34: ... Location of other write
+ 1242 |         if (wr_addr == 17'h055C) seq_stg_en_q <= wr_data[0];
+      |                                  ^~~~~~~~~~~~
+%Warning-UNSIGNED: third_party/cva6/vendor/pulp-platform/tech_cells_generic/src/rtl/tc_sram.sv:118:36: Comparison is constant due to unsigned arithmetic
+                                                                                                     : ... note: In instance 'gpcp_soc.u_core.i_cva6.gen_cache_wt.i_cache_subsystem.i_wt_dcache.i_wt_dcache_mem.gen_tag_srams[7].i_tag_sram.genblk1.data_sram.gen_cut[0].i_tc_sram_wrapper.i_tc_sram'
+  118 |         for (int unsigned j = 0; j < (Latency-1); j++) begin
+      |                                    ^
+                   ... For warning description see https://verilator.org/warn/UNSIGNED?v=5.055
+                   ... Use "/* verilator lint_off UNSIGNED */" and lint_on around source to disable this message.
+%Warning-UNSIGNED: third_party/cva6/vendor/pulp-platform/common_cells/src/rr_arb_tree.sv:209:37: Comparison is constant due to unsigned arithmetic
+                                                                                               : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.i_arbiter'
+  209 |           assign upper_mask[i] = (i >  rr_q) ? req_d[i] : 1'b0;
+      |                                     ^
+%Warning-UNSIGNED: third_party/cva6/vendor/pulp-platform/common_cells/src/rr_arb_tree.sv:210:37: Comparison is constant due to unsigned arithmetic
+                                                                                               : ... note: In instance 'gpcp_soc.u_core.i_cva6.ex_stage_i.fpu_gen.fpu_i.fpu_gen.i_fpnew_bulk.gen_operation_groups[3].i_opgroup_block.i_arbiter'
+  210 |           assign lower_mask[i] = (i <= rr_q) ? req_d[i] : 1'b0;
+      |                                     ^~
+%Warning-CMPCONST: third_party/cva6/core/raw_checker.sv:50:41: Comparison is constant due to limited range
+                                                             : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands.gen_raw_checks[0].i_rs3_last_raw'
+   50 |     assign same_rd_as_rs_before[i] = (i < issue_pointer_i) && same_rd_as_rs[i];
+      |                                         ^
+                   ... For warning description see https://verilator.org/warn/CMPCONST?v=5.055
+                   ... Use "/* verilator lint_off CMPCONST */" and lint_on around source to disable this message.
+%Warning-CMPCONST: third_party/cva6/core/raw_checker.sv:51:40: Comparison is constant due to limited range
+                                                             : ... note: In instance 'gpcp_soc.u_core.i_cva6.issue_stage_i.i_issue_read_operands.gen_raw_checks[0].i_rs3_last_raw'
+   51 |     assign same_rd_as_rs_after[i] = (i >= issue_pointer_i) && same_rd_as_rs[i];
+      |                                        ^~
+%Warning-SYMRSVDWORD: third_party/cva6/corev_apu/src/ariane.sv:39:24: Symbol matches C++ keyword: 'register'
+   39 |     x_register_t       register; 
+      |                        ^~~~~~~~
+                      ... For warning description see https://verilator.org/warn/SYMRSVDWORD?v=5.055
+                      ... Use "/* verilator lint_off SYMRSVDWORD */" and lint_on around source to disable this message.
+make[2]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build_tiled'
+g++  -I.  -MMD -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_DPI=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable  -DVM_PREFIX_INCLUDE="<Vgpcp_soc.h>" -DVM_PREFIX=Vgpcp_soc -DVM_PREFIX_INCLUDE_DPI="<Vgpcp_soc__Dpi.h>"   -O3 -march=native   -Os  -c -o tb_soc.o ../../../sim/soc/tb_soc.cpp
+g++ -Os -I. -MMD -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_DPI=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable -DVM_PREFIX_INCLUDE="<Vgpcp_soc.h>" -DVM_PREFIX=Vgpcp_soc -DVM_PREFIX_INCLUDE_DPI="<Vgpcp_soc__Dpi.h>" -O3 -march=native  -c -o verilated.o /mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include/verilated.cpp
+g++ -Os -I. -MMD -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_DPI=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable -DVM_PREFIX_INCLUDE="<Vgpcp_soc.h>" -DVM_PREFIX=Vgpcp_soc -DVM_PREFIX_INCLUDE_DPI="<Vgpcp_soc__Dpi.h>" -O3 -march=native  -c -o verilated_dpi.o /mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include/verilated_dpi.cpp
+g++ -Os -I. -MMD -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_DPI=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable -DVM_PREFIX_INCLUDE="<Vgpcp_soc.h>" -DVM_PREFIX=Vgpcp_soc -DVM_PREFIX_INCLUDE_DPI="<Vgpcp_soc__Dpi.h>" -O3 -march=native  -c -o verilated_threads.o /mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include/verilated_threads.cpp
+g++ -Os -I. -MMD -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_DPI=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable -DVM_PREFIX_INCLUDE="<Vgpcp_soc.h>" -DVM_PREFIX=Vgpcp_soc -DVM_PREFIX_INCLUDE_DPI="<Vgpcp_soc__Dpi.h>" -O3 -march=native  -c -x c++-header Vgpcp_soc__pch.h -o Vgpcp_soc__pch.h.fast.gch
+g++  -I. -MMD -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_DPI=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable -DVM_PREFIX_INCLUDE="<Vgpcp_soc.h>" -DVM_PREFIX=Vgpcp_soc -DVM_PREFIX_INCLUDE_DPI="<Vgpcp_soc__Dpi.h>" -O3 -march=native  -c -x c++-header Vgpcp_soc__pch.h -o Vgpcp_soc__pch.h.slow.gch
+g++ -Os -I. -MMD -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_DPI=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable -DVM_PREFIX_INCLUDE="<Vgpcp_soc.h>" -DVM_PREFIX=Vgpcp_soc -DVM_PREFIX_INCLUDE_DPI="<Vgpcp_soc__Dpi.h>" -O3 -march=native  -include Vgpcp_soc__pch.h.fast -c Vgpcp_soc.cpp
+g++ -Os -I. -MMD -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_DPI=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable -DVM_PREFIX_INCLUDE="<Vgpcp_soc.h>" -DVM_PREFIX=Vgpcp_soc -DVM_PREFIX_INCLUDE_DPI="<Vgpcp_soc__Dpi.h>" -O3 -march=native  -include Vgpcp_soc__pch.h.fast -c Vgpcp_soc___024root__0.cpp
+g++ -Os -I. -MMD -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_DPI=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable -DVM_PREFIX_INCLUDE="<Vgpcp_soc.h>" -DVM_PREFIX=Vgpcp_soc -DVM_PREFIX_INCLUDE_DPI="<Vgpcp_soc__Dpi.h>" -O3 -march=native  -include Vgpcp_soc__pch.h.fast -c Vgpcp_soc___024root__1.cpp
+g++ -Os -I. -MMD -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_DPI=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable -DVM_PREFIX_INCLUDE="<Vgpcp_soc.h>" -DVM_PREFIX=Vgpcp_soc -DVM_PREFIX_INCLUDE_DPI="<Vgpcp_soc__Dpi.h>" -O3 -march=native  -include Vgpcp_soc__pch.h.fast -c Vgpcp_soc___024root__2.cpp
+g++ -Os -I. -MMD -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_DPI=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable -DVM_PREFIX_INCLUDE="<Vgpcp_soc.h>" -DVM_PREFIX=Vgpcp_soc -DVM_PREFIX_INCLUDE_DPI="<Vgpcp_soc__Dpi.h>" -O3 -march=native  -include Vgpcp_soc__pch.h.fast -c Vgpcp_soc___024root__3.cpp
+g++ -Os -I. -MMD -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_DPI=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable -DVM_PREFIX_INCLUDE="<Vgpcp_soc.h>" -DVM_PREFIX=Vgpcp_soc -DVM_PREFIX_INCLUDE_DPI="<Vgpcp_soc__Dpi.h>" -O3 -march=native  -include Vgpcp_soc__pch.h.fast -c Vgpcp_soc___024root__4.cpp
+g++ -Os -I. -MMD -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_DPI=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable -DVM_PREFIX_INCLUDE="<Vgpcp_soc.h>" -DVM_PREFIX=Vgpcp_soc -DVM_PREFIX_INCLUDE_DPI="<Vgpcp_soc__Dpi.h>" -O3 -march=native  -include Vgpcp_soc__pch.h.fast -c Vgpcp_soc___024root__5.cpp
+g++ -Os -I. -MMD -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_DPI=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable -DVM_PREFIX_INCLUDE="<Vgpcp_soc.h>" -DVM_PREFIX=Vgpcp_soc -DVM_PREFIX_INCLUDE_DPI="<Vgpcp_soc__Dpi.h>" -O3 -march=native  -include Vgpcp_soc__pch.h.fast -c Vgpcp_soc___024root__6.cpp
+g++ -Os -I. -MMD -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_DPI=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable -DVM_PREFIX_INCLUDE="<Vgpcp_soc.h>" -DVM_PREFIX=Vgpcp_soc -DVM_PREFIX_INCLUDE_DPI="<Vgpcp_soc__Dpi.h>" -O3 -march=native  -include Vgpcp_soc__pch.h.fast -c Vgpcp_soc___024root__7.cpp
+g++ -Os -I. -MMD -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_DPI=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable -DVM_PREFIX_INCLUDE="<Vgpcp_soc.h>" -DVM_PREFIX=Vgpcp_soc -DVM_PREFIX_INCLUDE_DPI="<Vgpcp_soc__Dpi.h>" -O3 -march=native  -include Vgpcp_soc__pch.h.fast -c Vgpcp_soc___024root__8.cpp
+g++ -Os -I. -MMD -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_DPI=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable -DVM_PREFIX_INCLUDE="<Vgpcp_soc.h>" -DVM_PREFIX=Vgpcp_soc -DVM_PREFIX_INCLUDE_DPI="<Vgpcp_soc__Dpi.h>" -O3 -march=native  -include Vgpcp_soc__pch.h.fast -c Vgpcp_soc___024root__9.cpp
+g++ -Os -I. -MMD -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_DPI=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable -DVM_PREFIX_INCLUDE="<Vgpcp_soc.h>" -DVM_PREFIX=Vgpcp_soc -DVM_PREFIX_INCLUDE_DPI="<Vgpcp_soc__Dpi.h>" -O3 -march=native  -include Vgpcp_soc__pch.h.fast -c Vgpcp_soc___024root__10.cpp
+g++ -Os -I. -MMD -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_DPI=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable -DVM_PREFIX_INCLUDE="<Vgpcp_soc.h>" -DVM_PREFIX=Vgpcp_soc -DVM_PREFIX_INCLUDE_DPI="<Vgpcp_soc__Dpi.h>" -O3 -march=native  -include Vgpcp_soc__pch.h.fast -c Vgpcp_soc___024root__11.cpp
+g++ -Os -I. -MMD -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_DPI=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable -DVM_PREFIX_INCLUDE="<Vgpcp_soc.h>" -DVM_PREFIX=Vgpcp_soc -DVM_PREFIX_INCLUDE_DPI="<Vgpcp_soc__Dpi.h>" -O3 -march=native  -include Vgpcp_soc__pch.h.fast -c Vgpcp_soc__Dpi.cpp
+g++  -I. -MMD -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_DPI=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable -DVM_PREFIX_INCLUDE="<Vgpcp_soc.h>" -DVM_PREFIX=Vgpcp_soc -DVM_PREFIX_INCLUDE_DPI="<Vgpcp_soc__Dpi.h>" -O3 -march=native  -include Vgpcp_soc__pch.h.slow -c Vgpcp_soc__ConstPool__0__Slow.cpp
+g++  -I. -MMD -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_DPI=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable -DVM_PREFIX_INCLUDE="<Vgpcp_soc.h>" -DVM_PREFIX=Vgpcp_soc -DVM_PREFIX_INCLUDE_DPI="<Vgpcp_soc__Dpi.h>" -O3 -march=native  -include Vgpcp_soc__pch.h.slow -c Vgpcp_soc___024root__Slow.cpp
+g++  -I. -MMD -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_DPI=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable -DVM_PREFIX_INCLUDE="<Vgpcp_soc.h>" -DVM_PREFIX=Vgpcp_soc -DVM_PREFIX_INCLUDE_DPI="<Vgpcp_soc__Dpi.h>" -O3 -march=native  -include Vgpcp_soc__pch.h.slow -c Vgpcp_soc___024root__0__Slow.cpp
+g++  -I. -MMD -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_DPI=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable -DVM_PREFIX_INCLUDE="<Vgpcp_soc.h>" -DVM_PREFIX=Vgpcp_soc -DVM_PREFIX_INCLUDE_DPI="<Vgpcp_soc__Dpi.h>" -O3 -march=native  -include Vgpcp_soc__pch.h.slow -c Vgpcp_soc___024root__1__Slow.cpp
+g++  -I. -MMD -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_DPI=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable -DVM_PREFIX_INCLUDE="<Vgpcp_soc.h>" -DVM_PREFIX=Vgpcp_soc -DVM_PREFIX_INCLUDE_DPI="<Vgpcp_soc__Dpi.h>" -O3 -march=native  -include Vgpcp_soc__pch.h.slow -c Vgpcp_soc___024root__2__Slow.cpp
+g++  -I. -MMD -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_DPI=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable -DVM_PREFIX_INCLUDE="<Vgpcp_soc.h>" -DVM_PREFIX=Vgpcp_soc -DVM_PREFIX_INCLUDE_DPI="<Vgpcp_soc__Dpi.h>" -O3 -march=native  -include Vgpcp_soc__pch.h.slow -c Vgpcp_soc___024root__3__Slow.cpp
+g++  -I. -MMD -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_DPI=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable -DVM_PREFIX_INCLUDE="<Vgpcp_soc.h>" -DVM_PREFIX=Vgpcp_soc -DVM_PREFIX_INCLUDE_DPI="<Vgpcp_soc__Dpi.h>" -O3 -march=native  -include Vgpcp_soc__pch.h.slow -c Vgpcp_soc___024root__4__Slow.cpp
+g++  -I. -MMD -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_DPI=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable -DVM_PREFIX_INCLUDE="<Vgpcp_soc.h>" -DVM_PREFIX=Vgpcp_soc -DVM_PREFIX_INCLUDE_DPI="<Vgpcp_soc__Dpi.h>" -O3 -march=native  -include Vgpcp_soc__pch.h.slow -c Vgpcp_soc___024root__5__Slow.cpp
+g++  -I. -MMD -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_DPI=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable -DVM_PREFIX_INCLUDE="<Vgpcp_soc.h>" -DVM_PREFIX=Vgpcp_soc -DVM_PREFIX_INCLUDE_DPI="<Vgpcp_soc__Dpi.h>" -O3 -march=native  -include Vgpcp_soc__pch.h.slow -c Vgpcp_soc___024root__6__Slow.cpp
+g++  -I. -MMD -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_DPI=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable -DVM_PREFIX_INCLUDE="<Vgpcp_soc.h>" -DVM_PREFIX=Vgpcp_soc -DVM_PREFIX_INCLUDE_DPI="<Vgpcp_soc__Dpi.h>" -O3 -march=native  -include Vgpcp_soc__pch.h.slow -c Vgpcp_soc___024root__7__Slow.cpp
+g++  -I. -MMD -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include -I/mnt/d/Data/GPCP/GPCP_RTL/third_party/eda/oss-cad-suite/share/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_DPI=1 -DVM_TRACE=0 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=0 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable -DVM_PREFIX_INCLUDE="<Vgpcp_soc.h>" -DVM_PREFIX=Vgpcp_soc -DVM_PREFIX_INCLUDE_DPI="<Vgpcp_soc__Dpi.h>" -O3 -march=native  -include Vgpcp_soc__pch.h.slow -c Vgpcp_soc__Syms__Slow.cpp
+g++    tb_soc.o verilated.o verilated_dpi.o verilated_threads.o Vgpcp_soc__ALL.a   /mnt/d/Data/GPCP/vp/build/gpcp_vp.o  -pthread -lpthread -latomic   -o Vgpcp_soc
+rm Vgpcp_soc__ALL.verilator_deplist.tmp
+make[2]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc/build_tiled'
+- V e r i l a t i o n   R e p o r t: Verilator 5.055 devel rev v5.054-669-g5e643a06f (mod)
+- Verilator: Built from 358.727 MB sources in 248 modules, into 28.371 MB in 25 C++ files needing 0.001 MB
+- Verilator: Walltime 109.909 s (elab=1.674, cvt=7.520, bld=91.189); cpu 11.630 s on 4 threads; allocated 305.301 MB
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc \
+    BUILD=../../build/sw_ldpc_layers WCC_TILED=1 WL_BSS_CLEAR=0 \
+    wlbench_ldpc_layers
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+[wlkb] emit stamp 未变，跳过 emit
+[wlkb] emit 落位 OK：../../../cgracc/build/wb_cgra_tiled 下 5 个产物齐全且不比 stamp 旧
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH ../../sim/soc/build_tiled/Vgpcp_soc \
+    --load ../../build/sw_ldpc_layers/wlbench_ldpc_layers.bin@0x80000000 \
+    --results 0x81E00000 --nwords 16 \
+    --max-cycles 30000000 \
+    --dump ../../sim/soc/build_tiled/wlbench_ldpc_layers_dump.txt
+[tb] loaded ../../build/sw_ldpc_layers/wlbench_ldpc_layers.bin   447632 bytes @ 0x80000000
+
+[tb] exit after 9793286 cycles
+word 0 0x000000000000002a
+word 1 0x00000000ffffffff
+word 2 0x0000000000000000
+word 3 0x0000000000000000
+word 4 0x0000000000000000
+word 5 0x0000000100000001
+word 6 0x00000822ffffffff
+word 7 0x0000000000000822
+word 8 0x0000000200000000
+word 9 0xffffffff00000002
+word 10 0x0000081600000816
+word 11 0x0000000000000000
+word 12 0x0000000100000001
+word 13 0x00000822ffffffff
+word 14 0x0000600d00000822
+word 15 0x0000000000000000
+python3 ../../tools/checks/check_ldpc_layers.py \
+    ../../sim/soc/build_tiled/wlbench_ldpc_layers_dump.txt
+单层差分: 42/42 层一致（失败 0 层），stub_err=0
+  PASS: 42 层单层 post/msg 与 host 金版逐字一致
+解码 case0（1 iter）: post_diffs=0 cw_diffs=0 it_hw=1 it_gold=1 neg_hw=2082 neg_gold=2082 -> PASS
+解码 case1（2 iter）: post_diffs=0 cw_diffs=0 it_hw=2 it_gold=2 neg_hw=2070 neg_gold=2070 -> PASS
+解码 case2（1 iter 再跑）: post_diffs=0 cw_diffs=0 it_hw=1 it_gold=1 neg_hw=2082 neg_gold=2082 -> PASS
+[PASS]
+env -u LD_LIBRARY_PATH make all CGRA_TILED=1 OBJ=sim/soc/build_tiled
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc \
+    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 cgra-stubs-tiled
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+[wlkb] emit stamp 未变，跳过 emit
+[wlkb] emit 落位 OK：../../../cgracc/build/wb_cgra_tiled 下 5 个产物齐全且不比 stamp 旧
+== 内核概览 ==
+  wl_tslice_ldpcbig_spad 链桩：8 核 462 拍（首行 0）
+  crc24_parity       段=1 行=37 run=1 装载=1
+  crc24_step         段=1 行=111 run=1 装载=1
+  crc24_tail         段=1 行=97 run=1 装载=1
+  crc24b_step        段=1 行=118 run=1 装载=1
+  crc24b_tail        段=1 行=95 run=1 装载=1
+  wl_llr_clip_64_blk 段=1 行=107 run=1 装载=1
+  wl_scr_llr_64_blk  段=1 行=113 run=1 装载=1
+  wl_scr_xor_64_blk  段=1 行=70 run=1 装载=1
+  wl_tslice_scrllr16 段=1 行=264 run=1 装载=1
+  wl_tslice_ldpc6    段=2 行=160 run=1 装载=2
+  wl_tslice_ldpcst4  段=1 行=66 run=1 装载=1
+  wl_tslice_ldpcst4_b 段=1 行=66 run=1 装载=1
+  wl_tslice_ldpcst2_c 段=1 行=26 run=1 装载=1
+  wl_tslice_ldpcap4  段=1 行=95 run=1 装载=1
+  wl_tslice_ldpcap4_b 段=1 行=95 run=1 装载=1
+  wl_tslice_ldpcap2_c 段=1 行=51 run=1 装载=1
+  wl_tslice_ldpcmerge_ab 段=1 行=26 run=1 装载=1
+  wl_tslice_ldpcmerge_abc 段=1 行=29 run=1 装载=1
+  wl_tslice_signpack 段=1 行=388 run=1 装载=1
+  wl_tslice_ldpc6_i0 段=2 行=148 run=1 装载=2
+  wl_tslice_ldpc4_i0 段=2 行=95 run=1 装载=2
+  wl_tslice_ldpc3_i0 段=1 行=48 run=1 装载=1
+  wl_tslice_ldpc5_i0 段=2 行=121 run=1 装载=2
+  wl_tslice_fft8     段=2 行=172 run=1 装载=2
+  wl_tslice_fir8     段=2 行=182 run=1 装载=2
+  wl_tslice_viterbi_acs 段=1 行=334 run=1 装载=1
+  wl_tslice_cmul16   段=1 行=18 run=1 装载=1
+  wl_tslice_map_qpsk 段=1 行=28 run=1 装载=1
+  wl_tslice_map_qam16 段=1 行=64 run=1 装载=1
+  wl_tslice_map_qam64 段=2 行=174 run=1 装载=2
+  wl_tslice_cmul16x8 段=1 行=129 run=1 装载=1
+  wl_tslice_copy16_hi48 段=1 行=32 run=1 装载=1
+  wl_tslice_cmul16x8_w64hi 段=1 行=129 run=1 装载=1
+  wl_tslice_cmul16x8_w64lo 段=1 行=129 run=1 装载=1
+  wl_tslice_cmul16x8_w64m 段=1 行=129 run=1 装载=1
+  wl_tslice_d19st0   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st1   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st2   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st3   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st4   段=1 行=66 run=1 装载=1
+  wl_tslice_d19ap0   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap1   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap2   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap3   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap4   段=1 行=95 run=1 装载=1
+  wl_tslice_d19mg01  段=1 行=23 run=1 装载=1
+  wl_tslice_d19mg23  段=1 行=23 run=1 装载=1
+  wl_tslice_d19mg0123 段=1 行=23 run=1 装载=1
+  wl_tslice_d19mg4   段=1 行=23 run=1 装载=1
+  wl_tslice_turbo_fwd 段=1 行=493 run=1 装载=1
+  wl_tslice_turbo_bwd 段=1 行=489 run=1 装载=1
+  wl_tslice_fft4x2   段=1 行=113 run=1 装载=1
+  wl_tslice_fft8_tw  段=3 行=308 run=1 装载=3
+  wl_tslice_demap64_g0 段=3 行=294 run=1 装载=3
+  wl_tslice_demap64_g1 段=3 行=294 run=1 装载=3
+  wl_tslice_demap64_g2 段=3 行=294 run=1 装载=3
+
+PASS: 调用序列满足硬件契约（57 个内核）
+[wlkb] tiled manifest OK: 56 kernels = crc24_parity,crc24_step,crc24_tail,crc24b_step,crc24b_tail,wl_llr_clip_64_blk,wl_scr_llr_64_blk,wl_scr_xor_64_blk,wl_tslice_scrllr16,wl_tslice_ldpc6,wl_tslice_ldpcst4,wl_tslice_ldpcst4_b,wl_tslice_ldpcst2_c,wl_tslice_ldpcap4,wl_tslice_ldpcap4_b,wl_tslice_ldpcap2_c,wl_tslice_ldpcmerge_ab,wl_tslice_ldpcmerge_abc,wl_tslice_signpack,wl_tslice_ldpc6_i0,wl_tslice_ldpc4_i0,wl_tslice_ldpc3_i0,wl_tslice_ldpc5_i0,wl_tslice_fft8,wl_tslice_fir8,wl_tslice_viterbi_acs,wl_tslice_cmul16,wl_tslice_map_qpsk,wl_tslice_map_qam16,wl_tslice_map_qam64,wl_tslice_cmul16x8,wl_tslice_copy16_hi48,wl_tslice_cmul16x8_w64hi,wl_tslice_cmul16x8_w64lo,wl_tslice_cmul16x8_w64m,wl_tslice_d19st0,wl_tslice_d19st1,wl_tslice_d19st2,wl_tslice_d19st3,wl_tslice_d19st4,wl_tslice_d19ap0,wl_tslice_d19ap1,wl_tslice_d19ap2,wl_tslice_d19ap3,wl_tslice_d19ap4,wl_tslice_d19mg01,wl_tslice_d19mg23,wl_tslice_d19mg0123,wl_tslice_d19mg4,wl_tslice_turbo_fwd,wl_tslice_turbo_bwd,wl_tslice_fft4x2,wl_tslice_fft8_tw,wl_tslice_demap64_g0,wl_tslice_demap64_g1,wl_tslice_demap64_g2
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc \
+    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 WL_BSS_CLEAR=0 \
+    WL_BM_SLOTS=1 WL_BM_SEED=1 wlbench_cgra_bm
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -I../../../cgracc/build/wb_cgra_tiled \
+    -DWL_BM_SLOTS=1 -DWL_BM_SEED=1 -c bench/wlbench_cgra_bm.c -o ../../build/sw_cgra_tiled_smoke/wlbench_cgra_bm.o
+[wlkb] emit stamp 未变，跳过 emit
+[wlkb] emit 落位 OK：../../../cgracc/build/wb_cgra_tiled 下 5 个产物齐全且不比 stamp 旧
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -march=rv64gc -mabi=lp64d -mcmodel=medany -no-pie -nostdlib -nostartfiles -Wl,-T,link_wlbench.ld -Wl,--build-id=none start.S \
+    ../../build/sw_cgra_tiled_smoke/wlbench_cgra_bm.o ../../build/sw_cgra_tiled_smoke/wlbench_cgra_chain.o ../../build/sw_cgra_tiled_smoke/wlbench_cgra_stubs.o \
+    ../../build/sw_cgra_tiled_smoke/cgracc_target_tiled.o ../../build/sw_cgra_tiled_smoke/wl_fast_zero.o -o ../../build/sw_cgra_tiled_smoke/wlbench_cgra_bm.elf
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-objdump -d ../../build/sw_cgra_tiled_smoke/wlbench_cgra_bm.elf > ../../build/sw_cgra_tiled_smoke/wlbench_cgra_bm.dis
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-objcopy -O binary ../../build/sw_cgra_tiled_smoke/wlbench_cgra_bm.elf ../../build/sw_cgra_tiled_smoke/wlbench_cgra_bm.bin
+-rwxrwxrwx 1 root root 446220 Dec 28 11:31 ../../build/sw_cgra_tiled_smoke/wlbench_cgra_bm.bin
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH ../../sim/soc/build_tiled/Vgpcp_soc \
+    --load ../../build/sw_cgra_tiled_smoke/wlbench_cgra_bm.bin@0x80000000 \
+    --results 0x81E00000 --nwords 192 \
+    --max-cycles 30000000 \
+    --dump ../../sim/soc/build_tiled/wlbench_cgra_tiled_dump.txt
+[tb] loaded ../../build/sw_cgra_tiled_smoke/wlbench_cgra_bm.bin   446224 bytes @ 0x80000000
+word 0 0x00000005574c4243
+word 1 0x0000011d00000135
+word 2 0x000000014a6bef90
+word 3 0x0000000100000001
+word 4 0x0000003400000018
+word 5 0x000000a00000004c
+word 6 0x00000010000000ec
+word 7 0x00000012000000fc
+word 8 0x000000120000010e
+word 9 0x0000000500000120
+word 10 0x0000001000000125
+word 11 0x0000000000000007
+word 12 0x0000000100000001
+word 13 0x0000000100000000
+word 14 0x0000000100000001
+word 15 0x0000000000000002
+word 16 0x0000000000000000
+word 17 0x0000000000000000
+word 18 0x0000000000000000
+word 19 0x0000000000000000
+word 20 0x0000000100000000
+word 21 0x0000000000000001
+word 22 0x0000000000000000
+word 23 0x0000000100000000
+word 24 0x00000fa000000000
+word 25 0x0000000400000000
+word 26 0x0001228800000000
+word 27 0x000f424000000000
+word 28 0x00021a77000f4240
+word 29 0x0000000000000000
+word 30 0x0000000000000000
+word 31 0x0000000000000000
+word 32 0x00000000000f4240
+word 33 0x00000000000f4240
+word 34 0x00000000fffffe3e
+word 35 0x000007d000000000
+word 36 0x00000000000003e8
+word 37 0x0000000000000000
+word 38 0x0000000000000fa0
+word 39 0x0000000000000000
+word 40 0x0000000000000000
+word 41 0x0000000000000001
+word 42 0x00000000fffffe3e
+word 43 0x0000000000000000
+word 44 0x0000000000000000
+word 45 0x0000000000000000
+word 46 0x0000000000000000
+word 47 0x0000000000000000
+word 48 0x0000000000000000
+word 49 0x0000000000000000
+word 50 0x0000000000000000
+word 51 0x0000000000000000
+word 52 0x0000000000000000
+word 53 0x0000000000000000
+word 54 0x0000000000000000
+word 55 0x0000000000000000
+word 56 0x0000000000000000
+word 57 0x0000000000000000
+word 58 0x0000000000000000
+word 59 0x0000000000000000
+word 60 0x0000000000000000
+word 61 0x0000000000000000
+word 62 0x0000000000000000
+word 63 0x0000000000000000
+word 64 0x0000000000000000
+word 65 0x0000000000000000
+word 66 0x0000000000000000
+word 67 0x0000000000000000
+word 68 0x0000000000000000
+word 69 0x0000000000000000
+word 70 0x0000000000000000
+word 71 0x0000000000000000
+word 72 0x0000000000000000
+word 73 0x0000000000000000
+word 74 0x0000000000000000
+word 75 0x0000000000000000
+word 76 0x0000000000000000
+word 77 0x0000000000000000
+word 78 0x0000000000000000
+word 79 0x0000000000000000
+word 80 0x0000000000000000
+word 81 0x0000000000000000
+word 82 0x0000000000000000
+word 83 0x0000000000000000
+word 84 0x0000000000000000
+word 85 0x0000000000000000
+word 86 0x0000000000000000
+word 87 0x0000000000000000
+word 88 0x0000000000000000
+word 89 0x0000000000000000
+word 90 0x0000000000000000
+word 91 0x0000000000000000
+word 92 0x0000000000000000
+word 93 0x0000000000000000
+word 94 0x0000000000000000
+word 95 0x0000000000000000
+word 96 0x0000000000000000
+word 97 0x0000000000000000
+word 98 0x0000000000000000
+word 99 0x0000000000000000
+word 100 0x0000000000000000
+word 101 0x0000000000000000
+word 102 0x0000000000000000
+word 103 0x0000000000000000
+word 104 0x0000000000000000
+word 105 0x0000000000000000
+word 106 0x0000000000000000
+word 107 0x0000000000000000
+word 108 0x0000000000000000
+word 109 0x0000000000000000
+word 110 0x0000000000000000
+word 111 0x0000000000000000
+word 112 0x0000000000000000
+word 113 0x0000000000000000
+word 114 0x0000000000000000
+word 115 0x0000000000000000
+word 116 0x0000000000000000
+word 117 0x0000000000000000
+word 118 0x0000000100000000
+word 119 0x0000000000000000
+word 120 0x0000e20e000f4240
+word 121 0xffffb9db00069b1f
+word 122 0x000051b7ffffb2d0
+word 123 0x00001500000000be
+word 124 0x0000000100003d90
+word 125 0x00000001000003e8
+word 126 0x0000000000000fa0
+word 127 0x0000000000000000
+word 128 0x0000000100000000
+word 129 0x0000000000000000
+word 130 0x0000000000000000
+word 131 0x0000000000000000
+word 132 0x0000000000000000
+word 133 0x0000000000000000
+word 134 0x0000000000000000
+word 135 0x0000000000000000
+word 136 0x00003d9000001500
+word 137 0x0000000000000001
+word 138 0x0000000000000000
+word 139 0x0000000000000000
+word 140 0x0000000000000000
+word 141 0x0000000000000000
+word 142 0x0000000000000000
+word 143 0x0000000000000000
+word 144 0x0000000000000000
+word 145 0x0000000100000000
+word 146 0x0000000000000000
+word 147 0x0000150000000000
+word 148 0x0000000000000000
+word 149 0x0000000000000000
+word 1
+[tb] exit after 841715 cycles
+50 0x0000000000000000
+word 151 0x0000000000000000
+word 152 0x0000000000000000
+word 153 0x0000000000000000
+word 154 0x574c424300000000
+word 155 0x0000000100000001
+word 156 0x000cd3fa0000600d
+word 157 0x000001210000ab1d
+word 158 0x000007c0000ab1d0
+word 159 0x00004c4000000000
+word 160 0x0001c6c000024140
+word 161 0x00024140000655d0
+word 162 0x000000000001c6c0
+word 163 0x00000c1300000000
+word 164 0x00000096000068e1
+word 165 0x0000000000000000
+word 166 0x0000002500000000
+word 167 0x0000aaa100001c8c
+word 168 0x0000aaa10000aaa1
+word 169 0x0000aaa10000aaa1
+word 170 0x0000aaa10000aaa1
+word 171 0x0000aaa10000aaa1
+word 172 0x0000aaa10000aaa1
+word 173 0x0000aaa10000aaa1
+word 174 0x0000aaa10000aaa1
+word 175 0x000000000000aaa1
+word 176 0x0000000000000000
+word 177 0x0000000000000000
+word 178 0x0000000000000000
+word 179 0x0000000000000000
+word 180 0x0000000000000000
+word 181 0x0000000000000000
+word 182 0x0000000000000000
+word 183 0x00000c1300000000
+word 184 0x000c1ec400000096
+word 185 0x000000a4000009ae
+word 186 0x00000ab900000003
+word 187 0x000005e700000c05
+word 188 0x000094af00000000
+word 189 0x00000000000642f1
+word 190 0x0000000000000000
+word 191 0x0000000000000000
+python3 ../../tools/checks/check_wlbench_cgra_chain.py \
+    ../../sim/soc/build_tiled/wlbench_cgra_tiled_dump.txt \
+    --golden ../../../wlbench_cgra/testbench/golden/smoke_s1_seed1.txt \
+    --fx-phy \
+    --max-cycles 30000000 \
+    --json ../../sim/soc/build_tiled/wlbench_cgra_tiled_check.json
+contract: wlbench_cgra v5 MAGIC=0x574C4243 RESULT_WORDS=309 perf_work=13 字
+golden:   ../../../wlbench_cgra/testbench/golden/smoke_s1_seed1.txt
+[OK] exit code 0x600D: 0x600d
+[OK] no timeout: 0
+[OK] dump 长度 >= 382 字: 384 字（tb --nwords 191）
+[OK] header 24 字与 golden 一致: 24/24 相同
+[OK] 非 perf_work 296 字与 golden 新契约（允许派生统计容差）: 296/296 相同
+[--] 派生统计容差 word[243] got=0xffffb9db exp=0xffffb9d4 Δ=7（不参与判定）
+[--] 派生统计容差 word[244] got=0xffffb2d0 exp=0xffffb2b3 Δ=29（不参与判定）
+[--] 派生统计容差 word[245] got=0x000051b7 exp=0x000051a7 Δ=16（不参与判定）
+[--] perf_work 13 字：13 与 golden 相同，0 不同（不参与判定）
+[OK] marker 0x574C4243: 0x574c4243
+[OK] slots == header.slots: 1 / header=1
+[OK] seed == 1: 1
+[OK] 结尾字 0x600D: 0x600d
+[OK] cgracc_stub_err == 0: 0
+[OK] cgracc_stub_sat == 0: 0
+[OK] array_busy > 0（阵列真的算过）: 43805
+[OK] array_runs > 0（CRC 桩真的下发过 run）: 289
+[OK] inst_issued > 0（阵列真的取到指令）: 700880
+[OK] cycles <= 30000000: 841715
+--- 报告（非判定项）---
+  cycles=841715  minstret=410353  CPI=2.05
+  perf: array_busy=43805  array_runs(CRC run 次数)=289  inst_issued=700880  dma_beats=26849
+  stub: err=0  sat=0
+  slots=1 seed=1
+wlbench_cgra chain smoke (B0@1): PASS
+  json -> ../../sim/soc/build_tiled/wlbench_cgra_tiled_check.json
+--- CGRA 利用率（tiled 阵列）---
+python3 ../../tools/checks/cgra_util_chain.py \
+    ../../sim/soc/build_tiled/wlbench_cgra_tiled_dump.txt
+仿真总周期 : 841,715
+退出码     : 0x600d
+
+  [ 0] perf_cycles          840,698
+  [ 1] array_busy           43,805
+  [ 2] array_runs           289
+  [ 3] inst_issued          700,880
+  [ 4] inst_nop             1,984
+  [ 5] inst_mac             0
+  [ 6] inst_mul             19,520
+  [ 7] inst_ld              147,776
+  [ 8] inst_st              116,416
+  [ 9] inst_alu             415,184
+  [10] spad_read            147,776
+  [11] spad_write           116,416
+  [12] spad_bank_conflict   0
+  [13] spad_word_conflict   0
+  [14] dma_busy             3,091
+  [15] dma_beats            26,849
+  [16] dma_ar_wait          150
+  [17] dma_aw_wait          0
+  [18] dma_b_wait           0
+  [19] dma_data_wait        0
+  [20] dma_starts           37
+  [21] shuf_cycles          7,308
+  [54] state_dma            3,091
+  [55] state_dma_wait       150
+  [56] state_cpu            794,308
+  [57] imem_writes          2,478
+  [58] mmio_spad_wr         164
+  [59] mmio_spad_rd         3
+  [60] dma_words            2,745
+  [61] dma_bursts           3,077
+  [62] agu_ar               1,511
+  [63] pe_divergence        0
+  [64] agu_busy             38,063
+
+每 PE 活跃周期 : [43681, 43681, 43681, 43681, 43681, 43681, 43681, 43681, 43681, 43681, 43681, 43681, 43681, 43681, 43681, 43681]
+每 PE MAC 周期 : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+
+==============================================================
+时间利用率（阵列忙 / 观测窗口）: 43805/840698 = 5.2105512%
+观测窗口占仿真总周期            : 99.88%
+空间利用率（活跃 PE / 16 PE）   : 99.72%
+指令有效率（非 NOP / 已发射）   : 698896/700880 = 99.72%
+每拍平均发射                    : 16.0 / 16 PE
+MAC 利用率（MAC 周期 / 16×busy）: 0.00%
+平均每次阵列运行                : 151.6 拍
+
+---- 端到端口径（以 perf_cycles 为分母，才是“阵列占总时间多少”）----
+  阵列忙 / perf_cycles          : 5.211%
+  DMA 忙 / perf_cycles          : 0.368%
+  CPU   / perf_cycles           : 94.482%
+  每 PE ALU / perf_cycles       : 3.087%
+  互斥账本合计                  : 100.06%
+==============================================================
+
+---- 进度面板口径（整链归一化分母=仿真总周期）----
+[硬件利用率] perf_cycles=840698（整链 841715 拍，观测窗/整链 99.9%）
+  互斥账本: 阵列 5.2% (43805 拍) / DMA 0.4% (3091 拍) / CPU 94.5% (794308 拍)，合计 100.1%
+  CGRA 阵列: U_time 5.2%、U_slot 99.7%、U_pe_run 99.7%、U_pe_all 5.2%、MAC 0.0%、启动 289 次/均次 151.6 拍、SPAD bank 冲突 0.00%、word 冲突 0
+  AGU/DMA: dma_busy 0.4%，dma_starts 37、dma_words 2745、dma_beats 26849、dma_bursts 3077（均 burst 8.7 beat）；等待 ar/aw/b/data=150/0/0/0 拍（占 DMA 忙 4.9%）
+  AGU: 引擎忙 4.5%（38063 拍，g_busy；其中 SPAD shuffle 7308 拍）、agu_ar 1511；与 DMA 拷贝引擎互斥、与阵列可重叠（不入互斥账本）；整链归一化 4.5%
+  总线带宽: 实测 0.26 B/拍 ÷ 峰值 8.00 B/拍（64-bit AXI 单向）= 3.19%；imem_writes 2478、mmio_spad_wr 164、mmio_spad_rd 3
+  整链归一化（分母=整链 841715 拍）: 阵列 5.2% (43805 拍) / DMA 0.4% (3091 拍) / CPU 94.4% (余量)；U_time 5.2%、U_pe_all 5.2%；dma_busy 0.4%、总线 0.26 B/拍 = 3.19% 峰值、AGU 忙 4.5%
+make: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+SMOKE_RC=
