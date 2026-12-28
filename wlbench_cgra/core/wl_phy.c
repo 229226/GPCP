@@ -1885,10 +1885,22 @@ static inline uint32_t wl_win_rd(uint32_t idx)
 #define WIN_T3_ADD() do { \
     static const uint32_t _wi[6] = { 0u, 1u, 15u, 54u, 56u, 64u }; \
     for (int _k = 0; _k < 6; _k++) g_wl_win_t3[_k] += wl_win_rd(_wi[_k]) - g_wl_win_t3_pre[_k]; } while (0)
+/* P4.37：[6] 解扰+RM+LDPC+CRC 段窗口 6-counter
+ * （0 cycles, 1 array_busy, 3 issued, 4 nop, 15 dma_beats, 64 agu_busy） */
+uint64_t g_wl_win_t6[6];
+static uint32_t g_wl_win_t6_pre[6];
+#define WIN_T6_PRE() do { \
+    static const uint32_t _wi6[6] = { 0u, 1u, 3u, 4u, 15u, 64u }; \
+    for (int _k = 0; _k < 6; _k++) g_wl_win_t6_pre[_k] = wl_win_rd(_wi6[_k]); } while (0)
+#define WIN_T6_ADD() do { \
+    static const uint32_t _wi6[6] = { 0u, 1u, 3u, 4u, 15u, 64u }; \
+    for (int _k = 0; _k < 6; _k++) g_wl_win_t6[_k] += wl_win_rd(_wi6[_k]) - g_wl_win_t6_pre[_k]; } while (0)
 #else
 #define PROF_MARK(i) do { } while (0)
 #define WIN_T3_PRE() do { } while (0)
 #define WIN_T3_ADD() do { } while (0)
+#define WIN_T6_PRE() do { } while (0)
+#define WIN_T6_ADD() do { } while (0)
 #endif
 
 /* ================================================================ 主链路 */
@@ -3262,6 +3274,7 @@ rx_block:
 #if defined(WL_CGRA_TILED) && defined(WL_PHY_FX_FFT)
 fx_rx_done: ;
 #endif
+    WIN_T6_PRE();
     RX6_T0(_t6scr);
     wl_scr_llr_mask_packed_blk(p->llr, p->scr, llr_pos);
     RX6_ACC(_t6scr, 0);
@@ -3285,6 +3298,7 @@ fx_rx_done: ;
         ph_cb_rx(p, c, m, p->rx_info + m->start);
     }
 #endif
+    WIN_T6_ADD();
     PROF_MARK(6);
 
     for (i = 0; i < info_len; i++)
