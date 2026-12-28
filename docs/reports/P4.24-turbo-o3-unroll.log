@@ -1,0 +1,115 @@
+make: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+env -u LD_LIBRARY_PATH make all CGRA_TILED=1 OBJ=sim/soc/build_tiled
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc \
+    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 cgra-stubs-tiled
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+make[1]: Warning: File 'Makefile' has modification time 2.3 s in the future
+[wlkb] emit stamp 未变，跳过 emit
+[wlkb] emit 落位 OK：../../../cgracc/build/wb_cgra_tiled 下 5 个产物齐全且不比 stamp 旧
+== 内核概览 ==
+  wl_tslice_ldpcbig_spad 链桩：8 核 462 拍（首行 0）
+  crc24_parity       段=1 行=37 run=1 装载=1
+  crc24_step         段=1 行=111 run=1 装载=1
+  crc24_tail         段=1 行=97 run=1 装载=1
+  crc24b_step        段=1 行=118 run=1 装载=1
+  crc24b_tail        段=1 行=95 run=1 装载=1
+  wl_llr_clip_64_blk 段=1 行=107 run=1 装载=1
+  wl_scr_llr_64_blk  段=1 行=113 run=1 装载=1
+  wl_scr_xor_64_blk  段=1 行=70 run=1 装载=1
+  wl_tslice_scrllr16 段=1 行=264 run=1 装载=1
+  wl_tslice_ldpc6    段=2 行=160 run=1 装载=2
+  wl_tslice_ldpcst4  段=1 行=66 run=1 装载=1
+  wl_tslice_ldpcst4_b 段=1 行=66 run=1 装载=1
+  wl_tslice_ldpcst2_c 段=1 行=26 run=1 装载=1
+  wl_tslice_ldpcap4  段=1 行=95 run=1 装载=1
+  wl_tslice_ldpcap4_b 段=1 行=95 run=1 装载=1
+  wl_tslice_ldpcap2_c 段=1 行=51 run=1 装载=1
+  wl_tslice_ldpcmerge_ab 段=1 行=26 run=1 装载=1
+  wl_tslice_ldpcmerge_abc 段=1 行=29 run=1 装载=1
+  wl_tslice_signpack 段=1 行=388 run=1 装载=1
+  wl_tslice_ldpc6_i0 段=2 行=148 run=1 装载=2
+  wl_tslice_ldpc4_i0 段=2 行=95 run=1 装载=2
+  wl_tslice_ldpc3_i0 段=1 行=48 run=1 装载=1
+  wl_tslice_ldpc5_i0 段=2 行=121 run=1 装载=2
+  wl_tslice_fft8     段=2 行=172 run=1 装载=2
+  wl_tslice_fir8     段=2 行=182 run=1 装载=2
+  wl_tslice_viterbi_acs 段=1 行=334 run=1 装载=1
+  wl_tslice_cmul16   段=1 行=18 run=1 装载=1
+  wl_tslice_map_qpsk 段=1 行=28 run=1 装载=1
+  wl_tslice_map_qam16 段=1 行=64 run=1 装载=1
+  wl_tslice_map_qam64 段=2 行=174 run=1 装载=2
+  wl_tslice_cmul16x8 段=1 行=129 run=1 装载=1
+  wl_tslice_copy16_hi48 段=1 行=32 run=1 装载=1
+  wl_tslice_cmul16x8_w64hi 段=1 行=129 run=1 装载=1
+  wl_tslice_cmul16x8_w64lo 段=1 行=129 run=1 装载=1
+  wl_tslice_cmul16x8_w64m 段=1 行=129 run=1 装载=1
+  wl_tslice_d19st0   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st1   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st2   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st3   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st4   段=1 行=66 run=1 装载=1
+  wl_tslice_d19ap0   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap1   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap2   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap3   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap4   段=1 行=95 run=1 装载=1
+  wl_tslice_d19mg01  段=1 行=23 run=1 装载=1
+  wl_tslice_d19mg23  段=1 行=23 run=1 装载=1
+  wl_tslice_d19mg0123 段=1 行=23 run=1 装载=1
+  wl_tslice_d19mg4   段=1 行=23 run=1 装载=1
+  wl_tslice_turbo_fwd 段=1 行=493 run=1 装载=1
+  wl_tslice_turbo_bwd 段=1 行=489 run=1 装载=1
+  wl_tslice_fft4x2   段=1 行=113 run=1 装载=1
+  wl_tslice_fft8_tw  段=3 行=308 run=1 装载=3
+  wl_tslice_demap64_g0 段=3 行=294 run=1 装载=3
+  wl_tslice_demap64_g1 段=3 行=294 run=1 装载=3
+  wl_tslice_demap64_g2 段=3 行=294 run=1 装载=3
+
+PASS: 调用序列满足硬件契约（57 个内核）
+[wlkb] tiled manifest OK: 56 kernels = crc24_parity,crc24_step,crc24_tail,crc24b_step,crc24b_tail,wl_llr_clip_64_blk,wl_scr_llr_64_blk,wl_scr_xor_64_blk,wl_tslice_scrllr16,wl_tslice_ldpc6,wl_tslice_ldpcst4,wl_tslice_ldpcst4_b,wl_tslice_ldpcst2_c,wl_tslice_ldpcap4,wl_tslice_ldpcap4_b,wl_tslice_ldpcap2_c,wl_tslice_ldpcmerge_ab,wl_tslice_ldpcmerge_abc,wl_tslice_signpack,wl_tslice_ldpc6_i0,wl_tslice_ldpc4_i0,wl_tslice_ldpc3_i0,wl_tslice_ldpc5_i0,wl_tslice_fft8,wl_tslice_fir8,wl_tslice_viterbi_acs,wl_tslice_cmul16,wl_tslice_map_qpsk,wl_tslice_map_qam16,wl_tslice_map_qam64,wl_tslice_cmul16x8,wl_tslice_copy16_hi48,wl_tslice_cmul16x8_w64hi,wl_tslice_cmul16x8_w64lo,wl_tslice_cmul16x8_w64m,wl_tslice_d19st0,wl_tslice_d19st1,wl_tslice_d19st2,wl_tslice_d19st3,wl_tslice_d19st4,wl_tslice_d19ap0,wl_tslice_d19ap1,wl_tslice_d19ap2,wl_tslice_d19ap3,wl_tslice_d19ap4,wl_tslice_d19mg01,wl_tslice_d19mg23,wl_tslice_d19mg0123,wl_tslice_d19mg4,wl_tslice_turbo_fwd,wl_tslice_turbo_bwd,wl_tslice_fft4x2,wl_tslice_fft8_tw,wl_tslice_demap64_g0,wl_tslice_demap64_g1,wl_tslice_demap64_g2
+make[1]: warning:  Clock skew detected.  Your build may be incomplete.
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc \
+    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 WL_BSS_CLEAR=0 \
+    wlbench_lte_turbo_cgra_bm
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+make[1]: Warning: File 'Makefile' has modification time 0.17 s in the future
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -I../../../cgracc/build/wb_cgra_tiled -c bench/wlbench_lte_turbo_cgra_bm.c -o ../../build/sw_cgra_tiled_smoke/wlbench_lte_turbo_cgra_bm.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -O3 -funroll-loops -I../../../cgracc/build/wb_cgra_tiled -c ../../../wlbench_cgra/core/wl_turbo_cgra.c -o ../../build/sw_cgra_tiled_smoke/wlturbo/wl_turbo_cgra.o
+[wlkb] emit stamp 未变，跳过 emit
+[wlkb] emit 落位 OK：../../../cgracc/build/wb_cgra_tiled 下 5 个产物齐全且不比 stamp 旧
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -march=rv64gc -mabi=lp64d -mcmodel=medany -no-pie -nostdlib -nostartfiles -Wl,-T,link_wlbench.ld -Wl,--build-id=none start.S \
+    ../../build/sw_cgra_tiled_smoke/wlbench_lte_turbo_cgra_bm.o ../../build/sw_cgra_tiled_smoke/wlturbo/wl_turbo.o ../../build/sw_cgra_tiled_smoke/wlturbo/wl_turbo_cgra.o \
+    ../../build/sw_cgra_tiled_smoke/wlbench_cgra_chain.o ../../build/sw_cgra_tiled_smoke/wlbench_cgra_stubs.o ../../build/sw_cgra_tiled_smoke/cgracc_target_tiled.o \
+    ../../build/sw_cgra_tiled_smoke/wl_fast_zero.o -o ../../build/sw_cgra_tiled_smoke/wlbench_lte_turbo_cgra.elf
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-objdump -d ../../build/sw_cgra_tiled_smoke/wlbench_lte_turbo_cgra.elf > ../../build/sw_cgra_tiled_smoke/wlbench_lte_turbo_cgra.dis
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-objcopy -O binary ../../build/sw_cgra_tiled_smoke/wlbench_lte_turbo_cgra.elf ../../build/sw_cgra_tiled_smoke/wlbench_lte_turbo_cgra.bin
+-rwxrwxrwx 1 root root 464724 Dec 28  2026 ../../build/sw_cgra_tiled_smoke/wlbench_lte_turbo_cgra.bin
+make[1]: warning:  Clock skew detected.  Your build may be incomplete.
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+python3 ../../tools/models/lte_turbo_td.py ../../build/ldpc/lte_turbo.td 0x1234 2.0 8
+wrote ../../build/ldpc/lte_turbo.td: K=104 NPOL=108 iters=8 sigma=2.0 TB_match=True crc_ok=True
+env -u LD_LIBRARY_PATH ../../sim/soc/build_tiled/Vgpcp_soc \
+    --load ../../build/sw_cgra_tiled_smoke/wlbench_lte_turbo_cgra.bin@0x80000000 \
+    --load ../../build/ldpc/lte_turbo.td@0x80400000 \
+    --results 0x80010000 --nwords 8 \
+    --max-cycles 30000000 \
+    --dump ../../sim/soc/build_tiled/wlbench_lte_turbo_cgra_dump.txt
+[tb] loaded ../../build/sw_cgra_tiled_smoke/wlbench_lte_turbo_cgra.bin   464728 bytes @ 0x80000000
+[tb] loaded ../../build/ldpc/lte_turbo.td                6864 bytes @ 0x80400000
+
+[tb] exit after 769653 cycles
+word 0 0x000000005255544c
+word 1 0x000000080000006c
+word 2 0x61b03e6f61b03e6f
+word 3 0x0000600d000bb147
+word 4 0x073b02670a3b026c
+word 5 0x0b3b414b0b3b03c7
+word 6 0x7b6640fb5e1b018b
+word 7 0x0187073b0197073b
+python3 ../../tools/checks/check_wlbench_lte_turbo.py \
+    ../../sim/soc/build_tiled/wlbench_lte_turbo_cgra_dump.txt ../../build/ldpc/lte_turbo.td
+[ OK ] LTE Turbo K=104 NPOL=108 iters=8: 108 hard bits bit-exact (cycles=766279, TB_prefix_ones=38)
+make: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'

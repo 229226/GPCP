@@ -1730,7 +1730,7 @@ $(WLTURBO_CORE1): $(WCC_CORE_DIR)/wl_turbo.c $(WCC_INC_DIR)/wl_turbo.h
 $(WLTURBO_CORE2): $(WCC_CORE_DIR)/wl_turbo_cgra.c \
                   $(WCC_INC_DIR)/wl_turbo.h $(WCC_CORE_DIR)/wl_tslice_turbo.inc
 	@mkdir -p $(dir $@)
-	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) -c $< -o $@
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -O3 -funroll-loops -I$(CGRACC_WB_KB) -c $< -o $@
 
 $(WLTURBO_ELF): start.S link_wlbench.ld $(WLTURBO_OBJ) $(WLTURBO_CORE1) \
                 $(WLTURBO_CORE2) $(WCC_CHAIN_OBJ) $(WCC_STUB_OBJ) \
@@ -1756,7 +1756,7 @@ WLPDSCH_BIN := $(BUILD)/wlbench_lte_pdsch_cgra.bin
 $(WLPDSCH_OBJ): $(BENCH)/wlbench_lte_pdsch_cgra_bm.c \
                 $(WCC_INC_DIR)/wl_turbo.h $(WCC_INC_DIR)/wl_tiled_fft4096.h \
                 stages/lte_stages.inc $(WCC_FLAGS_STAMP)
-	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) -I stages -I lib -I ops -I gen $(if $(WL_LTE_STAGE_PROF),-DWL_LTE_STAGE_PROF) -c $< -o $@
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -O3 -funroll-loops -I$(CGRACC_WB_KB) -I stages -I lib -I ops -I gen $(if $(WL_LTE_STAGE_PROF),-DWL_LTE_STAGE_PROF) -c $< -o $@
 
 $(WLPDSCH_ELF): start.S link_wlbench.ld $(WLPDSCH_OBJ) \
                 $(WLTURBO_CORE1) $(WLTURBO_CORE2) $(BUILD)/wlfft/wl_tiled_fft4096.o \
@@ -1789,7 +1789,7 @@ $(WLFFT_OBJ): $(BENCH)/wlbench_fft4096_probe_bm.c \
 $(WLFFT_CORE): $(WCC_CORE_DIR)/wl_tiled_fft4096.c \
                $(WCC_INC_DIR)/wl_tiled_fft4096.h
 	@mkdir -p $(dir $@)
-	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) $(if $(WL_FFT4096_PROF),-DWL_FFT4096_PROF) $(if $(WL_FFT4096_LEVELS),-DWL_FFT4096_LEVELS=$(WL_FFT4096_LEVELS)) $(if $(WL_FFT4096_ONEBATCH),-DWL_FFT4096_ONEBATCH) $(if $(WL_FFT4096_LVL0),-DWL_FFT4096_LVL0=$(WL_FFT4096_LVL0)) $(if $(WL_FFT4096_DBG),-DWL_FFT4096_DBG) $(if $(WL_FFT4096_K16),-DWL_FFT4096_PROBE_K16) $(if $(WL_FFT4096_ST),-DWL_FFT4096_PROBE_ST) -c $< -o $@
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -O3 -funroll-loops -I$(CGRACC_WB_KB) $(if $(WL_FFT4096_PROF),-DWL_FFT4096_PROF) $(if $(WL_FFT4096_LEVELS),-DWL_FFT4096_LEVELS=$(WL_FFT4096_LEVELS)) $(if $(WL_FFT4096_ONEBATCH),-DWL_FFT4096_ONEBATCH) $(if $(WL_FFT4096_LVL0),-DWL_FFT4096_LVL0=$(WL_FFT4096_LVL0)) $(if $(WL_FFT4096_DBG),-DWL_FFT4096_DBG) $(if $(WL_FFT4096_K16),-DWL_FFT4096_PROBE_K16) $(if $(WL_FFT4096_ST),-DWL_FFT4096_PROBE_ST) -c $< -o $@
 
 $(WLFFT_ELF): start.S link_wlbench.ld $(WLFFT_OBJ) $(WLFFT_CORE) \
               $(WCC_RUNTIME_OBJ) $(BUILD)/wl_fast_zero.o
@@ -1970,13 +1970,14 @@ WW11BE_ELF := $(BUILD)/wlbench_wifi_11be.elf
 WW11BE_BIN := $(BUILD)/wlbench_wifi_11be.bin
 # P4.16：WiFi bench/驱动按 64B 对齐函数，降低对象尺寸变化引起的 I$ 布局抖动
 WW11BE_ALIGN := -falign-functions=64
+WW11BE_OPT := -O3 -funroll-loops
 
 $(WW11BE_OBJ): $(BENCH)/wlbench_wifi_11be.c stages/wifi_stages.inc \
                $(abspath gen)/wifi_cos256_tab.h $(abspath gen)/wifi_ldpc_648_r12.h \
                $(WCC_INC_DIR)/wl_wifi_ldpc.h $(WC_CORE_DIR)/wl_wifi_lanes.h \
                $(WCC_INC_DIR)/wl_tiled_fft256.h $(WCC_INC_DIR)/wl_tiled_viterbi.h \
                $(WCC_FLAGS_STAMP)
-	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(WW11BE_ALIGN) -I$(CGRACC_WB_KB) -Istages \
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(WW11BE_OPT) $(WW11BE_ALIGN) -I$(CGRACC_WB_KB) -Istages \
 	    -I$(abspath gen) $(if $(WL_WIFI_NO_TILED_FFT),-DWL_WIFI_NO_TILED_FFT) \
 	    $(if $(WL_WIFI_NO_TILED_VIT),-DWL_WIFI_NO_TILED_VIT) \
 	    $(if $(WL_WIFI_STAGE_PROF),-DWL_WIFI_STAGE_PROF) \
@@ -1984,12 +1985,12 @@ $(WW11BE_OBJ): $(BENCH)/wlbench_wifi_11be.c stages/wifi_stages.inc \
 
 $(WW11BE_FFT): $(WCC_CORE_DIR)/wl_tiled_fft256.c $(WCC_INC_DIR)/wl_tiled_fft256.h
 	@mkdir -p $(dir $@)
-	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(WW11BE_ALIGN) -I$(CGRACC_WB_KB) \
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(WW11BE_OPT) $(WW11BE_ALIGN) -I$(CGRACC_WB_KB) \
 	    $(if $(WL_FFT256_PROF),-DWL_FFT256_PROF) -c $< -o $@
 
 $(WW11BE_VIT): $(WCC_CORE_DIR)/wl_tiled_viterbi.c $(WCC_INC_DIR)/wl_tiled_viterbi.h
 	@mkdir -p $(dir $@)
-	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(WW11BE_ALIGN) -I$(CGRACC_WB_KB) -c $< -o $@
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(WW11BE_OPT) $(WW11BE_ALIGN) -I$(CGRACC_WB_KB) -c $< -o $@
 
 $(WW11BE_ELF): start.S link_wlbench.ld $(WW11BE_OBJ) $(WW11BE_FFT) $(WW11BE_VIT) \
                $(WWIFI_CORE1) \

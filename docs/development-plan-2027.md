@@ -712,6 +712,22 @@ tiled-smoke 841,706；Turbo 块级 805,419；PPA 240,454 cells / 362,378 µm² /
 
 ---
 
+### P4.23｜LTE 解扰+解速率匹配合并（2026-12-28 完成）
+
+- 按圆缓冲 324 bin 直接解扰求和（无 llr_buf 回写、acc 无 RMW），demap 27,546→22,879；
+  LTE 整链 1,881,623→1,876,324（11.35×）。报告 `docs/reports/P4.23-DEMAP-COLLECT.md`。
+
+---
+
+### P4.24｜热点固件 -O3 -funroll-loops（2026-12-28 完成）
+
+- Makefile：wl_turbo_cgra / lte-pdsch bench(lte_stages) / wl_tiled_fft4096 / WiFi 三对象加 `-O3 -funroll-loops`。
+- 结果：Turbo 766,279；LTE 1,876,324→1,843,618（11.55×）；FFT4096 200,630（22.12×）；
+  WiFi 205,156→190,360（CPU 同源码 -O3 1,010,731 → 5.31×；绝对 −14.8k）。
+- 报告 `docs/reports/P4.24-COMPILER-OPT.md`。
+
+---
+
 ### P5｜能效、SoC 与收口（8–10 周）
 
 **目标**：补 pJ/bit、Gbps/W、Gbps/mm²；补 AXI-Stream SoC demo；论文 + 作品集收口。

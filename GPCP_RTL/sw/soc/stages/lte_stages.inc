@@ -563,31 +563,30 @@ static int lte_equalise_demap_main(void)
 /* ---- 阶段 11：解扰 + 解速率匹配（E -> d0/p1/p2 的 LLR） */
 static int lte_descramble_dematch(void)
 {
-    for (int n = 0; n < E_BITS; n++) {
-        uint32_t m = 0u - ((lte_scram_bits[n >> 5] >> (n & 31)) & 1u);
-        int32_t v = llr_buf[n];
-        llr_buf[n] = (int32_t)(((uint32_t)v ^ m) - m);
+    /* P4.23：原实现先 800 字解扰写回 qllr_buf、再 800 次 acc[idx]+= 读改写
+     * （WT store 开销大）。改为按圆缓冲 bin 直接收集：bin i 只含 k ≡ i-k0
+     * (mod kw) 的 2~3 个 LLR，解扰后求和写入 acc[i]（无 llr_buf 回写）；
+     * 三条 k 流步进 kw=324 字，仍顺序访问 llr_buf。 */
+    static int32_t acc[3 * NPOL];
+    static uint32_t pos[NPOL];
+    const uint32_t kw = 3 * NPOL, k0 = lte_rv * (kw / 4);
+    for (uint32_t i = 0; i < kw; i++) {
+        uint32_t j = i + kw - k0;
+        int32_t sum = 0;
+        if (j >= kw)
+            j -= kw;
+        for (uint32_t k = j; k < (uint32_t)E_BITS; k += kw) {
+            uint32_t m = 0u - ((lte_scram_bits[k >> 5] >> (k & 31)) & 1u);
+            int32_t v = llr_buf[k];
+            sum += (int32_t)(((uint32_t)v ^ m) - m);
+        }
+        acc[i] = sum;
     }
-
-    {
-        static int32_t acc[3 * NPOL];
-        static uint32_t pos[NPOL];
-        uint32_t kw = 3 * NPOL, k0 = lte_rv * (kw / 4);
-        uint32_t idx;
-        for (uint32_t i = 0; i < kw; i++)
-            acc[i] = 0;
-        idx = k0;
-        for (int k = 0; k < E_BITS; k++) {
-            acc[idx] += llr_buf[k];
-            if (++idx == kw)
-                idx = 0;
-        }
-        subblock_pos(pos);
-        for (int i = 0; i < NPOL; i++) {
-            llr_d0[i] = acc[pos[i]];
-            llr_p1[i] = acc[NPOL + 2 * pos[i]];
-            llr_p2[i] = acc[NPOL + 2 * pos[i] + 1];
-        }
+    subblock_pos(pos);
+    for (int i = 0; i < NPOL; i++) {
+        llr_d0[i] = acc[pos[i]];
+        llr_p1[i] = acc[NPOL + 2 * pos[i]];
+        llr_p2[i] = acc[NPOL + 2 * pos[i] + 1];
     }
     return 0;
 }
