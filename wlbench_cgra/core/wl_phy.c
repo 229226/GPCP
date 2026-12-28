@@ -3182,43 +3182,48 @@ rx_block:
                     s_fx_fft_agu_valid = 0;
                     RX5_ACC(_ts, 5);
                 }
-                /* pass 3：解包 + 6-bit 展开硬判（EVM 已在 pass1 完成） */
-                lp = 0;
-                bp = 0;
-                ntot = 0;
-                for (sym2 = 0; sym2 < n_sym; sym2++) {
-                    int is_dmrs = (sym2 == dmrs_sym[0] || sym2 == dmrs_sym[1]);
-                    if (is_dmrs) continue;
-                    nb2 = n_sc * qm;
-                    nleft2 = coded_cap - bp;
-                    if (nb2 > nleft2) nb2 = nleft2;
-                    if (nb2 <= 0) break;
-                    nsym2 = nb2 / qm;
+                /* pass 3：解包 + 6-bit 展开硬判（EVM 已在 pass1 完成）
+                 * P4.55：全局 16-SC 分块，块内 6 行连续装载（每行 8×64-bit），
+                 * 避免逐 SC 跨行散列读（s_dm_out[b3][k*16+tt]）。 */
+                {
+                    int ntot3 = ntot;
+                    int nn, kk, tt;
                     RX5_T0(_t5up);
-                    for (si2 = 0; si2 < nsym2; si2++) {
-                        int nn = ntot + si2;
-                        int b3 = nn >> 4, tt = nn & 15;
-                        int16_t *o = &p->llr[lp + si2 * qm];
-                        const uint8_t *cp = &p->coded[bp + si2 * qm];
-                        int h;
-                        o[0] = (int16_t)s_dm_out[b3][0 * 16 + tt];
-                        o[1] = (int16_t)s_dm_out[b3][2 * 16 + tt];
-                        o[2] = (int16_t)s_dm_out[b3][4 * 16 + tt];
-                        o[3] = (int16_t)s_dm_out[b3][1 * 16 + tt];
-                        o[4] = (int16_t)s_dm_out[b3][3 * 16 + tt];
-                        o[5] = (int16_t)s_dm_out[b3][5 * 16 + tt];
-                        h = o[0] < 0 ? 1 : 0; if (h != (cp[0] & 1)) raw_err++; raw_bits++;
-                        h = o[1] < 0 ? 1 : 0; if (h != (cp[1] & 1)) raw_err++; raw_bits++;
-                        h = o[2] < 0 ? 1 : 0; if (h != (cp[2] & 1)) raw_err++; raw_bits++;
-                        h = o[3] < 0 ? 1 : 0; if (h != (cp[3] & 1)) raw_err++; raw_bits++;
-                        h = o[4] < 0 ? 1 : 0; if (h != (cp[4] & 1)) raw_err++; raw_bits++;
-                        h = o[5] < 0 ? 1 : 0; if (h != (cp[5] & 1)) raw_err++; raw_bits++;
+                    for (nn = 0; nn < ntot3; nn += 16) {
+                        int cnt = ntot3 - nn;
+                        int32_t v32[6][16];
+                        int b3;
+                        if (cnt > 16) cnt = 16;
+                        b3 = nn >> 4;
+                        for (kk = 0; kk < 6; kk++) {
+                            const uint64_t *sr = (const uint64_t *)(const void *)&s_dm_out[b3][kk * 16];
+                            uint64_t *dr = (uint64_t *)(void *)v32[kk];
+                            dr[0] = sr[0]; dr[1] = sr[1]; dr[2] = sr[2]; dr[3] = sr[3];
+                            dr[4] = sr[4]; dr[5] = sr[5]; dr[6] = sr[6]; dr[7] = sr[7];
+                        }
+                        for (tt = 0; tt < cnt; tt++) {
+                            int16_t *o = &p->llr[(nn + tt) * qm];
+                            const uint8_t *cp = &p->coded[(nn + tt) * qm];
+                            int h;
+                            o[0] = (int16_t)v32[0][tt];
+                            o[1] = (int16_t)v32[2][tt];
+                            o[2] = (int16_t)v32[4][tt];
+                            o[3] = (int16_t)v32[1][tt];
+                            o[4] = (int16_t)v32[3][tt];
+                            o[5] = (int16_t)v32[5][tt];
+                            h = o[0] < 0 ? 1 : 0; if (h != (cp[0] & 1)) raw_err++; raw_bits++;
+                            h = o[1] < 0 ? 1 : 0; if (h != (cp[1] & 1)) raw_err++; raw_bits++;
+                            h = o[2] < 0 ? 1 : 0; if (h != (cp[2] & 1)) raw_err++; raw_bits++;
+                            h = o[3] < 0 ? 1 : 0; if (h != (cp[3] & 1)) raw_err++; raw_bits++;
+                            h = o[4] < 0 ? 1 : 0; if (h != (cp[4] & 1)) raw_err++; raw_bits++;
+                            h = o[5] < 0 ? 1 : 0; if (h != (cp[5] & 1)) raw_err++; raw_bits++;
+                        }
                     }
                     RX5_ACC(_t5up, 4);
-                    ntot += nsym2;
-                    lp += nb2;
-                    bp += nb2;
-                    PROF_MARK(5);
+                    ntot = ntot3;
+                    lp = ntot3 * qm;
+                    bp = ntot3 * qm;
+                    PROF_MARK(5);   /* 保持 [5]/[6] 阶段计时归属 */
                 }
 #endif
             } else {
