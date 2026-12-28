@@ -956,19 +956,24 @@ static void ph_fft64_fx_core2(wl_ph_c *x0, wl_ph_c *x1, int inverse,
              * 的 8 个 tile 连续读/写）。out_sc>0 时只算下游实际使用的
              * [out_off,out_off+out_sc) 频域 bin（RX 50/64，省 14 bin 的
              * 乘/移位/写）。 */
+            int k1s = 0, k1e = 7;
+            if (out_sc > 0) {
+                k1s = out_off >> 3;
+                k1e = (out_off + out_sc - 1) >> 3;
+                if (k1e > 7) k1e = 7;
+            }
             for (k0 = 0; k0 < 8; k0++) {
                 const int sh = shv[s][k0];
                 const double g = gbase * ph_fx_invp2[sh + 13];
                 gq[k0] = (int32_t)(g * 268435456.0 + 0.5);
             }
-            for (k1 = 0; k1 < 8; k1++) {
+            for (k1 = k1s; k1 <= k1e; k1++) {
                 const int base = k1 * 8;
                 int ks = 0, ke = 8;
                 const int32_t *src;
                 int32_t *dr, *di;
                 if (out_sc > 0) {
                     int lo = out_off - base, hi = out_off + out_sc - base;
-                    if (hi <= 0 || lo >= 8) continue;
                     if (lo > 0) ks = lo;
                     if (hi < 8) ke = hi;
                 }
