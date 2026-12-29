@@ -67,7 +67,8 @@ held-out 35/48 = 72.9%；tiled emit 核 56；覆盖矩阵 26✅/31；核归属 �
 
 ## 4. 本轮状态
 
-- 本轮（12:12）：全量重建完成并验证三门禁：NR 540,473 PASS（296/296，LDPC 分层 4/4 PASS）、WiFi 181,346 PASS、LTE 1,764,509 PASS；Ramulator 2 重编成功。修复 `run-wlbench-ldpc-layers` 冷启动缺 `cgra-stubs-tiled` 的依赖。面板数值仍为 P4.65。
+- 本轮（12:55）：DDR 真实化收尾①：提交 DDR 快模型与 H-04。② 定位 CPU 写 B 延迟失效根因——CVA6 WT D$ `rt_dcache_flush()` 异步 FLUSH 在非零 B 延迟下未生效，bwd 读 `s_alpha_c` 命中旧 D$ 行（最小 Turbo 门 1 bit 复现；探针 fwd 一致/bwd 全不同）；报告 `P4.67`、决策项 H-05；③ H-04 复核为 AGU strided-burst RTL 改动，记录计划未改 RTL。三链门禁不变。
+- 前序（12:12）：全量重建完成并验证三门禁：NR 540,473 PASS（296/296，LDPC 分层 4/4 PASS）、WiFi 181,346 PASS、LTE 1,764,509 PASS；Ramulator 2 重编成功。修复 `run-wlbench-ldpc-layers` 冷启动缺 `cgra-stubs-tiled` 的依赖。面板数值仍为 P4.65。
 - 前序（11:42）：文件放置整理——追踪 `tools/ddr` 与 DDR 证据；两份 P4 计划移入 `docs/reports/`；`docs/reports/` 按类型分为 `logs/`（216）、`data/`（50）、`traces/`；28 份阶段文档归入 `docs/history/`；`GPCP_RTL/scripts/` 并入 `GPCP_RTL/tools/`；共重写 328 处引用，校验 0 断链，D2 白名单=115。面板数值仍为 P4.65。
 - 前序（11:25）：规则权威源迁至根 `AGENTS.md`（README 回归项目简介/资产/工具快查/基线事实；删 `docs/contracts/WORKFLOW-RULES.md`；其余文档指针已切换）。面板数值仍为 P4.65。
 - 前序（11:20）：合并全部规则、Makefile 增加 `housekeeping / prune-old / prune-cache`，`clean` 覆盖全部分散输出目录。已用 `make -n` 校验，D2 白名单=115。

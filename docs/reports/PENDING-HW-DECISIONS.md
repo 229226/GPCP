@@ -51,3 +51,28 @@
 - 风险：只改善「实际运行」口径会计，不改变含仿真门禁总拍数；需用户确认口径是否允许 boot 预装。
 - 建议：若你认可 boot 预装语义，可实施（预计实际运行口径 −7~8k，门禁不变）。
 
+
+## H-05 CVA6 WT D$ flush 在非零写 B 延迟下失效（硬件/软件一致性，2026-12-29 新发现）
+
+- 背景：DDR 真实化实验给 CPU 写加 ≥1 拍 B 延迟后，LTE 整链 `crc_ok=0`（1 bit 翻转）、
+  `wr=2` 时 `crc_ok=0,tb_ok=0`；最小门 `run-wlbench-lte-turbo-cgra` 1 次迭代即可复现 1 bit 错。
+  详见 `docs/reports/P4.67-DDR-CPU-WRITE-LATENCY-RACE.md`。
+- 证据：探针显示第 2 次 `siso_cgra` 调用 fwd 段刚下载的 `s_alpha_c` 行 CPU 读到的是新值（与基准一致），
+  但 bwd 段 `llr_range` 读到的 `s_alpha_c` 行与基准全部不同（旧 D$ 行）→ `rt_dcache_flush()`
+  （`csrw 0x7c1` 0→1 触发异步 FLUSH）未生效。加 8000 写延迟/4096 读延迟/`fence` 均不修复。
+- 影响：真实 DDR 写 B 延迟 6–30 拍，该路径在真机上必现；当前 fast model 只能把 CPU 写按 posted（0 拍）处理。
+- 选项：A) CVA6 CSR_DCACHE 重使能阻塞至 flush ack（推荐，仅显式 flush 路径）；B) 增加 flush-busy CSR 位由软件轮询；
+  C) 软件绕行（代价大且无完成确认）。
+- 风险：改 `third_party/cva6`（csr_regfile/controller）需 patch + 重编 + 重跑三链门；影响面积/时序需重综合。
+- 建议：采纳 A 或 B；落地前所有 DDR 口径结果继续标注「CPU 写 posted」。
+
+## H-04 状态更新（2026-12-29）：写 burst 原型需要 AGU strided-burst RTL
+
+- 复核 `wl_tiled_fft4096.c` + `cgra_top_tiled.sv` burst_scatter（B_AR/B_W/B_B）：现有 CTRL[13]
+  路径每拍推进 `g_tl_q/g_th_q += 2`，仅适用于 LDPC post 的连续字布局；FFT4096 每 tile 输出为
+  16 个连续 SPAD 字（8 复数）但按 lane 分布在 16 个 tile 上，**不能**用现有 burst 微码直接拼出
+  64B 连续写，需要新增 strided burst（源字步长/目标 beat 映射）或改 FFT4096 输出布局。
+- 估算（已有 Ramulator 重放）：LTE 写 131,072 笔 8B @27.8 拍 ≈ 3.64M DDR 周期 → 合并为 16,384 笔
+  64B @18.4 拍 ≈ 0.30M（串行口径上限，实际可与阵列重叠）；读侧 168,448 笔 8B@+4 重叠 @69.1 拍
+  更值得做，但需先确认是否可改 arsize=2/4B（当前为 8B@+4 重复读）。
+- 结论：H-04 实现为 AGU RTL 改动（+ 重综合/STA）；本轮未改 RTL，待排期。
