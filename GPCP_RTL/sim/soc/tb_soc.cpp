@@ -50,7 +50,8 @@ enum : uint32_t {
     TRACE_REG    = 1u << 3,   // reg_wr
     TRACE_COMMIT = 1u << 4,   // commit
     TRACE_RF     = 1u << 5,   // rf (per-cycle, per-PE register file)
-    TRACE_ALL    = 0x3fu
+    TRACE_MEM    = 1u << 6,   // AXI RAM transaction (burst start)
+    TRACE_ALL    = 0x7fu
 };
 
 static uint32_t trace_mask = 0;
@@ -108,6 +109,17 @@ extern "C" void tb_trace_commit(long long cyc, long long pc, int inst) {
                  (unsigned long long)cyc, (unsigned long long)pc, (unsigned)inst);
 }
 
+// C-MEMTRACE@1: one line per AXI RAM transaction (burst start).  The DDR model
+// consumes addr/beats/size; `cyc` is the issue cycle in SoC clock domain.
+extern "C" void tb_trace_mem(int is_wr, int master, long long cyc, long long addr,
+                             int beats, int size) {
+    if (!trace_emit(TRACE_MEM, cyc)) return;
+    std::fprintf(trace_fp, "MEM kind=%s master=%s cyc=%llu addr=0x%llx beats=%d size=%d\n",
+                 is_wr ? "wr" : "rd", master ? "cgra" : "cpu",
+                 (unsigned long long)cyc, (unsigned long long)addr,
+                 beats, size);
+}
+
 // C-RFTRACE@1: 每 PE 每执行拍一行，值=执行后 rf[0..15]；run/toff 由 RTL 提供
 // （toff 为 run 内拍号，0-based）。rf 事件不带 cyc，故不做 --trace-from/to 的
 // 周期窗口过滤（默认窗口即全通过）。
@@ -146,13 +158,14 @@ static uint32_t parse_trace_mask(const std::string& spec) {
             else if (tok == "reg")    m |= TRACE_REG;
             else if (tok == "commit") m |= TRACE_COMMIT;
             else if (tok == "rf")     m |= TRACE_RF;
+            else if (tok == "mem")    m |= TRACE_MEM;
             else if (tok == "all")    m |= TRACE_ALL;
             else if (tok == "none")   m = 0;
             else {
                 char* end = nullptr;
                 unsigned long v = std::strtoul(tok.c_str(), &end, 0);
                 if (end == tok.c_str() || !end || *end != '\0') {
-                    std::fprintf(stderr, "bad --trace token '%s' (want run|spad|dma|reg|commit|rf|all|mask)\n",
+                    std::fprintf(stderr, "bad --trace token '%s' (want run|spad|dma|reg|commit|rf|mem|all|mask)\n",
                                  tok.c_str());
                     std::exit(1);
                 }
@@ -571,6 +584,9 @@ int main(int argc, char** argv) {
     uint64_t pc_hist_every = 0;   // --pc-hist N：每 N 拍采样一次 PC
     uint32_t results_addr = 0x80002000u;
     uint32_t nwords = 0;
+    int mem_rd_base = 0, mem_wr_base = 0, mem_single_extra = 0;
+    int mem_tail_add = 0, mem_tail_pct = 0;
+    int mem_cpu_en = 1, mem_cgra_en = 1;
     std::string trace_spec;
     std::string trace_path;
     std::string co_sim_spec;
@@ -591,6 +607,13 @@ int main(int argc, char** argv) {
         else if (a == "--max-cycles") max_cycles = std::strtoull(next().c_str(), nullptr, 0);
         else if (a == "--results") results_addr = (uint32_t)std::strtoul(next().c_str(), nullptr, 0);
         else if (a == "--nwords") nwords = (uint32_t)std::strtoul(next().c_str(), nullptr, 0);
+        else if (a == "--mem-rd-base") mem_rd_base = (int)std::strtol(next().c_str(), nullptr, 0);
+        else if (a == "--mem-wr-base") mem_wr_base = (int)std::strtol(next().c_str(), nullptr, 0);
+        else if (a == "--mem-single-extra") mem_single_extra = (int)std::strtol(next().c_str(), nullptr, 0);
+        else if (a == "--mem-tail-add") mem_tail_add = (int)std::strtol(next().c_str(), nullptr, 0);
+        else if (a == "--mem-tail-pct") mem_tail_pct = (int)std::strtol(next().c_str(), nullptr, 0);
+        else if (a == "--mem-cpu-en") mem_cpu_en = (int)std::strtol(next().c_str(), nullptr, 0);
+        else if (a == "--mem-cgra-en") mem_cgra_en = (int)std::strtol(next().c_str(), nullptr, 0);
         else if (a == "--trace-pc") trace_every = std::strtoull(next().c_str(), nullptr, 0);
         else if (a == "--pc-hist") pc_hist_every = std::strtoull(next().c_str(), nullptr, 0);
         else if (a == "--trace") trace_spec = next();
@@ -642,6 +665,13 @@ int main(int argc, char** argv) {
     dut->clk_i = 0;
     dut->rst_ni = 0;
     dut->ram_we = 0;
+    dut->mem_rd_base = (uint8_t)mem_rd_base;
+    dut->mem_wr_base = (uint8_t)mem_wr_base;
+    dut->mem_single_extra = (uint8_t)mem_single_extra;
+    dut->mem_tail_add = (uint8_t)mem_tail_add;
+    dut->mem_tail_pct = (uint8_t)mem_tail_pct;
+    dut->mem_cpu_en = (uint8_t)(mem_cpu_en != 0);
+    dut->mem_cgra_en = (uint8_t)(mem_cgra_en != 0);
     dut->eval();
 
     // ---- preload images while reset is asserted

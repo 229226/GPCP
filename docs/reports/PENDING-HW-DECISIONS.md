@@ -4,11 +4,25 @@
 
 ## H-01 LDPC post 缓冲驻留（SPAD 扩容）
 
-- 背景：LDPC 译码 post 缓冲 4,160×4B = 16.6KB > 当前 SPAD 8KB，42 层只能逐层 gather→kernel→scatter；
-  LDPC 内部 profile：gather 30.5% + scatter 31.4% = 61.9% 搬运等待、kernel 仅 7.4%（慢路径稳态）。
-- 收益预估：SPAD ≥16.6KB 可使 post 全驻留，LDPC 窗口 51k 拍中约 20–25k 搬运可省（NR 整链约 −15~20k）。
-- 风险：SPAD 容量/布局属架构变更，影响面积/时序，需重综合+STA（nangate45/2ns，面积 ≤+5%、fmax ≥500MHz 门禁）。
-- 建议：优先做 16KB SPAD 评估（含 bank 组织与 fmax 影响）。
+- 背景：LDPC 译码 post 缓冲 4,160×4B = 16.25KiB（16.6kB）> 当前 SPAD 8KiB，42 层只能逐层 gather→kernel→scatter；
+  实测单迭代（`tmp/ldpc_prof0.log`，max_iter=1 / iters=1，total=54,237 拍）：scatter 27,455 拍（50.6%）、
+  gather 3,031（5.6%）、kernel 5,260（9.7%）、硬判决+flush 6,458（11.9%）；多迭代稳态
+  （`tmp/ldpc_prof_after.log`，iter2→3 增量 89,635 拍）：gather 30.1% + scatter 31.2% = 61.3%、kernel 7.4%。
+- 收益预估：post 全驻留可消掉 42 层每层的 post gather/scatter，LDPC 窗口 51k 拍中约 20–25k 搬运可省
+  （NR 整链约 −15~20k，实际 305,724 拍 / 8.58× → 约 290–286k 拍 / 9.0–9.2×）。
+- 容量核算（重要）：16KiB = 4,096 字 < post 4,160 字，仅 post 就差 64 字；还要放本层 msg
+  （最大 DEG10×80 = 800 字）+ 常量，实际最小 ≈ 4,160+800+96 ≈ 5,056 字 ≈ 20KiB。
+  建议按 **20–24KiB（每 tile 2 bank×160~192 字）** 评估，16KiB 不够。
+- 理论尺寸模型：`C_min = max( P×(2·w_page+w_const), S + P×(w_slice+w_const) )`，其中 P=16、
+  w_page=64 字、w_slice≤50 字、w_const≈6、S(LDPC post)=4,160 字。代入得流式双缓冲 2,144≈2,048 字=8KiB
+  （当前正好）、LDPC 状态驻留 5,056 字=20KiB；PE 数只决定带宽下限（≥P=16 banks），总容量由状态 S 主导：
+  P=32/64 时总 SPAD 仍约 20–21KiB，仅每 PE 字数和 bank 深度下降。按现有 64×32 macro 拼装，
+  2 bank×160 需 2.5 个 macro，最自然是每 bank 3×64=192 字 → **24KiB 是 macro 对齐后的最小实现**。
+- 风险：SPAD 容量/布局属架构变更，影响面积/时序；地址位宽需同步改
+  （host_spad_word 6→8 bit、dma_word 12→13 bit、bank 深度 64→160/192），
+  需重综合+STA（nangate45/2ns，面积 ≤+5%、fmax ≥500MHz 门禁）；
+  SPAD 存储粗估 +40~60k µm²（32 bank 按 fakeram45_64x32 1,240.6 µm²/bank 线性放大）。
+- 建议：优先做 **20–24KiB SPAD** 的 macro/面积/时序评估（含 bank 组织与 fmax 影响），不要按 16KiB 立项。
 
 ## H-02 AGU 多层描述符/层队列
 
@@ -16,6 +30,19 @@
 - 收益预估：多层合并（4 层/批，deg≤6 每层 1.9KB）可让 [6] 窗口 69k→50–55k，CGRA 41%→52–56%。
 - 风险：AGU/DMA 硬件队列与序列器改动，需 RTL+综合 STA。
 - 建议：软件可先做 4 层/批原型（用现有 AGU lane 表）；若受 lane 表 32 项限制再动硬件。
+
+## H-04 FFT4096 单拍事务 burst 化（AGU/布局）
+
+- 背景：LTE CGRA 单 beat 事务 299,520 笔（rd 168,448 + wr 131,072），占 CGRA 事务 99.6%、字节 90.5%；
+  WiFi 同样 99.0% 事务 / 90.0% 字节为单 beat。LTE 单 beat 99.6% 来自 FFT4096（tiled FFT4096）
+  的 AGU 逐拍搬运；DDR4-3200 Ramulator 重放下 8B 读 avg 69.1 拍 vs 64B 读 19.1 拍，
+  8B 写 27.8 拍 vs 64B 写 18.4 拍（8 笔合 1 burst 等效延迟降 12–29×）。
+- 地址证据：LTE 单 beat 写每 tile 512×8B 连续（8 次重复），64B 块 2,048；读每 tile 1,024×4B 连续
+  （当前 8B@+4 重叠，4 次重复），64B 块 3,216。写已具备 8B 连续 burst 条件；读若实为 4B 需改 arsize=2。
+- 现状：AGU CTRL[13] burst 路径按 tile 连续字打包（LDPC post 的 tstep=1/mod=80），FFT4096 的
+  tstep=2 复数交错布局不直接兼容；需新增 strided burst 模式或每 tile 连续布局。
+- 建议：先做 FFT4096 **写 scatter** burst 原型（低风险），再评估读 gather；同时检查 8B@+4 重叠读是否应改 4B。
+- 风险：AGU RTL/微码改动，需重综合+STA；软件布局改动会影响全部 FFT 阶段 golden。
 
 ## H-03 FFT64 kernel 首装移入 boot（非硬件）
 

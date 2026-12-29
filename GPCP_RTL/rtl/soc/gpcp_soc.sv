@@ -41,7 +41,17 @@ module gpcp_soc #(
     // last committed PC (testbench-side tracing, avoids $display in RTL)
     output logic [63:0] dbg_pc_o,
     // tiled copy-engine state (simulation observability)
-    output logic [31:0] dbg_cgra_o
+    output logic [31:0] dbg_cgra_o,
+    // simulation-only fast DDR4 timing model (all 0 = ideal 1 beat/cycle).
+    // CPU reads use mem_rd_base; CPU writes are posted (B immediate, to keep
+    // CVA6 WT store/flush timing intact); CGRA reads/writes use rd/wr base.
+    input  logic [7:0]  mem_rd_base,
+    input  logic [7:0]  mem_wr_base,
+    input  logic [7:0]  mem_single_extra,
+    input  logic [7:0]  mem_tail_add,
+    input  logic [7:0]  mem_tail_pct,
+    input  logic        mem_cpu_en,
+    input  logic        mem_cgra_en
 );
 
   import ariane_pkg::*;
@@ -59,6 +69,11 @@ module gpcp_soc #(
                                             input int data);
   import "DPI-C" function void tb_trace_commit(input longint cyc, input longint pc,
                                               input int inst);
+  // C-MEMTRACE@1: RAM 事务级 trace（burst 起点，不逐 beat）。master: 0=CPU 1=CGRA；
+  // is_wr: 0=read 1=write；beats/len 与 AXI 语义一致。仅仿真构建存在。
+  import "DPI-C" function void tb_trace_mem(input int is_wr, input int master,
+                                            input longint cyc, input longint addr,
+                                            input int beats, input int size);
   // C-DUTDBG2@1 co-sim hooks: DMA start/done and RVFI commit events.
   import "DPI-C" function void tb_cosim_dma(input int run, input int dir_in,
                                             input int addr, input int nwords);
@@ -135,6 +150,28 @@ module gpcp_soc #(
   localparam int RAM_WORDS  = RAM_BYTES / 8;   // 8 Mi words
 
   logic [63:0] ram [0:RAM_WORDS-1];
+
+  // Simulation-only fast DDR4 timing model (calibrated from Ramulator 2
+  // DDR4-3200AA traces).  All knob inputs are 0 in normal runs, which leaves
+  // the ideal 1-beat/cycle behavior unchanged.  Latency is extra cycles before
+  // the first beat / B response; bursts still stream one beat per cycle.
+  function automatic logic [15:0] mem_lat_calc(
+      input logic [31:0] addr,
+      input logic [7:0]  len,
+      input logic [2:0]  size,
+      input logic [7:0]  base,
+      input logic [15:0] cyc);
+    logic [15:0] lat;
+    logic [15:0] h;
+    lat = {8'd0, base};
+    if (len == 8'd0)
+      lat = lat + {8'd0, mem_single_extra};
+    h = addr[15:0] ^ addr[31:16] ^ {8'd0, len} ^ {10'd0, size} ^ cyc;
+    h = (h ^ (h << 5)) + 16'h9e37;
+    if ((h % 16'd100) < {8'd0, mem_tail_pct})
+      lat = lat + {8'd0, mem_tail_add};
+    mem_lat_calc = lat;
+  endfunction
 
   function automatic logic [7:0] ram_byte(input logic [25:0] a);
     ram_byte = ram[a[25:3]][{a[2:0], 3'b000} +: 8];
@@ -410,6 +447,7 @@ module gpcp_soc #(
   logic [63:0] atom_old_q;
   logic        atom_b_done, atom_r_done;
   logic [7:0]  atom_dbg_cnt;
+  logic [15:0] rd_lat_q, wr_lat_q;   // simulation DRAM timing countdowns
 
   function automatic region_e decode_region(input logic [63:0] addr);
     if (addr[63:32] != 32'h0)                    decode_region = R_ERR;
@@ -436,6 +474,7 @@ module gpcp_soc #(
   } astate_e;
   astate_e astate;
 
+  logic [15:0] a_rd_lat_q, a_wr_lat_q;   // CGRA-side DRAM timing countdowns
   logic [31:0] a_addr_q;
   logic [7:0]  a_beats, a_len_q;
   logic [2:0]  a_size_q;
@@ -480,7 +519,7 @@ module gpcp_soc #(
   assign cg_arready = a_grant && ((astate == A_IDLE) ||
                                   ((astate == A_RD) && !a_q_valid));
   assign cg_wready  = (astate == A_WR) && a_grant;
-  assign cg_rvalid  = (astate == A_RD) && (a_grant || a_rpend);
+  assign cg_rvalid  = (astate == A_RD) && (a_rd_lat_q == 16'd0) && (a_grant || a_rpend);
   // 32-bit read beats (arsize=2, used by the AGU burst gather): pick the
   // addressed 32-bit half of the 64-bit RAM word and return it in lane 0.
   wire [63:0] a_ram_word = ram[a_addr_q[25:3]];
@@ -492,7 +531,7 @@ module gpcp_soc #(
                       : 64'b0;
   wire [31:0] a_step = (a_size_q == 3'd2) ? 32'd4 : 32'd8;
   assign cg_rlast   = (a_beats == a_len_q);
-  assign cg_bvalid  = (astate == A_B);
+  assign cg_bvalid  = (astate == A_B) && (a_wr_lat_q == 16'd0);
 
   always_ff @(posedge clk_i or negedge rst_ni) begin
     if (!rst_ni) begin
@@ -507,10 +546,13 @@ module gpcp_soc #(
       a_q_addr <= 32'b0;
       a_q_len  <= 8'd0;
       a_q_size <= 3'd3;
+      a_rd_lat_q <= 16'd0;
+      a_wr_lat_q <= 16'd0;
     end else begin
       // one default per cycle: RVALID is only "sticky" while the master is
       // unwilling to take the beat offered right now
       a_rpend <= (astate == A_RD) && cg_rvalid && !cg_rready;
+      if (a_rd_lat_q != 16'd0) a_rd_lat_q <= a_rd_lat_q - 16'd1;
       if (GPCP_DBG) begin
         if (cg_awvalid && cg_awready) $display("[cg-axi] AW addr=%h len=%0d", cg_awaddr, cg_awlen);
         if (cg_wvalid && cg_wready)   $display("[cg-axi] W  addr=%h last=%b", a_addr_q, cg_wlast);
@@ -525,12 +567,18 @@ module gpcp_soc #(
             a_len_q   <= cg_awlen;
             a_wsize_q <= cg_awsize;
             a_beats   <= 8'd0;
+            a_wr_lat_q <= mem_cgra_en
+                ? mem_lat_calc(cg_awaddr, cg_awlen, cg_awsize, mem_wr_base, mtime[15:0])
+                : 16'd0;
             astate    <= A_WR;
           end else if (cg_arvalid && cg_arready) begin
             a_addr_q <= cg_araddr;
             a_len_q  <= cg_arlen;
             a_size_q <= cg_arsize;
             a_beats  <= 8'd0;
+            a_rd_lat_q <= mem_cgra_en
+                ? mem_lat_calc(cg_araddr, cg_arlen, cg_arsize, mem_rd_base, mtime[15:0])
+                : 16'd0;
             astate   <= A_RD;
           end
         end
@@ -542,6 +590,7 @@ module gpcp_soc #(
           end
         end
         A_B: begin
+          if (a_wr_lat_q != 16'd0) a_wr_lat_q <= a_wr_lat_q - 16'd1;
           // BVALID (astate == A_B) is held until BREADY is seen; both sides
           // advance only on the handshake, so the response cannot be lost.
           // 同拍若 CGRA 提前给出下一笔 AW（与 B 重叠），直接进 A_WR。
@@ -551,6 +600,9 @@ module gpcp_soc #(
               a_len_q   <= cg_awlen;
               a_wsize_q <= cg_awsize;
               a_beats   <= 8'd0;
+              a_wr_lat_q <= mem_cgra_en
+                  ? mem_lat_calc(cg_awaddr, cg_awlen, cg_awsize, mem_wr_base, mtime[15:0])
+                  : 16'd0;
               astate    <= A_WR;
             end else begin
               astate <= A_IDLE;
@@ -575,6 +627,9 @@ module gpcp_soc #(
                 a_size_q <= a_q_size;
                 a_beats  <= 8'd0;
                 a_q_valid <= 1'b0;
+                a_rd_lat_q <= mem_cgra_en
+                    ? mem_lat_calc(a_q_addr, a_q_len, a_q_size, mem_rd_base, mtime[15:0])
+                    : 16'd0;
               end else if (cg_arvalid && cg_arready) begin
                 // One-beat read ending this cycle: bypass the queue and start
                 // the prefetched element immediately.
@@ -582,6 +637,9 @@ module gpcp_soc #(
                 a_len_q  <= cg_arlen;
                 a_size_q <= cg_arsize;
                 a_beats  <= 8'd0;
+                a_rd_lat_q <= mem_cgra_en
+                    ? mem_lat_calc(cg_araddr, cg_arlen, cg_arsize, mem_rd_base, mtime[15:0])
+                    : 16'd0;
               end else begin
                 astate <= A_IDLE;
               end
@@ -1006,6 +1064,8 @@ module gpcp_soc #(
       wr_id_q     <= 4'b0;
       rd_region_q <= R_ERR;
       wr_region_q <= R_ERR;
+      rd_lat_q    <= 16'd0;
+      wr_lat_q    <= 16'd0;
       exit_q      <= 1'b0;
       exit_code_q <= 64'b0;
       atom_old_q  <= 64'b0;
@@ -1032,6 +1092,10 @@ module gpcp_soc #(
             rd_id_q     <= core_req.ar.id;
             rd_cnt_q    <= 8'b0;
             rd_region_q <= decode_region(core_req.ar.addr);
+            rd_lat_q    <= (mem_cpu_en && (decode_region(core_req.ar.addr) == R_RAM))
+                           ? mem_lat_calc(core_req.ar.addr[31:0], core_req.ar.len,
+                                          core_req.ar.size, mem_rd_base, mtime[15:0])
+                           : 16'd0;
             rd_excl_q   <= core_req.ar.lock;
             if (core_req.ar.lock) begin
               resv_valid  <= 1'b1;
@@ -1106,6 +1170,9 @@ module gpcp_soc #(
             wr_id_q     <= core_req.aw.id;
             wr_cnt_q    <= 8'b0;
             wr_region_q <= decode_region(core_req.aw.addr);
+            // CPU 写按 posted write 处理：AW/W 已把数据送入 RAM，B 立即返回；
+            // 只有 CGRA/AGU/DMA 的写等待完整 B（mem_wr_base 仅用于 CGRA）。
+            wr_lat_q    <= 16'd0;
 
             if (core_req.aw.lock) begin
               if (resv_valid && (core_req.aw.addr[63:3] == resv_addr_q[63:3])) begin
@@ -1186,7 +1253,9 @@ module gpcp_soc #(
         end
 
         S_RD: begin
-          if (core_req.r_ready) begin
+          if (rd_lat_q != 16'd0) begin
+            rd_lat_q <= rd_lat_q - 16'd1;
+          end else if (core_req.r_ready) begin
             if (rd_cnt_q == rd_len_q) begin
               state <= S_IDLE;
             end else begin
@@ -1219,7 +1288,11 @@ module gpcp_soc #(
         end
 
         S_B: begin
-          if (core_req.b_ready) state <= S_IDLE;
+          if (wr_lat_q != 16'd0) begin
+            wr_lat_q <= wr_lat_q - 16'd1;
+          end else if (core_req.b_ready) begin
+            state <= S_IDLE;
+          end
         end
 
         S_ATOM_R: begin
@@ -1245,10 +1318,10 @@ module gpcp_soc #(
     core_rsp.aw_ready  = aw_accept;
     core_rsp.ar_ready  = ar_accept;
     core_rsp.w_ready   = (state == S_WR) || (state == S_IDLE && aw_accept);
-    core_rsp.b_valid   = (state == S_B) || (state == S_ATOM_B);
+    core_rsp.b_valid   = ((state == S_B) && (wr_lat_q == 16'd0)) || (state == S_ATOM_B);
     core_rsp.b.id      = wr_id_q;
     core_rsp.b.resp    = bresp_q;
-    core_rsp.r_valid   = (state == S_RD) || (state == S_ATOM_R);
+    core_rsp.r_valid   = ((state == S_RD) && (rd_lat_q == 16'd0)) || (state == S_ATOM_R);
     core_rsp.r.data    = (state == S_ATOM_R) ? atom_old_q : rd_data_c;
     core_rsp.r.id      = (state == S_ATOM_R) ? wr_id_q : rd_id_q;
     core_rsp.r.resp    = (state == S_ATOM_R) ? axi_pkg::RESP_OKAY :
@@ -1310,6 +1383,21 @@ module gpcp_soc #(
         last_aw_a <= core_req.aw.addr;
         if (core_req.aw.atop != 0) atop_cnt <= atop_cnt + 1;
       end
+`ifndef SYNTHESIS
+      // C-MEMTRACE@1: AXI RAM 事务起点（burst 级，不逐 beat；backdoor 不经过这里）
+      if (ar_accept && (decode_region(core_req.ar.addr) == R_RAM))
+        tb_trace_mem(1'b0, 1'b0, dbg_cnt, core_req.ar.addr,
+                     int'(core_req.ar.len) + 1, int'(core_req.ar.size));
+      if (aw_accept && (decode_region(core_req.aw.addr) == R_RAM))
+        tb_trace_mem(1'b1, 1'b0, dbg_cnt, core_req.aw.addr,
+                     int'(core_req.aw.len) + 1, int'(core_req.aw.size));
+      if (cg_arvalid && cg_arready && (decode_region({32'b0, cg_araddr}) == R_RAM))
+        tb_trace_mem(1'b0, 1'b1, dbg_cnt, {32'b0, cg_araddr},
+                     int'(cg_arlen) + 1, int'(cg_arsize));
+      if (cg_awvalid && cg_awready && (decode_region({32'b0, cg_awaddr}) == R_RAM))
+        tb_trace_mem(1'b1, 1'b1, dbg_cnt, {32'b0, cg_awaddr},
+                     int'(cg_awlen) + 1, int'(cg_awsize));
+`endif
       if (GPCP_DBG && (dbg_cnt[15:0] == 16'hFFFF))
         $display("[soc] cyc=%0d pc=%h v=%b pc0=%h pc1=%h cmt=%0d ar=%0d aw=%0d atop=%0d",
                  dbg_cnt, last_pc, rvfi_probes.instr.commit_instr_valid,
