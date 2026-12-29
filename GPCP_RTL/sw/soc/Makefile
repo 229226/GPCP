@@ -573,7 +573,8 @@ WLKB_EMIT_ARGS := compile-c --auto \
        --outline-bound "wl_tslice_turbo_fwd:%0=-268435456:268435456" \
        --outline-bound "wl_tslice_turbo_bwd:%0=-268435456:268435456" \
        --outline-bound "wl_tslice_fft4x2:%0=-1048576:1048576" \
-       --outline-bound "wl_tslice_fft8_tw:%0=-8192:8192") \
+       --outline-bound "wl_tslice_fft8_tw:%0=-8192:8192" \
+       --outline-bound "wl_tslice_fft8_tw_b1:%0=-8192:8192") \
     --max-prog-words 16384 \
     -I $(abspath $(WC_INC_DIR)) -I $(abspath $(WC_CORE_DIR)) \
     --emit-host $(abspath $(CGRACC_WB_KB)) --emit-build $(abspath $(CGRACC_WB_KB))
@@ -625,9 +626,18 @@ WLKB_EMIT_INCLUDED_SRCS := $(WC_CORE_DIR)/wl_crc.c \
     $(if $(filter 1,$(WCC_TILED)),$(WC_CORE_DIR)/wl_tslice.c) \
     $(if $(filter 1,$(WCC_TILED)),$(WC_CORE_DIR)/wl_tslice_demap.c) \
     $(if $(filter 1,$(WCC_TILED)),$(WC_CORE_DIR)/wl_tslice_d19.inc) \
+    $(if $(filter 1,$(WCC_TILED)),$(WC_CORE_DIR)/wl_tslice_gen.inc) \
     $(if $(filter 1,$(WCC_TILED)),$(WC_CORE_DIR)/wl_tslice_turbo.inc) \
     $(WC_CORE_DIR)/wl_tslice_scrllr.inc \
     $(WC_CORE_DIR)/wl_tslice_map.inc
+
+# 布局变体生成物：wl_tslice.c 的 fft8_tw → fft8_tw_b1（im 8..15 → SPAD 64..71）
+# 由 cgracc.layout 生成（编译器优先 C2）；改源核或生成器自动重生成。
+$(WC_CORE_DIR)/wl_tslice_gen.inc: $(WC_CORE_DIR)/wl_tslice.c ../../../cgracc/cgracc/layout.py
+	( cd ../../../cgracc && env -u LD_LIBRARY_PATH PYTHONPATH=. python3 -m cgracc.layout \
+	    --src $(abspath $(WC_CORE_DIR)/wl_tslice.c) \
+	    --header-src wlbench_cgra/core/wl_tslice.c \
+	    --func wl_tslice_fft8_tw --name wl_tslice_fft8_tw_b1 --out $(abspath $@) )
 
 $(CGRACC_WB_KB)/.emit_stamp: $(WLKB_CORE_SRCS) $(WLKB_EMIT_INCLUDED_SRCS) $(WC_HDR) \
                              $(WLKB_TARGET_DIR)/model.yaml \
@@ -1984,13 +1994,15 @@ $(WW11BE_OBJ): $(BENCH)/wlbench_wifi_11be.c stages/wifi_stages.inc \
 	    $(if $(WL_WIFI_STAGE_PROF),-DWL_WIFI_STAGE_PROF) \
 	    $(if $(WL_WIFI_WIN_PROF),-DWL_WIFI_WIN_PROF=$(WL_WIFI_WIN_PROF)) \
 	    $(if $(WL_FFT256_PROF),-DWL_FFT256_PROF) \
-    $(if $(filter 0,$(WL_FFT256_TBURST)),,-DWL_FFT256_TBURST) -c $< -o $@
+    $(if $(filter 0,$(WL_FFT256_TBURST)),,-DWL_FFT256_TBURST) \
+    $(if $(filter 0,$(WL_FFT256_S2SPAIR)),,-DWL_FFT256_S2SPAIR) -c $< -o $@
 
 $(WW11BE_FFT): $(WCC_CORE_DIR)/wl_tiled_fft256.c $(WCC_INC_DIR)/wl_tiled_fft256.h
 	@mkdir -p $(dir $@)
 	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(WW11BE_OPT) $(WW11BE_ALIGN) -I$(CGRACC_WB_KB) \
 	    $(if $(WL_FFT256_PROF),-DWL_FFT256_PROF) \
-    $(if $(filter 0,$(WL_FFT256_TBURST)),,-DWL_FFT256_TBURST) -c $< -o $@
+    $(if $(filter 0,$(WL_FFT256_TBURST)),,-DWL_FFT256_TBURST) \
+    $(if $(filter 0,$(WL_FFT256_S2SPAIR)),,-DWL_FFT256_S2SPAIR) -c $< -o $@
 
 $(WW11BE_VIT): $(WCC_CORE_DIR)/wl_tiled_viterbi.c $(WCC_INC_DIR)/wl_tiled_viterbi.h
 	@mkdir -p $(dir $@)

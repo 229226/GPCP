@@ -1,0 +1,34 @@
+WiFi 11be EHT SU 20MHz (MCS0) 整链 + tiled LDPC 解码：
+  SIG Viterbi: sig_ok=1
+  CPU 参考 LDPC: data_ok=1 iters=1 syn=0
+  tiled 解码: syndrome_ok=1 iters=1 data_diffs=0 cw_diffs=0
+  magic=0x600d stub_err=0
+  拍数（rdcycle）：
+    dmrs..demap（FFT/估计/均衡/解调）: 528910
+    Viterbi（K=7 BCC）               : 611900
+    CPU 标量 LDPC（10 迭代早停）      : 650299
+    tiled LDPC（N648 描述表实例）     : 343182
+    tiled 一次性预热 preheat          : 3256
+    整链（CPU LDPC）                  : 1791109
+    整链（tiled LDPC，不含预热）       : 1483992
+    LDPC 解码加速比 CPU/tiled         : 1.89x
+    整链加速比 CPU/tiled               : 1.21x
+  链路健全性: h_nz=234/234 llr_max=2016
+  Viterbi 逐位对拍: sig_cpu_diff=0/42
+  [硬件利用率] perf_cycles=1551106（整链 1483992 拍，观测窗/整链 104.5%）
+    互斥账本: 阵列 2.3% (35394 拍) / DMA 0.1% (1790 拍) / CPU 97.5% (1512784 拍)，合计 99.9%
+    CGRA 阵列: U_time 2.3%、U_slot 99.3%、U_pe_run 99.3%、U_pe_all 2.3%、MAC 0.0%、启动 126 次/均次 280.9 拍、SPAD bank 冲突 0.00%、word 冲突 0
+    AGU/DMA: dma_busy 0.1%，dma_starts 8、dma_words 1042、dma_beats 36882、dma_bursts 28039（均 burst 1.3 beat）；等待 ar/aw/b/data=89/0/0/612 拍（占 DMA 忙 39.2%）
+    AGU: 引擎忙 75.3%（1167864 拍，g_busy；其中 SPAD shuffle 0 拍）、agu_ar 15944；与 DMA 拷贝引擎互斥、与阵列可重叠（不入互斥账本）；整链归一化 78.7%
+    总线带宽: 实测 0.19 B/拍 ÷ 峰值 8.00 B/拍（64-bit AXI 单向）= 2.38%；imem_writes 1064、mmio_spad_wr 184、mmio_spad_rd 0
+    总线事务: AXI 在途（地址相位+等待+响应）占用率 75.37%（bus_busy 1169055 拍；纯数据拍仅 2.38%）；整链归一化 78.78%
+    整链归一化（分母=整链 1483992 拍）: 阵列 2.4% (35394 拍) / DMA 0.1% (1790 拍) / CPU 97.5% (余量)；U_time 2.4%、U_pe_all 2.4%；dma_busy 0.1%、总线 0.20 B/拍 = 2.49% 峰值、AGU 忙 78.7%、总线事务 78.78%
+  AGU 阶段剖分（agu_busy 拍；总 AGU 1167864 拍 = 窗口A 957272 + 窗口B LDPC 210592）:
+    dmrs            0 拍    0.0%
+    fft256     413238 拍   35.4%
+    estimate        0 拍    0.0%
+    equalise        0 拍    0.0%
+    demap           0 拍    0.0%
+    viterbi    544034 拍   46.6%（占该阶段 88.9%）
+    ldpc       210592 拍   18.0%（占该阶段 61.4%）
+[PASS]

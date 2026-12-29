@@ -2648,9 +2648,11 @@ module cgra_top_tiled (
   assign m_axi_wvalid  = g_busy ? (g_sb ? g_sburst_wvalid : g_wvalid) : dma_wvalid;
   /* 新模式 lastbeat：beat 计数到 dp_end_q。 */
   wire g_dp_lastbeat = (g_dp_beat_q == g_dp_end_q);
-  /* 新模式 W beat 推进：beat+1，同时读地址 +1 tile（spair）或 +1 word（tburst）。 */
+  /* 新模式 W beat 推进：beat+1，同时读地址 +1 tile（spair）或 +1 word（tburst）。
+   * g_rd_word_q 布局 {1'b0, tile[3:0], bank, word[5:0]}：tile LSB 在 bit7
+   * （+12'h080），word 在 bit0（+1）。 */
   wire [11:0] g_dp_rd_next = g_tburst_q ? (g_rd_word_q + 12'd1)
-                                        : (g_rd_word_q + 12'h100);
+                                        : (g_rd_word_q + 12'h080);
   assign m_axi_wdata   = g_busy ? (g_sb
                                         ? ((g_spair_q || g_tburst_q)
                                            ? {dma_rd_b1_sel, dma_rd_b0_sel}

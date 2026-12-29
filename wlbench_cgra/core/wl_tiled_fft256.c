@@ -41,6 +41,7 @@ extern int cgracc_target_gather_run_lb_mode(uintptr_t base, int dir,
 extern void wl_tslice_fft8_b1_spad(void);
 extern void wl_tslice_fft8_spad(void);
 extern void wl_tslice_fft8_tw_spad(void);
+extern void wl_tslice_fft8_tw_b1_spad(void);
 extern void wl_tslice_cmul16x8_spad(void);
 extern void wl_tslice_fft4x2_spad(void);
 extern void cgracc_spad_invalidate_keep_imem(void);
@@ -205,6 +206,53 @@ void wl_tiled_fft256_chain(const int32_t *td, int td_stride_words,
     /* ---- stage 2: radix-8 on each m0 block (L=64, M=8), tiles=8, TSTEP=2 ---- */
     FP_T0(t_s2);
     FP_G0(g_s2);
+#if defined(WL_FFT256_S2SPAIR)
+    /* P4.74 编译器优先 C2：stage2 数据搬运由 cgracc.xfer 规划为 spair
+     * （CTRL[13]|CTRL[19]）：8 lanes（复数 j=0..7，lane 表 off=16j、dst_off=j），
+     * 每 lane 一笔 8-beat 8B INCR burst（beat = tile 0..7）：低/高 32 位分别
+     * 写/读 tile 的 bank0/bank1 word j → fft8_tw_b1 布局（re @ 0..7、im @
+     * SPAD 64..71；W 常驻 16..31 不动）。原路径每批 128 笔单拍 ×2 方向。
+     * W 常驻仍用旧 16-lane 表（lanes 16..31）。 */
+    fft256_lanes_r8(8u, 1, 8u);
+    fft256_setup(base, 8u, 2u, s_tab, 32u);
+    /* P4.15：stage2 的 W 因子只依赖 tile t（8 个），与 group g / 符号 s 无关；
+     * 在 spad16..31 常驻一次即可（常量在 72..79）。 */
+    {
+        FP_T0(t_g2);
+        { FP_G0(gw2);
+          cgracc_target_gather_run_lb_ready(base, 0, 16u,
+                                    tw + 4u * FFT256_TW_STAGE2_WORDS);
+          FP_AGU(14, gw2); }
+        FP_ADD(6, t_g2);
+    }
+    {
+        uint32_t l;
+        int kfirst = 1;
+        for (l = 0; l < 8u; l++)
+            s_tab[l] = ((uint64_t)l << 48) | ((uint64_t)l * 16u);
+        cgracc_target_gather_setup_tab(base, 0u, 8u, 8u, 0u, 0u, 128u, 0u,
+                                       s_tab, 8u);
+        fft256_agu_sync(base);
+        for (s = 0; s < (uint32_t)nsym; s++) {
+            uint32_t *ws = (uint32_t *)&s_work[s][0];
+            for (g = 0; g < 4u; g++) {
+                uint32_t sw = (uint32_t)(uintptr_t)(ws + 128u * g);
+                { FP_T0(t_g); FP_G0(ga2);
+                  cgracc_target_gather_run_lb_mode(base, 0, 0u, sw,
+                                                   (1u << 13) | (1u << 19));
+                  FP_AGU(15, ga2); FP_ADD(6, t_g); }
+                { FP_T0(t_k);
+                  if (kfirst) { wl_tslice_fft8_tw_b1_spad(); kfirst = 0; }
+                  else if (cgracc_target_run_row(base, 0u, 334u) != 0) return;
+                  FP_ADD(7, t_k); }
+                { FP_T0(t_g3); FP_G0(gs2);
+                  cgracc_target_gather_run_lb_mode(base, 1, 0u, sw,
+                                                   (1u << 13) | (1u << 19));
+                  FP_AGU(16, gs2); FP_ADD(6, t_g3); }
+            }
+        }
+    }
+#else
     fft256_lanes_r8(8u, 1, 8u);
     fft256_setup(base, 8u, 2u, s_tab, 32u);
     /* P4.15：stage2 的 W 因子只依赖 tile t（8 个），与 group g / 符号 s 无关；
@@ -237,6 +285,7 @@ void wl_tiled_fft256_chain(const int32_t *td, int td_stride_words,
             }
         }
     }
+#endif
 
     FP_ADD(3, t_s2);
     FP_AGU(9, g_s2);

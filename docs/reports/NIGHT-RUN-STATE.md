@@ -4,6 +4,7 @@
 
 ## 当前状态（每次运行前先读本文件）
 
+- **P4.74（2026-12-29 23:50）编译器优先 C2**：`cgracc.layout` 自动生成 `wl_tslice_fft8_tw_b1` + stage2 spair（按 C1 规划）+ RTL spair scatter 步进修复 + CB-07 编译器级联 spill 修复；WiFi 同树 A/B 1,729,763→1,483,992（−14.21%），FFT256 stage 706,324→465,264；三链 PASS；PPA 242,048 cells / 364,492.09 µm²（+0.49%）/ 529.66 MHz。**选链已变为 LTE**（LTE 2.25% < WiFi 2.39% < NR 5.23%），下一步 LTE FFT4096/H-04（编译器 C4）。
 - **P4.73（2026-12-29 21:30）编译器优先 C1**：规则 `AGENTS.md §4.2` + 路线 `COMPILER-ROADMAP.md` + 账本 `COMPILER-BACKLOG.md`；`cgracc/cgracc/xfer.py` 搬运代价模型（单拍 43.7 / 8-beat burst 43.0）+ 规划器（single/tburst/spair，单测 10 passed；stage3 预测 16,512 vs 实测 16,517，stage2 spair 预测 286,306→~34.5k）。无 RTL/生成物改动。下一步 C2：hostgen 接入 + `wl_tslice_fft8_tw_b1` 自动生成 + WiFi stage2 门禁/A-B。
 - 最新版本：**P4.70b**（WiFi FFT256 stage3 tburst 打通，2026-12-29）。门禁（DDR-M 默认，bit-exact PASS）：
   NR **1,341,436**（296/296；P4.69 全口径 1,345,111/7,667,147=5.70×）；WiFi **1,740,631**（CPU-only 2,615,388 = 1.50×；
@@ -56,6 +57,7 @@
 | P4.64 | 2026-12-29 04:30-05:00 | NR | wl_sin_cos 双 Taylor 展开 | gate −35,711 | 556,035 PASS | 5d67b37 |
 | P4.65 | 2026-12-29 05:00-05:30 | NR | wl_sqrt bit-hack+6 Newton | gate −15,562 | 540,473 PASS | dfd59df |
 | P4.66 | 2026-12-29 02:45-03:05 | NR | RM 选择表 / Gold 扩展表（均未采纳） | tx[5] 3.2k→19.2k、tx[2] 6.4k→23.7k → 均回退 | — | — |
+| P4.74 | 2026-12-29 22:10-23:50 | WiFi/编译器 | C2：stage2 spair（C1 规划）+ layout.py 自动生成 fft8_tw_b1 + CB-07 spill 修复 + RTL spair 步进 | WiFi 1,729,763→1,483,992（−14.21%）；FFT256 stage 706,324→465,264；NR/LTE PASS；PPA 通过 | PASS | 选链转 LTE：FFT4096/H-04（C4）；C2b hostgen xfer 代码生成 |
 | P4.73 | 2026-12-29 21:10-21:30 | 全局/编译器 | 编译器优先规则+路线+C1 搬运规划器（cgracc.xfer） | 单测 10 passed；stage3/stage2 预测与实测吻合；无 RTL/生成物改动 | — | C2：hostgen 接入 + stage2 spair；无 RTL 改动 |
 | P4.72 | 2026-12-29 20:15-21:10 | 全局 | 新增第 5 指标「总线事务占用率」：RTL perf_bus_busy(idx65) + 三链 bench/checker/面板/AGENTS 白名单 | 三链门禁 PASS（NR 1,342,608 / LTE 15,717,809 / WiFi 1,739,634）；新指标 NR 4.90（实际 7.85）/ LTE 81.96 / WiFi 82.20；窗口 WiFi/LTE 已测、NR 窗口未采集；PPA 通过 | PASS | NR 窗口扩 7-counter；WiFi stage2 spair |
 | P4.70b | 2026-12-29 17:00-19:20 | WiFi | FFT256 stage3 tburst 打通（修 6 处：CTRL[13]、B_R、AW 死锁、tburst 布局、读预取、dpair 31） | WiFi 1,993,455→1,740,631（−12.68%）；NR 296/296、LTE crc/tb ok；PPA 通过 | PASS | stage2 spair → stage1 |

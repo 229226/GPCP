@@ -598,14 +598,35 @@ def _attempt_impl(nodes: list[dict], model, route: bool, scheduler: str, name: s
 
 
 
-def _old_spill_reads(nodes: list[dict], region_lo: int, fresh_lo: int,
-                     fresh_hi: int, n_regions: int, half: int) -> set[int]:
-    """节点列表里引用的**旧**跨段槽位所在区（不含本刀刚开的 fresh 槽）。
+def _old_spill_reads(nodes: list[dict], region_lo: int,
+                     n_regions: int, half: int,
+                     old_ids: set[str] | None = None) -> set[int]:
+    """节点列表里引用的**旧**跨段槽位所在区。
 
-    旧槽 = imm 落在跨段区（≥ 首区起点）但不在本刀新分配的 [fresh_lo,
-    fresh_hi) 里。旧槽的值是祖先段写的，本段写新槽时若与旧槽同区，
-    会把还没读的旧值覆盖掉（级联切段时 ping-pong 两区不够用）。
+    旧槽 = 进入本刀前就存在的 ld 节点（``old_ids``）对跨段区的读；
+    本刀新生成的 spill ld（以及 rebase 产生的新 ld）不在 ``old_ids`` 里，
+    不计入。旧实现在这里按 imm 落在本刀 fresh 区间就跳过——当级联切段
+    （祖先值要跨 2 段）复用到同区时，旧读的 imm 恰好也落在 fresh 区间，
+    被误当成新读，导致新 spill 覆盖尚未读走的旧值（P4.74 fft8_tw_b1 实测
+    输出奇数位错乱，见 COMPILER-BACKLOG/CB-07）。改为按节点 id 区分新旧。
     """
+    rs: set[int] = set()
+    for n in nodes:
+        if n["op"] != "ld":
+            continue
+        if old_ids is not None and n["id"] not in old_ids:
+            continue
+        imm = n.get("imm")
+        if not isinstance(imm, int) or imm < region_lo:
+            continue
+        rs.add(min((imm - region_lo) // half, n_regions - 1))
+    return rs
+
+
+def _old_spill_reads_legacy(nodes: list[dict], region_lo: int,
+                            fresh_lo: int, fresh_hi: int,
+                            n_regions: int, half: int) -> set[int]:
+    """旧逻辑（按 imm 跳过 fresh 区间）——只在兼容 fallback 用，保留旧切段行为。"""
     rs: set[int] = set()
     for n in nodes:
         if n["op"] != "ld":
@@ -875,13 +896,37 @@ def _split_into_runs_gap(nodes: list[dict], model, route: bool = True,
             """试一种切法：选一个安全区 → 切 → 编译头段。成功返回 True。"""
             def set_last(e):
                 last_box[0] = e
+
+            def accept(r, lo_r, head, tail, n_head, pairs, naddr, carry, old):
+                try:
+                    hp = _try_attempt(head, model, route, scheduler,
+                                      label + "_" + tag, route_base, route_cap,
+                                      max_gap=max_gap, capmul=capmul,
+                                      order_mode=order_mode)
+                except RuntimeError as e:
+                    if isinstance(e, (_AttemptsExhausted, _CutBudgetExceeded)):
+                        raise
+                    set_last(e)
+                    return False
+                if hp.sched.cycles() > max_run:
+                    set_last(RuntimeError(
+                        f"{how} 的前段仍需 {hp.sched.cycles()} 拍"))
+                    return False
+                if __import__("os").environ.get("CGRA_DBG_CUT"):
+                    print("[cut] %s → 区%d 槽[%d,%d) old=%d 个" %
+                          (how, r, lo_r, naddr, len(old - {r})), flush=True)
+                hp.note += "；第 %d 段，%s（%d 个节点，%d 个跨段值）" % (
+                    len(parts), how, n_head, pairs)
+                parts.append(hp)
+                queue.insert(0, (tail, carry))
+                return True
+
             queued_reads = set()
             for _, rd in queue:
                 queued_reads |= rd
-            # 先按默认顺序试两个区；两区都有旧活值就只能换切点
-            # 优先上次用过的下一区（轮流），任何区不安全就换下一个
             order = sorted(range(n_regions),
                            key=lambda r_: (r_ != len(parts) % n_regions, r_))
+            fallback = None
             for r in order:
                 _check_deadline()
                 lo_r = cut_base + r * half
@@ -897,43 +942,59 @@ def _split_into_runs_gap(nodes: list[dict], model, route: bool = True,
                         print("[cut] 无效切点 n_head=%d len=%d tail=%d" %
                               (n_head, len(seg), len(tail)), flush=True)
                     continue
-                # 祖先段旧槽的读改写到本刀新区：读完即释放旧区，串行链才能
-                # 逐刀 ping-pong（旧实现在这里把旧区永远判成"还活着"）。
                 head, tail, naddr, released = _rebase_tail_spills(
                     head, tail, cut_base, lo_r, naddr, lo_r + half, half)
-                # 本刀的槽位是 [lo_r, naddr)；头/尾里引用的其他区旧槽
-                # 说明祖先段的值还活着，这个区不能覆盖。
-                old = (_old_spill_reads(head, cut_base, lo_r, naddr,
-                                        n_regions, half)
-                       | _old_spill_reads(tail, cut_base, lo_r, naddr,
-                                          n_regions, half)
-                       | queued_reads | (seg_reads - released)) - released
-                if r in old:
+                if n_regions == 2:
+                    # 两区 ping-pong + 级联（值跨 2 段）时旧逻辑会把 fresh
+                    # 区间里的旧 ld 误当新读、并把 head 消费完的旧区永久
+                    # 锁死 → 只能同区覆盖未读旧值（CB-07，fft8_tw_b1）。
+                    # 只在两区配置启用新判定；n_regions≥3 时保持旧行为
+                    # 逐字不变（大内核的切段搜索预算敏感，避免回归）。
+                    old_ids = {n["id"] for n in seg if n["op"] == "ld"}
+                    head_reads = _old_spill_reads(head, cut_base, n_regions,
+                                                  half, old_ids)
+                    tail_reads = _old_spill_reads(tail, cut_base, n_regions,
+                                                  half, old_ids)
+                    old_new = (head_reads | tail_reads | queued_reads |
+                               (seg_reads - released)) - released
+                    if r not in old_new:
+                        carry = ((tail_reads | queued_reads) - released) | {r}
+                        if accept(r, lo_r, head, tail, n_head, pairs, naddr,
+                                  carry, old_new):
+                            return True
+                        continue
+                    if fallback is None:
+                        h_old = _old_spill_reads_legacy(head, cut_base, lo_r,
+                                                        naddr, n_regions, half)
+                        t_old = _old_spill_reads_legacy(tail, cut_base, lo_r,
+                                                        naddr, n_regions, half)
+                        old_legacy = (h_old | t_old | queued_reads |
+                                      (seg_reads - released)) - released
+                        if r not in old_legacy:
+                            fallback = (r, lo_r, head, tail, n_head, pairs,
+                                        naddr, old_legacy | {r}, old_legacy)
                     if __import__("os").environ.get("CGRA_DBG_CUT"):
-                        print("[cut] 区%d 不安全：old=%s" % (r, old), flush=True)
+                        print("[cut] 区%d 不安全(new)：old=%s" %
+                              (r, old_new), flush=True)
                     continue
-                try:
-                    hp = _try_attempt(head, model, route, scheduler,
-                                      label + "_" + tag, route_base, route_cap,
-                                      max_gap=max_gap, capmul=capmul,
-                                      order_mode=order_mode)
-                except RuntimeError as e:
-                    if isinstance(e, (_AttemptsExhausted, _CutBudgetExceeded)):
-                        raise
-                    set_last(e)
+                # n_regions != 2：原始检查路径，保持既有内核切段逐字不变
+                h_old = _old_spill_reads_legacy(head, cut_base, lo_r, naddr,
+                                                n_regions, half)
+                t_old = _old_spill_reads_legacy(tail, cut_base, lo_r, naddr,
+                                                n_regions, half)
+                old_legacy = (h_old | t_old | queued_reads |
+                              (seg_reads - released)) - released
+                if r in old_legacy:
+                    if __import__("os").environ.get("CGRA_DBG_CUT"):
+                        print("[cut] 区%d 不安全：old=%s" %
+                              (r, old_legacy), flush=True)
                     continue
-                if hp.sched.cycles() > max_run:
-                    set_last(RuntimeError(
-                        f"{how} 的前段仍需 {hp.sched.cycles()} 拍"))
-                    continue
-                if __import__("os").environ.get("CGRA_DBG_CUT"):
-                    print("[cut] %s → 区%d 槽[%d,%d) old=%d 个" %
-                          (how, r, lo_r, naddr, len(old - {r})), flush=True)
-                hp.note += "；第 %d 段，%s（%d 个节点，%d 个跨段值）" % (
-                    len(parts), how, n_head, pairs)
-                parts.append(hp)
-                queue.insert(0, (tail, old | {r}))
-                return True
+                if accept(r, lo_r, head, tail, n_head, pairs, naddr,
+                          old_legacy | {r}, old_legacy):
+                    return True
+                continue
+            if fallback is not None:
+                return accept(*fallback)
             return False
 
         done = False

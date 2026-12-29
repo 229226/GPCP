@@ -1,0 +1,199 @@
+OpenSTA 3.2.0 GITDIR-NOT Copyright (c) 2026, Parallax Software, Inc.
+License GPLv3: GNU GPL version 3 <http://gnu.org/licenses/gpl.html>
+
+This is free software, and you are free to change and redistribute it
+under certain conditions; type `show_copying' for details. 
+This program comes with ABSOLUTELY NO WARRANTY; for details type `show_warranty'.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b12.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b48.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b74.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b88.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b94.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b98.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b105.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b116.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b126.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b134.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b147.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b160.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b172.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b184.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b196.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b208.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b221.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b233.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b246.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b259.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b272.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b286.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b299.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b312.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b323.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b336.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b349.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b363.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b377.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b390.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b403.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b417.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b431.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b444.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b458.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b472.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b485.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b498.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b512.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b526.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b539.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b606.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b795.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b864.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b912.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b937.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b949.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b954.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b960.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b963.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b965.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b967.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b969.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b971.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b973.
+Warning 166: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b976.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal dbg_o\[10\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal dma_imem_bcast is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_raddr\[0\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_raddr\[1\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_raddr\[2\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_raddr\[3\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_raddr\[4\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_tile\[2\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_tile\[3\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_waddr\[4\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_wdata\[0\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_wdata\[10\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_wdata\[11\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_wdata\[12\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_wdata\[13\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_wdata\[14\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_wdata\[15\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_wdata\[16\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_wdata\[17\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_wdata\[18\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_wdata\[19\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_wdata\[1\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_wdata\[20\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_wdata\[21\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_wdata\[22\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_wdata\[23\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_wdata\[24\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_wdata\[25\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_wdata\[26\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_wdata\[27\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_wdata\[28\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_wdata\[29\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_wdata\[2\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_wdata\[30\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_wdata\[31\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_wdata\[3\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_wdata\[4\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_wdata\[5\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_wdata\[6\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_wdata\[7\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_wdata\[8\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_dbg_wdata\[9\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_spad_bank is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_spad_tile\[3\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_spad_word\[0\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_spad_word\[1\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_spad_word\[2\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_spad_word\[3\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_spad_word\[4\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal host_spad_word\[5\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal m_axi_arburst\[0\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal wr_data\[10\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal wr_data\[6\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal wr_data\[7\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal wr_data\[8\] is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 3, module cgra_top_tiled declared signal wr_data\[9\] is not in the port list.
+Warning 198: /mnt/d/Data/GPCP/GPCP_RTL/build/syn/cgra_top_tiled-500MHz/cgra_top_tiled.netlist.buf.v line 1583129, module spad_bank_bb64 not found. Creating black box for \g_tile_row[0].g_tile_col[0].u_spad_b0 .
+Startpoint: g_tile_row[0].g_tile_col[0].u_pe.ex_a_q_$_DFF_PN0__Q_2
+            (rising edge-triggered flip-flop clocked by core_clock)
+Endpoint: g_tl_q_$_DFFE_PN0P__Q_1
+          (rising edge-triggered flip-flop clocked by core_clock)
+Path Group: core_clock
+Path Type: max
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock core_clock (rise edge)
+   0.0000    0.0000   clock network delay (ideal)
+   0.0000    0.0000 ^ g_tile_row[0].g_tile_col[0].u_pe.ex_a_q_$_DFF_PN0__Q_2/CK (DFFR_X1)
+   0.1041    0.1041 ^ g_tile_row[0].g_tile_col[0].u_pe.ex_a_q_$_DFF_PN0__Q_2/Q (DFFR_X1)
+   0.0447    0.1488 ^ _gpcp_b1862_c/Z (BUF_X2)
+   0.0515    0.2003 ^ _354756_/Z (XOR2_X2)
+   0.0439    0.2442 ^ _355090_/ZN (AND2_X1)
+   0.0225    0.2667 v _355312_/ZN (OAI211_X1)
+   0.0470    0.3137 ^ _355423_/ZN (AOI21_X1)
+   0.0113    0.3250 v _355645_/ZN (NOR2_X2)
+   0.0326    0.3576 ^ _355867_/ZN (NOR2_X1)
+   0.0098    0.3674 v _356090_/ZN (NOR2_X1)
+   0.0533    0.4207 ^ _356423_/ZN (NOR3_X1)
+   0.0134    0.4341 v _356534_/ZN (NOR2_X2)
+   0.0325    0.4666 ^ _356756_/ZN (NOR2_X2)
+   0.0188    0.4854 v _356978_/ZN (OAI21_X2)
+   0.0299    0.5153 v _359089_/ZN (AND2_X2)
+   0.0499    0.5652 v _361090_/ZN (OR2_X1)
+   0.0302    0.5954 v _363312_/ZN (AND2_X4)
+   0.0419    0.6372 ^ _364534_/ZN (NOR4_X4)
+   0.0178    0.6551 v _365534_/ZN (OAI21_X2)
+   0.0443    0.6994 ^ _365978_/ZN (AOI21_X1)
+   0.0178    0.7172 v _366201_/ZN (NOR2_X2)
+   0.0402    0.7574 ^ _366534_/ZN (NOR2_X4)
+   0.0138    0.7712 v _366756_/ZN (NOR2_X4)
+   0.0513    0.8225 ^ _371601_/ZN (NOR2_X4)
+   0.0282    0.8507 v _373456_/ZN (INV_X2)
+   0.0297    0.8804 ^ _374123_/ZN (OAI21_X1)
+   0.0171    0.8975 v _374145_/ZN (AOI21_X1)
+   0.0733    0.9708 ^ _375201_/ZN (NOR2_X2)
+   0.0120    0.9828 v _375212_/ZN (INV_X4)
+   0.0282    1.0111 ^ _375223_/ZN (OAI21_X1)
+   0.0236    1.0347 v _375290_/ZN (NAND3_X1)
+   0.0745    1.1092 v _375301_/ZN (OR3_X2)
+   0.0415    1.1507 ^ _375600_/ZN (AOI22_X1)
+   0.0263    1.1770 v _378302_/ZN (AOI21_X1)
+   0.0397    1.2167 ^ _379379_/ZN (NOR3_X4)
+   0.0152    1.2318 v _379435_/ZN (NOR2_X4)
+   0.0374    1.2692 v _379479_/ZN (XNOR2_X2)
+   0.0375    1.3067 ^ _379490_/ZN (NAND2_X2)
+   0.0348    1.3415 ^ _380457_/ZN (AND2_X4)
+   0.0433    1.3848 ^ _419822_/ZN (AND3_X2)
+   0.0138    1.3986 v _419834_/ZN (OAI21_X4)
+   0.0247    1.4233 ^ _420391_/ZN (NAND4_X2)
+   0.0422    1.4655 ^ _420402_/ZN (AND2_X4)
+   0.0379    1.5033 ^ _420413_/Z (BUF_X4)
+   0.0090    1.5124 v _232924_/ZN (NOR3_X1)
+   0.0511    1.5635 v _232946_/ZN (OR2_X1)
+   0.1093    1.6728 ^ _298579_/ZN (NOR4_X1)
+   0.0502    1.7230 v _298590_/ZN (NAND2_X1)
+   0.1073    1.8303 v _360961_/ZN (OR4_X1)
+   0.0228    1.8531 ^ _360962_/ZN (OAI21_X1)
+   0.0000    1.8531 ^ g_tl_q_$_DFFE_PN0P__Q_1/D (DFFR_X1)
+             1.8531   data arrival time
+
+   2.0000    2.0000   clock core_clock (rise edge)
+   0.0000    2.0000   clock network delay (ideal)
+   0.0000    2.0000   clock reconvergence pessimism
+             2.0000 ^ g_tl_q_$_DFFE_PN0P__Q_1/CK (DFFR_X1)
+  -0.0349    1.9651   library setup time
+             1.9651   data required time
+-------------------------------------------------------------
+             1.9651   data required time
+            -1.8531   data arrival time
+-------------------------------------------------------------
+             0.1120   slack (MET)
+
+
+worst slack max 0.1120
+WORST_SLACK 0.11198464694740284
+Freq(MHz) 529.656709826629

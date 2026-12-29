@@ -76,7 +76,12 @@
 - **RTL 能力边界**：现有 spair/tburst 只覆盖「8B 对（re,im）写同 tile bank0/bank1 同字」的布局族；其它布局（如 4B 粒度、跨行、非连续 word）需要先扩展规划器建模，再决定是否按 §4.1 提案改 RTL。
 - **编译时间**：`wlbench_cgra/include` 头文件改动会触发全量 re-emit（~7.5 min）；本路线优先新增独立模块（如 `xfer.py`），避免频繁触碰共享头。
 
-## 4. 当前执行状态（2026-12-29 21:26）
+## 4. 当前执行状态（2026-12-29 23:50）
 
-- C0 完成；**C1 已启动**：`cgracc/cgracc/xfer.py` 搬运代价模型 + burst 规划器已落地并通过单测（见 `docs/reports/P4.73-COMPILER-XFER-PLANNER.md`）。
-- 下一动作：C2（接入生成链 + stage2 编译器搬运/布局变体，先补 RTL 侧对 stage2 spair 的语义核对）。
+- C0 完成；C1 完成（`xfer.py`，10 单测）；**C2 已交付功能收益（P4.74）**：
+  - `cgracc.layout` 自动生成 `wl_tslice_fft8_tw_b1`（生成物 `wl_tslice_gen.inc` + Makefile 规则 + emit 依赖）；既有内核行号/微码不变；
+  - stage2 spair 由 C1 规划（8 lanes×8 beats）接入（host 参数仍写在 `wl_tiled_fft256.c`，CB-01 hostgen 代码生成待接）；
+  - RTL 修 spair scatter 读地址 tile 步进 `+0x100→+0x080`；
+  - 修 CB-07（`segments.py` 级联 spill 覆盖，仅 n_regions==2 启用新判定 + 旧行为 fallback）；
+  - WiFi 1,729,763→1,483,992（同树 A/B −14.21%）；FFT256 stage 706,324→465,264（stage2 286,306→37,064）；三链门禁 PASS；PPA 通过（242,048 cells / 364,492.09 µm² / 529.66 MHz）。
+- 下一步：按循环规则选链转为 **LTE**（实际运行 CGRA 利用率 LTE 2.25% < WiFi 2.39% < NR 5.23%），最大 ✓ 点 ofdm_modulate/FFT4096（H-04）→ 从编译器 C4（访问矩阵/burst 规划；若需 strided 新 AGU 模式按 §4.1 走硬件决策）切入；C3（stage1）与 hostgen xfer 代码生成（C2b）排其后。

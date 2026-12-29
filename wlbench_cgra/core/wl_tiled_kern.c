@@ -8,4 +8,7 @@
  */
 #include "wl_crc.c"
 #include "wl_tslice.c"
+/* 生成物：cgracc.layout 从 wl_tslice.c 的 wl_tslice_fft8_tw 自动生成的 bank1 布局变体
+ * （im→SPAD 逻辑字 64..71；勿手改，重生成命令见文件头）。 */
+#include "wl_tslice_gen.inc"
 #include "wl_tslice_demap.c"
