@@ -1,8 +1,7 @@
-# GPCP 工作区 —— 体系结构研究流程（所有 AI/开发者必读）
+# GPCP 工作区
 
 本工作区（`<repo>`）研究一颗**通用通信处理器芯片**（CVA6 + CGRA 的基站基带 SoC）。
-本 README 规定**如何用 benchmark 探索其体系结构优劣**——所有 AI/开发者必须遵守本流程；
-子仓 README 只是"怎么跑"的细节，**若与本文件冲突，以本文件为准**。
+本 README 是项目简介、资产角色、工具快查与当前基线事实；**AI 开发规则、判定口径、优化流程与仓库卫生铁律统一见根目录 [`AGENTS.md`](AGENTS.md)**。
 
 > 规范/细则：`wlbench/docs/spec/`（Spec-F 功能一致性 / Spec-P 性能测量）、
 > `vp/docs/phy-cgra-status.md`（算子下沉现状）、`GPCP_RTL/docs/p3-cgra-feasibility.md`（容量评估）、
@@ -15,11 +14,11 @@
 ## 0. 一句话总纲
 **用 benchmark 探索体系结构优劣；SoC 用自己的测试集保证基本功能正确；`wlbench_cgra` 变体的编译产物正确性由 VP 功能对账保证；性能结论只从 RTL 同二进制 A/B + PPA 出，VP 只做趋势与参数扫描。**
 
-### 0.1 读我顺序与关键概念（AI/新人先读这里）
+### 0.1 读我顺序与关键概念
 
-> **工作流与仓库卫生总规则（唯一权威源）**：`docs/contracts/WORKFLOW-RULES.md`（含 R1–R6、指标白名单、循环优化流程、D1–D8 产物清理铁律）。
+> **AI 开发规则（唯一权威源）**：[`AGENTS.md`](AGENTS.md)（R1–R6 平台铁律、算子下沉规则、指标白名单与双口径、三链循环优化流程、D1–D8 产物卫生）。
 
-读我顺序：**本节 + §2 职责铁律** → `GPCP_RTL/docs/soc-wlbench-cgra-channel.md`（块核 SoC 通道）与
+读我顺序：**`AGENTS.md`** → `GPCP_RTL/docs/soc-wlbench-cgra-channel.md`（块核 SoC 通道）与
 `GPCP_RTL/docs/errata-cgra-run-boundary.md`（run 边界缺陷与哨兵）→ 各子仓 README
 （`wlbench/`、`wlbench_cgra/`、`cgracc/`、`vp/`、`GPCP_RTL/sw/soc/README.md`）。
 
@@ -28,11 +27,11 @@
 - **SoC 测试集**：`GPCP_RTL/sim/soc/suite/` 下的一组裸机用例——每个 case 经 cgracc 编译成
   "host C + CGRA 微码/桩"混合镜像，在 Verilator SoC 上运行，用独立手算期望值逐字对拍；
   外加 6 个系统基础门（overhead/ring/dma/irq/parallel/cgracc-dot）。
-  **这是 SoC 基本功能正确性的唯一判据**（§2 R1）。
+  **这是 SoC 基本功能正确性的唯一判据**（`AGENTS.md` §1 R1）。
 - **编译产物**：cgracc 对内核 C 源生成的 CGRA 微码（`kernels.h` 的 `*_prog[]`）与 host 桩
-  （`host_stubs.c`）。"能编译/能链接"不算对，必须由 VP 跑 `wlbench_cgra` 变体对账判定（§2 R2）。
+  （`host_stubs.c`）。"能编译/能链接"不算对，必须由 VP 跑 `wlbench_cgra` 变体对账判定（`AGENTS.md` §1 R2）。
 - **VP 功能与精度**：同一 `wlbench` preset/seed 下，VP 与 SoC 各跑一次，只比较
-  ①309 字结果字逐字一致性；②cycles 偏差归入 §2.1 的精度审计，**不作性能结论**。
+  ①309 字结果字逐字一致性；②cycles 偏差归入精度审计，**不作性能结论**。
   数值精度随时可对；VP 的周期只在审计通过后用于趋势。
 
 ## 1. 仓库/资产与平台（各自角色）
@@ -46,205 +45,12 @@
 | **SoC**（RTL 仿真） | `GPCP_RTL/sim/soc`（Verilator）、`GPCP_RTL/sw/soc`（裸机） | CVA6+CGRA 真实 RTL，**准但极慢**；用于系统正确性 |
 | **PPA** | `GPCP_RTL/syn` | 综合/STA/功耗 → 面积/频率/能耗，用于能效与可行性 |
 
-## 2. 平台职责铁律（HARD RULES，必须遵守）
+## 2. 规则与工作流 → 见 [`AGENTS.md`](AGENTS.md)
 
-> **开发路线（2026-12-14 修订，论文口径；取代旧"三句"）**：
-> **① SoC 功能正确性 = 自己的测试集；② 编译产物数值正确性 = VP 功能对账（bit-exact）；
-> ③ 性能结论 = RTL 同二进制 A/B（CGRA on/off）+ 综合 PPA；VP 只做趋势与参数扫描，且必须锚定 RTL 点。**
-
-- **R1｜SoC 的正确性来源 = 自己的测试集**（不变）。
-  两层：①基本功能测试集 `GPCP_RTL/sim/soc/suite/`；②tier 门 `bash GPCP_RTL/tools/verify.sh quick|full|slow|smart`。
-  整链 `run-wlbench*` 只作覆盖/回归，不是正确性的唯一来源。
-- **R2｜编译产物（微码/桩）的数值正确性 = VP 跑 `wlbench_cgra` 对账**（不变）。
-  `run_vp_cgra.sh` + `mixed_check.py` + `probe_cgra.sh`。**VP 是功能参考，不是周期参考**；
-  VP 的 cycles 不得进入论文主表或对外结论。
-- **R3｜VP 精度 = 一次性审计，不是研究目标**（替代旧 R3 的循环对账）。
-  固定 workload 上比 VP vs RTL 的 words/cycles/array_runs/DMA，出误差表；kernel 级中位误差
-  ≤10%、p90 ≤20% 才可用于趋势，否则只保留序关系。**禁止**把"VP 与 SoC 同跑 wlbench"当作精度结论。
-- **R4｜性能主判据 = RTL 同二进制 A/B**（替代旧 R4 的"只用 VP"）。
-  同一负载、同一输入，CGRA on/off 各跑一次（能同一二进制则同一；否则同一编译选项、仅切运行期开关），
-  报 cycles、cycles/bit、array_runs。全量太慢时用"代表性微基准 + 1 slot/1 frame"，但必须是 RTL。
-  **禁止**用 VP 的标定扣减模型（如 2.73×）宣称端到端加速比；此类数字只能标 `model estimate`。
-- **R5｜wlbench 是代理负载，不是标准**。论文主表用 3GPP/802.11 参数微基准 + RTL 全链；
-  wlbench 用于回归与相对比较；主版难编译时用 `wlbench_cgra` 变体。
-- **R6｜"架构好不好" = RTL cycles/bit + PPA + 覆盖率 + 可编程性**（替代旧 R6 的 VP 周期）。
-  单一 workload 的加速比不作数。
-
-### 2.1 论文证据链（每条主张必须有对应证据；2026-12-14）
-
-| 主张 | 必须的证据 | 不作数 |
-|---|---|---|
-| 数值正确 | 每 kernel RTL golden 逐字/容差 + 日志 | "能编译/能链接"、VP 单边 |
-| 性能 | RTL 同二进制 A/B 的 cycles/bit | VP 周期、标定扣减、单时间轴 |
-| 能效 | 综合/STA/功耗 → pJ/bit（45nm 声明局限） | 估算、无功耗的加速比 |
-| 通用 | 参数×制式覆盖矩阵（每格有 RTL 用例） | 只报一个 preset |
-| 可编程 | held-out kernel 编译成功率 + blockers | 只报成功案例 |
-| 可复现 | tag + 一条命令出表 | 手改的截图/散落日志 |
-
-## 3. 标准工作流（每次架构迭代按此闭环，对应 §2 路线）
-
-1. **改架构/编译器/参数**（`cgra/arch/*` yaml、RTL 参数、cgracc lowering、存储器/阵列规模等）。
-2. **SoC 测试集回归（功能）**：`make -C GPCP_RTL/sim/soc run-soc-suite`
-   （十几分钟；只调 case 时 `SUITE_SKIP_GATES=1`）。日常快速回归用 tier 门
-   `bash GPCP_RTL/tools/verify.sh smart`（输入指纹缓存，通常秒级）。
-3. **probe 可下沉性**：`bash wlbench_cgra/tools/probe_cgra.sh` → 看每个目标
-   `compilable / emit_incomplete / blockers`（秒级）。
-4. **VP 功能对账（不看周期）**：`bash wlbench_cgra/tools/run_vp_cgra.sh [slots seed]`
-   （用当前 `selected_kernels.json` 选型）→ `mixed_check` 对账（int 逐字/float 容差）。
-   凡改了编译产物（微码/桩/分区），**必须重跑本步**。VP 的 cycles/利用率只作归因与趋势，
-   **不得写入性能结论**。
-   4.1 **算子周期画像**：`python3 vp/tools/op_cycle_profile.py ...`（口径见
-   `vp/docs/op-cycles-profile.md`）；只用于"谁占 CPU"的归因，不用于加速比。
-5. **RTL 同二进制 A/B（性能主判据）**：同一镜像、同一输入，CGRA on/off 各跑一次，
-   报 cycles、cycles/bit、array_runs；全量太慢时用代表性微基准 + 1 slot/1 frame。
-   功能侧同时跑 `run-wlbench-smoke`（309 字，≈3.3 min）确认不回归。
-   VP vs RTL 的误差按 §2.1 单独审计，不混入主表。
-6. **PPA**：`GPCP_RTL/syn/*_syn.tcl` / `*_sta.tcl` → fmax/面积/功耗 → 能效(pJ/bit)；
-   45nm 开源 PDK 只作相对/趋势，标注局限。
-7. **回流**：据 2–6 的实测（suite 全绿、对账一致、覆盖率↑、加速比↑、能效、编不出清单）
-   **改架构或改编译器**，收敛迭代。
-
-## 4. 判定口径（结论从哪里来）
-
-| 关心什么 | 用什么判 | 不作数 |
-|---|---|---|
-| SoC 基本功能正确性 | **SoC 测试集**：`run-soc-suite`（cgracc 混合 case + 系统基础门）+ `tools/verify.sh` tier 门 | 把"整链 309 字全对"单独当正确性证明 |
-| 编译产物数值正确性 | **VP 对账**：VP 跑 `wlbench_cgra` 变体（run_vp_cgra.sh + mixed_check，逐字/容差） | 只看"能编译" |
-| **VP 精度** | **VP vs RTL 固定点误差表**（words/cycles/array_runs/DMA，见 §2.1） | 把 VP 周期当结论；"VP 与 SoC 同跑"的循环对账 |
-| 体系结构性能 | **RTL 同二进制 A/B 的 cycles/bit + 利用率 + PPA** | VP 周期、标定扣减、单 workload 加速比 |
-| 能效/面积/频率 | **syn PPA** | 估算 |
-| 算子能否下沉 | **probe**（compilable/emit/blockers） | 主观判断 |
-| **瓶颈在硬件还是软件 / 是否优化到顶** | **`docs/perf-bottleneck-methodology.md`**（Roofline 判硬件天花板 + `T−L*` 判编译器到顶） | 凭"这轮没收益"下结论 |
-
-### 4.1 瓶颈与"到顶"判定（长期流程）
-
-任何"加速比/周期到底了"的结论，必须按 `docs/perf-bottleneck-methodology.md` 给出量化证据，而非经验判断。
-**其中 `T` 必须是 RTL 同二进制 A/B 的实测值；用 VP 的 `T` 得出的"到顶"只算假设，不算结论。**
-
-- **Roofline** 只判"离硬件天花板多远"（理想下界 `L_ideal`）；**不能**据此断言"软件还有优化空间"。
-- **编译器是否到顶** = 实测 `T` 与带全部离散约束的最优解 `L*` 的差距 `T − L*`（→0 即到顶）。
-- "到顶"须同时满足：`T − L* < 5~10%` + 多自由度穷举/oracle 无更优 + 利用率触顶；只满足后两条只能叫"启发式饱和"。
-
-### 4.2 算子下沉规则（HARD RULE：按允许精度最大化下沉）
-
-> 目标：**在精度允许的前提下，把算子切到硬件能容纳的最大粒度，能沉尽沉**。
-> 这条规则优先于"少改、保守"的默认倾向；任何"某个算子没下沉"都必须能引用本规则
-> 的某一关说明原因，而不是"还没来得及"。
-
-**⓪ 对象门（先确认"是不是真实运行算子"）**
-
-只对**真实运行路径上会被反复执行的计算算子**做下沉评估。以下**一律不是**下沉候选，
-不得列入"可选下沉"清单：
-
-- **造激励/参考的辅助生成器**：如 `ph_gold_next`（Gold 序列，仅用于生成测试序列/扰码
-  激励）、PRBS、高斯噪声、导频/星座表构造等；
-- 只用于 golden/对账或只跑一次的初始化、查表、配置类函数；
-- 纯调度/记账类（MAC 调度、KPI 统计）。
-
-判定方法：该函数是否在真实 RX/TX 链路的**每 slot / 每 CB / 每符号**上被调用，且其
-输出进入后续信号处理。只在 `bench`/`testbench`/golden 路径出现的一律排除。
-（`ph_gold_next` 曾被我误列为"按规则④净亏"，正确理由应是**它根本不是运行算子**。）
-
-**① 精度门（先定容差，再谈下沉）**
-
-- **整数核**：逐位一致（bit-exact），**无容差**。
-- **浮点核**：单算子相对误差 ≤ **2e-3**，且**必须再过端到端 KPI**——因为 LDPC 译码会放大：
-  MMSE 用 Q14 定点时仅 4.7% 采样超 2e-3，却造成 **215/309 KPI 字错**（见
-  `vp/docs/phy-cgra-status.md` §数据类型定量实验）。
-- **定点 int 不能冒充浮点**：Q14 有 4.7% 超差、Q18 仍有 0.3%；要≈0 必须 **float32
-  （实测 0% 超差）** 或 Q24+int64。所以浮点算子要么走 fp32 数据通路，要么不下沉。
-- **FFT 类**用 SNR/EVM 门而非逐点 2e-3（逐点门会误判）：16bit BFP + 分级缩放
-  **SNR ≥ 64 dB、EVM ≤ 0.063%、LLR 不退化**即通过。
-
-**② 切分门（切到"最大可容纳"，不是切碎）**
-
-- 容量上限（当前硬件，2026-12-14 校准）：**spad 4096 字（双视图；单页 2048，PE 11 位页寻址）**、
-  **IMEM 2048 行/bank**、**路由中转 64 字/段**（实测 MMSE 需 65/69 → 被拒）。
-- **单片尽量大**：run 的固定开销 **289 拍（纯阵列）～1200 拍（HAL 启停，Viterbi 实测）**；
-  切太碎会把收益吃光（FFT 16 点核 768 run/FFT 就是这么亏的）。只在**超过容量**时切，
-  切点取数据依赖的自然边界（行 / 层 / 块），并保证单片工作集**不跨页**
-  （或显式用 `imm[10]=1` 指定页）。
-- 切分后每片都必须能独立通过精度门（分片不能改变数值语义）。
-
-**③ 可编译门**：cgracc 必须收敛并产出微码；不收敛时按 ② 的粒度**对半降规模重试**，
-不允许因此放弃整条算子。
-
-**④ 净收益门**：预计 run 固定开销 > 被下沉的计算量时不下沉，**除非**能与阵列/CPU
-异步重叠（`overlap_saved > 0`）。"净亏"必须给出账本数字，不能凭感觉。
-**负结果也是论文产出**：给出 cycles/开销账本即可，不因"不下沉"而删掉实验。
-
-**⑤ 判定口径**：新增下沉必须同时交付三样——**精度证据**（mixed_check / golden 逐字或容差）、
-**容量切分方案**（每片字数与 run 数）、**可跑的判定入口**（`run-*` 目标）。
-"能编译 / 能链接"不算下沉。
-
-**⑥ 优先级**：能沉尽沉 > 只沉热点；但每多沉一个算子，上面五关的产物都要齐。
-
-> 全量通信算子目录（NR/LTE/WiFi × 参数全量取值 × 适用精度 × int32 可沉性）：
-> **`GPCP_RTL/docs/operator-catalog.md`**。本节的规则约束该目录，不在此重复列表。
-
-**⑦ 分类、命名与参数量（每个下沉对象必须声明）**
-
-通信算子按**信号处理阶段**分类，前缀固定；规范名为 `<类别前缀>_<算法>_<粒度>`，
-粒度取 `sym | blk | cb | layer | slot`。下沉内核函数名 = 规范名 + `_blk`，
-host 包装 = 规范名 + `_blk_host`（与 `wl_ldpc_cgra_compact42` 的 `_compact` / `_compact_host` 同构）。
-
-| 类别 | 前缀 | 含义 | 本仓示例 |
-|---|---|---|---|
-| 变换 | `fft` / `ifft` | FFT/IFFT/DFT | `fft_q16_blk` |
-| 信道估计与均衡 | `ce` / `eq` | 信道估计、MMSE/LS 均衡 | `eq_mmse_blk` |
-| 检测与解调 | `det` / `demap` | MIMO 检测、软解映射（LLR） | `demap_qam_blk` |
-| 调制与映射 | `map` | 星座映射、层映射 | `map_qam_blk` |
-| 信道编码—编码 | `enc` | LDPC / Polar / 卷积编码 | `enc_ldpc_layer_blk` |
-| 信道编码—译码 | `dec` | LDPC 层 / Viterbi / Polar 译码 | `dec_viterbi_blk` |
-| 速率匹配与交织 | `rm` / `ilv` | 位选择、交织/解交织 | `rm_select_blk` |
-| 加扰与序列 | `scr` / `seq` | 加扰/解扰、ZC/Gold **运行时**生成 | `scr_bits_blk` |
-| 校验 | `crc` | CRC 计算/校验 | `crc24_step` |
-| 同步与随机接入 | `sync` / `rach` | PSS/SSS 检测、PRACH 前导检测 | `sync_pss_blk` |
-| 软信息与合并 | `comb` / `llr` | HARQ 软合并、LLR 限幅/量化 | `comb_harq_blk` |
-| 测量与上报 | `meas` | CSI/RSRP 等（多为浮点，通常不下沉） | `meas_csi_blk` |
-
-**参数量必须显式给出**（否则视为"未完成评估"，不得进入 ② 切分）：
-
-- **输入缓冲**：名字 + 元素类型 + 字数；
-- **输出缓冲**：同上（含原地 inout 的标注）；
-- **常量/码表**：字数（能否压成位打包常量）；
-- **标量参数**：个数（CGRA 内核不支持标量入参，必须折进缓冲或编译期常量化）；
-- **单片合计字数** 与 **是否 ≤ spad 2048**，超了给出 ② 的切分粒度与片数。
-
-判据：`单片合计 = 输入 + 输出 + 常量 + 状态`，必须 ≤ 2048 字（2 页）。
-
-**⑧ 适用精度（每个下沉对象必须声明，且与①对齐）**
-
-声明三要素：**数值格式** + **门限** + **是否需端到端复核**。格式用下列固定词汇，不得自造：
-
-| 词汇 | 含义 | 门限 | 用在哪 |
-|---|---|---|---|
-| `int-exact` | 纯整数运算序列 | **逐位一致** | CRC、LDPC 层核、Viterbi、速率匹配、卷积编码 |
-| `qN-exact` | QN 定点、同一整数运算序列 | **逐位一致** | Q 定点映射/查表类 |
-| `qN-snr` | QN 定点 + 分级缩放 | **SNR ≥ 64 dB 且 EVM ≤ 0.063%** | FFT/IFFT 等变换类（逐点 2e-3 会误判） |
-| `bfp16-snr` | 16bit 块浮点 + 逐级缩放 | 同上（SNR ≥ 64 dB） | 大动态范围变换 |
-| `f32-2e-3` | float32 | 相对误差 ≤ 2e-3，**且必须过端到端 KPI** | MMSE/demap 等浮点算子 |
-
-**必须写清的两件事**（这是踩过的坑）：
-
-1. **格式要与实现核对，不能信函数名/注释**。本仓定点 PHY 头注释写"Q16"，但
-   `FX_SHIFT = 24`、`fx_mul` 也按 24 位移 —— **实际是 Q24**；由此那条"n=256 时
-   Q16 值 1.6e7 不溢出 int32"的论证在 Q24 下变成 **4.3e9，会溢出**。下沉前必须先统一
-   Q 格式（或加分级缩放），否则数值不可信。
-2. **整数算子也要说明"是否逐位可比"**：只有当运算序列（含移位/截断/饱和顺序）完全复刻时
-   才能判 `int-exact`；任何改写（如把 `/` 换成乘倒数）都会破坏逐位性，必须降级为
-   `qN-snr` 并给 SNR 证据。
-
-## 5. 明确禁止 / 注意
-
-- ❌ 用 Verilator 跑**全量** wlbench 做性能探索；论文主表的定点 RTL A/B 是明确例外，必须跑。
-- ❌ 把"能编译/能链接"当"功能正确"——必须过 VP 功能对账。
-- ❌ 把 VP 的周期、或标定扣减/单时间轴的"加速比"（如 2.73×）当作 RTL/对外结论；
-  只能标 `model estimate`，并附 VP 精度审计的误差范围。
-- ❌ 拿 `run-wlbench-cgra`（块核门）PASS 或其它探针"CRC24B 全对"当"RTL 已修好"的证据——
-  块核都 ≤98 拍，吃不到 523 拍尾部窗口；**只有 `run-wl-crc-errata`（FIXED 守卫语义）全对
-  才是修复成立的证据**（见 `GPCP_RTL/docs/errata-cgra-run-boundary.md`，2026-12-12 已 FIXED）。
-- ✅ 改动了编译产物（微码/桩/分区 `selected_kernels.json`）后，**必须重跑 VP 对账**再下结论。
+平台职责铁律 R1–R6、论文证据链、判定口径、瓶颈与"到顶"判定、标准工作流、明确禁止事项、
+算子下沉规则（⓪–⑧）、量化指标白名单与双口径、三链循环优化流程、面板规范、D1–D8 产物卫生铁律，
+全部统一维护在根目录 `AGENTS.md`；本节不再重复规则条文。
+原 §3–§5 已迁入 `AGENTS.md`，后续章节号保持不变以免破坏既有文档引用（如 `docs/TRUTH.md` 的 `README.md §7.0`）。
 
 ## 6. 工具快查
 
@@ -353,7 +159,7 @@ host 包装 = 规范名 + `_blk_host`（与 `wl_ldpc_cgra_compact42` 的 `_compa
 - **`wl_phy_demap` / `ph_conv_channel` / `wl_ldpc`**：未达标/未做/编不出（动态下标、建表守卫、变长 alloca、i64+分支）。
 - 已知修复：块核桩在 `WL_CGRA_LEAF=1` 下被 GCC IPA 破坏传参 → 叶核加 `__attribute__((noipa))`。
 - 根因：CGRA 为静态空间阵列（无分支、spad 仅立即数地址、单 run≤512 拍、IMEM 8192、路由中转槽有限）——治本靠**架构**（spad 索引/间接寻址、8×8+、循环硬件），非单纯磨编译器。详见 `vp/docs/phy-cgra-status.md`。
-### 7.x 下沉审计：wlbench_cgra smoke 主链（按 §4.2 规则，int32 通路）
+### 7.x 下沉审计：wlbench_cgra smoke 主链（按 AGENTS.md §2 规则，int32 通路）
 
 **范围**：当前研究目标为 **int32 数据通路**的 CGRA，需要 fp32 的算子不在本轮范围。
 smoke 主链（1 PRB / 1 UE / 1 slot / LDPC 1 iter）的块算子与判定如下：

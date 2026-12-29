@@ -141,7 +141,7 @@ show:
 	@echo "timing: $(OUT)/$(DESIGN).rpt"
 	@echo "breakdown: $(OUT)/area_groups.txt（make area 生成）"
 
-# D3 留存上限：带时间戳的 PPA 运行目录最多保留最近 2 次（docs/contracts/WORKFLOW-RULES.md）
+# D3 留存上限：带时间戳的 PPA 运行目录最多保留最近 2 次（AGENTS.md §6）
 prune-old:
 	@for pat in '*_pwr_*' '*_sta_*'; do \
 	  ls -1dt $(ROOT)/build/syn/$$pat 2>/dev/null | tail -n +3 | \

@@ -1,7 +1,7 @@
 # GPCP 进度面板（文档维护版）
 
 > 更新：2026-12-29 02:50（P4.65 循环第 14 轮后；P4.66 负结果已回退）  
-> 规则：见唯一权威源 `docs/contracts/WORKFLOW-RULES.md`（四段结构 + 4 项利用率白名单；双口径含仿真/实际运行；指标一律表格，未采集写「未采集」，禁估算；D1–D8 产物卫生）。
+> 规则：见唯一权威源 `AGENTS.md`（四段结构 + 4 项利用率白名单；双口径含仿真/实际运行；指标一律表格，未采集写「未采集」，禁估算；D1–D8 产物卫生）。
 
 ## 0. 循环优化状态
 
@@ -67,7 +67,8 @@ held-out 35/48 = 72.9%；tiled emit 核 56；覆盖矩阵 26✅/31；核归属 �
 
 ## 4. 本轮状态
 
-- 本轮（11:20）：合并全部规则为唯一权威源 `docs/contracts/WORKFLOW-RULES.md`（R1–R6、指标白名单与双口径、算子级粒度、三链循环与硬件决策、面板规范、D1–D8 产物卫生）；Makefile 增加 `housekeeping / prune-old / prune-cache`，`clean` 覆盖全部分散输出目录。已用 `make -n` 校验，D2 白名单=115。面板数值仍为 P4.65。
+- 本轮（11:25）：规则权威源迁至根 `AGENTS.md`（README 回归项目简介/资产/工具快查/基线事实；删 `docs/contracts/WORKFLOW-RULES.md`；其余文档指针已切换）。面板数值仍为 P4.65。
+- 前序（11:20）：合并全部规则、Makefile 增加 `housekeeping / prune-old / prune-cache`，`clean` 覆盖全部分散输出目录。已用 `make -n` 校验，D2 白名单=115。
 - 前序（10:59）：磁盘瘦身第一档完成——删除 6,450.5 MB 无引用产物（旧 oss-cad-suite-20250420、tmp/、lmt.elf、trace_hart_0.dasm、vp/ldpc-vp5 与 build_t17_*、type_exp/results*、archive/stale）；项目 15.84→9.39 GB。第二档构建缓存被批量删除安全确认拦截，待交互确认后执行。门禁仿真器 build_tiled 与 PPA 基线均保留。
 - 前序（10:20）：git 清理——557 个实验/生成产物移出索引（commit 8b299be），`.gitignore` 补 `/vp/build_t17_*/`、`/vp/ldpc-vp5/`、`/archive/2026-12-24-stale/`、`/docs/reports/traces/*.trace`；追踪文件 2,223→1,666，工作区追踪体积 232.7→46.18 MB；本地文件全保留，默认门禁不变（NR 540,473）。
 - 前序（09:50）：DDR4-3200 快速延迟模型（5 旋钮，默认关闭）回灌 RTL；三链 DDR 敏感性（ideal / base / L / M / H）+ burst-scatter 评估；默认门禁不变（NR 540,473）。详见 `docs/reports/traces/*_ddr_*_dump.txt` 与回复。
