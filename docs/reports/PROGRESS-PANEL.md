@@ -9,6 +9,7 @@
 - 按规则选链（实际运行 CGRA 利用率最低）：**WiFi 2.00% < LTE 2.25% < NR 5.23%** → 仍选 **WiFi**。
 - DDR-M 实际运行最大可优化点：**WiFi FFT256 706,324 / 40.6%**（✓已下沉，窗口 AGU 93.66%；stage3 已 tburst 化，剩 stage1 417k + stage2 286k 单拍）；NR TX FFT64 166,936 / 19.9%；LTE ofdm_modulate 7,073,648 / 44.9%（窗口 AGU 90.44%）。
 - 瓶颈判定：WiFi FFT256 stage3 tburst 后 stage 268,518→16,517（−93.8%）；剩余瓶颈仍是 stage1/stage2 单拍 8B 事务等 DDR 延迟（AGU 占整链 82.16%、窗口 AGU 93.66%），总线仅 2.29%——非阵列/带宽瓶颈。
+- AGU 占用率成分（P4.71 临时计数器实测，无代码改动）：LTE 12,750,913 = 单拍 gather 56.79% + 单拍 scatter 43.21%（全部 299,520 笔事务 1 beat，均 42.6 拍/笔，95.3% 忙拍无任何 AXI 握手）；WiFi 1,430,050 = 单拍 gather 55.65% + 单拍 scatter 43.31% + burst 1.04%（均 42.4 拍/笔，94.9% 忙拍无握手）；**两链 G_SHUF（SPAD↔SPAD）与 G_BFP 均为 0**。即 AGU 占用率 ≈ 事务笔数×单拍 DDR 延迟（有效吞吐仅 0.15–0.18 B/拍），不是 SPAD 间搬运、也不是带宽饱和；降它只能减少事务笔数（burst 化）。详见 `P4.71-AGU-OCCUPANCY-BREAKDOWN.md`。
 - 下一步：WiFi FFT256 stage2 spair（复用 spair RTL + 新 `fft8_tw_b1`）→ stage1（新 2-beats/tile 变体 + `fft4x2_b1`/`cmul16x8_b1`）。
 
 ## 1. 整链

@@ -1,0 +1,245 @@
+[tb] loaded build/sw_wifi_tiled/wlbench_wifi_11be.bin   250496 bytes @ 0x80000000
+[tb] loaded build/proto/wifi_11be/stimulus.bin          15232 bytes @ 0x80400000
+[tb] loaded build/fft/fft256_tw.bin                      9216 bytes @ 0x80800000
+[AGUD] cyc=0 gath=0 scat=0 bg=0 bs=0 shuf=0 bfp=0 ar=0 r=0 aw=0 w=0 b=0 nohs=0 rg=0 rs=0 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=16384 gath=0 scat=0 bg=0 bs=0 shuf=0 bfp=0 ar=0 r=0 aw=0 w=0 b=0 nohs=0 rg=0 rs=0 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=32768 gath=0 scat=0 bg=0 bs=0 shuf=0 bfp=0 ar=0 r=0 aw=0 w=0 b=0 nohs=0 rg=0 rs=0 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=49152 gath=0 scat=0 bg=0 bs=0 shuf=0 bfp=0 ar=0 r=0 aw=0 w=0 b=0 nohs=0 rg=0 rs=0 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=65536 gath=12881 scat=0 bg=0 bs=0 shuf=0 bfp=0 ar=299 r=297 aw=0 w=0 b=0 nohs=12285 rg=2 rs=0 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=81920 gath=22132 scat=5626 bg=0 bs=0 shuf=0 bfp=0 ar=512 r=512 aw=138 w=138 b=137 nohs=26458 rg=2 rs=1 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=98304 gath=33078 scat=10533 bg=0 bs=0 shuf=0 bfp=0 ar=768 r=768 aw=256 w=256 b=256 nohs=41562 rg=3 rs=1 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=114688 gath=44264 scat=15147 bg=0 bs=0 shuf=0 bfp=0 ar=1024 r=1024 aw=363 w=363 b=362 nohs=56636 rg=4 rs=2 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=131072 gath=54541 scat=21146 bg=0 bs=0 shuf=0 bfp=0 ar=1258 r=1256 aw=512 w=512 b=512 nohs=72147 rg=5 rs=2 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=147456 gath=66396 scat=24580 bg=0 bs=0 shuf=0 bfp=0 ar=1536 r=1536 aw=590 w=590 b=589 nohs=86722 rg=6 rs=3 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=163840 gath=75448 scat=31839 bg=0 bs=0 shuf=0 bfp=0 ar=1743 r=1741 aw=768 w=768 b=768 nohs=102264 rg=7 rs=3 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=180224 gath=88688 scat=33968 bg=0 bs=0 shuf=0 bfp=0 ar=2048 r=2048 aw=818 w=818 b=817 nohs=116921 rg=8 rs=4 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=196608 gath=96107 scat=42852 bg=0 bs=0 shuf=0 bfp=0 ar=2211 r=2209 aw=1024 w=1024 b=1024 nohs=132487 rg=9 rs=4 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=212992 gath=110740 scat=43506 bg=0 bs=0 shuf=0 bfp=0 ar=2560 r=2560 aw=1042 w=1042 b=1041 nohs=147038 rg=10 rs=5 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=229376 gath=117252 scat=53305 bg=0 bs=0 shuf=0 bfp=0 ar=2706 r=2704 aw=1280 w=1280 b=1280 nohs=162582 rg=11 rs=5 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=245760 gath=133007 scat=53305 bg=0 bs=0 shuf=0 bfp=0 ar=3072 r=3071 aw=1280 w=1280 b=1280 nohs=177604 rg=12 rs=5 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=262144 gath=137911 scat=64238 bg=0 bs=0 shuf=0 bfp=0 ar=3188 r=3186 aw=1536 w=1536 b=1536 nohs=192697 rg=13 rs=6 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=278528 gath=153746 scat=64238 bg=0 bs=0 shuf=0 bfp=0 ar=3563 r=3562 aw=1536 w=1536 b=1536 nohs=207781 rg=14 rs=6 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=294912 gath=158818 scat=74931 bg=0 bs=0 shuf=0 bfp=0 ar=3681 r=3679 aw=1792 w=1792 b=1792 nohs=222798 rg=15 rs=7 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=311296 gath=174653 scat=74931 bg=0 bs=0 shuf=0 bfp=0 ar=4047 r=4045 aw=1792 w=1792 b=1792 nohs=237901 rg=16 rs=7 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=327680 gath=179477 scat=85944 bg=0 bs=0 shuf=0 bfp=0 ar=4164 r=4162 aw=2048 w=2048 b=2048 nohs=252991 rg=17 rs=8 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=344064 gath=195312 scat=85944 bg=0 bs=0 shuf=0 bfp=0 ar=4537 r=4535 aw=2048 w=2048 b=2048 nohs=268080 rg=18 rs=8 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=360448 gath=200144 scat=96957 bg=0 bs=0 shuf=0 bfp=0 ar=4649 r=4647 aw=2304 w=2304 b=2304 nohs=283188 rg=19 rs=9 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=376832 gath=215979 scat=96957 bg=0 bs=0 shuf=0 bfp=0 ar=5017 r=5015 aw=2304 w=2304 b=2304 nohs=298287 rg=20 rs=9 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=393216 gath=220642 scat=108050 bg=0 bs=0 shuf=0 bfp=0 ar=5127 r=5125 aw=2560 w=2560 b=2560 nohs=313310 rg=21 rs=10 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=409600 gath=236477 scat=108050 bg=0 bs=0 shuf=0 bfp=0 ar=5487 r=5485 aw=2560 w=2560 b=2560 nohs=328425 rg=22 rs=10 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=425984 gath=242572 scat=117873 bg=0 bs=0 shuf=0 bfp=0 ar=5632 r=5632 aw=2800 w=2800 b=2799 nohs=343571 rg=22 rs=11 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=442368 gath=257544 scat=118663 bg=0 bs=0 shuf=0 bfp=0 ar=5980 r=5978 aw=2816 w=2816 b=2816 nohs=358606 rg=24 rs=11 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=458752 gath=264784 scat=127341 bg=0 bs=0 shuf=0 bfp=0 ar=6144 r=6144 aw=3022 w=3022 b=3021 nohs=373782 rg=24 rs=12 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=475136 gath=275572 scat=129516 bg=0 bs=0 shuf=0 bfp=0 ar=6400 r=6400 aw=3072 w=3072 b=3072 nohs=386132 rg=26 rs=12 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=491520 gath=281206 scat=138437 bg=0 bs=0 shuf=0 bfp=0 ar=6528 r=6528 aw=3273 w=3273 b=3272 nohs=400028 rg=27 rs=14 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=507904 gath=289320 scat=146212 bg=0 bs=0 shuf=0 bfp=0 ar=6715 r=6713 aw=3456 w=3456 b=3456 nohs=415177 rg=29 rs=15 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=524288 gath=297708 scat=153374 bg=0 bs=0 shuf=0 bfp=0 ar=6912 r=6912 aw=3614 w=3614 b=3613 nohs=430014 rg=30 rs=17 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=540672 gath=303774 scat=163219 bg=0 bs=0 shuf=0 bfp=0 ar=7046 r=7044 aw=3840 w=3840 b=3840 nohs=445205 rg=32 rs=18 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=557056 gath=314290 scat=168568 bg=0 bs=0 shuf=0 bfp=0 ar=7296 r=7296 aw=3968 w=3968 b=3968 nohs=460311 rg=33 rs=19 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=573440 gath=319444 scat=179052 bg=0 bs=0 shuf=0 bfp=0 ar=7424 r=7424 aw=4221 w=4221 b=4220 nohs=475186 rg=34 rs=21 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=589824 gath=329632 scat=184775 bg=0 bs=0 shuf=0 bfp=0 ar=7654 r=7652 aw=4352 w=4352 b=4352 nohs=490375 rg=36 rs=22 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=606208 gath=336266 scat=193705 bg=0 bs=0 shuf=0 bfp=0 ar=7808 r=7808 aw=4543 w=4543 b=4542 nohs=505246 rg=37 rs=24 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=622592 gath=344330 scat=201542 bg=0 bs=0 shuf=0 bfp=0 ar=7987 r=7985 aw=4736 w=4736 b=4736 nohs=520403 rg=39 rs=25 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=638976 gath=353088 scat=208348 bg=0 bs=0 shuf=0 bfp=0 ar=8192 r=8192 aw=4904 w=4904 b=4903 nohs=535218 rg=40 rs=27 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=655360 gath=359748 scat=217589 bg=0 bs=0 shuf=0 bfp=0 ar=8354 r=8352 aw=5120 w=5120 b=5120 nohs=550363 rg=42 rs=28 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=671744 gath=369270 scat=223631 bg=0 bs=0 shuf=0 bfp=0 ar=8576 r=8576 aw=5265 w=5265 b=5264 nohs=565190 rg=43 rs=30 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=688128 gath=374776 scat=234036 bg=0 bs=0 shuf=0 bfp=0 ar=8708 r=8706 aw=5504 w=5504 b=5504 nohs=580359 rg=45 rs=31 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=704512 gath=385610 scat=239145 bg=0 bs=0 shuf=0 bfp=0 ar=8951 r=8949 aw=5632 w=5632 b=5632 nohs=595559 rg=46 rs=32 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=720896 gath=391886 scat=248433 bg=0 bs=0 shuf=0 bfp=0 ar=9088 r=9088 aw=5864 w=5864 b=5863 nohs=610382 rg=47 rs=34 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=737280 gath=401518 scat=254712 bg=0 bs=0 shuf=0 bfp=0 ar=9316 r=9314 aw=6016 w=6016 b=6016 nohs=625533 rg=49 rs=35 rbg=0 rbs=0 rsh=0 rbf=0
+[AGUD] cyc=753664 gath=402754 scat=260141 bg=2364 bs=2022 shuf=0 bfp=0 ar=9450 r=10187 aw=6240 w=6912 b=6240 nohs=634360 rg=49 rs=36 rbg=7 rbs=6 rsh=0 rbf=0
+[AGUD] cyc=770048 gath=402754 scat=260141 bg=4156 bs=3804 shuf=0 bfp=0 ar=9536 r=10880 aw=6336 w=7680 b=6336 nohs=636195 rg=49 rs=36 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=786432 gath=402754 scat=260141 bg=4156 bs=3804 shuf=0 bfp=0 ar=9536 r=10880 aw=6336 w=7680 b=6336 nohs=636195 rg=49 rs=36 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=802816 gath=402754 scat=260141 bg=4156 bs=3804 shuf=0 bfp=0 ar=9536 r=10880 aw=6336 w=7680 b=6336 nohs=636195 rg=49 rs=36 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=819200 gath=402754 scat=260141 bg=4156 bs=3804 shuf=0 bfp=0 ar=9536 r=10880 aw=6336 w=7680 b=6336 nohs=636195 rg=49 rs=36 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=835584 gath=402754 scat=260141 bg=4156 bs=3804 shuf=0 bfp=0 ar=9536 r=10880 aw=6336 w=7680 b=6336 nohs=636195 rg=49 rs=36 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=851968 gath=402754 scat=260141 bg=4156 bs=3804 shuf=0 bfp=0 ar=9536 r=10880 aw=6336 w=7680 b=6336 nohs=636195 rg=49 rs=36 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=868352 gath=402754 scat=260141 bg=4156 bs=3804 shuf=0 bfp=0 ar=9536 r=10880 aw=6336 w=7680 b=6336 nohs=636195 rg=49 rs=36 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=884736 gath=402754 scat=260141 bg=4156 bs=3804 shuf=0 bfp=0 ar=9536 r=10880 aw=6336 w=7680 b=6336 nohs=636195 rg=49 rs=36 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=901120 gath=402754 scat=260141 bg=4156 bs=3804 shuf=0 bfp=0 ar=9536 r=10880 aw=6336 w=7680 b=6336 nohs=636195 rg=49 rs=36 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=917504 gath=410742 scat=263460 bg=4156 bs=3804 shuf=0 bfp=0 ar=9712 r=11056 aw=6415 w=7759 b=6414 nohs=646992 rg=51 rs=37 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=933888 gath=417704 scat=271640 bg=4156 bs=3804 shuf=0 bfp=0 ar=9872 r=11216 aw=6611 w=7955 b=6610 nohs=661421 rg=52 rs=38 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=950272 gath=425915 scat=277942 bg=4156 bs=3804 shuf=0 bfp=0 ar=10065 r=11407 aw=6768 w=8112 b=6768 nohs=675234 rg=54 rs=39 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=966656 gath=434909 scat=284219 bg=4156 bs=3804 shuf=0 bfp=0 ar=10282 r=11624 aw=6912 w=8256 b=6912 nohs=689782 rg=55 rs=40 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=983040 gath=443835 scat=290416 bg=4156 bs=3804 shuf=0 bfp=0 ar=10500 r=11842 aw=7056 w=8400 b=7056 nohs=704180 rg=56 rs=41 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=999424 gath=451394 scat=297671 bg=4156 bs=3804 shuf=0 bfp=0 ar=10672 r=12016 aw=7226 w=8570 b=7225 nohs=718307 rg=57 rs=43 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1015808 gath=458116 scat=306234 bg=4156 bs=3804 shuf=0 bfp=0 ar=10832 r=12176 aw=7437 w=8781 b=7436 nohs=732849 rg=58 rs=44 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1032192 gath=464998 scat=314564 bg=4156 bs=3804 shuf=0 bfp=0 ar=10992 r=12336 aw=7632 w=8976 b=7632 nohs=747349 rg=59 rs=45 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1048576 gath=472849 scat=321161 bg=4156 bs=3804 shuf=0 bfp=0 ar=11171 r=12513 aw=7776 w=9120 b=7776 nohs=761152 rg=61 rs=46 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1064960 gath=482017 scat=327198 bg=4156 bs=3804 shuf=0 bfp=0 ar=11389 r=12731 aw=7920 w=9264 b=7920 nohs=775632 rg=62 rs=47 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1081344 gath=491251 scat=333235 bg=4156 bs=3804 shuf=0 bfp=0 ar=11607 r=12949 aw=8064 w=9408 b=8064 nohs=790178 rg=63 rs=48 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1097728 gath=499008 scat=340306 bg=4156 bs=3804 shuf=0 bfp=0 ar=11792 r=13136 aw=8231 w=9575 b=8230 nohs=804299 rg=64 rs=50 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1114112 gath=506850 scat=347735 bg=4156 bs=3804 shuf=0 bfp=0 ar=11952 r=13296 aw=8397 w=9741 b=8396 nohs=818917 rg=65 rs=51 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1130496 gath=513892 scat=355898 bg=4156 bs=3804 shuf=0 bfp=0 ar=12112 r=13456 aw=8593 w=9937 b=8592 nohs=833409 rg=66 rs=52 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1146880 gath=520374 scat=364140 bg=4156 bs=3804 shuf=0 bfp=0 ar=12272 r=13616 aw=8784 w=10128 b=8784 nohs=847429 rg=67 rs=53 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1163264 gath=528871 scat=370657 bg=4156 bs=3804 shuf=0 bfp=0 ar=12475 r=13817 aw=8928 w=10272 b=8928 nohs=861750 rg=69 rs=54 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1179648 gath=537799 scat=377014 bg=4156 bs=3804 shuf=0 bfp=0 ar=12675 r=14017 aw=9072 w=10416 b=9072 nohs=876346 rg=70 rs=55 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1196032 gath=546953 scat=383131 bg=4156 bs=3804 shuf=0 bfp=0 ar=12887 r=14229 aw=9216 w=10560 b=9216 nohs=890904 rg=71 rs=56 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1212416 gath=554864 scat=389966 bg=4156 bs=3804 shuf=0 bfp=0 ar=13072 r=14416 aw=9375 w=10719 b=9374 nohs=904959 rg=72 rs=58 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1228800 gath=561826 scat=398195 bg=4156 bs=3804 shuf=0 bfp=0 ar=13232 r=14576 aw=9566 w=10910 b=9565 nohs=919447 rg=73 rs=59 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1245184 gath=568468 scat=406838 bg=4156 bs=3804 shuf=0 bfp=0 ar=13392 r=14736 aw=9762 w=11106 b=9761 nohs=934019 rg=74 rs=60 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1261568 gath=575259 scat=414596 bg=4156 bs=3804 shuf=0 bfp=0 ar=13555 r=14897 aw=9936 w=11280 b=9936 nohs=947894 rg=76 rs=61 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1277952 gath=584333 scat=420793 bg=4156 bs=3804 shuf=0 bfp=0 ar=13759 r=15101 aw=10080 w=11424 b=10080 nohs=962468 rg=77 rs=62 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1294336 gath=593261 scat=427150 bg=4156 bs=3804 shuf=0 bfp=0 ar=13961 r=15303 aw=10224 w=11568 b=10224 nohs=977060 rg=78 rs=63 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1310720 gath=602175 scat=433507 bg=4156 bs=3804 shuf=0 bfp=0 ar=14173 r=15515 aw=10368 w=11712 b=10368 nohs=991618 rg=79 rs=64 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1327104 gath=610320 scat=440190 bg=4156 bs=3804 shuf=0 bfp=0 ar=14352 r=15696 aw=10536 w=11880 b=10535 nohs=1005749 rg=80 rs=66 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1343488 gath=617202 scat=448499 bg=4156 bs=3804 shuf=0 bfp=0 ar=14512 r=15856 aw=10731 w=12075 b=10730 nohs=1020229 rg=81 rs=67 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1359872 gath=624084 scat=456902 bg=4156 bs=3804 shuf=0 bfp=0 ar=14672 r=16016 aw=10925 w=12269 b=10924 nohs=1034805 rg=82 rs=68 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1376256 gath=631443 scat=464092 bg=4156 bs=3804 shuf=0 bfp=0 ar=14848 r=16190 aw=11088 w=12432 b=11088 nohs=1048676 rg=84 rs=69 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1392640 gath=640677 scat=470129 bg=4156 bs=3804 shuf=0 bfp=0 ar=15063 r=16405 aw=11232 w=12576 b=11232 nohs=1063228 rg=85 rs=70 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1409024 gath=650245 scat=475846 bg=4156 bs=3804 shuf=0 bfp=0 ar=15274 r=16616 aw=11376 w=12720 b=11376 nohs=1077802 rg=86 rs=71 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1425408 gath=658414 scat=482443 bg=4156 bs=3804 shuf=0 bfp=0 ar=15472 r=16816 aw=11520 w=12864 b=11520 nohs=1091881 rg=87 rs=72 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1441792 gath=665216 scat=490894 bg=4156 bs=3804 shuf=0 bfp=0 ar=15632 r=16976 aw=11705 w=13049 b=11704 nohs=1106443 rg=88 rs=74 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1458176 gath=672578 scat=498803 bg=4156 bs=3804 shuf=0 bfp=0 ar=15792 r=17136 aw=11900 w=13244 b=11899 nohs=1121003 rg=89 rs=75 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1474560 gath=679380 scat=507126 bg=4156 bs=3804 shuf=0 bfp=0 ar=15952 r=17296 aw=12094 w=13438 b=12093 nohs=1135419 rg=90 rs=76 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1490944 gath=687467 scat=513508 bg=4156 bs=3804 shuf=0 bfp=0 ar=16136 r=17478 aw=12240 w=13584 b=12240 nohs=1149228 rg=92 rs=77 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1507328 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1523712 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1540096 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1556480 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1572864 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1589248 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1605632 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1622016 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1638400 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1654784 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1671168 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1687552 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1703936 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1720320 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1736704 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1753088 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1769472 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1785856 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1802240 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1818624 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1835008 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1851392 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1867776 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1884160 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1900544 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1916928 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1933312 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1949696 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1966080 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1982464 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=1998848 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=2015232 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=2031616 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=2048000 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=2064384 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=2080768 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=2097152 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=2113536 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=2129920 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=2146304 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=2162688 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=2179072 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=2195456 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=2211840 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=2228224 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=2244608 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=2260992 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=2277376 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=2293760 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=2310144 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=2326528 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=2342912 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=2359296 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=2375680 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=2392064 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=2408448 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=2424832 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=2441216 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=2457600 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=2473984 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=2490368 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=2506752 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=2523136 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=2539520 gath=693224 scat=519865 bg=4156 bs=3804 shuf=0 bfp=0 ar=16272 r=17616 aw=12384 w=13728 b=12384 nohs=1160779 rg=92 rs=78 rbg=12 rbs=12 rsh=0 rbf=0
+[AGUD] cyc=2555904 gath=698226 scat=525006 bg=4271 bs=3992 shuf=0 bfp=0 ar=16395 r=17786 aw=12503 w=13896 b=12503 nohs=1170649 rg=94 rs=79 rbg=13 rbs=13 rsh=0 rbf=0
+[AGUD] cyc=2572288 gath=707111 scat=529114 bg=4596 bs=4222 shuf=0 bfp=0 ar=16611 r=18109 aw=12618 w=14116 b=12617 nohs=1183333 rg=95 rs=81 rbg=15 rbs=15 rsh=0 rbf=0
+[AGUD] cyc=2588672 gath=713005 scat=537035 bg=4726 bs=4344 shuf=0 bfp=0 ar=16756 r=18309 aw=12819 w=14373 b=12819 nohs=1196601 rg=97 rs=82 rbg=16 rbs=16 rsh=0 rbf=0
+[AGUD] cyc=2605056 gath=719517 scat=543303 bg=5196 bs=4640 shuf=0 bfp=0 ar=16910 r=18562 aw=12988 w=14640 b=12987 nohs=1209313 rg=98 rs=84 rbg=18 rbs=18 rsh=0 rbf=0
+[AGUD] cyc=2621440 gath=727363 scat=549208 bg=5311 bs=4748 shuf=0 bfp=0 ar=17103 r=18802 aw=13141 w=14842 b=13141 nohs=1222502 rg=100 rs=85 rbg=19 rbs=19 rsh=0 rbf=0
+[AGUD] cyc=2637824 gath=732105 scat=557475 bg=5701 bs=4964 shuf=0 bfp=0 ar=17232 r=19031 aw=13343 w=15142 b=13342 nohs=1235266 rg=101 rs=87 rbg=21 rbs=21 rsh=0 rbf=0
+[AGUD] cyc=2654208 gath=741095 scat=560951 bg=6026 bs=5194 shuf=0 bfp=0 ar=17452 r=19356 aw=13447 w=15351 b=13446 nohs=1247438 rg=103 rs=89 rbg=23 rbs=23 rsh=0 rbf=0
+[AGUD] cyc=2670592 gath=746312 scat=569309 bg=6156 bs=5316 shuf=0 bfp=0 ar=17587 r=19545 aw=13660 w=15620 b=13660 nohs=1260463 rg=105 rs=90 rbg=24 rbs=24 rsh=0 rbf=0
+[AGUD] cyc=2686976 gath=752941 scat=575780 bg=6466 bs=5532 shuf=0 bfp=0 ar=17751 r=19809 aw=13821 w=15879 b=13820 nohs=1273250 rg=106 rs=92 rbg=26 rbs=26 rsh=0 rbf=0
+[AGUD] cyc=2703360 gath=759710 scat=582762 bg=6661 bs=5640 shuf=0 bfp=0 ar=17917 r=20022 aw=13982 w=16089 b=13982 nohs=1286557 rg=108 rs=93 rbg=27 rbs=27 rsh=0 rbf=0
+[AGUD] cyc=2719744 gath=766267 scat=589124 bg=6986 bs=5870 shuf=0 bfp=0 ar=18090 r=20302 aw=14148 w=16360 b=14147 nohs=1299151 rg=109 rs=95 rbg=29 rbs=29 rsh=0 rbf=0
+[AGUD] cyc=2736128 gath=773855 scat=595111 bg=7196 bs=5992 shuf=0 bfp=0 ar=18279 r=20545 aw=14298 w=16566 b=14298 nohs=1312274 rg=111 rs=96 rbg=30 rbs=30 rsh=0 rbf=0
+[AGUD] cyc=2752512 gath=778993 scat=602623 bg=7426 bs=6208 shuf=0 bfp=0 ar=18413 r=20777 aw=14501 w=16867 b=14501 nohs=1324508 rg=113 rs=98 rbg=32 rbs=32 rsh=0 rbf=0
+[AGUD] cyc=2768896 gath=787181 scat=607732 bg=7686 bs=6476 shuf=0 bfp=0 ar=18621 r=21099 aw=14642 w=17095 b=14641 nohs=1337446 rg=114 rs=99 rbg=34 rbs=34 rsh=0 rbf=0
+[AGUD] cyc=2785280 gath=792281 scat=616062 bg=7801 bs=6720 shuf=0 bfp=0 ar=18749 r=21274 aw=14852 w=17379 b=14852 nohs=1350440 rg=116 rs=101 rbg=35 rbs=35 rsh=0 rbf=0
+[AGUD] cyc=2801664 gath=795753 scat=619393 bg=8076 bs=6828 shuf=0 bfp=0 ar=18824 r=21400 aw=14936 w=17512 b=14936 nohs=1357212 rg=116 rs=102 rbg=36 rbs=36 rsh=0 rbf=0
+[AGUD] cyc=2818048 gath=795753 scat=619393 bg=8076 bs=6828 shuf=0 bfp=0 ar=18824 r=21400 aw=14936 w=17512 b=14936 nohs=1357212 rg=116 rs=102 rbg=36 rbs=36 rsh=0 rbf=0
+[AGUD] cyc=2834432 gath=795753 scat=619393 bg=8076 bs=6828 shuf=0 bfp=0 ar=18824 r=21400 aw=14936 w=17512 b=14936 nohs=1357212 rg=116 rs=102 rbg=36 rbs=36 rsh=0 rbf=0
+[AGUD] cyc=2850816 gath=795753 scat=619393 bg=8076 bs=6828 shuf=0 bfp=0 ar=18824 r=21400 aw=14936 w=17512 b=14936 nohs=1357212 rg=116 rs=102 rbg=36 rbs=36 rsh=0 rbf=0
+word 0 0x0000000100000001
+word 1 0x0000000000000001
+word 2 0x0000000100000000
+word 3 0x0000000000000001
+word 4 0x000bfa0d00000001
+word 5 0x0009e34700096af7
+word 6 0x00000cfc00052a53
+word 7 0x0000600d00000000
+word 8 0x000007e0000000ea
+word 9 0x0000000000000000
+word 10 0x000a3c8700000000
+word 11 0x000a3c87000a3c87
+word 12 0x0012a1b9000a3c87
+word 13 0x0000000000033069
+word 14 0x0000000000000000
+word 15 0x0000000000000000
+word 16 0x0000000000000000
+word 17 0x0000000000000000
+word 18 0x0000000000000000
+word 19 0x0000000000000000
+word 20 0x0000000000000000
+word 21 0x0000000000000000
+word 22 0x0000000000000000
+word 23 0x0000000000000000
+word 24 0x0000000000000000
+word 25 0x0000000000000000
+word 26 0x0000000000000000
+word 27 0x0000000000000000
+word 28 0x0000000000000000
+word 29 0x0000000000000000
+word 30 0x0000000000000000
+word 31 0x0000000000000000
+word 32 0x
+[tb] exit after 2863499 cycles
+000087d2001b8e2e
+word 33 0x00087d200000007e
+word 34 0x0000000000000de0
+word 35 0x0001aee000005100
+word 36 0x0005af000000c060
+word 37 0x0000c0600001aee0
+word 38 0x0000000000000000
+word 39 0x00009bf800000658
+word 40 0x000000000000004e
+word 41 0x000001e600000000
+word 42 0x0000000000000007
+word 43 0x000086f4000086f4
+word 44 0x000086f4000086f4
+word 45 0x000086f4000086f4
+word 46 0x000086f4000086f4
+word 47 0x000086f4000086f4
+word 48 0x000086f4000086f4
+word 49 0x000086f4000086f4
+word 50 0x000086f4000086f4
+word 51 0x0000000000000000
+word 52 0x0000000000000000
+word 53 0x0000000000000000
+word 54 0x0000000000000000
+word 55 0x0000000000000000
+word 56 0x0000000000000000
+word 57 0x0000000000000000
+word 58 0x0000000000000000
+word 59 0x0000023400000658
+word 60 0x0000040e001afaf6
+word 61 0x00000000000000b8
+word 62 0x00008405000003f8
+word 63 0x0000000000004988
+word 64 0x000000000015d222
