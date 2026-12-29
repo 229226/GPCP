@@ -14,6 +14,8 @@
   （每 beat 8 B），实测带宽 = dma_beats * 8 / perf_cycles，
   带宽使用率 = 实测 / 峰值 = dma_beats / perf_cycles。
 AGU：P4.28 起 tiled 提供 agu_busy（索引 64，读 0x0200）= AGU 引擎忙拍数
+总线事务（P4.72）：索引 65（读 0x0204）= AXI 主口在途事务拍数（地址相位+
+  等待+响应全程；读 AR→末拍 R、写 AW→B），与 dma_beats 的纯数据拍互补。
   （g_busy = G_GATH/G_SCAT/G_BURST/G_SHUF/G_BFP 非空闲）；另 agu_ar（索引 62）
   为 AGU 发起 AR 握手次数、索引 21 为 SPAD shuffle 占用拍（shuffle ⊂ busy）。
   AGU 引擎与 DMA 拷贝引擎互斥；与 array_busy 可能重叠（不计入互斥账本）。
@@ -57,6 +59,7 @@ def compute(perf, chain_cycles=None):
     pe_div = p[63]
     shuf = p[21]                       # tiled: AGU SPAD shuffle 占用拍（R1d）
     agu_busy = p[64] if len(p) > 64 else None
+    bus_busy = p[65] if len(p) > 65 else None
     bank_conf = p[12]
     word_conf = p[13]
     d = {
@@ -90,6 +93,8 @@ def compute(perf, chain_cycles=None):
         "shuf": shuf,
         "agu_busy": agu_busy,
         "agu_busy_pct": (agu_busy / cyc) if (agu_busy is not None and cyc) else None,
+        "bus_busy": bus_busy,
+        "bus_busy_pct": (bus_busy / cyc) if (bus_busy is not None and cyc) else None,
         "bw_b_per_cyc": (dma_beats * AXI_BYTES / cyc) if cyc else 0.0,
         "bw_pct": (dma_beats / cyc) if cyc else 0.0,
         "wait_sum": ar_wait + aw_wait + b_wait + data_wait,
@@ -112,6 +117,7 @@ def compute(perf, chain_cycles=None):
         d["bw_b_chain"] = dma_beats * AXI_BYTES / den
         d["bw_pct_chain"] = dma_beats / den
         d["agu_busy_chain"] = (agu_busy / den) if agu_busy is not None else None
+        d["bus_busy_chain"] = (bus_busy / den) if bus_busy is not None else None
     return d
 
 
@@ -157,6 +163,15 @@ def format_report(u, chain_cycles=None, indent="  "):
         "imem_writes %d、mmio_spad_wr %d、mmio_spad_rd %d"
         % (u["bw_b_per_cyc"], 100.0 * u["bw_pct"], u["imem_writes"],
            u["mmio_wr"], u["mmio_rd"]))
+    if u.get("bus_busy") is None:
+        lines.append(indent + "  总线事务: 未采集（dump 缺 idx65）")
+    else:
+        bt = ("  总线事务: AXI 在途（地址相位+等待+响应）占用率 %.2f%%（bus_busy %d 拍；"
+              "纯数据拍仅 %.2f%%）"
+              % (100.0 * u["bus_busy_pct"], u["bus_busy"], 100.0 * u["bw_pct"]))
+        if u.get("bus_busy_chain") is not None:
+            bt += "；整链归一化 %.2f%%" % (100.0 * u["bus_busy_chain"])
+        lines.append(indent + bt)
     if "chain" in u:
         lines.append(
             indent + "  整链归一化（分母=整链 %d 拍）: 阵列 %.1f%% (%d 拍) / DMA %.1f%% (%d 拍) / "
@@ -168,5 +183,7 @@ def format_report(u, chain_cycles=None, indent="  "):
                100.0 * u["u_pe_all_chain"], 100.0 * u["dma_busy_chain"],
                u["bw_b_chain"], 100.0 * u["bw_pct_chain"],
                ("、AGU 忙 %.1f%%" % (100.0 * u["agu_busy_chain"]))
-               if u.get("agu_busy_chain") is not None else ""))
+               if u.get("agu_busy_chain") is not None else "")
+               + (("、总线事务 %.2f%%" % (100.0 * u["bus_busy_chain"]))
+                  if u.get("bus_busy_chain") is not None else ""))
     return lines

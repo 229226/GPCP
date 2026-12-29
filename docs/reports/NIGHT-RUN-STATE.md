@@ -9,7 +9,8 @@
   A/B 旧路径 1,993,455 → −252,824，−12.68%）；LTE **15,704,487**（crc_ok=1/tb_ok=1；P4.69 全口径 15,739,959）。
 - DDR-M **实际运行** CGRA 利用率（WiFi 本轮重测）：**WiFi 2.00% < LTE 2.25% < NR 5.23%**；
   三链实际运行加速比 NR 8.54×（P4.69 口径）/ LTE 1.29× / WiFi 1.50×。
-- 下一轮仍选 **WiFi**，实际运行最大可优化点 **FFT256（706,324 / 40.6%，窗口 AGU 93.66%）**：
+- 最新补充（P4.72）：新增第 5 指标 **总线事务占用率 = perf_bus_busy/拍数**（含地址/等待，idx65@0x0204）；三链整链 4.90（实际 7.85）/ 81.96 / 82.20，对比数据带宽 1.95/2.10/2.30。
+- 下一轮仍选 **WiFi**，实际运行最大可优化点 **FFT256（706,324 / 40.6%，窗口 AGU 93.56%）**：
   stage3 已 tburst 化（268,518→16,517），下一步 **stage2 spair（286,306，复用 spair RTL + 新 fft8_tw_b1）** →
   stage1（417,344，需 2-beats/tile 变体 + fft4x2_b1/cmul16x8_b1）。
 - 每轮门禁命令不变（默认即 DDR-M）；重测 ideal 需显式 `--mem-rd-base 0 --mem-wr-base 0 --mem-single-extra 0 --mem-tail-add 0 --mem-tail-pct 0`。
@@ -54,6 +55,7 @@
 | P4.64 | 2026-12-29 04:30-05:00 | NR | wl_sin_cos 双 Taylor 展开 | gate −35,711 | 556,035 PASS | 5d67b37 |
 | P4.65 | 2026-12-29 05:00-05:30 | NR | wl_sqrt bit-hack+6 Newton | gate −15,562 | 540,473 PASS | dfd59df |
 | P4.66 | 2026-12-29 02:45-03:05 | NR | RM 选择表 / Gold 扩展表（均未采纳） | tx[5] 3.2k→19.2k、tx[2] 6.4k→23.7k → 均回退 | — | — |
+| P4.72 | 2026-12-29 20:15-21:10 | 全局 | 新增第 5 指标「总线事务占用率」：RTL perf_bus_busy(idx65) + 三链 bench/checker/面板/AGENTS 白名单 | 三链门禁 PASS（NR 1,342,608 / LTE 15,717,809 / WiFi 1,739,634）；新指标 NR 4.90（实际 7.85）/ LTE 81.96 / WiFi 82.20；窗口 WiFi/LTE 已测、NR 窗口未采集；PPA 通过 | PASS | NR 窗口扩 7-counter；WiFi stage2 spair |
 | P4.70b | 2026-12-29 17:00-19:20 | WiFi | FFT256 stage3 tburst 打通（修 6 处：CTRL[13]、B_R、AW 死锁、tburst 布局、读预取、dpair 31） | WiFi 1,993,455→1,740,631（−12.68%）；NR 296/296、LTE crc/tb ok；PPA 通过 | PASS | stage2 spair → stage1 |
 | P4.70a | 2026-12-29 15:00-16:50 | WiFi | FFT256 burst 化第一轮：RTL spair/tburst + fft8_b1 | RTL/runtime/host 就绪（默认关）；b1 接入破坏基准 → 回退微码，基准三链 PASS | PASS | b1 接入二分（P4.70b） |
 | P4.69 | 2026-12-29 14:00-14:40 | 全局 | DDR-M 双口径全量实测补齐 | NR 实际 837,997 / 8.54×；LTE CPU 基线 20,290,447 / 1.29×；三链前三表 + 10 窗口利用率 | PASS | — |

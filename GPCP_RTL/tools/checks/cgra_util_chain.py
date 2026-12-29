@@ -5,6 +5,7 @@
   0..308    v5 结果字（WL_RESULT_WORDS=309）
   309..312  尾部协议（marker / slots / seed / 0x600D）
   313..377  65 个 CGRA 性能计数器（perf.h 索引 0..64；64=agu_busy）
+  383       第 66 个计数器（perf.h 索引 65；总线事务占用拍数）
   378..379  minstret 低/高
   380       cgracc_stub_err
   381       cgracc_stub_sat
@@ -39,7 +40,7 @@ def w32(i):
 
 
 PERF_OFF = 313
-C = [w32(PERF_OFF + c) for c in range(65)]
+C = [w32(PERF_OFF + c) for c in range(65)] + [w32(383)]
 NAMES = {
     0: "perf_cycles", 1: "array_busy", 2: "array_runs", 3: "inst_issued",
     4: "inst_nop", 5: "inst_mac", 6: "inst_mul", 7: "inst_ld", 8: "inst_st",
@@ -50,7 +51,7 @@ NAMES = {
     21: "shuf_cycles", 54: "state_dma", 55: "state_dma_wait", 56: "state_cpu",
     57: "imem_writes", 58: "mmio_spad_wr", 59: "mmio_spad_rd",
     60: "dma_words", 61: "dma_bursts", 62: "agu_ar", 63: "pe_divergence",
-    64: "agu_busy",
+    64: "agu_busy", 65: "bus_busy",
 }
 
 print(f"仿真总周期 : {meta.get('cycles', 0):,}")

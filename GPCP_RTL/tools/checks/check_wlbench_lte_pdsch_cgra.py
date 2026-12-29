@@ -6,9 +6,9 @@ from pathlib import Path
 from cgra_util_report import compute, format_report
 
 EXIT_MAGIC = 0x600D
-PERF_OFF = 64          # 结果字 [64..128] = perf.h 65 个计数器（[128] 为 idx64 agu_busy）
-PERF_N = 65
-PERF_WORDS = 129       # 需要 --nwords 65（65 个 64-bit 字 = 130 个 32-bit 字）
+PERF_OFF = 64          # 结果字 [64..129] = perf.h 66 个计数器（[128] idx64 agu_busy、[129] idx65 bus_busy）
+PERF_N = 66
+PERF_WORDS = 130       # 需要 --nwords 65（65 个 64-bit 字 = 130 个 32-bit 字）
 
 
 def parse_dump(path):

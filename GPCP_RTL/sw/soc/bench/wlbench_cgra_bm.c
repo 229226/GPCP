@@ -15,11 +15,12 @@
  *   [WL_RESULT_WORDS + 2]      seed
  *   [WL_RESULT_WORDS + 3]      0x600D 结尾字
  *   [WL_RESULT_WORDS + 4 .. +68]  65 个 CGRA 性能计数器（perf.h 索引 0..64，64=agu_busy）
+ *   [WL_RESULT_WORDS + 74]        第 66 个计数器（perf.h 索引 65 = 总线事务占用拍数，读 0x0204）
  *   [WL_RESULT_WORDS + 69/+70]    rdinstret 低/高
  *   [WL_RESULT_WORDS + 71]        cgracc_stub_err（搬运/装载/启动失败次数）
  *   [WL_RESULT_WORDS + 72]        cgracc_stub_sat（量化饱和次数）
  *   [WL_RESULT_WORDS + 73]        wl_rt_cgra_off（运行时 CGRA 开关）
- * 共 309+74 = 383 个 32-bit 字；tb 侧 `--nwords 192`（64-bit）即可覆盖。
+ * 共 309+75 = 384 个 32-bit 字；tb 侧 `--nwords 192`（64-bit）即可覆盖。
  *
  * 与 `run-wlbench-smoke`（主仓 wlbench）的区别：主链用主仓 core；本镜像用变体
  * core（C-BLK@1 叶核编排 + 变体 CRC）。与 `run-wlbench-cgra-smoke`（WLKB 194 字
@@ -244,6 +245,14 @@ int main(void)
 #else
     for (i = 0; i < 65; i++)
         res[WL_RESULT_WORDS + 4 + i] = 0;
+#endif
+
+    /* 第 66 个计数器（perf.h 索引 65）：AXI 总线事务占用拍数（地址相位+等待+响应） */
+#ifndef WL_CPU_ONLY
+    res[WL_RESULT_WORDS + 74] =
+        gpcp_cgra_read(CGRA_TARGET_BASE, 0x0204u);
+#else
+    res[WL_RESULT_WORDS + 74] = 0;
 #endif
 
     /* 退休指令数（minstret）：CPI 归因用 */

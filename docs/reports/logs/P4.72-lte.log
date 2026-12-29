@@ -1,0 +1,607 @@
+make: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+env -u LD_LIBRARY_PATH make all CGRA_TILED=1 OBJ=sim/soc/build_tiled
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc \
+    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 cgra-stubs-tiled
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+[wlkb] emit stamp 未变，跳过 emit
+[wlkb] emit 落位 OK：../../../cgracc/build/wb_cgra_tiled 下 5 个产物齐全且不比 stamp 旧
+== 内核概览 ==
+  wl_tslice_ldpcbig_spad 链桩：8 核 462 拍（首行 0）
+  crc24_parity       段=1 行=37 run=1 装载=1
+  crc24_step         段=1 行=111 run=1 装载=1
+  crc24_tail         段=1 行=97 run=1 装载=1
+  crc24b_step        段=1 行=118 run=1 装载=1
+  crc24b_tail        段=1 行=95 run=1 装载=1
+  wl_llr_clip_64_blk 段=1 行=107 run=1 装载=1
+  wl_scr_llr_64_blk  段=1 行=113 run=1 装载=1
+  wl_scr_xor_64_blk  段=1 行=70 run=1 装载=1
+  wl_tslice_scrllr16 段=1 行=264 run=1 装载=1
+  wl_tslice_ldpc6    段=2 行=160 run=1 装载=2
+  wl_tslice_ldpcst4  段=1 行=66 run=1 装载=1
+  wl_tslice_ldpcst4_b 段=1 行=66 run=1 装载=1
+  wl_tslice_ldpcst2_c 段=1 行=26 run=1 装载=1
+  wl_tslice_ldpcap4  段=1 行=95 run=1 装载=1
+  wl_tslice_ldpcap4_b 段=1 行=95 run=1 装载=1
+  wl_tslice_ldpcap2_c 段=1 行=51 run=1 装载=1
+  wl_tslice_ldpcmerge_ab 段=1 行=26 run=1 装载=1
+  wl_tslice_ldpcmerge_abc 段=1 行=29 run=1 装载=1
+  wl_tslice_signpack 段=1 行=388 run=1 装载=1
+  wl_tslice_ldpc6_i0 段=2 行=148 run=1 装载=2
+  wl_tslice_ldpc4_i0 段=2 行=95 run=1 装载=2
+  wl_tslice_ldpc3_i0 段=1 行=48 run=1 装载=1
+  wl_tslice_ldpc5_i0 段=2 行=121 run=1 装载=2
+  wl_tslice_fft8     段=2 行=172 run=1 装载=2
+  wl_tslice_fft8_b1  段=2 行=154 run=1 装载=2
+  wl_tslice_fir8     段=2 行=182 run=1 装载=2
+  wl_tslice_viterbi_acs 段=1 行=334 run=1 装载=1
+  wl_tslice_cmul16   段=1 行=18 run=1 装载=1
+  wl_tslice_map_qpsk 段=1 行=28 run=1 装载=1
+  wl_tslice_map_qam16 段=1 行=64 run=1 装载=1
+  wl_tslice_map_qam64 段=2 行=174 run=1 装载=2
+  wl_tslice_cmul16x8 段=1 行=129 run=1 装载=1
+  wl_tslice_copy16_hi48 段=1 行=32 run=1 装载=1
+  wl_tslice_cmul16x8_w64hi 段=1 行=129 run=1 装载=1
+  wl_tslice_cmul16x8_w64lo 段=1 行=129 run=1 装载=1
+  wl_tslice_cmul16x8_w64m 段=1 行=129 run=1 装载=1
+  wl_tslice_d19st0   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st1   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st2   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st3   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st4   段=1 行=66 run=1 装载=1
+  wl_tslice_d19ap0   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap1   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap2   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap3   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap4   段=1 行=95 run=1 装载=1
+  wl_tslice_d19mg01  段=1 行=23 run=1 装载=1
+  wl_tslice_d19mg23  段=1 行=23 run=1 装载=1
+  wl_tslice_d19mg0123 段=1 行=23 run=1 装载=1
+  wl_tslice_d19mg4   段=1 行=23 run=1 装载=1
+  wl_tslice_turbo_fwd 段=1 行=493 run=1 装载=1
+  wl_tslice_turbo_bwd 段=1 行=489 run=1 装载=1
+  wl_tslice_fft4x2   段=1 行=113 run=1 装载=1
+  wl_tslice_fft8_tw  段=3 行=308 run=1 装载=3
+  wl_tslice_demap64_g0 段=3 行=294 run=1 装载=3
+  wl_tslice_demap64_g1 段=3 行=294 run=1 装载=3
+  wl_tslice_demap64_g2 段=3 行=294 run=1 装载=3
+
+PASS: 调用序列满足硬件契约（58 个内核）
+[wlkb] tiled manifest OK: 57 kernels = crc24_parity,crc24_step,crc24_tail,crc24b_step,crc24b_tail,wl_llr_clip_64_blk,wl_scr_llr_64_blk,wl_scr_xor_64_blk,wl_tslice_scrllr16,wl_tslice_ldpc6,wl_tslice_ldpcst4,wl_tslice_ldpcst4_b,wl_tslice_ldpcst2_c,wl_tslice_ldpcap4,wl_tslice_ldpcap4_b,wl_tslice_ldpcap2_c,wl_tslice_ldpcmerge_ab,wl_tslice_ldpcmerge_abc,wl_tslice_signpack,wl_tslice_ldpc6_i0,wl_tslice_ldpc4_i0,wl_tslice_ldpc3_i0,wl_tslice_ldpc5_i0,wl_tslice_fft8,wl_tslice_fft8_b1,wl_tslice_fir8,wl_tslice_viterbi_acs,wl_tslice_cmul16,wl_tslice_map_qpsk,wl_tslice_map_qam16,wl_tslice_map_qam64,wl_tslice_cmul16x8,wl_tslice_copy16_hi48,wl_tslice_cmul16x8_w64hi,wl_tslice_cmul16x8_w64lo,wl_tslice_cmul16x8_w64m,wl_tslice_d19st0,wl_tslice_d19st1,wl_tslice_d19st2,wl_tslice_d19st3,wl_tslice_d19st4,wl_tslice_d19ap0,wl_tslice_d19ap1,wl_tslice_d19ap2,wl_tslice_d19ap3,wl_tslice_d19ap4,wl_tslice_d19mg01,wl_tslice_d19mg23,wl_tslice_d19mg0123,wl_tslice_d19mg4,wl_tslice_turbo_fwd,wl_tslice_turbo_bwd,wl_tslice_fft4x2,wl_tslice_fft8_tw,wl_tslice_demap64_g0,wl_tslice_demap64_g1,wl_tslice_demap64_g2
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc \
+    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 WL_BSS_CLEAR=0 \
+    wlbench_lte_pdsch_cgra_bm
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+mkdir -p ../../build/sw_cgra_tiled_smoke
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -O3 -funroll-loops -I../../../cgracc/build/wb_cgra_tiled -I stages -I lib -I ops -I gen   -c bench/wlbench_lte_pdsch_cgra_bm.c -o ../../build/sw_cgra_tiled_smoke/wlbench_lte_pdsch_cgra_bm.o
+In file included from stages/lte_stages.inc:78,
+                 from bench/wlbench_lte_pdsch_cgra_bm.c:24:
+lib/ssb_fft.inc: In function ‘fe_load’:
+lib/ssb_fft.inc:44:25: warning: initialization of ‘const uint64_t *’ {aka ‘const long unsigned int *’} from incompatible pointer type ‘const long long unsigned int *’ [-Wincompatible-pointer-types]
+   44 |     const uint64_t *p = which ? fft_block_prog : fft_stage_prog;
+      |                         ^~~~~
+In file included from bench/wlbench_lte_pdsch_cgra_bm.c:24:
+stages/lte_stages.inc: In function ‘lte_ofdm_modulate’:
+stages/lte_stages.inc:410:17: warning: unused variable ‘k’ [-Wunused-variable]
+  410 |             int k;
+      |                 ^
+At top level:
+stages/lte_stages.inc:609:13: warning: ‘siso’ defined but not used [-Wunused-function]
+  609 | static void siso(const int32_t *sys, const int32_t *par, const int32_t *apr,
+      |             ^~~~
+stages/lte_stages.inc:595:12: warning: ‘lte_equalise_demap’ defined but not used [-Wunused-function]
+  595 | static int lte_equalise_demap(void)
+      |            ^~~~~~~~~~~~~~~~~~
+stages/lte_stages.inc:94:17: warning: ‘scr_buf’ defined but not used [-Wunused-variable]
+   94 | static int32_t *scr_buf = (int32_t *)SCR_BASE;
+      |                 ^~~~~~~
+In file included from stages/lte_stages.inc:80,
+                 from bench/wlbench_lte_pdsch_cgra_bm.c:24:
+lib/fft_cpu.inc:129:13: warning: ‘fft4096_cpu’ defined but not used [-Wunused-function]
+  129 | static void fft4096_cpu(int32_t *data)
+      |             ^~~~~~~~~~~
+In file included from stages/lte_stages.inc:78,
+                 from bench/wlbench_lte_pdsch_cgra_bm.c:24:
+lib/ssb_fft.inc:270:17: warning: ‘rev4’ defined but not used [-Wunused-function]
+  270 | static uint32_t rev4(uint32_t v)
+      |                 ^~~~
+lib/ssb_fft.inc:258:17: warning: ‘rev4n’ defined but not used [-Wunused-function]
+  258 | static uint32_t rev4n(uint32_t v, uint32_t digits)
+      |                 ^~~~~
+lib/ssb_fft.inc:250:13: warning: ‘fft4096’ defined but not used [-Wunused-function]
+  250 | static void fft4096(int32_t *data)
+      |             ^~~~~~~
+In file included from bench/wlbench_lte_pdsch_cgra_bm.c:24:
+stages/lte_stages.inc:68:25: warning: ‘done’ defined but not used [-Wunused-variable]
+   68 | static uint32_t n_desc, done;
+      |                         ^~~~
+stages/lte_stages.inc:68:17: warning: ‘n_desc’ defined but not used [-Wunused-variable]
+   68 | static uint32_t n_desc, done;
+      |                 ^~~~~~
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -I../../../cgracc/build/wb_cgra_tiled -c ../../../wlbench_cgra/core/wl_turbo.c -o ../../build/sw_cgra_tiled_smoke/wlturbo/wl_turbo.o
+../../../wlbench_cgra/core/wl_turbo.c:15:15: warning: ‘s_ext’ defined but not used [-Wunused-variable]
+   15 | static double s_ext[N];
+      |               ^~~~~
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -O3 -funroll-loops -I../../../cgracc/build/wb_cgra_tiled -c ../../../wlbench_cgra/core/wl_turbo_cgra.c -o ../../build/sw_cgra_tiled_smoke/wlturbo/wl_turbo_cgra.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -O3 -funroll-loops -I../../../cgracc/build/wb_cgra_tiled        -c ../../../wlbench_cgra/core/wl_tiled_fft4096.c -o ../../build/sw_cgra_tiled_smoke/wlfft/wl_tiled_fft4096.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_config.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_config.o
+In file included from ../../../wlbench_cgra/core/wl_internal.h:10,
+                 from ../../../wlbench_cgra/core/wl_config.c:4:
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_exp’:
+../../../wlbench_cgra/core/wl_math.h:62:12: warning: unused variable ‘i’ [-Wunused-variable]
+   62 |     int k, i;
+      |            ^
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_log’:
+../../../wlbench_cgra/core/wl_math.h:120:12: warning: unused variable ‘i’ [-Wunused-variable]
+  120 |     int k, i;
+      |            ^
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_sin_cos’:
+../../../wlbench_cgra/core/wl_math.h:167:12: warning: unused variable ‘q’ [-Wunused-variable]
+  167 |     int k, q;
+      |            ^
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_rng.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_rng.o
+In file included from ../../../wlbench_cgra/core/wl_internal.h:10,
+                 from ../../../wlbench_cgra/core/wl_rng.c:4:
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_exp’:
+../../../wlbench_cgra/core/wl_math.h:62:12: warning: unused variable ‘i’ [-Wunused-variable]
+   62 |     int k, i;
+      |            ^
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_log’:
+../../../wlbench_cgra/core/wl_math.h:120:12: warning: unused variable ‘i’ [-Wunused-variable]
+  120 |     int k, i;
+      |            ^
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_sin_cos’:
+../../../wlbench_cgra/core/wl_math.h:167:12: warning: unused variable ‘q’ [-Wunused-variable]
+  167 |     int k, q;
+      |            ^
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_channel.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_channel.o
+In file included from ../../../wlbench_cgra/core/wl_internal.h:10,
+                 from ../../../wlbench_cgra/core/wl_channel.c:4:
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_exp’:
+../../../wlbench_cgra/core/wl_math.h:62:12: warning: unused variable ‘i’ [-Wunused-variable]
+   62 |     int k, i;
+      |            ^
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_log’:
+../../../wlbench_cgra/core/wl_math.h:120:12: warning: unused variable ‘i’ [-Wunused-variable]
+  120 |     int k, i;
+      |            ^
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_sin_cos’:
+../../../wlbench_cgra/core/wl_math.h:167:12: warning: unused variable ‘q’ [-Wunused-variable]
+  167 |     int k, q;
+      |            ^
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_mac.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_mac.o
+In file included from ../../../wlbench_cgra/core/wl_internal.h:10,
+                 from ../../../wlbench_cgra/core/wl_mac.c:4:
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_exp’:
+../../../wlbench_cgra/core/wl_math.h:62:12: warning: unused variable ‘i’ [-Wunused-variable]
+   62 |     int k, i;
+      |            ^
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_log’:
+../../../wlbench_cgra/core/wl_math.h:120:12: warning: unused variable ‘i’ [-Wunused-variable]
+  120 |     int k, i;
+      |            ^
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_sin_cos’:
+../../../wlbench_cgra/core/wl_math.h:167:12: warning: unused variable ‘q’ [-Wunused-variable]
+  167 |     int k, q;
+      |            ^
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_result.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_result.o
+In file included from ../../../wlbench_cgra/core/wl_internal.h:10,
+                 from ../../../wlbench_cgra/core/wl_result.c:4:
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_exp’:
+../../../wlbench_cgra/core/wl_math.h:62:12: warning: unused variable ‘i’ [-Wunused-variable]
+   62 |     int k, i;
+      |            ^
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_log’:
+../../../wlbench_cgra/core/wl_math.h:120:12: warning: unused variable ‘i’ [-Wunused-variable]
+  120 |     int k, i;
+      |            ^
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_sin_cos’:
+../../../wlbench_cgra/core/wl_math.h:167:12: warning: unused variable ‘q’ [-Wunused-variable]
+  167 |     int k, q;
+      |            ^
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_bench.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_bench.o
+In file included from ../../../wlbench_cgra/core/wl_internal.h:10,
+                 from ../../../wlbench_cgra/core/wl_bench.c:6:
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_exp’:
+../../../wlbench_cgra/core/wl_math.h:62:12: warning: unused variable ‘i’ [-Wunused-variable]
+   62 |     int k, i;
+      |            ^
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_log’:
+../../../wlbench_cgra/core/wl_math.h:120:12: warning: unused variable ‘i’ [-Wunused-variable]
+  120 |     int k, i;
+      |            ^
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_sin_cos’:
+../../../wlbench_cgra/core/wl_math.h:167:12: warning: unused variable ‘q’ [-Wunused-variable]
+  167 |     int k, q;
+      |            ^
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_crc.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_crc.o
+In file included from ../../../wlbench_cgra/core/wl_internal.h:10,
+                 from ../../../wlbench_cgra/core/wl_crc.c:4:
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_exp’:
+../../../wlbench_cgra/core/wl_math.h:62:12: warning: unused variable ‘i’ [-Wunused-variable]
+   62 |     int k, i;
+      |            ^
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_log’:
+../../../wlbench_cgra/core/wl_math.h:120:12: warning: unused variable ‘i’ [-Wunused-variable]
+  120 |     int k, i;
+      |            ^
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_sin_cos’:
+../../../wlbench_cgra/core/wl_math.h:167:12: warning: unused variable ‘q’ [-Wunused-variable]
+  167 |     int k, q;
+      |            ^
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_ldpc.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_ldpc.o
+In file included from ../../../wlbench_cgra/core/wl_ldpc.c:13:
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_exp’:
+../../../wlbench_cgra/core/wl_math.h:62:12: warning: unused variable ‘i’ [-Wunused-variable]
+   62 |     int k, i;
+      |            ^
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_log’:
+../../../wlbench_cgra/core/wl_math.h:120:12: warning: unused variable ‘i’ [-Wunused-variable]
+  120 |     int k, i;
+      |            ^
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_sin_cos’:
+../../../wlbench_cgra/core/wl_math.h:167:12: warning: unused variable ‘q’ [-Wunused-variable]
+  167 |     int k, q;
+      |            ^
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_phy.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_phy.o
+In file included from ../../../wlbench_cgra/core/wl_phy.c:14:
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_exp’:
+../../../wlbench_cgra/core/wl_math.h:62:12: warning: unused variable ‘i’ [-Wunused-variable]
+   62 |     int k, i;
+      |            ^
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_log’:
+../../../wlbench_cgra/core/wl_math.h:120:12: warning: unused variable ‘i’ [-Wunused-variable]
+  120 |     int k, i;
+      |            ^
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_sin_cos’:
+../../../wlbench_cgra/core/wl_math.h:167:12: warning: unused variable ‘q’ [-Wunused-variable]
+  167 |     int k, q;
+      |            ^
+../../../wlbench_cgra/core/wl_phy.c: In function ‘wl_phy_map’:
+../../../wlbench_cgra/core/wl_phy.c:1430:26: warning: unused variable ‘ax8’ [-Wunused-variable]
+ 1430 |         static const int ax8[8] = { -35393, -25286, -5057, -15171,
+      |                          ^~~
+../../../wlbench_cgra/core/wl_phy.c:1429:26: warning: unused variable ‘ax4’ [-Wunused-variable]
+ 1429 |         static const int ax4[4] = { -31086, -10362, 31086, 10362 };
+      |                          ^~~
+../../../wlbench_cgra/core/wl_phy.c:1428:26: warning: unused variable ‘ax2’ [-Wunused-variable]
+ 1428 |         static const int ax2[2] = { -23170, 23170 };
+      |                          ^~~
+../../../wlbench_cgra/core/wl_phy.c: In function ‘phy_run’:
+../../../wlbench_cgra/core/wl_phy.c:3096:55: warning: unused variable ‘hi’ [-Wunused-variable]
+ 3096 |                         int32_t hr = s_fxhe_re[(II)], hi = s_fxhe_im[(II)]; \
+      |                                                       ^~
+../../../wlbench_cgra/core/wl_phy.c:3133:58: note: in expansion of macro ‘ZF_ONE’
+ 3133 |                         for (; ii + 1 < n_sc; ii += 2) { ZF_ONE(ii); ZF_ONE(ii + 1); }
+      |                                                          ^~~~~~
+../../../wlbench_cgra/core/wl_phy.c:3096:33: warning: unused variable ‘hr’ [-Wunused-variable]
+ 3096 |                         int32_t hr = s_fxhe_re[(II)], hi = s_fxhe_im[(II)]; \
+      |                                 ^~
+../../../wlbench_cgra/core/wl_phy.c:3133:58: note: in expansion of macro ‘ZF_ONE’
+ 3133 |                         for (; ii + 1 < n_sc; ii += 2) { ZF_ONE(ii); ZF_ONE(ii + 1); }
+      |                                                          ^~~~~~
+../../../wlbench_cgra/core/wl_phy.c:3096:55: warning: unused variable ‘hi’ [-Wunused-variable]
+ 3096 |                         int32_t hr = s_fxhe_re[(II)], hi = s_fxhe_im[(II)]; \
+      |                                                       ^~
+../../../wlbench_cgra/core/wl_phy.c:3133:70: note: in expansion of macro ‘ZF_ONE’
+ 3133 |                         for (; ii + 1 < n_sc; ii += 2) { ZF_ONE(ii); ZF_ONE(ii + 1); }
+      |                                                                      ^~~~~~
+../../../wlbench_cgra/core/wl_phy.c:3096:33: warning: unused variable ‘hr’ [-Wunused-variable]
+ 3096 |                         int32_t hr = s_fxhe_re[(II)], hi = s_fxhe_im[(II)]; \
+      |                                 ^~
+../../../wlbench_cgra/core/wl_phy.c:3133:70: note: in expansion of macro ‘ZF_ONE’
+ 3133 |                         for (; ii + 1 < n_sc; ii += 2) { ZF_ONE(ii); ZF_ONE(ii + 1); }
+      |                                                                      ^~~~~~
+../../../wlbench_cgra/core/wl_phy.c:3096:55: warning: unused variable ‘hi’ [-Wunused-variable]
+ 3096 |                         int32_t hr = s_fxhe_re[(II)], hi = s_fxhe_im[(II)]; \
+      |                                                       ^~
+../../../wlbench_cgra/core/wl_phy.c:3134:49: note: in expansion of macro ‘ZF_ONE’
+ 3134 |                         for (; ii < n_sc; ii++) ZF_ONE(ii);
+      |                                                 ^~~~~~
+../../../wlbench_cgra/core/wl_phy.c:3096:33: warning: unused variable ‘hr’ [-Wunused-variable]
+ 3096 |                         int32_t hr = s_fxhe_re[(II)], hi = s_fxhe_im[(II)]; \
+      |                                 ^~
+../../../wlbench_cgra/core/wl_phy.c:3134:49: note: in expansion of macro ‘ZF_ONE’
+ 3134 |                         for (; ii < n_sc; ii++) ZF_ONE(ii);
+      |                                                 ^~~~~~
+At top level:
+../../../wlbench_cgra/core/wl_phy.c:1428:26: warning: ‘ax2’ defined but not used [-Wunused-const-variable=]
+ 1428 |         static const int ax2[2] = { -23170, 23170 };
+      |                          ^~~
+../../../wlbench_cgra/core/wl_phy.c:1429:26: warning: ‘ax4’ defined but not used [-Wunused-const-variable=]
+ 1429 |         static const int ax4[4] = { -31086, -10362, 31086, 10362 };
+      |                          ^~~
+../../../wlbench_cgra/core/wl_phy.c:1430:26: warning: ‘ax8’ defined but not used [-Wunused-const-variable=]
+ 1430 |         static const int ax8[8] = { -35393, -25286, -5057, -15171,
+      |                          ^~~
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_fixed.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_fixed.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_fft_cgra.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_fft_cgra.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_ldpc_cgra.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_ldpc_cgra.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_mmse_cgra.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_mmse_cgra.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_demap_cgra.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_demap_cgra.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_fft_blk.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_fft_blk.o
+In file included from ../../../wlbench_cgra/core/wl_fft_blk.c:12:
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_exp’:
+../../../wlbench_cgra/core/wl_math.h:62:12: warning: unused variable ‘i’ [-Wunused-variable]
+   62 |     int k, i;
+      |            ^
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_log’:
+../../../wlbench_cgra/core/wl_math.h:120:12: warning: unused variable ‘i’ [-Wunused-variable]
+  120 |     int k, i;
+      |            ^
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_sin_cos’:
+../../../wlbench_cgra/core/wl_math.h:167:12: warning: unused variable ‘q’ [-Wunused-variable]
+  167 |     int k, q;
+      |            ^
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_scalar_blk.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_scalar_blk.o
+In file included from ../../../wlbench_cgra/core/wl_scalar_blk.c:14:
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_exp’:
+../../../wlbench_cgra/core/wl_math.h:62:12: warning: unused variable ‘i’ [-Wunused-variable]
+   62 |     int k, i;
+      |            ^
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_log’:
+../../../wlbench_cgra/core/wl_math.h:120:12: warning: unused variable ‘i’ [-Wunused-variable]
+  120 |     int k, i;
+      |            ^
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_sin_cos’:
+../../../wlbench_cgra/core/wl_math.h:167:12: warning: unused variable ‘q’ [-Wunused-variable]
+  167 |     int k, q;
+      |            ^
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_map_blk.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_map_blk.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_bitops.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_bitops.o
+In file included from ../../../wlbench_cgra/core/wl_internal.h:10,
+                 from ../../../wlbench_cgra/core/wl_bitops.c:10:
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_exp’:
+../../../wlbench_cgra/core/wl_math.h:62:12: warning: unused variable ‘i’ [-Wunused-variable]
+   62 |     int k, i;
+      |            ^
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_log’:
+../../../wlbench_cgra/core/wl_math.h:120:12: warning: unused variable ‘i’ [-Wunused-variable]
+  120 |     int k, i;
+      |            ^
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_sin_cos’:
+../../../wlbench_cgra/core/wl_math.h:167:12: warning: unused variable ‘q’ [-Wunused-variable]
+  167 |     int k, q;
+      |            ^
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_bitops_blk.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_bitops_blk.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_viterbi.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_viterbi.o
+In file included from ../../../wlbench_cgra/core/wl_internal.h:10,
+                 from ../../../wlbench_cgra/core/wl_viterbi.c:5:
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_exp’:
+../../../wlbench_cgra/core/wl_math.h:62:12: warning: unused variable ‘i’ [-Wunused-variable]
+   62 |     int k, i;
+      |            ^
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_log’:
+../../../wlbench_cgra/core/wl_math.h:120:12: warning: unused variable ‘i’ [-Wunused-variable]
+  120 |     int k, i;
+      |            ^
+../../../wlbench_cgra/core/wl_math.h: In function ‘wl_sin_cos’:
+../../../wlbench_cgra/core/wl_math.h:167:12: warning: unused variable ‘q’ [-Wunused-variable]
+  167 |     int k, q;
+      |            ^
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_viterbi_blk.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_viterbi_blk.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_CGRA_LEAF=1 -fno-inline \
+    -c ../../../wlbench_cgra/core/wl_tslice.c -o ../../build/sw_cgra_tiled_smoke/wcccore/wl_tslice.o
+[wlkb] emit stamp 未变，跳过 emit
+[wlkb] emit 落位 OK：../../../cgracc/build/wb_cgra_tiled 下 5 个产物齐全且不比 stamp 旧
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-ld -r -o ../../build/sw_cgra_tiled_smoke/wlbench_cgra_chain.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_config.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_rng.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_channel.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_mac.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_result.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_bench.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_crc.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_ldpc.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_phy.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_fixed.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_fft_cgra.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_ldpc_cgra.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_mmse_cgra.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_demap_cgra.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_fft_blk.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_scalar_blk.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_map_blk.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_bitops.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_bitops_blk.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_viterbi.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_viterbi_blk.o ../../build/sw_cgra_tiled_smoke/wcccore/wl_tslice.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -I../../../cgracc/build/wb_cgra_tiled -c ../../../cgracc/build/wb_cgra_tiled/host_stubs.c -o ../../build/sw_cgra_tiled_smoke/wlbench_cgra_stubs.o
+../../../cgracc/build/wb_cgra_tiled/host_stubs.c:160:17: warning: ‘q_rd_u64’ defined but not used [-Wunused-function]
+  160 | static uint64_t q_rd_u64(const void *p)
+      |                 ^~~~~~~~
+../../../cgracc/build/wb_cgra_tiled/host_stubs.c:153:15: warning: ‘q_rd_f64’ defined but not used [-Wunused-function]
+  153 | static double q_rd_f64(const void *p)
+      |               ^~~~~~~~
+../../../cgracc/build/wb_cgra_tiled/host_stubs.c:146:15: warning: ‘q_dec’ defined but not used [-Wunused-function]
+  146 | static double q_dec(uint32_t u, int q)
+      |               ^~~~~
+../../../cgracc/build/wb_cgra_tiled/host_stubs.c:39:23: warning: ‘cgracc_imem_base_row’ defined but not used [-Wunused-const-variable=]
+   39 | static const uint16_t cgracc_imem_base_row[57] = {0, 37, 148, 245, 363, 0, 107, 220, 0, 264, 424, 0, 66, 92, 187, 282, 333, 359, 0, 0, 148, 243, 291, 0, 172, 326, 0, 334, 352, 380, 0, 174, 303, 335, 0, 129, 258, 324, 390, 0, 66, 132, 227, 322, 417, 0, 95, 118, 141, 164, 0, 0, 0, 113, 0, 0, 0};
+      |                       ^~~~~~~~~~~~~~~~~~~~
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -I../../../cgracc/build/wb_cgra_tiled -c ../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c -o ../../build/sw_cgra_tiled_smoke/cgracc_target_tiled.o
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_upload_bcast’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:280:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  280 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_upload’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:547:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  547 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_download’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:558:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  558 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_load_segment’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:569:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  569 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_load_segment_bcast’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:580:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  580 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_load_segment_bcast_async’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:594:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  594 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_run_row’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:625:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  625 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_dcache_sync’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:634:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  634 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -Wall -Wextra -ffp-contract=off -I. -I../include -Igen -Istages -Iops -Ilib -I../../../wlbench/include -I../../../wlbench/core -DWL_PHY_FIXED=0 -DWL_NO_BSS_CLEAR  -c bench/wl_fast_zero.c -o ../../build/sw_cgra_tiled_smoke/wl_fast_zero.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -march=rv64gc -mabi=lp64d -mcmodel=medany -no-pie -nostdlib -nostartfiles -Wl,-T,link_wlbench.ld -Wl,--build-id=none start.S \
+    ../../build/sw_cgra_tiled_smoke/wlbench_lte_pdsch_cgra_bm.o ../../build/sw_cgra_tiled_smoke/wlturbo/wl_turbo.o ../../build/sw_cgra_tiled_smoke/wlturbo/wl_turbo_cgra.o ../../build/sw_cgra_tiled_smoke/wlfft/wl_tiled_fft4096.o \
+    ../../build/sw_cgra_tiled_smoke/wlbench_cgra_chain.o ../../build/sw_cgra_tiled_smoke/wlbench_cgra_stubs.o ../../build/sw_cgra_tiled_smoke/cgracc_target_tiled.o \
+    ../../build/sw_cgra_tiled_smoke/wl_fast_zero.o -o ../../build/sw_cgra_tiled_smoke/wlbench_lte_pdsch_cgra.elf
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-objdump -d ../../build/sw_cgra_tiled_smoke/wlbench_lte_pdsch_cgra.elf > ../../build/sw_cgra_tiled_smoke/wlbench_lte_pdsch_cgra.dis
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-objcopy -O binary ../../build/sw_cgra_tiled_smoke/wlbench_lte_pdsch_cgra.elf ../../build/sw_cgra_tiled_smoke/wlbench_lte_pdsch_cgra.bin
+-rwxrwxrwx 1 root root 486980 Dec 29  2026 ../../build/sw_cgra_tiled_smoke/wlbench_lte_pdsch_cgra.bin
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+cd ../../sw/soc && python3 ../../proto/compile.py --scenario lte_pdsch
+== lte_pdsch ==
+scenario : lte_pdsch (lte/dl)
+ir sha   : bcbd6d608a9822ff  (2415 bytes)
+[OK ] target base    4x4 = 16 pe, 32 banks x 32 words, imem 512 cycles
+       0  transport_block   -> control-core -               
+       1  encode            -> control-core turbo_k104        36.212 Turbo 1/3 + 速率匹配（K=104，编码留 CPU）
+       2  modulate          -> control-core -               
+       3  dmrs              -> control-core ref_crs         
+       4  map_to_grid       -> control-core -               
+       5  ofdm_modulate     -> array      fft4096         
+       6  channel           -> control-core -               
+       7  ofdm_demodulate   -> array      fft4096         
+       8  estimate          -> control-core -               
+       9  equalise          -> control-core -               
+       10 demap             -> control-core -               
+       11 decode            -> array      turbo_seq         32/11 步一块：4 块 × 2 向 × 2 SISO × 8 迭代
+[OK ] target whatif  8x8 = 64 pe, 64 banks x 64 words, imem 512 cycles
+       0  transport_block   -> control-core -               
+       1  encode            -> control-core turbo_k104        36.212 Turbo 1/3 + 速率匹配（K=104，编码留 CPU）
+       2  modulate          -> control-core -               
+       3  dmrs              -> control-core ref_crs         
+       4  map_to_grid       -> control-core -               
+       5  ofdm_modulate     -> array      fft4096         
+       6  channel           -> control-core -               
+       7  ofdm_demodulate   -> array      fft4096         
+       8  estimate          -> control-core -               
+       9  equalise          -> control-core -               
+       10 demap             -> control-core -               
+       11 decode            -> array      turbo_seq         32/11 步一块：4 块 × 2 向 × 2 SISO × 8 迭代
+[ OK ] 换厨房测试：两个目标的 IR 摘要一致（23b4c1ded232541c）
+cd ../../sw/soc && python3 ../../proto/emit.py --scenario lte_pdsch
+== lte_pdsch ==
+scenario   : lte_pdsch
+params hash: 0xe1ce6f76  (2415 字节 IR + 70160 字节激励)
+plan.h     : 12 个阶段，预算 100000 周期（1.000 ms @ 100000000 Hz）
+  0  transport_block   control-core -
+  1  encode            control-core turbo_k104
+  2  modulate          control-core -
+  3  dmrs              control-core ref_crs
+  4  map_to_grid       control-core -
+  5  ofdm_modulate     array     fft4096
+  6  channel           control-core -
+  7  ofdm_demodulate   array     fft4096
+  8  estimate          control-core -
+  9  equalise          control-core -
+  10 demap             control-core -
+  11 decode            array     turbo_seq
+env -u LD_LIBRARY_PATH ../../sim/soc/build_tiled/Vgpcp_soc \
+    --load ../../build/sw_cgra_tiled_smoke/wlbench_lte_pdsch_cgra.bin@0x80000000 \
+    --load ../../build/proto/lte_pdsch/stimulus.bin@0x80400000 \
+    --load ../../build/proto/lte_pdsch/stimulus.bin@0x80600000 \
+    --load ../../build/fft/twiddle.bin@0x80100000 \
+    --load ../../build/fft/fft4096_tw.bin@0x80700000 \
+    --results 0x80070000 --nwords 65 \
+    --max-cycles 40000000 \
+    --dump ../../sim/soc/build_tiled/wlbench_lte_pdsch_cgra_dump.txt
+[tb] loaded ../../build/sw_cgra_tiled_smoke/wlbench_lte_pdsch_cgra.bin   486984 bytes @ 0x80000000
+[tb] loaded ../../build/proto/lte_pdsch/stimulus.bin    70160 bytes @ 0x80400000
+[tb] loaded ../../build/proto/lte_pdsch/stimulus.bin    70160 bytes @ 0x80600000
+[tb] loaded ../../build/fft/twiddle.bin                 88032 bytes @ 0x80100000
+[tb] loaded ../../build/fft/fft4096_tw.bin              74752 bytes @ 0x80700000
+[tb] 10000000 cycles...
+
+[tb] exit after 15726726 cycles
+word 0 0x0000000100000001
+word 1 0x0000000000efd5b1
+word 2 0x57725ad60000600d
+word 3 0x2029b5e1290694c2
+word 4 0x57725ad6000000c5
+word 5 0x0000b5e1290694c2
+word 6 0x00000001cd400008
+word 7 0x00000001cd400010
+word 8 0x0000000000000000
+word 9 0x0000000240360000
+word 10 0x00000001cd400008
+word 11 0x0000000240670000
+word 12 0x0000000000000000
+word 13 0x0000000000000000
+word 14 0x0000000000000000
+word 15 0x0000000000000000
+word 16 0x0000000067430000
+word 17 0x0000000286010000
+word 18 0x00000001c1420001
+word 19 0x00000003a9410009
+word 20 0x0000000284010000
+word 21 0x0000000282500000
+word 22 0x000000028a610000
+word 23 0x0000000240150000
+word 24 0x0000000000000000
+word 25 0x0000000282600000
+word 26 0x000000028a620000
+word 27 0x00000001cf400010
+word 28 0x0000000000000000
+word 29 0x0000000000000000
+word 30 0x0000000000000000
+word 31 0x0000000000000000
+word 32 0x0005650000eff4c1
+word 33 0x00565000000003e0
+word 34 0x0000000000007600
+word 35 0x00103a000004a000
+word 36 0x00330000000e0000
+word 37 0x000e000000103a00
+word 38 0x0000000000000000
+word 39 0x00050c600001c89b
+word 40 0x000002940000041e
+word 41 0x00001a10000018d0
+word 42 0x0000000000000194
+word 43 0x00055da000055da0
+word 44 0x00055da000055da0
+word 45 0x00055da000055da0
+word 46 0x00055da000055da0
+word 47 0x00055da000055da0
+word 48 0x00055da000055da0
+word 49 0x00055da000055da0
+word 50 0x00055da000055da0
+word 51 0x0000000000000000
+word 52 0x0000000000000000
+word 53 0x0000000000000000
+word 54 0x0000000000000000
+word 55 0x0000000000000000
+word 56 0x0000000000000000
+word 57 0x0000000000000000
+word 58 0x0000000000000000
+word 59 0x000039920001c89b
+word 60 0x000044e000e8c550
+word 61 0x0000001300001d78
+word 62 0x000496e80000afe0
+word 63 0x0000000000029200
+word 64 0x00c4927400c2d8c1
+python3 ../../tools/checks/check_wlbench_lte_pdsch_cgra.py \
+    ../../sim/soc/build_tiled/wlbench_lte_pdsch_cgra_dump.txt
+[ OK ] LTE PDSCH full chain + tiled CGRA Turbo: crc_ok=1 tb_ok=1 stub_err=0 cycles=15717809
+  [硬件利用率] perf_cycles=15725761（整链 15717809 拍，观测窗/整链 100.1%）
+    互斥账本: 阵列 2.2% (353536 拍) / DMA 0.7% (116891 拍) / CPU 97.0% (15254864 拍)，合计 100.0%
+    CGRA 阵列: U_time 2.2%、U_slot 99.5%、U_pe_run 99.5%、U_pe_all 2.2%、MAC 0.0%、启动 992 次/均次 356.4 拍、SPAD bank 冲突 0.00%、word 冲突 0
+    AGU/DMA: dma_busy 0.7%，dma_starts 404、dma_words 45024、dma_beats 330848、dma_bursts 300776（均 burst 1.1 beat）；等待 ar/aw/b/data=1054/660/6352/6672 拍（占 DMA 忙 12.6%）
+    AGU: 引擎忙 81.2%（12769473 拍，g_busy；其中 SPAD shuffle 0 拍）、agu_ar 168448；与 DMA 拷贝引擎互斥、与阵列可重叠（不入互斥账本）；整链归一化 81.2%
+    总线带宽: 实测 0.17 B/拍 ÷ 峰值 8.00 B/拍（64-bit AXI 单向）= 2.10%；imem_writes 17632、mmio_spad_wr 7544、mmio_spad_rd 19
+    总线事务: AXI 在途（地址相位+等待+响应）占用率 81.92%（bus_busy 12882548 拍；纯数据拍仅 2.10%）；整链归一化 81.96%
+    整链归一化（分母=整链 15717809 拍）: 阵列 2.2% (353536 拍) / DMA 0.7% (116891 拍) / CPU 97.0% (余量)；U_time 2.2%、U_pe_all 2.2%；dma_busy 0.7%、总线 0.17 B/拍 = 2.10% 峰值、AGU 忙 81.2%、总线事务 81.96%
+make: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'

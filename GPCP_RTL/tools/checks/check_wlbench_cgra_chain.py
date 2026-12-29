@@ -42,11 +42,13 @@ EPI = 0x600D
 MARKER = 0x574C4243
 
 # 尾部协议长度（32-bit 字）：marker/slots/seed/epi + 65 perf（含 64=agu_busy）
-# + minstret(2) + stub_err/stub_sat + wl_rt_cgra_off。与 wlbench_cgra_bm.c 一致。
-TAIL_WORDS = 73
+# + minstret(2) + stub_err/stub_sat + wl_rt_cgra_off + [74]=perf idx65 bus_busy。
+# 与 wlbench_cgra_bm.c 一致。
+TAIL_WORDS = 75
 PERF_OFF, PERF_N = 4, 65
 MINSTRET_OFF = 69
 STUB_ERR_OFF, STUB_SAT_OFF = 71, 72
+BUS_BUSY_OFF = 74
 
 # CGRA 性能计数器索引（sw/include/perf.h）
 PERF_ARRAY_BUSY, PERF_ARRAY_RUNS, PERF_INST_ISSUED, PERF_DMA_BEATS = 1, 2, 3, 15
@@ -276,6 +278,10 @@ def _finish(results, st, w, args, NW: int, ok: bool) -> int:
                  perf[PERF_INST_ISSUED], perf[PERF_DMA_BEATS]))
         print("  stub: err=%d  sat=%d"
               % (w[NW + STUB_ERR_OFF], w[NW + STUB_SAT_OFF]))
+        if len(w) >= NW + 75:
+            bb = w[NW + BUS_BUSY_OFF]
+            print("  总线事务: bus_busy=%d 拍，占整链 %.2f%%（cycles=%d；地址相位+等待+响应）"
+                  % (bb, (100.0 * bb / cycles) if cycles else 0.0, cycles))
         print("  slots=%d seed=%d" % (w[NW + 1], w[NW + 2]))
     verdict = "PASS" if ok else "FAIL"
     print("wlbench_cgra chain smoke (B0@1): %s" % verdict)
@@ -298,6 +304,7 @@ def _finish(results, st, w, args, NW: int, ok: bool) -> int:
                 "array_runs": perf[PERF_ARRAY_RUNS],
                 "inst_issued": perf[PERF_INST_ISSUED],
                 "dma_beats": perf[PERF_DMA_BEATS],
+                "bus_busy": w[NW + BUS_BUSY_OFF] if len(w) >= NW + 75 else None,
             })
         Path(args.json).write_text(json.dumps(payload, ensure_ascii=False,
                                               indent=2) + "\n",

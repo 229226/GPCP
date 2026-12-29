@@ -12,16 +12,16 @@ Result layout (32-bit words at 0x80070000, dump packs 64-bit words low/high):
   [19..25] AGU 阶段快照（agu_busy 累计，P4.29）：entry / dmrs / fft256 /
             estimate / equalise / demap / viterbi 之后各一次（窗口 A）
   [26]    AGU LDPC（窗口 B，perf_clear 后 tiled LDPC 的 agu_busy）
-  [64..128] 65 个 CGRA 性能计数器（perf.h 索引 0..64，64=agu_busy；窗口 A 链+Viterbi
+  [64..129] 66 个 CGRA 性能计数器（perf.h 索引 0..65，64=agu_busy；窗口 A 链+Viterbi
             + 窗口 B tiled LDPC）
 """
 import sys
 
 from cgra_util_report import compute, format_report
 
-PERF_OFF = 64          # 结果字 [64..128] = perf.h 65 个计数器（[128] 为 idx64 agu_busy）
-PERF_N = 65
-PERF_WORDS = 129       # 需要 --nwords 65（65 个 64-bit 字 = 130 个 32-bit 字）
+PERF_OFF = 64          # 结果字 [64..129] = perf.h 66 个计数器（[128] idx64 agu_busy、[129] idx65 bus_busy）
+PERF_N = 66
+PERF_WORDS = 130       # 需要 --nwords 65（65 个 64-bit 字 = 130 个 32-bit 字）
 
 AGU_SNAP_OFF = 19      # [19..25] 窗口 A 累计 agu_busy 快照；[26] 窗口 B LDPC agu_busy
 AGU_SNAP_NAMES = ["entry", "dmrs", "fft256", "estimate", "equalise", "demap", "viterbi"]

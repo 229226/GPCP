@@ -39,9 +39,9 @@
  *   [26]    AGU LDPC（窗口 B，perf_clear 后 tiled LDPC 的 agu_busy）
  *           注：仅默认构建有效；prof 构建（WL_WIFI_STAGE_PROF）下 res[20..24]=
  *           阶段拍数、res[25..44]=g_fft256_prof[0..19]（P4.30 含 AGU 内部剖分）
- *   [64..128] 65 个 CGRA 性能计数器（perf.h 索引 0..64，64=agu_busy；窗口 A
+ *   [64..129] 66 个 CGRA 性能计数器（perf.h 索引 0..65，64=agu_busy，65=bus_busy；窗口 A
  *             链+Viterbi + 窗口 B tiled LDPC；tb --nwords 65）
- *             注：prof 构建（WL_WIFI_STAGE_PROF）下 [64..128] 改为 FFT256 窗口
+ *             注：prof 构建（WL_WIFI_STAGE_PROF）下 [64..129] 改为 FFT256 窗口
  *             65-counter 差分（P4.31，被下沉程序窗口利用率）
  */
 #include <stdint.h>
@@ -135,7 +135,7 @@ int main(void)
 #define WST(i, call) do { a = rdcycle_(); call; st[i] = rdcycle_() - a; } while (0)
         WST(0, wifi_dmrs());
         wifi_agu_snap();
-        /* P4.31：FFT256 窗口（被下沉程序）65-counter 差分 → res[64..128] */
+        /* P4.31：FFT256 窗口（被下沉程序）66-counter 差分 → res[64..129] */
 #if WL_WIFI_WIN_PROF == 0
         for (i = 0; i < CGRA_PERF_N_TILED; i++) pre[i] = perf_read((uint32_t)i);
         WST(1, wifi_ofdm_demodulate_fft());
@@ -201,7 +201,7 @@ int main(void)
 
     /* ---- SIG：K=7 Viterbi（CPU）；尾 6 位必须为 0 ---- */
 #if WL_WIFI_WIN_PROF == 1
-    /* P4.31：Viterbi 窗口 65-counter 差分 → res[64..128] */
+    /* P4.31：Viterbi 窗口 66-counter 差分 → res[64..129] */
     {
         uint32_t pre_v[CGRA_PERF_N_TILED];
         for (i = 0; i < CGRA_PERF_N_TILED; i++) pre_v[i] = perf_read((uint32_t)i);
@@ -266,12 +266,12 @@ int main(void)
     res[64 + 0] = perf_a[0] + perf_read(PERF_CYCLES);  /* 分母最后采样 */
 #else
 #if WL_WIFI_WIN_PROF == 2
-    /* P4.31：tiled LDPC 窗口（perf_clear 后窗口 B）65-counter → res[64..128] */
+    /* P4.31：tiled LDPC 窗口（perf_clear 后窗口 B）66-counter → res[64..129] */
     for (i = 0; i < CGRA_PERF_N_TILED; i++)
         res[64 + i] = perf_read((uint32_t)i);
     res[64 + 0] = perf_read(PERF_CYCLES);
 #else
-    /* prof 构建：res[64..128] = FFT256/Viterbi 窗口 65-counter 差分（见上） */
+    /* prof 构建：res[64..129] = FFT256/Viterbi 窗口 66-counter 差分（见上） */
 #endif
 #endif
 

@@ -255,6 +255,7 @@ module cgra_top_tiled (
   logic [31:0] perf_pe_divergence;
   logic [31:0] perf_agu_ar;    /* AGU 发起的 AXI AR 握手次数（burst 观测） */
   logic [31:0] perf_agu_busy;  /* AGU 引擎忙（g_busy）拍数：索引 64，读 0x0200（P4.28） */
+  logic [31:0] perf_bus_busy;  /* AXI 主口在途事务拍数（地址相位+等待+响应全程）：索引 65，读 0x0204（P4.72） */
   logic [31:0] perf_shuf_cycles; /* AGU SPAD shuffle 占用拍数（R1d） */
   logic [15:0][31:0] perf_pe_active, perf_pe_mac;
   // per-tile op / run visibility exported from the tile generate block
@@ -266,6 +267,35 @@ module cgra_top_tiled (
    * 给 burst gather 的 R 拍做同 bank 冲突节流（见 g_burst_beat_ok）。 */
   logic        tile0_spad_we, tile0_pe_wbank;
   wire perf_clear = wr_en && (wr_addr == 17'h0068) && wr_data[0];
+  /* P4.72 总线事务占用：AXI 主口上存在在途事务（含地址相位等待 arready/awready、
+   * 读数据等待、写响应等待）的拍数。读：AR 握手→末拍 R（rlast）握手；
+   * 写：AW 握手→B 握手。允许读/写多笔在途（AR 预取队列），用计数跟踪。 */
+  wire  bus_ar_hs    = m_axi_arvalid && m_axi_arready;
+  wire  bus_rlast_hs = m_axi_rvalid  && m_axi_rready && m_axi_rlast;
+  wire  bus_aw_hs    = m_axi_awvalid && m_axi_awready;
+  wire  bus_b_hs     = m_axi_bvalid  && m_axi_bready;
+  logic [3:0] bus_rd_out_q, bus_wr_out_q;
+  wire  bus_active   = (bus_rd_out_q != 4'd0) || (bus_wr_out_q != 4'd0) ||
+                       m_axi_arvalid || m_axi_awvalid;
+`ifdef PERF_EN
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      bus_rd_out_q <= 4'd0;
+      bus_wr_out_q <= 4'd0;
+    end else begin
+      case ({bus_ar_hs, bus_rlast_hs})
+        2'b10:   bus_rd_out_q <= bus_rd_out_q + 4'd1;
+        2'b01:   bus_rd_out_q <= bus_rd_out_q - 4'd1;
+        default: ;
+      endcase
+      case ({bus_aw_hs, bus_b_hs})
+        2'b10:   bus_wr_out_q <= bus_wr_out_q + 4'd1;
+        2'b01:   bus_wr_out_q <= bus_wr_out_q - 4'd1;
+        default: ;
+      endcase
+    end
+  end
+`endif
   // 16 个 tile 的 op 是否不一致（切片核恒 0 = 真广播同构；非 0 说明有分支/分叉）
   logic pe_div_c;
   always_comb begin
@@ -314,6 +344,7 @@ module cgra_top_tiled (
       perf_pe_divergence <= 32'd0;
       perf_agu_ar       <= 32'd0;
       perf_agu_busy     <= 32'd0;
+      perf_bus_busy     <= 32'd0;
       perf_shuf_cycles  <= 32'd0;
       for (int p = 0; p < 16; p++) begin
         perf_pe_active[p] <= 32'd0;
@@ -352,6 +383,7 @@ module cgra_top_tiled (
       perf_pe_divergence <= 32'd0;
       perf_agu_ar       <= 32'd0;
       perf_agu_busy     <= 32'd0;
+      perf_bus_busy     <= 32'd0;
       perf_shuf_cycles  <= 32'd0;
       for (int p = 0; p < 16; p++) begin
         perf_pe_active[p] <= 32'd0;
@@ -361,6 +393,7 @@ module cgra_top_tiled (
       logic [4:0] n_nop, n_mac, n_mul, n_ld, n_st, n_alu;
       if (g_state == G_SHUF) perf_shuf_cycles <= perf_shuf_cycles + 32'd1;
       if (g_busy)            perf_agu_busy   <= perf_agu_busy + 32'd1;
+      if (bus_active)        perf_bus_busy   <= perf_bus_busy + 32'd1;
       n_nop = 5'd0; n_mac = 5'd0; n_mul = 5'd0;
       n_ld  = 5'd0; n_st  = 5'd0; n_alu = 5'd0;
       for (int p = 0; p < 16; p++) begin
@@ -479,6 +512,7 @@ module cgra_top_tiled (
     perf_pe_divergence = 32'd0;
     perf_agu_ar = 32'd0;
     perf_agu_busy = 32'd0;
+    perf_bus_busy = 32'd0;
     for (int p = 0; p < 16; p++) begin
       perf_pe_active[p] = 32'd0;
       perf_pe_mac[p] = 32'd0;
@@ -680,6 +714,9 @@ module cgra_top_tiled (
     end else if (rd_addr == 17'h0200)
       /* 索引 64：AGU 引擎忙拍数（0x0100 + 4*64；P4.28） */
       rd_data = {32'b0, perf_agu_busy};
+    else if (rd_addr == 17'h0204)
+      /* 索引 65：AXI 总线事务占用拍数（含地址/等待；0x0100 + 4*65；P4.72） */
+      rd_data = {32'b0, perf_bus_busy};
     else
       rd_data = 64'b0;
   end

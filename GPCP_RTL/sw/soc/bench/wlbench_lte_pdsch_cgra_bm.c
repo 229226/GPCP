@@ -11,7 +11,7 @@
  *   [0] crc_ok  [1] tb_ok  [2] cycles  [3] cgracc_stub_err  [4] 0x600D
  *   [5..7] rx_info[0..103] 打包  [9..11] tb_bits[0..79] 打包
  *   [16..31] WL_LTE_STAGE_PROF 阶段拍数（仅 prof 构建）
- *   [64..128] 65 个 CGRA 性能计数器（perf.h 索引 0..64；64=agu_busy；tb --nwords 65）
+ *   [64..129] 66 个 CGRA 性能计数器（perf.h 索引 0..64；64=agu_busy；tb --nwords 65）
  */
 #include <stdint.h>
 #include "gpcp_cgra.h"
@@ -27,7 +27,7 @@ extern uint32_t cgracc_stub_err;
 #define EXIT_MAGIC 0x600Du
 
 /* P4.33：prof 构建（WL_LTE_STAGE_PROF）下窗口 65-counter 差分选择：
- *   0=decode（默认）1=ofdm_modulate 2=ofdm_demodulate → RESULT_BASE[64..128] */
+ *   0=decode（默认）1=ofdm_modulate 2=ofdm_demodulate → RESULT_BASE[64..129] */
 #ifndef WL_LTE_WIN_PROF
 #define WL_LTE_WIN_PROF 0
 #endif
@@ -137,12 +137,12 @@ int main(void)
     for (int i = 0; i < 16; i++) RESULT_BASE[16 + i] = lte_prof[i];
 #endif
 #ifndef WL_LTE_STAGE_PROF
-    /* 65 个 CGRA 性能计数器（perf.h 索引 0..64，64=agu_busy）→ 结果区 [64..128] */
+    /* 66 个 CGRA 性能计数器（perf.h 索引 0..64，64=agu_busy）→ 结果区 [64..129] */
     for (int i = 0; i < CGRA_PERF_N_TILED; i++)
         RESULT_BASE[64 + i] = perf_read((uint32_t)i);
     RESULT_BASE[64 + 0] = perf_read(PERF_CYCLES);  /* 分母最后采样 */
 #else
-    /* prof 构建：RESULT_BASE[64..128] = 选定窗口 65-counter 差分（见 LTS 块） */
+    /* prof 构建：RESULT_BASE[64..129] = 选定窗口 65-counter 差分（见 LTS 块） */
 #endif
     __asm__ __volatile__("fence iorw, iorw" ::: "memory");
     *(volatile uint32_t *)EXIT_ADDR = EXIT_MAGIC;

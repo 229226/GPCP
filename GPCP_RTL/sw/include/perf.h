@@ -13,7 +13,7 @@
 #define CGRA_PERF_BASE   0x50000100ul
 #define CGRA_PERF_N      64
 /* tiled 扩展：索引 64 在 0x0200（= BASE + 4*64，perf_read 公式自然覆盖）。 */
-#define CGRA_PERF_N_TILED 65
+#define CGRA_PERF_N_TILED 66
 
 /* 计数器索引（与 cgra_top.sv 的 perf_counters 映射一致）。 */
 #define PERF_CYCLES              0
@@ -72,6 +72,7 @@
 #define PERF_AGU_AR              62
 #define PERF_PE_DIVERGENCE       63
 #define PERF_AGU_BUSY            64
+#define PERF_BUS_BUSY            65
 
 static inline void perf_clear(void)
 {
