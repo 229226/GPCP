@@ -244,26 +244,21 @@ void wl_tiled_fft256_chain(const int32_t *td, int td_stride_words,
     FP_T0(t_s3);
     FP_G0(g_s3);
 #ifdef WL_FFT256_TBURST
-    /* P4.70a stage3：gather = spair（CTRL[19]），scatter = tburst（CTRL[20]）。
-     * s_work 的 stage3 输入是 stage2 的转置布局：tile t 的复数 j 在 word
-     * 16j + 2t(+1)（每 tile 分散 8 个 64B 块）→ gather 用 spair：lane j = 复数序
-     * （off = 16j），一笔 8-beat burst（beat t = tile，INCR 8B ✓），
-     * beat t 的 lo/hi 写 tile t 的 bank0/bank1 word j（fft8_b1 布局：
-     * re[j] @ bank0 word j、im[j] @ bank1 word j）。
-     * 输出交错布局（word 128t + 2j(+1)）→ scatter 用 tburst：lane t = tile
-     * （off = 128t），beat j 读本 tile 的 bank0/bank1 word j 拼 8B。
-     * 每 sym 2 批：gather 8 笔 burst 替代原 256 笔单拍读、scatter 16 笔替代 256。 */
+    /* P4.70b stage3（tburst，CTRL[13]|CTRL[20]）：lane = tile、beat = 复数序。
+     * s_work 每 tile 占连续 16 字（64B 块）：word 16t+2j = re、16t+2j+1 = im
+     * （旧 gather 的 src=2j+im 与 tstep=16 即此布局）。tburst gather：lane t
+     * 源 off=16t，每 lane 一笔 8-beat 8B INCR burst（beat j = 复数 j），beat j
+     * 低/高 32 位分别写 tile t 的 bank0/bank1 word j → 即 fft8_b1 布局
+     * （re @ word 0..7、im @ 逻辑 word 64..71 = bank1 word 0..7）。
+     * 输出同样每 tile 连续 16 字：tburst scatter lane t 读本 tile 的
+     * bank0/bank1 word j 拼 8B，写回 out 的 word 16t+2j(+1)；gather/scatter
+     * 共用同一 lane 表与形状（tstep=8 = 每 lane beat 数）。 */
     {
         uint32_t l;
         int kfirst = 1;
-        /* spair gather lane 表：lane j（8 lanes），dst_off = j（SPAD word j），
-         * off = 16j（stage2 转置布局中复数 j 的 64B 块基址）。tstep=8 仅作为
-         * tburst/每-lane beat 数的载体（spair 的 tile 数由 tiles=16 决定）。 */
-        for (l = 0; l < 8u; l++)
-            s_tab[l] = ((uint64_t)l << 48) | ((uint64_t)l * 16u);
-        cgracc_target_gather_setup_tab(base, 0u, 16u, 8u, 8u, 0u, 128u, 0u,
-                                       s_tab, 8u);
-        fft256_agu_sync(base);
+        for (l = 0; l < 16u; l++)
+            s_tab[l] = (uint64_t)l * 16u;   /* lane t: off = 16t；dst_off/dstbase 在 tburst 下无用 */
+        fft256_setup(base, 16u, 8u, s_tab, 16u);
         for (s = 0; s < (uint32_t)nsym; s++) {
             uint32_t *ws = (uint32_t *)&s_work[s][0];
             uint32_t *os = (uint32_t *)(out + 512 * (int)s);
@@ -271,19 +266,14 @@ void wl_tiled_fft256_chain(const int32_t *td, int td_stride_words,
                 { FP_G0(gd3);
                   cgracc_target_gather_run_lb_mode(base, 0, 0u,
                                             (uint32_t)(uintptr_t)(ws + 256u * b),
-                                            1u << 19);
+                                            (1u << 13) | (1u << 20));
                   FP_AGU(17, gd3); }
                 if (kfirst) { wl_tslice_fft8_b1_spad(); kfirst = 0; }
                 else if (cgracc_target_run_row(base, 172u, 154u) != 0) return;
                 { FP_G0(gs3);
-                  for (l = 0; l < 16u; l++)
-                      s_tab[l] = (uint64_t)l * 128u; /* tburst scatter: off = 128t */
-                  cgracc_target_gather_setup_tab(base, 0u, 16u, 16u, 8u, 0u,
-                                                 128u, 0u, s_tab, 16u);
-                  fft256_agu_sync(base);
                   cgracc_target_gather_run_lb_mode(base, 1, 0u,
                                             (uint32_t)(uintptr_t)(os + 256u * b),
-                                            1u << 20);
+                                            (1u << 13) | (1u << 20));
                   FP_AGU(18, gs3); }
             }
         }

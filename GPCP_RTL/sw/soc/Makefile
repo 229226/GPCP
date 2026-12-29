@@ -1984,13 +1984,13 @@ $(WW11BE_OBJ): $(BENCH)/wlbench_wifi_11be.c stages/wifi_stages.inc \
 	    $(if $(WL_WIFI_STAGE_PROF),-DWL_WIFI_STAGE_PROF) \
 	    $(if $(WL_WIFI_WIN_PROF),-DWL_WIFI_WIN_PROF=$(WL_WIFI_WIN_PROF)) \
 	    $(if $(WL_FFT256_PROF),-DWL_FFT256_PROF) \
-    $(if $(WL_FFT256_TBURST),-DWL_FFT256_TBURST) -c $< -o $@
+    $(if $(filter 0,$(WL_FFT256_TBURST)),,-DWL_FFT256_TBURST) -c $< -o $@
 
 $(WW11BE_FFT): $(WCC_CORE_DIR)/wl_tiled_fft256.c $(WCC_INC_DIR)/wl_tiled_fft256.h
 	@mkdir -p $(dir $@)
 	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(WW11BE_OPT) $(WW11BE_ALIGN) -I$(CGRACC_WB_KB) \
 	    $(if $(WL_FFT256_PROF),-DWL_FFT256_PROF) \
-    $(if $(WL_FFT256_TBURST),-DWL_FFT256_TBURST) -c $< -o $@
+    $(if $(filter 0,$(WL_FFT256_TBURST)),,-DWL_FFT256_TBURST) -c $< -o $@
 
 $(WW11BE_VIT): $(WCC_CORE_DIR)/wl_tiled_viterbi.c $(WCC_INC_DIR)/wl_tiled_viterbi.h
 	@mkdir -p $(dir $@)

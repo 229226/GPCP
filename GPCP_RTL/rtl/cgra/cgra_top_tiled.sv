@@ -1570,9 +1570,11 @@ module cgra_top_tiled (
   /* dma_we_oh 的 tile 选择：dpair 走老路径（[4:1]），spair/tburst 走新 4 位。 */
   wire [4:0] g_dp_tile_sel = g_dpair_q ? {1'b0, g_dp_beat_q[4:1]}
                                         : {1'b0, g_dp_tile_new};
-  /* 新模式的 beat 终止：spair=tiles-1（g_tend_q），tburst=每 tile beat 数-1
-   * （TSTEP 低 6 位承载，host 写 tstep=8 → 8 beats）。B_AR 时装载。 */
-  wire [5:0] g_dp_end_next = g_tburst_q ? {2'b00, g_tstep_r[5:0]} - 6'd1
+  /* beat 终止：dpair=31（32 beats，原语义）；spair=tiles-1（g_tend_q）；
+   * tburst=每 tile beat 数-1（TSTEP 低 6 位承载，host 写 tstep=8 → 8 beats）。
+   * B_AR 时装载。 */
+  wire [5:0] g_dp_end_next = g_dpair_q ? 6'd31
+                           : g_tburst_q ? ({2'b00, g_tstep_r[5:0]} - 6'd1)
                                         : {1'b0, g_tend_q};
 
   /* 当前 run 在本拍结束（与状态机里所有 g_done_q<=1 的分支一一对应）。
@@ -1585,7 +1587,7 @@ module cgra_top_tiled (
       ((g_state == G_BURST) && !g_dir_q && (g_bstate == B_R) &&
        m_axi_rvalid && g_burst_beat_ok && g_lastbeat && !g_seg2_q && g_li_end) ||
       ((g_state == G_BURST) && !g_dir_q && (g_bstate == B_R) &&
-       m_axi_rvalid && g_burst_beat_ok && g_dpair_q &&
+       m_axi_rvalid && g_burst_beat_ok && (g_dpair_q || g_dp_new) &&
        (g_dp_beat_q == g_dp_end_q) && g_li_end) ||
       ((g_state == G_BURST) && g_dir_q && (g_bstate == B_AR) &&
        g_is_const && g_li_end) ||
@@ -1686,7 +1688,7 @@ module cgra_top_tiled (
   wire g_burst_beat_ok = !(tile0_spad_we && (tile0_pe_wbank == g_dword[6]));
   wire g_burst_pair = (g_state == G_BURST) && !g_dir_q &&
                       (g_bstate == B_R) && m_axi_rvalid && g_burst_beat_ok &&
-                      !g_dpair_q;
+                      !g_dpair_q && !g_dp_new;
   assign g_const_bcast = (g_state == G_BURST) ? g_burst_const
                                               : (g_wr_en && g_bcast_run);
   assign g_arvalid = (g_state == G_GATH) && !g_gphase && !g_is_const;
@@ -1699,7 +1701,7 @@ module cgra_top_tiled (
   // 读侧流水（B_W 每拍发一拍、同时读下一 tile），最后等 B。
   wire g_sburst_awvalid = (g_state == G_BURST) && g_dir_q &&
                           (((g_bstate == B_AR) && !g_is_const) ||
-                           ((g_bstate == B_B) && g_ovl_ok));
+                           ((g_bstate == B_B) && g_ovl_ok && !g_dp_new));
   wire g_sburst_wvalid  = (g_state == G_BURST) && g_dir_q && (g_bstate == B_W);
   wire g_sburst_bready  = (g_state == G_BURST) && g_dir_q && (g_bstate == B_B);
   // 当前元素在等 R 时，提前给下一个非 const 元素发 AR（1 项读地址队列在
@@ -1995,7 +1997,7 @@ module cgra_top_tiled (
             end
           end
           B_R: begin
-            if (g_dpair_q) begin
+            if (g_dpair_q || g_dp_new) begin
               if (m_axi_rvalid) begin
                 if (g_dp_beat_q == g_dp_end_q) begin
                   if (g_li_end) begin
@@ -2070,8 +2072,12 @@ module cgra_top_tiled (
                * tile 位：spair 从 0 起（beat 推进），tburst 用 lane 索引。 */
               g_dp_beat_q <= 6'd0;
               g_dp_end_q  <= g_dp_end_next;
+              /* SPAD 读数据是同步寄存输出：B_AR 拍 bank 以 g_dword0 的 word
+               * （tburst 为 word 0）预读，首个 B_W 拍的输出即 word 0。tburst
+               * 每拍 word+1，因此读地址必须领先数据一拍：初始给 word 1
+               * （B_W 第 j 拍期间给出 word j+1，输出为 word j）。 */
               g_rd_word_q <= g_tburst_q
-                             ? {1'b0, g_tb_tile[3:0], 1'b0, 6'd0}
+                             ? {1'b0, g_tb_tile[3:0], 1'b0, 6'd1}
                              : {1'b0, 4'b0000, 1'b0, g_dword0[5:0]};
             end else if (g_ti_q == 5'd0) begin
               g_rd_word_q <= g_dword0[11:0];
@@ -2620,7 +2626,7 @@ module cgra_top_tiled (
                                      : { {4{g_th_valid}}, {4{g_tl_valid}} })
                                   : (g_awaddr_q[2] ? 8'hF0 : 8'h0F))
                                 : dma_wstrb;
-  assign m_axi_wlast   = g_busy ? (g_sb ? g_lastbeat : 1'b1)
+  assign m_axi_wlast   = g_busy ? (g_sb ? (g_dp_new ? g_dp_lastbeat : g_lastbeat) : 1'b1)
                                 : dma_wlast;
   assign m_axi_bready  = g_busy ? (g_sb ? g_sburst_bready : g_bready) : dma_bready;
   assign m_axi_rready  = g_busy ? (g_rready || g_burst_rready) : dma_rready;
@@ -2904,6 +2910,8 @@ module cgra_top_tiled (
       end
     end
   endgenerate
+
+
 
 endmodule
 
