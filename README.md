@@ -52,6 +52,8 @@
 全部统一维护在根目录 `AGENTS.md`；本节不再重复规则条文。
 原 §3–§5 已迁入 `AGENTS.md`，后续章节号保持不变以免破坏既有文档引用（如 `docs/TRUTH.md` 的 `README.md §7.0`）。
 
+文档放置约定：`docs/` 根为当前态/契约/索引，`docs/history/` 为阶段计划与历史状态，`docs/reports/` 为报告（`*.md`）、日志（`logs/`）、数据表（`data/`）与 DDR trace/dump（`traces/`）；详见 `AGENTS.md` §5。
+
 ## 6. 工具快查
 
 - probe：`wlbench_cgra/tools/probe_cgra.sh` → `wlbench_cgra/build/cgra-gen/probe.json`

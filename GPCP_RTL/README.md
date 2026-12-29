@@ -61,7 +61,7 @@ make -C sim/soc run-wlbench WL_VIT_CGRA=1
 make -C sim/soc run-wlbench-profile WL_VIT_CGRA=1
 
 # B3 Linux 栈（当前停在 late_init）
-bash scripts/build_b3.sh
+bash tools/build_b3.sh
 make -C sim/soc linux
 ```
 
@@ -80,7 +80,7 @@ cgra/            kernel YAML、target.yaml、规则映射与微码生成器
 proto/           协议描述层（HLL / lowering / emit / 运行器）
 tools/           黄金模型、检查器、生成器、verify.sh、devlog.py
 syn/             综合与 STA/功耗（Yosys+slang → Nangate45 / sky130 HD → iEDA）
-scripts/         fetch_cva6.py（GitHub 受限时的拉取脚本）、gen_flist.py、env.sh
+tools/         fetch_cva6.py（GitHub 受限时的拉取脚本）、gen_flist.py、env.sh
 third_party/cva6/ CVA6 源码（不纳入 git）
 build/           各 kernel 的微码/预装载/样本/dump
 ```
@@ -116,7 +116,7 @@ make -C sim/soc run-prach
 make -C sim/soc run-rach
 ```
 
-手工使用 Verilator/gtkwave 时先 `source scripts/env.sh`
+手工使用 Verilator/gtkwave 时先 `source tools/env.sh`
 （否则 IDE 注入的 `LD_LIBRARY_PATH` 会让 g++ 选错 libstdc++）。
 
 交叉编译裸机示例（Ubuntu 的 riscv64-unknown-elf 工具链需要 picolibc specs）：

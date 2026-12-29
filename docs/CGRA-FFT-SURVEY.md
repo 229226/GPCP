@@ -1,6 +1,6 @@
 # CGRA 处理 FFT 的外部做法调研（2026-12-25）
 
-> 触发：`docs/P2-RTL-PLAN.md` 立项后，用户要求先调研"别人的 CGRA 如何应对 FFT"，再修改计划。
+> 触发：`docs/history/P2-RTL-PLAN.md` 立项后，用户要求先调研"别人的 CGRA 如何应对 FFT"，再修改计划。
 > 范围：学术 CGRA-FFT 映射（MorphoSys / ADRES / reMORPH / DRRA / CREMA / XPP / REMUS / Plasticine）
 > + 工业通信基带（CEVA-XC / Sandbridge / NXP VSPA / Tensilica / Xilinx AI Engine / 5G ASIC）。
 > 证据层级：论文摘要/厂商白皮书级（未逐篇精读全文），数值仅作方向性对标，不写进验收门。
@@ -23,9 +23,9 @@
 
 | 项 | 数值 | 来源 |
 |---|---:|---|
-| `[2]+[9]` FFT 族 | 347,069 拍 | `docs/P2.0-FFT-GLUE.md` |
+| `[2]+[9]` FFT 族 | 347,069 拍 | `docs/history/P2.0-FFT-GLUE.md` |
 | 其中主机胶水 f[0]+f[2]+f[4] | 204,739 拍（59%） | 同上 |
-| 其中 AGU 往返 f[5..7] | 约 19–28k | `docs/P2-RTL-PLAN.md` |
+| 其中 AGU 往返 f[5..7] | 约 19–28k | `docs/history/P2-RTL-PLAN.md` |
 | 其中阵列 kernel | 约 46k（13%） | 同上 |
 | 64 点 FFT 调用 | 29 符号/链，core2 每次 2 符号 | `wl_phy.c` |
 | 折算每符号含胶水 | 约 12k 拍 | 347k/29 |
@@ -166,7 +166,7 @@
 | 64 点 = 8×8 两级分解 | 基选择影响 >架构；8×8 是合理 radix-8 分解 | ✅ 保留 |
 | 双符号批处理 core2 | 多符号/乒乓是标准做法 | ✅ 保留，R2 扩展到 16 tile 全并行 |
 
-## 6. 修订后的方案骨架（详见 `docs/P2-RTL-PLAN.md` v2）
+## 6. 修订后的方案骨架（详见 `docs/history/P2-RTL-PLAN.md` v2）
 
 1. **P2.R0（3–5 天）**：`P2-RTL-SPEC.md` 增加三张表——①W64/常量资源账本（每 tile 常量池 64 字：W64 子表 16 字 + Q16 比例 8 字 + BFP 指数/预留 40 字）；②数据顺序图（输入自然序 → [word][tile] 转置 → stage1 → mid → stage2 → 输出自然序，标出每一步的地址生成器）；③SPAD 容量核算（每 tile 128 字 = 2 bank × 64；数据区 64 字/页可双缓冲，常量池 64 字；"单 tile 放 64 点"会占满全部 SPAD，工程不可用）。
 2. **P2.R1（2–3 周）**：FFT 描述符 + 定序器 + AGU 多槽 + **BFP/SCALE 硬件微操作（必做）**；目标 `[2]+[9] ≤ 250k`，冲刺 220k。

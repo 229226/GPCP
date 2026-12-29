@@ -8,7 +8,7 @@
 |---|---|---|
 | **P0 口径/账本/阶梯/契约** | ✅ 完成 | `bash tools/p0_accept.sh` → PASS 7/7；tag `baseline-2026-12-24` |
 | **P1 基线 + LDPC + C1 + B2** | ✅ 完成（9/9） | `bash tools/p1_accept.sh` → PASS 9/9 |
-| **P2 FFT 族** | ✅ R2.2 完成（**专用参考，封存**） | `bash tools/p2_accept.sh` → PASS 5/5；R2.2 的 151,126 为 `G_BFP` 专用配置，不计入通用基线；见 `docs/P2-GENERALITY-PLAN.md` |
+| **P2 FFT 族** | ✅ R2.2 完成（**专用参考，封存**） | `bash tools/p2_accept.sh` → PASS 5/5；R2.2 的 151,126 为 `G_BFP` 专用配置，不计入通用基线；见 `docs/history/P2-GENERALITY-PLAN.md` |
 | **P2.G 通用性专项** | ✅ **完成（G0–G4）** | held-out **35/48 = 72.9%**（门 ≥60%）；G3 `docs/reports/P2.G3-KERNELS.md`；G4 `docs/reports/P2.G4.md`；`G_BFP` 默认关闭（`CGRA_DSP_EXT`） |
 | **P3 EQ/demap/位域** | ✅ **完成（P3.0–P3.3、P3.5；P3.4 暂缓）** | [5] 70,029→**55,616**、demap −57.2%；[6] 90,604→**77,102**；[1] 61,802→**24,940**；coverage **91.6%**；smoke 296/296、**841,827 拍**、samebin **3.714×**；`docs/reports/P3-FINAL-REPORT.md` |
 | **P4 多制式** | ✅ **完成（P4.0–P4.6 收口，2026-12-28）** | `run-soc-suite` PASS（5g+14c）；**BG1 tiled 46/46 行全阵列**（deg19 双 bank），416k 拍/2iter（6 配置 0 diff，vs CPU 15.0×）；**LTE Turbo tiled + PDSCH 整链**（854k→850,458→Turbo S=10 810,334→P4.14 805,419/8iter；整链 P4.5 2,656,646 → P4.7 2,383,632 → P4.8 2,188,483 → P4.9 2,148,232 → P4.12 2,083,873 → P4.14 1,953,441 → P4.15 1,930,155 → P4.16 1,917,168 → P4.17 1,895,312 → P4.18 1,890,280 → P4.19 1,886,381 → P4.20 1,881,623 → P4.23 1,876,324 → P4.24 1,843,618 → P4.26 后 **1,762,951 拍 = 12.08×** vs CPU）；**WiFi 11be 349,590 → P4.6b 284,614 → P4.13 272,783 → P4.14 254,003 → P4.24 后 190,360 拍 → P4.25 后 **181,232 拍（5.58× vs -O3 同源码 CPU 1,010,731；旧 931,698 为退化 LLR 口径）****；矩阵 **26✅/31**；`bash tools/p4_accept.sh` **11/11 PASS**；`docs/reports/P4-FINAL-REPORT.md` |
@@ -19,14 +19,14 @@
 |---|---:|---|
 | 严格同二进制 A/B（CGRA vs CPU） | **3.714×**（841,827 vs 3,126,268） | `docs/reports/P1.0c-samebin-ab.md` |
 | CGRA 整链拍数 | **841,827** | `run-wlbench-cgra-tiled-smoke`（P3.1，通用基线） |
-| [5] 均衡+解调（含 demap 接链） | **55,616**（demap 18,826） | `docs/reports/P3.1-chain-profile.log` |
+| [5] 均衡+解调（含 demap 接链） | **55,616**（demap 18,826） | `docs/reports/logs/P3.1-chain-profile.log` |
 | CPU 整链拍数 | **3,174,816** | 同 ELF 开关 bit0+bit1=1 |
-| FFT 段 [2]+[9] | **151,126** | `docs/reports/P2.R2.2-profile.log`（专用扩展参考，G_BFP） |
+| FFT 段 [2]+[9] | **151,126** | `docs/reports/logs/P2.R2.2-profile.log`（专用扩展参考，G_BFP） |
 | FFT 链核心（通用基线，G_BFP 关闭） | **1333 拍/2 符号**（1047+286） | `docs/reports/P2.G3-KERNELS.md` |
 | LDPC 1 iter / 8 iter 稳态 | 51,621 / 82,803~82,890 拍 | `docs/TRUTH.md` |
-| 位域 E2 加速比 | **1.85×**（563,888 vs 1,043,082） | `docs/P1.3-BITDOMAIN.md` |
+| 位域 E2 加速比 | **1.85×**（563,888 vs 1,043,082） | `docs/history/P1.3-BITDOMAIN.md` |
 | PPA（cgra_top_tiled，含 ISA v2 + P4.14 AGU 早发 AW） | 240,454 cells / 362,378 µm² / 524.91 MHz（WNS +0.0949 ns，≥500 MHz PASS） | `docs/TRUTH.md` |
-| 覆盖率（同源码 CPU-FX 基线） | offload **91.6%** / runtime **53.4%** | `docs/COVERAGE-LEDGER.md` |
+| 覆盖率（同源码 CPU-FX 基线） | offload **91.6%** / runtime **53.4%** | `docs/history/COVERAGE-LEDGER.md` |
 
 ## 3. 关键结论（写给决策）
 
@@ -53,7 +53,7 @@
    复测 **29/48 = 60.4%**（bitfield 6/15、comm 8/14、dsp 7/10），达到 G4 ≥60% 门。
    **G1b ISA v2 已完成**：5-bit op（bit46）+ ABS/SHLV/SHRV/CLZ/POPC/BSWAP/OR；
    E0 `run-isa-v2` **208/208**；held-out **35/48 = 72.9%**；tiled-ops/smoke/LDPC/WiFi
-   全 PASS；PPA 240,454 cells / 362,378 µm² / 524.91 MHz（P4.14）。见 `docs/P2.G1b-ISA-V2.md`、
+   全 PASS；PPA 240,454 cells / 362,378 µm² / 524.91 MHz（P4.14）。见 `docs/history/P2.G1b-ISA-V2.md`、
    `docs/reports/P2.G1b-REGRESSION.md`。
    **G3 通用核迁移已完成（2026-12-26）**：BFP16 纯 CGRA（ISA v2 通用 op，max 67 +
    apply 219 = **286 拍/批**）**136/136 PASS**，vs `G_BFP` 277/278 拍 = **1.03×**
@@ -69,9 +69,9 @@
    P3.1 三组 tslice 核（275 拍/核、1536/1536 bit-exact）经 AGU burst 核主序接链，
    [5] 70,029 → **58,688 拍**、demap 44,005 → **19,028 拍（−56.8%）**，
    smoke 296/296、**841,827 拍**、samebin **3.714×**（含 P3.2 全部三项 + P3.3）。见 `docs/reports/P3.1-DEMAP-CHAIN.md`、
-   `docs/P3-STATUS.md`；下一步 P3.1b（硬判+EVM 17.6k）与 P3.2（LLR 解扰）。
+   `docs/history/P3-STATUS.md`；下一步 P3.1b（硬判+EVM 17.6k）与 P3.2（LLR 解扰）。
 3. **P3 机会明确**：[5] EQ/demap 69.8k、[6b] LLR 解扰 38.5k、[0] 位域 40.9k、
-   [8] QAM map 20.7k，合计约 170k 的 CPU 段可逐步下沉（`docs/P3-STATUS.md`）。
+   [8] QAM map 20.7k，合计约 170k 的 CPU 段可逐步下沉（`docs/history/P3-STATUS.md`）。
 
 ## 4. 已知红区（不得引用为 PASS）
 
@@ -83,8 +83,8 @@
 ## 5. 一页入口
 
 - 文档索引：`docs/INDEX.md`
-- 早间汇总：`docs/MORNING-REPORT-2026-12-25.md`
-- P1 总结：`docs/P1-FINAL-REPORT.md`
-- P2 决策：`docs/P2-DECISION.md`
-- P3 候选：`docs/P3-STATUS.md`
+- 早间汇总：`docs/history/MORNING-REPORT-2026-12-25.md`
+- P1 总结：`docs/history/P1-FINAL-REPORT.md`
+- P2 决策：`docs/history/P2-DECISION.md`
+- P3 候选：`docs/history/P3-STATUS.md`
 - 技术债：`docs/TECH-DEBT.md`

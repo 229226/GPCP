@@ -1,0 +1,23 @@
+MEMTRACE txns=367083 reqs=369819 bytes=3228171 span_soc=1767894 first=258 last=1768152 fe_ratio=5 mem_ratio=16 tx_bytes=64 drain=1767903
+READ count=189008 bytes=1781568 avg_soc=66.75 avg_dram=213.58 p50_soc=49.1 p95_soc=88.1 p99_soc=277.8 max_soc=10870.3
+WRITE count=180811 bytes=1446603 avg_soc=26.44 avg_dram=84.59 p50_soc=8.8 p95_soc=85.6 p99_soc=206.2 max_soc=1094.1
+READ_8B count=168448 bytes=1347584 avg_soc=69.14 p50_soc=63.8 p95_soc=88.1 p99_soc=277.8 max_soc=601.9
+READ_16B count=18328 bytes=293248 avg_soc=50.54 p50_soc=9.7 p95_soc=75.3 p99_soc=244.1 max_soc=10870.3
+READ_24B count=20 bytes=480 avg_soc=19.95 p50_soc=12.8 p95_soc=88.1 p99_soc=88.1 max_soc=88.1
+READ_32B count=24 bytes=768 avg_soc=20.72 p50_soc=8.4 p95_soc=10.0 p99_soc=135.0 max_soc=165.0
+READ_40B count=16 bytes=640 avg_soc=29.77 p50_soc=8.4 p95_soc=119.1 p99_soc=119.1 max_soc=148.4
+READ_48B count=8 bytes=384 avg_soc=9.92 p50_soc=8.4 p95_soc=11.6 p99_soc=11.6 max_soc=11.6
+READ_56B count=4 bytes=224 avg_soc=49.53 p50_soc=11.6 p95_soc=87.5 p99_soc=87.5 max_soc=87.5
+READ_64B count=2160 bytes=138240 avg_soc=19.11 p50_soc=11.2 p95_soc=85.6 p99_soc=173.4 max_soc=202.8
+WRITE_1B count=3625 bytes=3625 avg_soc=12.00 p50_soc=6.2 p95_soc=28.1 p99_soc=163.8 max_soc=217.5
+WRITE_2B count=111 bytes=222 avg_soc=8.25 p50_soc=6.9 p95_soc=14.7 p99_soc=26.2 max_soc=28.4
+WRITE_4B count=17333 bytes=69332 avg_soc=17.88 p50_soc=6.9 p95_soc=44.4 p99_soc=187.8 max_soc=298.1
+WRITE_8B count=157982 bytes=1263856 avg_soc=27.81 p50_soc=10.3 p95_soc=85.6 p99_soc=210.6 max_soc=1094.1
+WRITE_32B count=96 bytes=3072 avg_soc=14.18 p50_soc=10.6 p95_soc=24.7 p99_soc=48.8 max_soc=96.2
+WRITE_64B count=1664 bytes=106496 avg_soc=18.37 p50_soc=10.6 p95_soc=25.9 p99_soc=182.2 max_soc=210.9
+CPU_READ count=18308 bytes=292928 avg_soc=50.57 p50_soc=9.7 p95_soc=74.4 p99_soc=244.1 max_soc=10870.3
+CPU_WRITE count=47979 bytes=288459 avg_soc=30.94 p50_soc=7.8 p95_soc=85.9 p99_soc=195.6 max_soc=1094.1
+CGRA_READ count=170700 bytes=1488640 avg_soc=68.48 p50_soc=60.9 p95_soc=88.1 p99_soc=277.8 max_soc=601.9
+CGRA_WRITE count=132832 bytes=1158144 avg_soc=24.81 p50_soc=9.4 p95_soc=82.2 p99_soc=209.4 max_soc=909.7
+BYTES cpu=581387 cgra=2646784
+SERIAL_EXCESS_SOC_CYCLES=16992575.1 (sum of per-request latency, not wall-clock)

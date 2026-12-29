@@ -31,16 +31,16 @@ run() {
 
 if [ "$FULL" -eq 1 ]; then
     run "P2.prof" "tiled profile rerun" bash -c \
-        'cd GPCP_RTL/sim/soc && make run-wlbench-cgra-tiled-profile >/dev/null 2>&1 && python3 ../../tools/checks/parse_chain_prof.py build_tiled/wlbench_cgra_tiled_prof_dump.txt > ../../../docs/reports/P2.0-final-profile.log'
+        'cd GPCP_RTL/sim/soc && make run-wlbench-cgra-tiled-profile >/dev/null 2>&1 && python3 ../../tools/checks/parse_chain_prof.py build_tiled/wlbench_cgra_tiled_prof_dump.txt > ../../../docs/reports/logs/P2.0-final-profile.log'
 fi
 
 run "P2.fft" "FFT gate ([2]+[9] vs baseline)" \
-    python3 tools/check_fft_gate.py docs/reports/P2.0-final-profile.log --baseline 351163 --target 160000 --strict-target
+    python3 tools/check_fft_gate.py docs/reports/logs/P2.0-final-profile.log --baseline 351163 --target 160000 --strict-target
 
 check_samebin() {
     python3 -c '
 import json, sys
-d = json.load(open("docs/reports/P1.0c-samebin-ab.json", encoding="utf-8"))
+d = json.load(open("docs/reports/data/P1.0c-samebin-ab.json", encoding="utf-8"))
 ok = d.get("strict_same_binary") is True and (d.get("speedup_cgra_over_cpu") or 0) >= 2.5
 print("strict=%s speedup=%.3fx" % (d.get("strict_same_binary"), d.get("speedup_cgra_over_cpu") or 0))
 sys.exit(0 if ok else 1)
@@ -49,8 +49,8 @@ sys.exit(0 if ok else 1)
 run "P2.samebin" "strict same-binary A/B intact (>=2.5x)" check_samebin
 
 check_status() {
-    grep -q "P2.0" docs/P2-STATUS.md &&
-    grep -q "347,069" docs/P2-STATUS.md
+    grep -q "P2.0" docs/history/P2-STATUS.md &&
+    grep -q "347,069" docs/history/P2-STATUS.md
 }
 run "P2.status" "P2 status board" check_status
 

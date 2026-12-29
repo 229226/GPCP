@@ -30,8 +30,8 @@
 > 范围：P4.0 入口清理、P4.1 NR BG1、P4.2 LTE Turbo、P4.3 WiFi 11be、P4.4 覆盖矩阵、
 > P4.5 LTE FFT4096 下沉、P4.6 WiFi FFT256 + Viterbi 下沉（2026-12-27 夜自主插入并完成）。
 > 入口：`bash tools/p4_accept.sh`（**11/11 PASS**，离线证据 + 校验器）或 `--full`
-> （追加重跑 soc-suite / BG1 tiled / LTE / WiFi 门；终树日志 `docs/reports/P4-accept-full.log`）。
-> 说明：本报告所有数字以 TRUTH.md 为最高真相源；终树复测见 `docs/reports/P4.6-gates.log`。
+> （追加重跑 soc-suite / BG1 tiled / LTE / WiFi 门；终树日志 `docs/reports/logs/P4-accept-full.log`）。
+> 说明：本报告所有数字以 TRUTH.md 为最高真相源；终树复测见 `docs/reports/logs/P4.6-gates.log`。
 
 ## 1. 出口达成
 
@@ -93,12 +93,12 @@
   `run-wlbench-fft4096-probe` 274,391（max_abs 2）PASS、`run-wlbench-lte-turbo-cgra`
   766,279（108 bit 0 diff）PASS、`run-wlbench-lte-pdsch-cgra` 1,762,951（crc_ok=1 tb_ok=1，P4.26 后）
   PASS、`run-wlbench-wifi-11be` 181,232（h_nz=234/llr_max=2016，P4.25 后）PASS —— 见
-  `docs/reports/P4.6-gates.log` 与 `P4.6-wifi-tiled.log`。
+  `docs/reports/logs/P4.6-gates.log` 与 `P4.6-wifi-tiled.log`。
 - cgracc pytest：**11 failed + 222 passed + 98 subtests**（与既有基线一致，无新增失败；
   需在 `cgracc/` 目录下运行）。
 - `bash tools/p4_accept.sh` **11/11 PASS**；`bash tools/p4_accept.sh --full` **15/15 PASS**
   （含重跑 `run-soc-suite`、`run-wlbench-ldpc-bg1-tiled`、`run-wlbench-lte-turbo`、`run-wlbench-wifi-11be`；
-  终树日志 `docs/reports/P4-accept-full.log`）；`check_truth.py` 0 冲突；`check_bench_ladder.py` PASS。
+  终树日志 `docs/reports/logs/P4-accept-full.log`）；`check_truth.py` 0 冲突；`check_bench_ladder.py` PASS。
 - 重要修正：`wifi_y = dft >> 8` 双重 /256 缩放使 WiFi 链长期处于 LLR 全 0 退化解码
   （P4.3 及旧链级剖分 931,698/1,285,287 均为 stale）；P4.6 修复并加 `h_nz/llr_max`
   健全性门禁，`TRUTH.md` P-43 标 stale，新增 P-49/P-50/P-51。
@@ -123,7 +123,7 @@
 - `a10d94c` 整链级基准 + 阶段分解 + 瓶颈图
 - `7c3c58f` P4.5 计划；`131dc5c` FFT4096 下沉；`866c2ce` FFT4096 探针证据
 - `6b63596` P4.6 计划；`2902bd4` WiFi FFT256 + Viterbi 下沉（整链 3.67×）+ LLR 退化修复
-- `docs/reports/P4-FINAL-REPORT.md`（本报告）、`P4-STATUS.md`、`TRUTH.md`、`CHAIN-LEVEL-BASELINE.md`
+- `docs/reports/P4-FINAL-REPORT.md`（本报告）、`docs/history/P4-STATUS.md`、`TRUTH.md`、`CHAIN-LEVEL-BASELINE.md`
 
 ## 8. 复现入口
 

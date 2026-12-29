@@ -7,10 +7,10 @@
 | 想了解 | 文件 |
 |---|---|
 | 开发路线（v3.1 骨架 + v3.3 执行状态） | `docs/development-plan-2027.md` |
-| P0 验收合同 / 进度 / 证据索引 | `docs/P0-PLAN.md` / `docs/P0-STATUS.md` / `docs/P0-ACCEPTANCE.md` |
-| P1 阶段总结（目标 vs 实际） | `docs/P1-FINAL-REPORT.md` |
-| P1 任务看板 / 验收包 | `docs/P1-STATUS.md` / `docs/P1-ACCEPTANCE.md` |
-| P2 任务看板 / FFT 预研 / 微优化结论 / P2.1 设计 | `docs/P2-STATUS.md` / `docs/P2-FFT-PRECHECK.md` / `docs/P2.0-FFT-GLUE.md` / `docs/P2.1-DESIGN.md` |
+| P0 验收合同 / 进度 / 证据索引 | `docs/history/P0-PLAN.md` / `docs/history/P0-STATUS.md` / `docs/history/P0-ACCEPTANCE.md` |
+| P1 阶段总结（目标 vs 实际） | `docs/history/P1-FINAL-REPORT.md` |
+| P1 任务看板 / 验收包 | `docs/history/P1-STATUS.md` / `docs/history/P1-ACCEPTANCE.md` |
+| P2 任务看板 / FFT 预研 / 微优化结论 / P2.1 设计 | `docs/history/P2-STATUS.md` / `docs/history/P2-FFT-PRECHECK.md` / `docs/history/P2.0-FFT-GLUE.md` / `docs/history/P2.1-DESIGN.md` |
 | **CGRA 处理 FFT 的外部调研（v2 计划依据）** | `docs/CGRA-FFT-SURVEY.md` |
 
 ## 2. 指标与真相
@@ -18,38 +18,38 @@
 | 想了解 | 文件 |
 |---|---|
 | **所有主指标的唯一真相源** | `docs/TRUTH.md` |
-| 算子覆盖账本（NR/WiFi/LTE） | `docs/COVERAGE-LEDGER.md` / `docs/coverage_ledger.json` |
+| 算子覆盖账本（NR/WiFi/LTE） | `docs/history/COVERAGE-LEDGER.md` / `docs/coverage_ledger.json` |
 | 评估阶梯（E0–E4 标签） | `docs/BENCH-LADDER.md` / `docs/bench_ladder.yaml` |
 | 三轨成熟度 | `docs/THREE-TRACK.md`（P0 快照）/ `docs/THREE-TRACK-P1.md`（P1 更新） |
-| 覆盖矩阵 | `GPCP_RTL/docs/generality-matrix.md` / `docs/COVERAGE-MATRIX-P1.md` |
+| 覆盖矩阵 | `GPCP_RTL/docs/generality-matrix.md` / `docs/history/COVERAGE-MATRIX-P1.md` |
 | **技术债与已知红区** | `docs/TECH-DEBT.md` |
-| P2 进度/验收入口 | `docs/P2-STATUS.md` / `tools/p2_accept.sh` |
-| **P2 决策备忘** | `docs/P2-DECISION.md` |
-| **P2-RTL 专项计划** | `docs/P2-RTL-PLAN.md` |
-| **P2.R0 微架构规格（FFT 描述符/AGU/BFP/SCALE）** | `docs/P2-RTL-SPEC.md` |
-| **P2.R0 周期模型 / tile 映射原型** | `docs/reports/P2.R0-fft-cycle-model.md` / `docs/reports/P2.R0-tile-map.json` |
+| P2 进度/验收入口 | `docs/history/P2-STATUS.md` / `tools/p2_accept.sh` |
+| **P2 决策备忘** | `docs/history/P2-DECISION.md` |
+| **P2-RTL 专项计划** | `docs/history/P2-RTL-PLAN.md` |
+| **P2.R0 微架构规格（FFT 描述符/AGU/BFP/SCALE）** | `docs/history/P2-RTL-SPEC.md` |
+| **P2.R0 周期模型 / tile 映射原型** | `docs/reports/P2.R0-fft-cycle-model.md` / `docs/reports/data/P2.R0-tile-map.json` |
 | **P2.R1a/R1b/R1c 证据（内核/描述符/中间级负结果）** | `docs/reports/P2.R1a-KERNELS.md` / `P2.R1b-RTL.md` / `P2.R1c-CMUL8.md` |
 | **P2.R1d AGU SPAD shuffle（纯 CGRA 跨 tile 重排）** | `docs/reports/P2.R1d-AGU-SHUFFLE.md` / `docs/reports/P2.R1d-0-shuffle-model.md` / `docs/reports/P2.R1d-1-RTL.md` |
-| **P2.R2 全流水计划 / R2.0 原型** | `docs/P2-R2-PLAN.md` / `docs/reports/P2.R2.0-PIPELINE.md` |
+| **P2.R2 全流水计划 / R2.0 原型** | `docs/history/P2-R2-PLAN.md` / `docs/reports/P2.R2.0-PIPELINE.md` |
 | **P2.R2.1 硬件串链（0x0540 阶段表）** | `docs/reports/P2.R2.1-CHAIN.md` |
-| **P2.G 通用性优先专项计划（v1.0）** | `docs/P2-GENERALITY-PLAN.md` |
+| **P2.G 通用性优先专项计划（v1.0）** | `docs/history/P2-GENERALITY-PLAN.md` |
 | **P2.G0 通用性审计（48 函数 / 45.8%）** | `docs/reports/P2.G0-GENERALITY-AUDIT.md` / `.csv` / `.json` |
-| **P2.G1a 存储/ABI 设计与原型（T6 后 60.4%）** | `docs/P2.G1a-MEMORY-ABI.md` / `docs/reports/P2.G1a-PROTOTYPE.md` / `P2.G1a-T5.md` / `P2.G1a-T6.md` |
-| **P2.G1b 通用 ISA v2（ABS/变量移位/CLZ/POPCNT/BSWAP/OR，72.9%）** | `docs/P2.G1b-ISA-V2.md` / `docs/reports/P2.G1b-REGRESSION.md` / `P2.G1b-ISA.md` |
+| **P2.G1a 存储/ABI 设计与原型（T6 后 60.4%）** | `docs/history/P2.G1a-MEMORY-ABI.md` / `docs/reports/P2.G1a-PROTOTYPE.md` / `P2.G1a-T5.md` / `P2.G1a-T6.md` |
+| **P2.G1b 通用 ISA v2（ABS/变量移位/CLZ/POPCNT/BSWAP/OR，72.9%）** | `docs/history/P2.G1b-ISA-V2.md` / `docs/reports/P2.G1b-REGRESSION.md` / `P2.G1b-ISA.md` |
 | **P2.G3 通用核迁移（BFP16 纯 CGRA 1.03× / FIR8 运行期增益 / G_BFP 去留）** | `docs/reports/P2.G3-KERNELS.md` |
 | **P2.G4 通用性验收（held-out 35/48 = 72.9%）** | `docs/reports/P2.G4.md` / `.csv` / `.json` |
-| P3 进度/候选清单 | `docs/P3-STATUS.md` |
+| P3 进度/候选清单 | `docs/history/P3-STATUS.md` |
 | **P3 阶段总结报告（P3.0–P3.5，841,827 拍、coverage 91.6%）** | `docs/reports/P3-FINAL-REPORT.md` |
-| **P4 进度表（P4.0–P4.6 收口）** | `docs/P4-STATUS.md` |
+| **P4 进度表（P4.0–P4.6 收口）** | `docs/history/P4-STATUS.md` |
 | **P4 终版总结报告（P4.0–P4.6；验收 11/11）** | `docs/reports/P4-FINAL-REPORT.md` |
 | **P4 中期进展报告（P4.0–P4.3，含剩余 gap）** | `docs/reports/P4-INTERIM-REPORT.md` |
 | **P4 覆盖矩阵基线（15 格：7✅/3🟡/1🟠/4❌）** | `docs/COVERAGE-MATRIX-P4.md` / `docs/coverage_matrix.yaml` |
-| **P4.1 NR BG1 CPU 参考译码（4 Zc bit-exact，SoC 门）** | `docs/reports/P4.1-BG1-REF.md` / `docs/reports/P4.1-bg1-soc.log` |
+| **P4.1 NR BG1 CPU 参考译码（4 Zc bit-exact，SoC 门）** | `docs/reports/P4.1-BG1-REF.md` / `docs/reports/logs/P4.1-bg1-soc.log` |
 | **P4.1b BG1/Zc=80 tiled 46/46 全阵列（deg19 双 bank 两相位链，416k 拍/2iter）** | `docs/reports/P4.1b-DEG19-ARRAY.md` / `docs/reports/P4.1b-BG1-TILED.md` |
-| **P4.3 WiFi 11be 全链复跑（931,698 拍，LDPC 7.24× / 整链 1.38×）** | `docs/reports/P4.3-wifi-11be.log` |
-| **P4.2 LTE Turbo tiled CGRA + PDSCH 整链（S=8 流水，108 bit 0 diff，854k/8iter = 3.74×；整链 19.36M）** | `docs/reports/P4.2-TURBO-TILED.md` / `docs/reports/P4.2c-lte-pdsch-cgra.log` |
+| **P4.3 WiFi 11be 全链复跑（931,698 拍，LDPC 7.24× / 整链 1.38×）** | `docs/reports/logs/P4.3-wifi-11be.log` |
+| **P4.2 LTE Turbo tiled CGRA + PDSCH 整链（S=8 流水，108 bit 0 diff，854k/8iter = 3.74×；整链 19.36M）** | `docs/reports/P4.2-TURBO-TILED.md` / `docs/reports/logs/P4.2c-lte-pdsch-cgra.log` |
 | **整链级基准与阶段分解（LTE 整链 1.10×、WiFi 1.38×、smoke 3.71×；最大可优化点=FFT 18.07M=93.3%）** | `docs/reports/CHAIN-LEVEL-BASELINE.md` |
-| **P4.5 FFT4096 下沉 tiled CGRA（16.2×，单次 274k；LTE 整链 2,659,645 拍 = 8.0×；P4.7 后 2,383,632 = 8.93×）** | `docs/reports/P4.5-FFT4096-TILED.md` / `docs/reports/P4.5-lte-fft.log` |
+| **P4.5 FFT4096 下沉 tiled CGRA（16.2×，单次 274k；LTE 整链 2,659,645 拍 = 8.0×；P4.7 后 2,383,632 = 8.93×）** | `docs/reports/P4.5-FFT4096-TILED.md` / `docs/reports/logs/P4.5-lte-fft.log` |
 | **P4.26 FFT4096 lvl1/2 W 常驻复用（FFT4096 180,548=24.58×；LTE 1,762,951=12.08×）** | `docs/reports/P4.26-FFT-W-REUSE.md` / `P4.26-lte.log` / `P4.26-fft4096-probe.log` |
 | **P4.25 WiFi LDPC 驱动/调度对象 -O3 -funroll-loops（WiFi 181,232=5.58×；tiled LDPC 44,762=8.14×）** | `docs/reports/P4.25-WIFI-LDPC-O3.md` / `P4.25-wifi.log` |
 | **P4.24 热点固件 -O3 -funroll-loops（LTE 1,843,618=11.55×；WiFi 190,360；Turbo 766,279；FFT4096 200,630=22.12×）** | `docs/reports/P4.24-COMPILER-OPT.md` / `P4.24-lte.log` / `P4.24-wifi.log` |
@@ -66,15 +66,15 @@
 | **P4.10 LTE 小阶段再压 + 结果区/.bss 重叠修复（LTE 2,083,873 = 10.22×）** | `docs/reports/P4.10-LTE-10X.md` / `P4.10-lte-final.log` |
 | **P4.9 Turbo 切片核 S=10（Turbo 810,334=3.94×；LTE 整链 2,083,873=10.22×）** | `docs/reports/P4.9-TURBO-S10.md` / `P4.9-lte-final.log` / `P4.9-turbo-cgra.log` |
 | **P4.8 FFT8+twiddle 融合核 + LTE CPU 小阶段（LTE 2,083,873=10.22×；WiFi 272,783=4.58×；FFT4096 244,236）** | `docs/reports/P4.8-FUSED-FFT.md` / `P4.8-lte-final.log` / `P4.8-wifi.log` |
-| **P4.7 LTE CPU 阶段优化（Gold 流式/解扰去模/OFDM 64-bit 拷贝；2,383,632 拍 = 8.93×）** | `docs/reports/P4.7-LTE-CPU-STAGES.md` / `docs/reports/P4.7-lte-final.log` |
-| **P4.6 WiFi 11be 整链下沉（FFT256+Viterbi；P4.6b 后 284,614 拍 = 4.43×；修复 LLR 缩放退化）** | `docs/reports/P4.6-WIFI-TILED.md` / `docs/reports/P4.6-wifi-tiled.log` |
-| **P3.0 [5] 均衡+解调细分 profile（demap 44,005 拍）** | `docs/reports/P3.0-RX5-PROFILE.md` / `docs/reports/P3.0-rx5-profile.log` |
+| **P4.7 LTE CPU 阶段优化（Gold 流式/解扰去模/OFDM 64-bit 拷贝；2,383,632 拍 = 8.93×）** | `docs/reports/P4.7-LTE-CPU-STAGES.md` / `docs/reports/logs/P4.7-lte-final.log` |
+| **P4.6 WiFi 11be 整链下沉（FFT256+Viterbi；P4.6b 后 284,614 拍 = 4.43×；修复 LLR 缩放退化）** | `docs/reports/P4.6-WIFI-TILED.md` / `docs/reports/logs/P4.6-wifi-tiled.log` |
+| **P3.0 [5] 均衡+解调细分 profile（demap 44,005 拍）** | `docs/reports/P3.0-RX5-PROFILE.md` / `docs/reports/logs/P3.0-rx5-profile.log` |
 | **P3.1 QAM demap 下沉原型（三组 tslice 核 1536/1536 bit-exact）** | `docs/reports/P3.1-DEMAP-PROTO.md` |
-| **P3.1 demap 接链（AGU burst，[5] 70,029→55,616、demap −57.2%）** | `docs/reports/P3.1-DEMAP-CHAIN.md` / `docs/reports/P3.1-chain-profile.log` |
-| **P3.2 [6] 内细分 profile（LDPC 51,164 / host 39,440）** | `docs/reports/P3.2-RX6-PROFILE.md` / `docs/reports/P3.2-rx6-profile.log` |
+| **P3.1 demap 接链（AGU burst，[5] 70,029→55,616、demap −57.2%）** | `docs/reports/P3.1-DEMAP-CHAIN.md` / `docs/reports/logs/P3.1-chain-profile.log` |
+| **P3.2 [6] 内细分 profile（LDPC 51,164 / host 39,440）** | `docs/reports/P3.2-RX6-PROFILE.md` / `docs/reports/logs/P3.2-rx6-profile.log` |
 | **P3.2a 位打包解扰 + SWAR sat16（16,382→7,341，[6] −7,808）** | `docs/reports/P3.2a-DESCRAMBLE-PACKED.md` |
 | **P3.2b/c RM 单遍 + CRC24B 字节收集（[6] 90,604→77,102）** | `docs/reports/P3.2b-RM-CRC.md` |
-| **P3.3 [1] 信道构建 + h_fft（61,802→24,940，−59.6%）** | `docs/reports/P3.3-CHANNEL-HFFT.md` / `docs/reports/P3.3-rx1-profile.log` |
+| **P3.3 [1] 信道构建 + h_fft（61,802→24,940，−59.6%）** | `docs/reports/P3.3-CHANNEL-HFFT.md` / `docs/reports/logs/P3.3-rx1-profile.log` |
 | LDPC 内核布局校验 | `tools/check_ldpc_kernel_map.py` |
 
 ## 3. 架构与契约
@@ -92,10 +92,10 @@
 | 指标 | 当前值 | 证据 |
 |---|---:|---|
 | 严格同二进制 A/B（tiled CGRA vs CPU） | **3.714×**（841,827 vs 3,126,268，P3.3 通用基线） | `docs/reports/P1.0c-samebin-ab.md` |
-| 位域子系统 E2 | **1.85×**（563,888 vs 1,043,082） | `docs/P1.3-BITDOMAIN.md` |
-| LDPC 编码标准向量 | **8/8**（BG1/BG2 × Zc20/64） | `docs/reports/P1.3-ldpc-stdvectors.log` |
-| FFT 族 [2]+[9] | **151,126 拍**（R2.2 专用参考，`G_BFP` 已封存）；通用基线链核心 **1333 拍/2 符号**（`docs/reports/P2.G3-KERNELS.md`） | `docs/reports/P2.R2.2-profile.log` / `P2.G3-KERNELS.md` |
-| LDPC 稳态 | 82,868 拍/iter（目标 ≤60k） | `docs/P1.1-LDPC-BACKLOG.md` |
+| 位域子系统 E2 | **1.85×**（563,888 vs 1,043,082） | `docs/history/P1.3-BITDOMAIN.md` |
+| LDPC 编码标准向量 | **8/8**（BG1/BG2 × Zc20/64） | `docs/reports/logs/P1.3-ldpc-stdvectors.log` |
+| FFT 族 [2]+[9] | **151,126 拍**（R2.2 专用参考，`G_BFP` 已封存）；通用基线链核心 **1333 拍/2 符号**（`docs/reports/P2.G3-KERNELS.md`） | `docs/reports/logs/P2.R2.2-profile.log` / `P2.G3-KERNELS.md` |
+| LDPC 稳态 | 82,868 拍/iter（目标 ≤60k） | `docs/history/P1.1-LDPC-BACKLOG.md` |
 | PPA | 226,839 cells / 346,133 µm² / 531.84 MHz | `docs/TRUTH.md` |
 
 ## 5. 验收命令

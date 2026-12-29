@@ -233,7 +233,7 @@
 > ② 下沉之后，**整链最大可优化点**在哪里（阶段 × 拍数 × 占比 × 执行单元）。
 > 数据均为 SoC（CVA6 + tiled CGRA 16 tile）实测 `rdcycle`；阶段剖分为 prof 构建测得
 > （bench 保留 `WL_WIFI_STAGE_PROF`/`WL_FFT256_PROF`/`WL_LTE_STAGE_PROF`/`WL_FFT4096_PROF`）。
-> 证据：`docs/reports/P4.19-lte.log`、`P4.19-lte-prof.txt`、`P4.19-wifi.log`、`P4.19-wifi-prof.txt`、
+> 证据：`docs/reports/logs/P4.19-lte.log`、`P4.19-lte-prof.txt`、`P4.19-wifi.log`、`P4.19-wifi-prof.txt`、
 > `P4.19-wifi-cpu-baseline.log`、`P4.18-turbo-cgra.log`、`P4.17-fft4096-probe.log`、`P4.19-gates.log`。
 
 ## 1. 整链级基准（绝对拍数，CPU 基线实测）

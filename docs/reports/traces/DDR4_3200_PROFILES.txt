@@ -1,0 +1,27 @@
+GPCP DDR4-3200 fast model profiles (RTL knobs in gpcp_soc.sv / tb_soc.cpp)
+==========================================================================
+Ramulator 2 reference: DDR4-3200AA, DDR4_8Gb_x8 x8 (64-bit), FRFCFS/Open/AllBank/RoBaRaCoCh
+SoC 500 MHz : DDR 1600 MHz = 5:16.  CPU write B is posted (immediate); CPU reads and CGRA reads/writes delayed.
+
+Knobs (default all 0 => ideal 1 beat/cycle, SRAM-like):
+  --mem-rd-base <N>       first-beat / first B extra cycles (CPU read + CGRA read)
+  --mem-wr-base <N>       CGRA write B extra cycles
+  --mem-single-extra <N>  extra cycles for single-beat AXI txns (len==0); effective on CGRA
+  --mem-tail-add <N>      row-conflict/refresh tail extra cycles
+  --mem-tail-pct <N>      tail probability in percent 0..100 (deterministic hash of addr/len/mtime)
+  --mem-cpu-en / --mem-cgra-en  0/1 gate each side
+
+Profiles used:
+  base  : rd=8  wr=6  single=0   tail=0  pct=0
+  L     : rd=8  wr=6  single=10  tail=80 pct=5
+  M     : rd=8  wr=6  single=30  tail=80 pct=5
+  H     : rd=12 wr=8  single=50  tail=80 pct=10
+  ideal : all 0
+
+Chain cycles (checker-reported 整链 / smoke cycles; bit-exact PASS for all reported):
+  NR smoke      ideal 540,473 | base 627,581 | L 675,463 | M 677,222 | H 776,292
+  WiFi 11be     ideal 181,346 | base 480,065 | L 1,040,315 | M 1,827,123 | H 2,910,329
+  LTE PDSCH     ideal 1,757,442 | base 4,051,567 | L 8,291,725 | M 14,359,002 | H 22,578,508
+
+Source dumps: docs/reports/traces/{nr,wifi,lte}_ddr_{B2,L,M,H}_dump.txt
+(B2 = base-only; L/M/H include single/tail. Older pre-posted-CPU-write B/S10/T dumps are diagnostic only and not used.)

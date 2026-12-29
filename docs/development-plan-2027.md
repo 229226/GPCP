@@ -14,13 +14,13 @@
 | v2 | 增加了评估阶梯 E0–E4 与三轨成熟度 H/C/B，但阶段仍是粗线条，没说每阶段具体干什么 | — |
 | **v3** | **阶段目标悬空、算子级工作没有展开** | **引入算子覆盖账本；每阶段列出具体算子清单、九步验收流程、覆盖门槛、整链评估门** |
 | **v3.1** | **P0.1 实测推翻 v3 的覆盖率假设（约 6% → 70.3%）；"FFT 是覆盖率决胜点""LDPC 已下沉不再投入"两条判断都需要修正** | **新增双工作点 W1/W2 与双榜（墙钟占比/CPU 基线占比）优先级；P1 改为基线定稿 + LDPC 稳态效率，P2 改为 FFT 族，位域批降为 P3 服务性小批** |
-| **v3.4** | **P2.2a/b 纯软件 FFT 下沉实测负收益（+83.7k/+44.4k）；用户允许修改 RTL；FFT 必须走结构级路径** | **新增 P2-RTL 专项：FFT 描述符/定序器 + AGU 多槽 + BFP/SCALE 微操作（R1）、FFT64 单 tile 模式（R2）；详见 `docs/P2-RTL-PLAN.md`** |
-| **v3.5** | **外部 CGRA-FFT 调研推翻"单 tile 放 64 点 FFT"假设，并确认"IMEM 512 行"风险成立；专用 FFT 的 BFP 是必做项** | **R2 改为 FFT64 全流水（8 tile/符号）；BFP/SCALE 升为 R1 必做；目标 R1 ≤250k、R2 ≤160k；详见 `docs/CGRA-FFT-SURVEY.md` + `docs/P2-RTL-PLAN.md` v2** |
+| **v3.4** | **P2.2a/b 纯软件 FFT 下沉实测负收益（+83.7k/+44.4k）；用户允许修改 RTL；FFT 必须走结构级路径** | **新增 P2-RTL 专项：FFT 描述符/定序器 + AGU 多槽 + BFP/SCALE 微操作（R1）、FFT64 单 tile 模式（R2）；详见 `docs/history/P2-RTL-PLAN.md`** |
+| **v3.5** | **外部 CGRA-FFT 调研推翻"单 tile 放 64 点 FFT"假设，并确认"IMEM 512 行"风险成立；专用 FFT 的 BFP 是必做项** | **R2 改为 FFT64 全流水（8 tile/符号）；BFP/SCALE 升为 R1 必做；目标 R1 ≤250k、R2 ≤160k；详见 `docs/CGRA-FFT-SURVEY.md` + `docs/history/P2-RTL-PLAN.md` v2** |
 | **v3.6** | **用户确认纯 CGRA 路线；RTL 复核发现现行 AGU 只缺 SPAD→SPAD 方向，跨 tile 必过 RAM 是实现限制** | **R1d 新增 `addr_mode=2` SPAD shuffle：8×8 复转置 66 拍（vs 经 RAM ~456）；R2 串行 165.1k、双符号乒乓 158.4k；R2-alt 降为备选；详见 `docs/reports/P2.R1d-AGU-SHUFFLE.md` / `P2.R1d-1-RTL.md`** |
-| **v3.7** | **R2 分解模型修正：64 点 FFT 只需 stage1→mid 一次转置；R2.0 软件全流水 bit-exact PASS** | **数据面 995 拍/2 符号；R2 串行预算 159.7k、双符号 156.4k；R2.1 用 0x0540 阶段表+shuffle uop 硬件串链；详见 `docs/P2-R2-PLAN.md` / `docs/reports/P2.R2.0-PIPELINE.md`** |
+| **v3.7** | **R2 分解模型修正：64 点 FFT 只需 stage1→mid 一次转置；R2.0 软件全流水 bit-exact PASS** | **数据面 995 拍/2 符号；R2 串行预算 159.7k、双符号 156.4k；R2.1 用 0x0540 阶段表+shuffle uop 硬件串链；详见 `docs/history/P2-R2-PLAN.md` / `docs/reports/P2.R2.0-PIPELINE.md`** |
 | **v3.8** | **R2.2 实测：BFP 硬件 + 主机胶水压缩落地，`[2]+[9]` 151,126 拍 ≤160k 达成；W64 32768 sx16 符号翻转修复** | **R2 出口达标（−56.96% vs P1.0a）；整链 906,518、samebin 3.502×、PPA 346,133µm²（+4.56%）/531.84MHz；剩余主机 conv/f0/f4 各 ~35k，host/DMA 重叠收益 <5% 留 P3；详见 `docs/reports/P2.R2.2-PIPELINE.md`** |
-| **v3.9** | **用户决策：不做算子专用 RTL 深化，先补 CGRA 通用性；P2.R2.2 的 G_BFP 封存为专用参考（默认关闭）** | **插入 P2.G 通用性专项（G0 审计→G1 ISA v2→G2 RTL/编译器→G3 通用核迁移→G4 验收）；P2.R3/R4 暂停；专用化以后再讨论；详见 `docs/P2-GENERALITY-PLAN.md`** |
-| **v3.10** | **P2.G1b 通用 ISA v2 落地：op 4→5 bit（bit46）+ ABS/变量移位/CLZ/POPCNT/BSWAP/OR** | **E0 `run-isa-v2` 208/208；held-out 35/48 = 72.9%（G1a 60.4%）；tiled-ops/smoke/LDPC/WiFi/phy-ops/fft-chain/E0 7/7 全 PASS；PPA 240,043 cells / 361,966µm²（vs R2.2 +4.57%）/ 543.61MHz；详见 `docs/P2.G1b-ISA-V2.md`** |
+| **v3.9** | **用户决策：不做算子专用 RTL 深化，先补 CGRA 通用性；P2.R2.2 的 G_BFP 封存为专用参考（默认关闭）** | **插入 P2.G 通用性专项（G0 审计→G1 ISA v2→G2 RTL/编译器→G3 通用核迁移→G4 验收）；P2.R3/R4 暂停；专用化以后再讨论；详见 `docs/history/P2-GENERALITY-PLAN.md`** |
+| **v3.10** | **P2.G1b 通用 ISA v2 落地：op 4→5 bit（bit46）+ ABS/变量移位/CLZ/POPCNT/BSWAP/OR** | **E0 `run-isa-v2` 208/208；held-out 35/48 = 72.9%（G1a 60.4%）；tiled-ops/smoke/LDPC/WiFi/phy-ops/fft-chain/E0 7/7 全 PASS；PPA 240,043 cells / 361,966µm²（vs R2.2 +4.57%）/ 543.61MHz；详见 `docs/history/P2.G1b-ISA-V2.md`** |
 
 ### 0.2 对用户判断的确认
 
@@ -40,7 +40,7 @@ v3 把它形式化为两条规则：
 
 ### 0.3 P0.1 实测后的修正（v3.1）
 
-P0.1 的 V1c 基线（`docs/COVERAGE-LEDGER.md`）推翻了 v3 的三条隐含假设，本版据此修正：
+P0.1 的 V1c 基线（`docs/history/COVERAGE-LEDGER.md`）推翻了 v3 的三条隐含假设，本版据此修正：
 
 | 项 | v3 假设 | P0.1 实测（V1c） | v3.1 结论 |
 |---|---|---|---|
@@ -125,7 +125,7 @@ P0.1 的 V1c 基线（`docs/COVERAGE-LEDGER.md`）推翻了 v3 的三条隐含�
 
 ### 2.3 当前 NR 1 PRB 双榜（V1c 实测，P0.1 定稿）
 
-> 数据源：`docs/COVERAGE-LEDGER.md` / `coverage_ledger.json`（V1c tiled CGRA-off，3,548,350 拍，net baseband 3,083,830；功能对拍 296/296 + header 24/24）。W1 = 当前 tiled 1 iter；W2 = 将 [6a] 替换为 8 迭代 649,804 拍后的稳态估算。**W2 为合成值，P1.0 strict A/B 后转实测。**
+> 数据源：`docs/history/COVERAGE-LEDGER.md` / `coverage_ledger.json`（V1c tiled CGRA-off，3,548,350 拍，net baseband 3,083,830；功能对拍 296/296 + header 24/24）。W1 = 当前 tiled 1 iter；W2 = 将 [6a] 替换为 8 迭代 649,804 拍后的稳态估算。**W2 为合成值，P1.0 strict A/B 后转实测。**
 
 | stage | 算子 | W1 cycles | W1 占比 | CPU 基线 | CPU 占比 | W2 占比 | 现状 | v3.1 计划 |
 |---|---:|---:|---:|---:|---:|---|---|---|
@@ -361,7 +361,7 @@ P0.1 的 V1c 基线（`docs/COVERAGE-LEDGER.md`）推翻了 v3 的三条隐含�
 **目标**：先建立"评估什么、怎么评估、当前覆盖多少"的账本，不写新 RTL、不跑整链。
 
 **具体任务**：
-1. `docs/COVERAGE-LEDGER.md` + `coverage_ledger.yaml`：录入 NR 1 PRB、WiFi 11be、LTE Turbo 三个 workload 的全部 stage/operator、CPU cycles、现状、计划阶段、目标。
+1. `docs/history/COVERAGE-LEDGER.md` + `coverage_ledger.yaml`：录入 NR 1 PRB、WiFi 11be、LTE Turbo 三个 workload 的全部 stage/operator、CPU cycles、现状、计划阶段、目标。
 2. `docs/BENCH-LADDER.md` + `bench_ladder.yaml`：给每个 `run-*` 目标打 E0–E4 标签、runtime 预算、确定性检查。
 3. `docs/contracts/` 四件套（arch/abi/bench/compiler）v0.1.0。
 4. `docs/TRUTH.md`：主指标表，每条带评估级别。
@@ -422,11 +422,11 @@ P0.1 的 V1c 基线（`docs/COVERAGE-LEDGER.md`）推翻了 v3 的三条隐含�
 >
 > **v3.4 关键变化**：P2.2a/b 已证明"主机准备 → AGU → 阵列 → AGU → 主机 BFP"结构下，
 > 任何中间级下沉都没有正收益（+83.7k / +44.4k）。因此 P2 改为
-> **RTL 结构改造专项**，详见 **`docs/P2-RTL-PLAN.md`**。
+> **RTL 结构改造专项**，详见 **`docs/history/P2-RTL-PLAN.md`**。
 >
 > **v3.9 关键变化（2026-12-25 19:34）**：R2.2 的 `G_BFP` 属算子专用数值单元，封存为
 > "专用扩展参考"（`CGRA_DSP_EXT`，默认关闭），不进入通用基线；P2 收口后插入
-> **P2.G 通用性专项**（`docs/P2-GENERALITY-PLAN.md`），先补变量移位/CLZ 等通用 ISA
+> **P2.G 通用性专项**（`docs/history/P2-GENERALITY-PLAN.md`），先补变量移位/CLZ 等通用 ISA
 > 与编译器/ABI 能力；P2.R3 的 E0/PPA 证据已随 R2.2 具备，P2.R4 暂停。
 
 **P2 子阶段（以 P2-RTL-PLAN v2 为准）**：
@@ -449,7 +449,7 @@ P0.1 的 V1c 基线（`docs/COVERAGE-LEDGER.md`）推翻了 v3 的三条隐含�
 
 ### P2.G｜通用性优先专项（5–6 周，2026-12-25 插入）
 
-**目标**：把"能加速一个算子"变成"能编译一类算子"。RTL 只加跨算子共性机制；算子专用技巧留在 kernel/库/可选扩展。详见 `docs/P2-GENERALITY-PLAN.md`。
+**目标**：把"能加速一个算子"变成"能编译一类算子"。RTL 只加跨算子共性机制；算子专用技巧留在 kernel/库/可选扩展。详见 `docs/history/P2-GENERALITY-PLAN.md`。
 
 **阶段**：
 1. **G0 通用性审计（3–5 天）**：30–50 个 held-out 函数（位域/DSP/矩阵/通信/控制），cgracc 逐个编译，blocker 分类（ISA-缺失 / 存储-ABI / 控制流 / 位宽 / 编译器 bug），产出基线编译成功率与 Top-10 blocker。
@@ -533,7 +533,7 @@ P0.1 的 V1c 基线（`docs/COVERAGE-LEDGER.md`）推翻了 v3 的三条隐含�
 **目标**：LTE 整链的 FFT4096 换 tiled CGRA 引擎（8⁴ radix-8 DIF 四级，`wl_tslice_fft8` +
 `wl_tslice_cmul16x8_w64m`，Q15 twiddle 单表，不依赖 G_BFP、不改 RTL）。
 **出口**：`run-wlbench-lte-pdsch-cgra` PASS（crc_ok=1 tb_ok=1），**整链 ≤6.5M 拍（≥3× vs CPU double 21.29M）**；
-单次 FFT4096 ≤0.20M 拍；日常门禁全 PASS。详 `docs/P4.5-FFT-OFFLOAD-PLAN.md`。
+单次 FFT4096 ≤0.20M 拍；日常门禁全 PASS。详 `docs/docs/reports/P4.5-FFT-OFFLOAD-PLAN.md`。
 **评估载体**：E2（LTE 整链）+ E1（FFT4096 探针）。
 
 ---
@@ -547,7 +547,7 @@ P0.1 的 V1c 基线（`docs/COVERAGE-LEDGER.md`）推翻了 v3 的三条隐含�
 **目标**：FFT256 改 tiled CGRA 8×8×4 radix DIF 引擎（复用 fft8/cmul16x8，新增小核 fft4x2，
 Q15 twiddle 表）；Viterbi 接现有 `wl_tslice_viterbi_acs`（rev6 状态重标号 + MOD=64 AGU 复制）。
 **出口**：`run-wlbench-wifi-11be` PASS（sig_ok=1、CPU/tiled LDPC 均 PASS、diff=0）、
-**WiFi 整链 ≤420k 拍（≥3× vs CPU 1,285,287）**；日常门禁全 PASS。详 `docs/P4.6-WIFI-OFFLOAD-PLAN.md`。
+**WiFi 整链 ≤420k 拍（≥3× vs CPU 1,285,287）**；日常门禁全 PASS。详 `docs/docs/reports/P4.6-WIFI-OFFLOAD-PLAN.md`。
 **评估载体**：E3（WiFi 整链）+ E1（FFT256 / Viterbi 子段）。
 **结果（2026-12-28）**：P4.6 首版 349,590 拍 = 3.67×；P4.6b 284,614（Viterbi 偏移回归）；**P4.10b 修正后 272,783 拍 = 4.58×**（CPU 1,250,074）；
 Viterbi 69,668、tiled LDPC 56,673；FFT256 引擎 93,760（stage1 30.7k / stage2 42.6k / stage3 20.1k，预缩已入核）；报告 `docs/reports/P4.6-WIFI-TILED.md`。
@@ -800,7 +800,7 @@ tiled-smoke 841,706；Turbo 块级 805,419；PPA 240,454 cells / 362,378 µm² /
 
 | # | 任务 | 验收命令/产物 |
 |---|---|---|
-| 1 | ✅ `docs/COVERAGE-LEDGER.md` + `coverage_ledger.json`：NR 1 PRB / WiFi 11be / LTE Turbo 三本账（2026-12-24 完成，V1c 基线） | 每 workload 的 stage/operator/CPU cycles/share/plan_phase 完整；`python3 tools/check_coverage_ledger.py` PASS |
+| 1 | ✅ `docs/history/COVERAGE-LEDGER.md` + `coverage_ledger.json`：NR 1 PRB / WiFi 11be / LTE Turbo 三本账（2026-12-24 完成，V1c 基线） | 每 workload 的 stage/operator/CPU cycles/share/plan_phase 完整；`python3 tools/check_coverage_ledger.py` PASS |
 | 2 | `docs/BENCH-LADDER.md` + `bench_ladder.yaml`：全部 `run-*` 打 E0–E4 | `python3 tools/check_bench_ladder.py` PASS |
 | 3 | `docs/contracts/` 四件套 v0.1.0 | `tools/check_contracts.py` PASS |
 | 4 | `docs/TRUTH.md`：主指标 + 评估级别 | 含 51,621 / 296/296 / 42/42 三条样例 |
@@ -914,7 +914,7 @@ tiled-smoke 841,706；Turbo 块级 805,419；PPA 240,454 cells / 362,378 µm² /
 
 - 当前 W1 [2]+[9] = **351,163 拍**；fx 子阶段 f[0]+f[2]+f[4] = **208,943（76%）**，阵列 kernel 仅 8,659（3.2%）。
 - 同算法 A/B：CPU FFT8 比 CGRA 慢 **90k 拍**（FFT 段 1.26×），但整链只差 8.8% → **换核不是 P2 杠杆**。
-- 建议 P2 目标改为：基线 `[2]+[9] ≤ 280k`、冲刺 `≤ 200k`，`150k` 仅作 stretch；详见 `docs/P2-FFT-PRECHECK.md`。
+- 建议 P2 目标改为：基线 `[2]+[9] ≤ 280k`、冲刺 `≤ 200k`，`150k` 仅作 stretch；详见 `docs/history/P2-FFT-PRECHECK.md`。
 
 ### 9.4 P1.3 位域 E2 排序
 
@@ -933,23 +933,23 @@ tiled-smoke 841,706；Turbo 块级 805,419；PPA 240,454 cells / 362,378 µm² /
 | 出口项 | 目标 | 实际 | 证据 |
 |---|---|---|---|
 | 三轨 | H2/C1/B2 | **H2/C1/B2** | `docs/THREE-TRACK-P1.md` |
-| strict same-binary A/B | 前置门 | **2.959×**（CGRA 1,102,257 vs CPU 3,261,592） | `docs/P1.0c-SAMEBIN-AB.md` |
-| C1 生成器 | ≥5 核 | 4 核（scrllr16/QPSK/16QAM/64QAM），≥1.00× 手写 | `docs/P1.2-C1-GENERATOR.md` |
-| 位域 E2 | A/B 表 | **1.85×**（563,888 vs 1,043,082） | `docs/P1.3-BITDOMAIN.md` |
-| 标准向量 | 至少 LDPC 编码 | **BG1/BG2 × Zc20/64，8/8 逐位一致** | `docs/reports/P1.3-ldpc-stdvectors.log` |
-| LDPC 稳态 | ≤60k/iter | ❌ 82,868（L1 未完成） | `docs/P1.1-LDPC-BACKLOG.md` |
+| strict same-binary A/B | 前置门 | **2.959×**（CGRA 1,102,257 vs CPU 3,261,592） | `docs/history/P1.0c-SAMEBIN-AB.md` |
+| C1 生成器 | ≥5 核 | 4 核（scrllr16/QPSK/16QAM/64QAM），≥1.00× 手写 | `docs/history/P1.2-C1-GENERATOR.md` |
+| 位域 E2 | A/B 表 | **1.85×**（563,888 vs 1,043,082） | `docs/history/P1.3-BITDOMAIN.md` |
+| 标准向量 | 至少 LDPC 编码 | **BG1/BG2 × Zc20/64，8/8 逐位一致** | `docs/reports/logs/P1.3-ldpc-stdvectors.log` |
+| LDPC 稳态 | ≤60k/iter | ❌ 82,868（L1 未完成） | `docs/history/P1.1-LDPC-BACKLOG.md` |
 
 ### 10.2 P2 预研（P2.0 已执行）
 
 - FFT 胶水微优化：倒数表 **−6,659 拍（−0.60%）**，逐位一致；
 - maxabs 合并、core `O3`、全局 `-finline-functions` 均为负收益；
 - 结论：P2 必须做结构改动（整数输入路径 / 4 符号批量 / 中间级下沉）；v3.5 调研后目标
-  改为 `[2]+[9] ≤250k` 基线、`≤160k` 冲刺（R2）。详见 `docs/P2.0-FFT-GLUE.md`、`docs/CGRA-FFT-SURVEY.md`。
+  改为 `[2]+[9] ≤250k` 基线、`≤160k` 冲刺（R2）。详见 `docs/history/P2.0-FFT-GLUE.md`、`docs/CGRA-FFT-SURVEY.md`。
 
 ### 10.3 下一步（按优先级，2026-12-25 05:00 更新）
 
 1. **P2-RTL 已立项**（2026-12-25 08:00 用户决策：继续 FFT，允许改 RTL）：
-   P2.2a/b 纯软件下沉均负收益（+83.7k / +44.4k），转 `docs/P2-RTL-PLAN.md` **v2**；
+   P2.2a/b 纯软件下沉均负收益（+83.7k / +44.4k），转 `docs/history/P2-RTL-PLAN.md` **v2**；
    外部调研（`docs/CGRA-FFT-SURVEY.md`）修正 R2 为"8 tile/符号全流水"、BFP 升为必做；
    先做 P2.R0 微架构定义（含 W64 常量账本）与软件原型，再决定 R1/R2；
 2. **P1.1-L1** msg 压缩（需全 kernel base 重排，专门排期 0.5–1 天；

@@ -426,13 +426,13 @@ run-pdsch-gather: all
 # ---- P2.R2 交付物：FFT64 全流水微基准（R0 仅登记目标，R2 实现） ----
 run-fft64:
 	@echo "[run-fft64] P2.R2 deliverable (FFT64 full-pipeline microbenchmark) not implemented yet"
-	@echo "            spec: docs/P2-RTL-SPEC.md; plan: docs/P2-RTL-PLAN.md v2"
+	@echo "            spec: docs/history/P2-RTL-SPEC.md; plan: docs/history/P2-RTL-PLAN.md v2"
 	@exit 2
 
 # ---- P2.R3 交付物：FFT 子系统 A/B（CPU/tiled/RTL 三模式，R0 仅登记目标） ----
 run-wlbench-fft:
 	@echo "[run-wlbench-fft] P2.R3 deliverable (FFT subsystem A/B) not implemented yet"
-	@echo "            spec: docs/P2-RTL-SPEC.md; plan: docs/P2-RTL-PLAN.md v2"
+	@echo "            spec: docs/history/P2-RTL-SPEC.md; plan: docs/history/P2-RTL-PLAN.md v2"
 	@exit 2
 
 # Multi-stage FFT (256/1024/4096): tiled radix-4 stages over the ring plus the
@@ -1455,7 +1455,7 @@ run-wlbench-cgra-samebin-ab:
 	    --label-a "same ELF: CGRA (FFT8+LDPC)" \
 	    --label-b "same ELF: CPU (FFT8+LDPC)" \
 	    --out docs/reports/P1.0c-samebin-ab.md \
-	    --json docs/reports/P1.0c-samebin-ab.json
+	    --json docs/reports/data/P1.0c-samebin-ab.json
 
 # ---- LDPC 分层差分门（42 层单层 + 整解码 2 迭代）：改 LDPC/流水/常量前先跑 ----
 .PHONY: run-wlbench-ldpc-layers

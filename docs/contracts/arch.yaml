@@ -134,7 +134,7 @@
     "status_bits": {"busy": 0, "done": 1, "error": 2, "state": [7, 4], "err_code": [15, 8]},
     "uop_format": {"op": [3, 0], "tile_base": [8, 4], "lanes": [14, 9], "arg": [30, 15], "reserved": 31},
     "ops": {"END": 0, "FFT8": 1, "CMUL8": 2, "BFP8": 3, "SCALE8": 4, "GATHER": 5, "SCATTER": 6, "SYNC": 7, "ROW": 8},
-    "spec": "docs/P2-RTL-SPEC.md"
+    "spec": "docs/history/P2-RTL-SPEC.md"
   },
   "descriptor": {
     "source_of_truth": "GPCP_RTL/rtl/cgra/cgra_desc64.yml",

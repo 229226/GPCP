@@ -196,10 +196,10 @@ make -C GPCP_RTL/sim/soc run-wlbench-tiled-phy-ops
 
 | 项 | 旧状态 | 新状态 | 证据 |
 |---|---|---|---|
-| LDPC 编码（BG1/BG2 × Zc=20/64） | 🟠 仅 CPU | 🟡 **CGRA 编码核逐位通过**（共享阵列；tiled 编码核未做） | `run-ldpc-enc-cgra` 8/8（`docs/reports/P1.3-ldpc-stdvectors.log`） |
-| 位域子系统 E2 | 无 A/B | ✅ **1.85×**（563,888 vs 1,043,082） | `docs/P1.3-BITDOMAIN.md` |
-| FFT 族（[2]+[9]） | 351,163 拍 | **347,069 拍**（P2.0 倒数表；−0.60% 整链） | `docs/P2.0-FFT-GLUE.md` |
-| 整链严格 A/B | 无 | ✅ **2.959× 同二进制**（1,102,257 vs 3,261,592） | `docs/P1.0c-SAMEBIN-AB.md` |
+| LDPC 编码（BG1/BG2 × Zc=20/64） | 🟠 仅 CPU | 🟡 **CGRA 编码核逐位通过**（共享阵列；tiled 编码核未做） | `run-ldpc-enc-cgra` 8/8（`docs/reports/logs/P1.3-ldpc-stdvectors.log`） |
+| 位域子系统 E2 | 无 A/B | ✅ **1.85×**（563,888 vs 1,043,082） | `docs/history/P1.3-BITDOMAIN.md` |
+| FFT 族（[2]+[9]） | 351,163 拍 | **347,069 拍**（P2.0 倒数表；−0.60% 整链） | `docs/history/P2.0-FFT-GLUE.md` |
+| 整链严格 A/B | 无 | ✅ **2.959× 同二进制**（1,102,257 vs 3,261,592） | `docs/history/P1.0c-SAMEBIN-AB.md` |
 | BG1 译码 | ❌ | ❌ 仍无 tiled 描述表（编码已有证据） | — |
 | 多 PRB | ❌ | ❌ 仍只有 1 PRB（n_fft=64） | — |
 | held-out 可编程性 | 0/9 位域函数 | 0/9（未变；C1 生成器 4 核走模板路线） | `probe_catalog.py` |

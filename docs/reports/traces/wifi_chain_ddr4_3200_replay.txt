@@ -1,0 +1,16 @@
+MEMTRACE txns=10219 reqs=10265 bytes=107068 span_soc=110390 first=700004 last=810394 fe_ratio=5 mem_ratio=16 tx_bytes=64 drain=110399
+READ count=4077 bytes=57600 avg_soc=29.84 avg_dram=95.48 p50_soc=14.4 p95_soc=88.1 p99_soc=180.3 max_soc=289.4
+WRITE count=6188 bytes=49468 avg_soc=30.23 avg_dram=96.72 p50_soc=7.5 p95_soc=85.6 p99_soc=206.2 max_soc=389.4
+READ_8B count=2376 bytes=19008 avg_soc=39.58 p50_soc=29.1 p95_soc=88.1 p99_soc=199.7 max_soc=214.4
+READ_16B count=1464 bytes=23424 avg_soc=16.33 p50_soc=8.4 p95_soc=69.1 p99_soc=130.6 max_soc=289.4
+READ_64B count=237 bytes=15168 avg_soc=15.63 p50_soc=8.4 p95_soc=21.2 p99_soc=185.6 max_soc=202.2
+WRITE_1B count=972 bytes=972 avg_soc=13.32 p50_soc=6.2 p95_soc=49.1 p99_soc=162.8 max_soc=201.9
+WRITE_4B count=772 bytes=3088 avg_soc=11.49 p50_soc=6.2 p95_soc=22.8 p99_soc=163.1 max_soc=274.4
+WRITE_8B count=4268 bytes=34144 avg_soc=38.26 p50_soc=8.8 p95_soc=85.9 p99_soc=261.6 max_soc=389.4
+WRITE_64B count=176 bytes=11264 avg_soc=10.96 p50_soc=6.2 p95_soc=13.1 p99_soc=118.4 max_soc=126.2
+CPU_READ count=1463 bytes=23408 avg_soc=16.33 p50_soc=8.4 p95_soc=69.1 p99_soc=130.6 max_soc=289.4
+CPU_WRITE count=3636 bytes=19196 avg_soc=42.27 p50_soc=13.1 p95_soc=85.9 p99_soc=265.6 max_soc=389.4
+CGRA_READ count=2614 bytes=34192 avg_soc=37.40 p50_soc=25.6 p95_soc=88.1 p99_soc=196.2 max_soc=214.4
+CGRA_WRITE count=2552 bytes=30272 avg_soc=13.07 p50_soc=7.5 p95_soc=20.6 p99_soc=186.2 max_soc=211.6
+BYTES cpu=42604 cgra=64464
+SERIAL_EXCESS_SOC_CYCLES=295585.4 (sum of per-request latency, not wall-clock)

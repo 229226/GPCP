@@ -7,7 +7,7 @@
 
 | 项 | 现象 | 影响 | 处置 |
 |---|---|---|---|
-| ~~E4 `run-soc-suite`~~ | **2026-12-26 已修复**：根因是共享 `gpcp_4x4` 拷贝引擎 RAM→spad 路径在 `cgra_top.sv` LDPC 微码重构后卡死，所有 >16 字上传（sum16/bitop/clamp8/maxmin8/dot256/matvec4/crc24b_rep）都 `stub_err=1`；suite runner 改用 `CGRACC_MMIO_UP_WORDS=1024` 全走 MMIO 写口后 **RESULT: PASS（5 gates + 14 cases，102s）**。`run-parallel` 已移出 gate 列表（见下行） | 可引用 2026-12-26 PASS；证据 `docs/reports/E4-soc-suite-2026-12-26.log` |
+| ~~E4 `run-soc-suite`~~ | **2026-12-26 已修复**：根因是共享 `gpcp_4x4` 拷贝引擎 RAM→spad 路径在 `cgra_top.sv` LDPC 微码重构后卡死，所有 >16 字上传（sum16/bitop/clamp8/maxmin8/dot256/matvec4/crc24b_rep）都 `stub_err=1`；suite runner 改用 `CGRACC_MMIO_UP_WORDS=1024` 全走 MMIO 写口后 **RESULT: PASS（5 gates + 14 cases，102s）**。`run-parallel` 已移出 gate 列表（见下行） | 可引用 2026-12-26 PASS；证据 `docs/reports/logs/E4-soc-suite-2026-12-26.log` |
 | `run-parallel`（已移出 suite） | “CPU 计算期间 DMA 仍在推进”断言结构性不可观测：DMA 64 字仅 ~49 拍，一次 MMIO perf 快照 + array_start 固定开销已超过 DMA 窗口，`cpu_overlap_dma` 恒 0 | 不阻塞 E4；目标仍可单独跑 | 共享架构冻结不修；若恢复需重设计 bench（拉长 DMA 或事务级计数） |
 | 共享架构旧门 `run-wlbench-cgra-smoke` | 超时 | 共享 4×4 对照冻结，不日常跑 | 保持 `gate=false`（E1 legacy） |
 | `run-wl-ldpc-cgra` / `run-wl-crc-probe` / `run-wl-crc-errata` | FAIL（2026-12-24 首跑） | 旧共享通道 | 同上，已归档失败日志 |
@@ -29,8 +29,8 @@
 
 | 编号 | 项 | 现状 | 计划 |
 |---|---|---|---|
-| D1 | LDPC 稳态 ≤60k | 82,868 拍/iter；L1 msg 压缩是唯一路径，首次尝试因 IMEM base 耦合回退 | 0.5–1 天专项，见 `docs/P1.1-LDPC-BACKLOG.md` |
-| D2 | FFT 结构优化 | 微优化 −0.6% 已尽；方案 A/B 见 `docs/P2.1-DESIGN.md` | P2.1/P2.2 |
+| D1 | LDPC 稳态 ≤60k | 82,868 拍/iter；L1 msg 压缩是唯一路径，首次尝试因 IMEM base 耦合回退 | 0.5–1 天专项，见 `docs/history/P1.1-LDPC-BACKLOG.md` |
+| D2 | FFT 结构优化 | 微优化 −0.6% 已尽；方案 A/B 见 `docs/history/P2.1-DESIGN.md` | P2.1/P2.2 |
 | D3 | 3GPP/802.11be 官方外部向量 | 只有独立 Python 模型 8/8 | 引入官方文件 |
 | D4 | BG1 译码 / 多 PRB | 只有 BG2 Zc=80 1 PRB 的 tiled 译码 | P4 |
 | D5 | held-out 可编程性 | 0/9 位域函数可直接编译（存储模型/ABI blocker） | P1.4/P4 |

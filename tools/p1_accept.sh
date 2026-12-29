@@ -40,8 +40,8 @@ run "P1.map" "LDPC kernel map vs emit layout" check_ldpc_map
 
 # P1.1 profile evidence
 check_p11() {
-    grep -q "gather" docs/reports/P1.1-ldpc-profile.log &&
-    grep -q "89,764" docs/reports/P1.1-ldpc-profile.log
+    grep -q "gather" docs/reports/logs/P1.1-ldpc-profile.log &&
+    grep -q "89,764" docs/reports/logs/P1.1-ldpc-profile.log
 }
 run "P1.1" "LDPC profile evidence" check_p11
 
@@ -52,7 +52,7 @@ run "P1.2" "C1 generator (4 kernels >=0.8x hand)" python3 tools/check_c1_generat
 check_p10c() {
     python3 -c '
 import json, sys
-d = json.load(open("docs/reports/P1.0c-samebin-ab.json", encoding="utf-8"))
+d = json.load(open("docs/reports/data/P1.0c-samebin-ab.json", encoding="utf-8"))
 ok = (d.get("strict_same_binary") is True and d.get("same_results") is True
       and (d.get("speedup_cgra_over_cpu") or 0) >= 2.5)
 print("strict=%s same_results=%s speedup=%.3fx" % (
@@ -65,7 +65,7 @@ run "P1.0c" "strict same-binary A/B (>=2.5x)" check_p10c
 
 # P1.3 LDPC encoder standard vectors (8/8 [OK])
 check_stdvec() {
-    [ "$(grep -c '\[ OK \]' docs/reports/P1.3-ldpc-stdvectors.log 2>/dev/null)" -ge 8 ]
+    [ "$(grep -c '\[ OK \]' docs/reports/logs/P1.3-ldpc-stdvectors.log 2>/dev/null)" -ge 8 ]
 }
 run "P1.3v" "LDPC encoder std vectors (8/8)" check_stdvec
 

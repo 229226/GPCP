@@ -6,7 +6,7 @@
 ## 规则
 
 1. **不删、不改语义**：已冻结的函数保持原名、原签名、原语义；只能新增版本（`_v2`）并单独记账。
-2. 新增/修改必须同步 `tools/p2g0_generality_audit.py` 的 `SUITE` 与 `docs/P2-GENERALITY-PLAN.md`。
+2. 新增/修改必须同步 `tools/p2g0_generality_audit.py` 的 `SUITE` 与 `docs/history/P2-GENERALITY-PLAN.md`。
 3. 本目录函数只用于编译性审计，不参与产品构建；性能由 G3 的迁移核另行测量。
 
 ## 文件

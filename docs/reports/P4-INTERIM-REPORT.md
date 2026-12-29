@@ -4,7 +4,7 @@
 > 范围：P4.0 入口清理、P4.1 NR BG1、P4.2 LTE Turbo 首步、P4.3 WiFi 11be、覆盖矩阵与验收。
 > 状态：**P4 尚未收口**；P4.0/P4.3 完成，P4.1/P4.2 为阶段性完成（hybrid/CPU 参考）。
 > 入口：`bash tools/p4_accept.sh`（9 离线 checks PASS）或 `--full`（13 checks PASS，见
-> `docs/reports/P4-accept-full.log`）。
+> `docs/reports/logs/P4-accept-full.log`）。
 
 ## 1. 阶段总览
 

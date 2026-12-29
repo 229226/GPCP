@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """P2.R0 FFT RTL 周期模型（软件原型）。
 
-把 docs/P2-RTL-SPEC.md §8 的分项参数化，预测 R1/R2 的 [2]+[9] 与 W1，
+把 docs/history/P2-RTL-SPEC.md §8 的分项参数化，预测 R1/R2 的 [2]+[9] 与 W1，
 并给出相对 250k/160k 目标的余量。参数默认值来自 2026-12-25 的 RTL 实测
 （wl_tslice_fft8 = 172 拍/16 tile；cmul16x8 = 144 拍/16 tile）与 P2-FFT-PRECHECK
 的 f[0..4] 分解（非 FFT 部分 = 78k）。
 
 用法：
     python3 tools/fft_rtl_cycle_model.py
-    python3 tools/fft_rtl_cycle_model.py --json docs/reports/P2.R0-fft-cycle-model.json \
+    python3 tools/fft_rtl_cycle_model.py --json docs/reports/data/P2.R0-fft-cycle-model.json \
                                         --md docs/reports/P2.R0-fft-cycle-model.md
     python3 tools/fft_rtl_cycle_model.py --symbols 29 --r1-target 250000 --r2-target 160000
 """
@@ -125,7 +125,7 @@ def to_markdown(p: dict, r1: dict, r2: dict) -> str:
     lines = [
         "# P2.R0 FFT RTL 周期模型（软件原型）",
         "",
-        f"> 生成：`tools/fft_rtl_cycle_model.py`；参数与 `docs/P2-RTL-SPEC.md` §8 一致。",
+        f"> 生成：`tools/fft_rtl_cycle_model.py`；参数与 `docs/history/P2-RTL-SPEC.md` §8 一致。",
         f"> 工作点：{p['symbols']} 符号/链；非 FFT 部分 {p['non_fft_cycles']:,} 拍（CP/卷积/其他）。",
         "",
         "## 1. 分项（每符号）",

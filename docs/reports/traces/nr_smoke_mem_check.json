@@ -1,0 +1,91 @@
+{
+  "schema": 5,
+  "correct": true,
+  "verdict": "PASS",
+  "cycles": 540473,
+  "minstret": 326429,
+  "cpi": 1.656,
+  "checks": [
+    {
+      "name": "exit code 0x600D",
+      "ok": true,
+      "got": "0x600d"
+    },
+    {
+      "name": "no timeout",
+      "ok": true,
+      "got": "0"
+    },
+    {
+      "name": "dump 长度 >= 382 字",
+      "ok": true,
+      "got": "384 字（tb --nwords 191）"
+    },
+    {
+      "name": "header 24 字与 golden 一致",
+      "ok": true,
+      "got": "24/24 相同"
+    },
+    {
+      "name": "非 perf_work 296 字与 golden 新契约（允许派生统计容差）",
+      "ok": true,
+      "got": "296/296 相同"
+    },
+    {
+      "name": "marker 0x574C4243",
+      "ok": true,
+      "got": "0x574c4243"
+    },
+    {
+      "name": "slots == header.slots",
+      "ok": true,
+      "got": "1 / header=1"
+    },
+    {
+      "name": "seed == 1",
+      "ok": true,
+      "got": "1"
+    },
+    {
+      "name": "结尾字 0x600D",
+      "ok": true,
+      "got": "0x600d"
+    },
+    {
+      "name": "cgracc_stub_err == 0",
+      "ok": true,
+      "got": "0"
+    },
+    {
+      "name": "cgracc_stub_sat == 0",
+      "ok": true,
+      "got": "0"
+    },
+    {
+      "name": "array_busy > 0（阵列真的算过）",
+      "ok": true,
+      "got": "43805"
+    },
+    {
+      "name": "array_runs > 0（CRC 桩真的下发过 run）",
+      "ok": true,
+      "got": "289"
+    },
+    {
+      "name": "inst_issued > 0（阵列真的取到指令）",
+      "ok": true,
+      "got": "700880"
+    },
+    {
+      "name": "cycles <= 30000000",
+      "ok": true,
+      "got": "540473"
+    }
+  ],
+  "stub_err": 0,
+  "stub_sat": 0,
+  "array_busy": 43805,
+  "array_runs": 289,
+  "inst_issued": 700880,
+  "dma_beats": 26177
+}

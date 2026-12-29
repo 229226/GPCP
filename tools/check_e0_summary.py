@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""P0.5 证据检查：验证 docs/reports/E0-summary.json 是一次全绿的 E0 运行。
+"""P0.5 证据检查：验证 docs/reports/data/E0-summary.json 是一次全绿的 E0 运行。
 
 不重新跑 E0（重跑请用 `python3 tools/reproduce_level.py --level E0`），
 只校验已保存证据的完整性、时效口径与预算。
@@ -23,7 +23,7 @@ def fail(msg: str) -> None:
 
 def main() -> int:
     if not SUMMARY.exists():
-        print("[FAIL] 缺少 docs/reports/E0-summary.json（先跑 reproduce_level.py --level E0）")
+        print("[FAIL] 缺少 docs/reports/data/E0-summary.json（先跑 reproduce_level.py --level E0）")
         print("\nP0.5 RESULT: FAIL")
         return 1
     d = json.loads(SUMMARY.read_text(encoding="utf-8"))

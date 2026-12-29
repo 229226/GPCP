@@ -7,7 +7,7 @@
   - 64 点定点 FFT 子阶段 f[0..4]
 
 用法：
-    python3 tools/check_fft_gate.py docs/reports/P2.0-final-profile.log
+    python3 tools/check_fft_gate.py docs/reports/logs/P2.0-final-profile.log
     python3 tools/check_fft_gate.py <log> --baseline 351163 --target 250000
 
 退出码：

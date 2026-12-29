@@ -53,7 +53,7 @@ def main() -> int:
     ap.add_argument("--label-a", default="same ELF: CGRA")
     ap.add_argument("--label-b", default="same ELF: CPU")
     ap.add_argument("--out", default="docs/reports/P1.0c-samebin-ab.md")
-    ap.add_argument("--json", default="docs/reports/P1.0c-samebin-ab.json")
+    ap.add_argument("--json", default="docs/reports/data/P1.0c-samebin-ab.json")
     args = ap.parse_args()
 
     def resolve(p: str) -> Path:

@@ -232,6 +232,7 @@
 - 面板以文档维护：`docs/reports/PROGRESS-PANEL.md`，四段结构（循环优化状态 / 整链 / 最大可优化点 / 本轮状态），数值一律表格。
 - 对话回复**只留一行面板指针**，不重复粘贴大表；答疑类回复可给结论表，末尾仍附指针。
 - 夜间状态与轮次记录：`docs/reports/NIGHT-RUN-STATE.md`；硬件决策队列：`docs/reports/PENDING-HW-DECISIONS.md`；整链基准：`docs/reports/CHAIN-LEVEL-BASELINE.md`。
+- 文档放置：`docs/` 根只放当前态/契约/索引（`INDEX.md`、`STATUS.md`、`TRUTH.md`、`BENCH-LADDER.md`、`docs/contracts/` 等）；阶段计划与历史状态放 `docs/history/`；阶段报告放 `docs/reports/*.md`，日志放 `docs/reports/logs/`，数据表放 `docs/reports/data/`，DDR trace/dump 放 `docs/reports/traces/`。
 - 夜间运行方式：在**本对话内**连续自动循环，**不设定时任务**；授权期限见 `NIGHT-RUN-STATE.md`。
 
 ---
@@ -247,7 +248,7 @@
 | **D5 工具链单版本** | `third_party/` 每类工具只保留一个版本；下载包解压后即删 | 同族目录 ≤1；`*.tgz`/`*.tar.gz` 数量 = 0 |
 | **D6 调试开关默认关** | 写出 GB 级文件的开关默认关，用完即删 | `CVA6_INSTR_TRACE=0`；`*.dasm`、`.gch` 不视为证据，门禁后可清 |
 | **D7 夜间循环收尾** | 每轮提交前执行「清理 + 体检」，再进下一轮 | `tmp/` 中 >24h 未访问文件清除；体检四条命令全过才提交 |
-| **D8 证据与缓存分离** | 门禁日志/checker 结果属证据永久保留；编译缓存属消耗品可随时删 | 保留 `docs/reports/*.log`、`*_dump.txt`、`DDR4_3200_PROFILES.txt`；可删 `build*/`、`.gch`、`*.trace` |
+| **D8 证据与缓存分离** | 门禁日志/checker 结果属证据永久保留；编译缓存属消耗品可随时删 | 保留 `docs/reports/*.md`、`docs/reports/logs/*.log`、`docs/reports/data/*`、`docs/reports/traces/*_dump.txt` 与 `DDR4_3200_PROFILES.txt`；可删 `build*/`、`.gch`、`*.trace` |
 
 **每轮体检命令**（输出贴进面板一行；PowerShell 5.1 不支持 `&&` 与 `rm -rf`，须用 `;` 与 `Remove-Item -Recurse -Force`）：
 ```bash

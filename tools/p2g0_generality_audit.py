@@ -2,9 +2,9 @@
 """P2.G0 通用性审计：对冻结的 held-out 函数集跑 cgracc compile-c --auto。
 
 输出：
-  docs/reports/P2.G0-GENERALITY-AUDIT.csv
+  docs/reports/data/P2.G0-GENERALITY-AUDIT.csv
   docs/reports/P2.G0-GENERALITY-AUDIT.md
-  docs/reports/P2.G0-generality-audit.json
+  docs/reports/data/P2.G0-generality-audit.json
 """
 from __future__ import annotations
 

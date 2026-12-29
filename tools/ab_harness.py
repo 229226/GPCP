@@ -73,7 +73,7 @@ def main() -> int:
     ap.add_argument("--label-a", default="CGRA-on (tiled)")
     ap.add_argument("--label-b", default="CGRA-off (CPU)")
     ap.add_argument("--out", default="docs/reports/P1.0-ab-baseline.md")
-    ap.add_argument("--json", default="docs/reports/P1.0-ab-baseline.json")
+    ap.add_argument("--json", default="docs/reports/data/P1.0-ab-baseline.json")
     ap.add_argument("--mode", choices=["proxy", "single_switch", "strict"], default="proxy",
                     help="对比强度：proxy=编译宏不同(默认)；single_switch=单宏切换同算法；strict=同一 ELF")
     ap.add_argument("--same-binary", action="store_true",
@@ -221,7 +221,7 @@ def fmt_markdown(r: dict) -> str:
         "2. 当前 B 侧为 V1c（`WL_PHY_FX_FFT` 关闭 + `WL_LDPC_CPU_ONLY`）时，"
         "FFT/RX 走 double 参考路径、A 侧走 Q12 定点路径，`B/A` 不能拆成纯 CGRA 加速比。",
         "3. strict same-binary 的可行路径：在 tiled 构建内用运行期开关只替换 `_spad` 内核实现，"
-        "保留 Q12 定点算法与 SPAD 数据布局；需新增 CPU 版 host stubs 与测试，见 `docs/P1.0-AB-PLAN.md`。",
+        "保留 Q12 定点算法与 SPAD 数据布局；需新增 CPU 版 host stubs 与测试，见 `docs/history/P1.0-AB-PLAN.md`。",
         "4. 本报告只用于 P1 排期参考；对外主表必须等 strict A/B 通过。",
     ]
     return "\n".join(lines) + "\n"
