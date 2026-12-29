@@ -1,0 +1,82 @@
+# 编译器优先路线图（COMPILER-ROADMAP，2026-12-29）
+
+> 依据：`AGENTS.md` §4.2（编译器优先规则，用户 2026-12-29 定）+ 用户指示「把修改编译器的路径作为计划写进路线并开始执行」。
+> 目标：把「搬运感知 IR → 代价模型 → 搜索/生成 → 微码/桩自动产出」做成 `cgracc` 的能力，
+> 让算子搬运（gather/scatter lane 表、burst 形态、布局拆分、tiling）由编译器生成，而不是手写在
+> `wlbench_cgra/core/*.c` 驱动里。手写仅作临时兜底并登记 `COMPILER-BACKLOG.md`。
+
+## 0. 起点（P4.72 事实）
+
+| 事实 | 数值 / 现状 |
+|---|---|
+| 搬运切分归属 | **手写**：lane 表、tiles/tstep/tdst、burst 模式（CTRL[13]/[19]/[20]）、布局（s_work/out、bank1 拆分）都在算子 host 驱动 |
+| 编译器现状 | `cgracc` 只生成 kernel 微码 + host 桩（IMEM/常量、`run_row` 行号拍数）+ IMEM 静态分区；`proto/emit.py` 只出阶段落点（plan.h） |
+| 待优化的搬运瓶颈（DDR-M 实测） | WiFi FFT256 706,324 拍（stage1 417,344 / stage2 286,306 / stage3 16,517）；LTE FFT4096 299,520 笔单拍（ofdm_mod/demod AGU 90.44%/96.77%）；WiFi Viterbi 550,194 拍 |
+| 代价参数（实测标定） | 单拍 8B 事务 ≈ 42.5–43.7 拍；8-beat（64B）burst ≈ 43 拍（P4.70b stage3：16,517 / 384 bursts = 43.01）→ **一笔 8-beat burst 的成本 ≈ 一笔单拍事务，吞吐约 8×**（按算子布局实测校准） |
+| 编译器能力基线 | held-out 35/48 = 72.9%；tiled emit 核 56；覆盖矩阵 26✅/31 |
+
+## 1. 阶段计划
+
+### C0 规则与账本（2026-12-29，已完成）
+
+- `AGENTS.md` §4.2 编译器优先规则 + §4 步骤 3 改为编译器优先；
+- 本路线图 + `docs/reports/COMPILER-BACKLOG.md`（手写兜底/能力缺口账本）；
+- 面板 §3 起每轮记录编译器改动、自动生成 vs 手写搬运数、held-out / emit 核数。
+
+### C1 搬运代价模型 + burst 规划器（2026-12-29 启动，本轮）
+
+**交付**：`cgracc/cgracc/xfer.py` + `cgracc/tests/test_xfer_plan.py`
+
+- 输入：一个批次的复合元素访问表 `PairAccess(ram_word, tile, word)`（8B 对齐的一对 re/im 字 → SPAD tile 的 bank0/bank1 同字）。
+- 合法性检查 + 枚举候选模式（对应现有 RTL 能力，不新增硬件）：
+  - `single`：旧路径（每元素 2 笔 8B 单拍，re/im 各一笔）；
+  - `tburst`（CTRL[13]|CTRL[20]）：按 tile 分组，同 tile 的 word 连续且 `ram_word = base_t + 2*j` → 每 tile 一笔 `beats` 长 INCR burst；
+  - `spair`（CTRL[13]|CTRL[19]）：按 word 分组，跨 tile 的 `ram_word = base_w + 2*t` 连续 → 每 word 一笔 `tiles` 长 INCR burst。
+- 代价模型 `XferCost(single_cyc=43.7, burst_base_cyc=19.0, burst_beat_cyc=3.0)`：
+  `single(n) = n * single_cyc`、`burst(nb, beats) = nb * (burst_base_cyc + burst_beat_cyc * beats)`（8-beat = 43.0，与 P4.70b 实测 43.01 吻合）。
+- 输出：`XferPlan(mode, n_burst, beats, lanes, tiles, tstep, ctrl, lane_off, pred_cycles, pred_saved)`，可直接映射到
+  `cgracc_target_gather_setup_tab` + `run_lb_mode` 参数（hostgen 接入在 C2）。
+- **验收（本轮）**：
+  - FFT256 stage3 模式：规划器选 `tburst`（lanes=16, beats=8, ctrl=0x102000, off=16t）；预测新 16,512 拍 vs 实测 16,517（+0.03%）；预测旧单拍 268,493 vs 实测 268,518（−0.01%）；
+  - FFT256 stage2 模式：规划器选 `spair`（lanes=8, beats=8, ctrl=0x82000, off=16j）；预测 286k → ~35k（含 kernel/W 常驻，理论 −251k）；
+  - 单测覆盖两模式判定、代价对比、非法对齐回退 single。
+
+### C2 编译器生成接入（下一轮）
+
+- 把 `xfer.py` 接入 `cgracc` 生成链（hostgen / emit）：从算子的访问描述（IR 侧）产出生效的 C 代码/参数表，不再手写 `wl_tiled_fft256.c` 的 lane 表。
+- **布局感知 kernel 变体**：编译器按布局图（如 im→bank1 word 0..7）改写 kernel 索引并重编译，自动生成 `wl_tslice_fft8_tw_b1`（替换手写 fft8_b1 模式）。
+- **落地目标**：WiFi FFT256 stage2 的 spair 搬运 + fft8_tw_b1 由编译器生成，门禁 bit-exact + A/B 实测（目标整链 1.74M → ~1.49M，−14%）。
+- 若需新 AGU 形态/微码语义变化 → 按 §4.1 走硬件决策，不在本轮动 RTL。
+
+### C3 布局-微码协同优化（stage1 与通用化）
+
+- 布局搜索与微码协同：把「SPAD 布局选择 + lane 表生成 + kernel 变体重编译」作为联合搜索，auto 生成 `fft4x2_b1` / `cmul16x8_b1` 或等价布局。
+- 目标：FFT256 stage1 417,344 拍（A/B re/im 分块、tstep=4 交错）由规划器给出最优可行切分（若现有 tburst/spair 不覆盖，先输出所需新 AGU 模式到 `PENDING-HW-DECISIONS.md`）。
+- 度量：规划器命中率、自动生成搬运比例、stage1 拍数变化。
+
+### C4 泛化到三链其它算子
+
+- **LTE FFT4096**（H-04，299,520 笔单拍，最大标的）：访问矩阵提取 → burst/布局规划 →（如需 strided 或新 AGU 模式按 §4.1 决策）→ 自动生成搬运。
+- **WiFi Viterbi**（550,194 拍 step 级 gather/scatter 单拍）、**LDPC** 小 burst 规整化。
+- **通用指标**：held-out 35/48 基线提升、tiled emit 核数、手写驱动净行数下降、每阶段 bit-exact 门禁 + RTL A/B + PPA 不变（纯软件/编译器改动不改 RTL 时无需重综合）。
+
+## 2. 每阶段验收清单（与 AGENTS §4.2 一致）
+
+1. 编译器改动层与 IR 说明（`frontend/lowering/sched/emit/hostgen`）；
+2. 生成物 diff（`kernels.h` / `host_stubs.c` / `manifest.json` / 分区表 / held-out 覆盖）；
+3. 功能：链 bit-exact 门禁 + 编译产物 VP 对账（改微码/桩必须重跑）；
+4. 性能：RTL 同二进制 A/B（R4）；布局/精度相关过 §2① 精度门；
+5. 复用证据：≥1 个其它用例生效（否则写明仅单点原因与迁移计划）；
+6. 账本：更新面板 §3（编译器能力）、§4 本轮状态、`COMPILER-BACKLOG.md`、本项目/用户记忆。
+
+## 3. 风险与边界
+
+- **模型外推**：代价模型在 DDR-M TB 上标定；`burst_base/beat` 随突发长度、读写方向、DDR 行命中会变，搬到新算子/新链要用 RTL A/B 校准，不能只信预测。
+- **布局改动影响数值**：bank1 拆分/交织会改变 kernel 微码索引，必须 bit-exact 对拍（VP 逐字 + 门禁）。
+- **RTL 能力边界**：现有 spair/tburst 只覆盖「8B 对（re,im）写同 tile bank0/bank1 同字」的布局族；其它布局（如 4B 粒度、跨行、非连续 word）需要先扩展规划器建模，再决定是否按 §4.1 提案改 RTL。
+- **编译时间**：`wlbench_cgra/include` 头文件改动会触发全量 re-emit（~7.5 min）；本路线优先新增独立模块（如 `xfer.py`），避免频繁触碰共享头。
+
+## 4. 当前执行状态（2026-12-29 21:26）
+
+- C0 完成；**C1 已启动**：`cgracc/cgracc/xfer.py` 搬运代价模型 + burst 规划器已落地并通过单测（见 `docs/reports/P4.73-COMPILER-XFER-PLANNER.md`）。
+- 下一动作：C2（接入生成链 + stage2 编译器搬运/布局变体，先补 RTL 侧对 stage2 spair 的语义核对）。

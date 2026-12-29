@@ -12,6 +12,9 @@
 | P1 任务看板 / 验收包 | `docs/history/P1-STATUS.md` / `docs/history/P1-ACCEPTANCE.md` |
 | P2 任务看板 / FFT 预研 / 微优化结论 / P2.1 设计 | `docs/history/P2-STATUS.md` / `docs/history/P2-FFT-PRECHECK.md` / `docs/history/P2.0-FFT-GLUE.md` / `docs/history/P2.1-DESIGN.md` |
 | **CGRA 处理 FFT 的外部调研（v2 计划依据）** | `docs/CGRA-FFT-SURVEY.md` |
+| **编译器优先路线图（C0–C4：搬运 IR/代价模型/规划器/生成接入）** | `docs/reports/COMPILER-ROADMAP.md` |
+| 编译器能力缺口/手写兜底账本（AGENTS §4.2） | `docs/reports/COMPILER-BACKLOG.md` |
+| **P4.73 编译器 C1：搬运代价模型 + burst 规划器（cgracc.xfer）** | `docs/reports/P4.73-COMPILER-XFER-PLANNER.md` |
 
 ## 2. 指标与真相
 
