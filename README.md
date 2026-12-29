@@ -17,6 +17,8 @@
 
 ### 0.1 读我顺序与关键概念（AI/新人先读这里）
 
+> **工作流与仓库卫生总规则（唯一权威源）**：`docs/contracts/WORKFLOW-RULES.md`（含 R1–R6、指标白名单、循环优化流程、D1–D8 产物清理铁律）。
+
 读我顺序：**本节 + §2 职责铁律** → `GPCP_RTL/docs/soc-wlbench-cgra-channel.md`（块核 SoC 通道）与
 `GPCP_RTL/docs/errata-cgra-run-boundary.md`（run 边界缺陷与哨兵）→ 各子仓 README
 （`wlbench/`、`wlbench_cgra/`、`cgracc/`、`vp/`、`GPCP_RTL/sw/soc/README.md`）。

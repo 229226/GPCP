@@ -698,6 +698,11 @@ linux-earlycon: all
 clean:
 	rm -rf $(ROOT)/$(OBJ)
 
+# D6 调试缓存：.gch 与 GB 级 CVA6 指令 trace 不视为证据，门禁后可清
+prune-cache:
+	find $(ROOT)/sim -name '*.gch' -type f -delete 2>/dev/null || true
+	rm -f $(ROOT)/trace_hart_0.dasm $(ROOT)/sim/soc/trace_hart_0.dasm
+
 # ---- P1 real-mapping SSB benchmark (38.211/38.212 chain on the SoC) ----
 SSBFID_TD = $(ROOT)/build/soc/ssb_fid.td
 

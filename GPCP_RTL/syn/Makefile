@@ -87,7 +87,7 @@ export BUF_LEAF BUF_MID BUF_TOP
 # 脚本只看 MACRO_LIB；未开启宏化时为空 -> 走原行为路径。
 export MACRO_LIB := $(MACRO_SEL)
 
-.PHONY: all tools tools-sky130 syn sta area clean show cpu buf
+.PHONY: all tools tools-sky130 syn sta area clean show cpu buf prune-old prune-cache
 all: sta
 
 # CPU (CVA6/ariane) PPA: synthesize the core logic fabric.  OUT, NETLIST, the
@@ -141,5 +141,18 @@ show:
 	@echo "timing: $(OUT)/$(DESIGN).rpt"
 	@echo "breakdown: $(OUT)/area_groups.txt（make area 生成）"
 
+# D3 留存上限：带时间戳的 PPA 运行目录最多保留最近 2 次（docs/contracts/WORKFLOW-RULES.md）
+prune-old:
+	@for pat in '*_pwr_*' '*_sta_*'; do \
+	  ls -1dt $(ROOT)/build/syn/$$pat 2>/dev/null | tail -n +3 | \
+	  while read -r d; do echo "prune: $$d"; rm -rf "$$d"; done; \
+	done
+
+# D6 调试缓存：Verilator 预编译头与 GB 级 trace 不视为证据，可随时重建
+prune-cache:
+	find $(ROOT)/sim -name '*.gch' -type f -delete 2>/dev/null || true
+	rm -f $(ROOT)/trace_hart_0.dasm $(ROOT)/sim/soc/trace_hart_0.dasm $(ROOT)/rf_trace.txt
+
+# D1 产物分区：clean 覆盖本流程的全部输出目录（不止 $(ROOT)/build/syn）
 clean:
-	rm -rf $(ROOT)/build/syn
+	rm -rf $(ROOT)/build/syn $(ROOT)/../build/syn $(ROOT)/syn/build $(ROOT)/build/ppa
