@@ -1170,9 +1170,10 @@ module gpcp_soc #(
             wr_id_q     <= core_req.aw.id;
             wr_cnt_q    <= 8'b0;
             wr_region_q <= decode_region(core_req.aw.addr);
-            // CPU 写按 posted write 处理：AW/W 已把数据送入 RAM，B 立即返回；
-            // 只有 CGRA/AGU/DMA 的写等待完整 B（mem_wr_base 仅用于 CGRA）。
-            wr_lat_q    <= 16'd0;
+            wr_lat_q    <= (mem_cpu_en && (decode_region(core_req.aw.addr) == R_RAM))
+                           ? mem_lat_calc(core_req.aw.addr[31:0], core_req.aw.len,
+                                          core_req.aw.size, mem_wr_base, mtime[15:0])
+                           : 16'd0;
 
             if (core_req.aw.lock) begin
               if (resv_valid && (core_req.aw.addr[63:3] == resv_addr_q[63:3])) begin

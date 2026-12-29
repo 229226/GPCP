@@ -25,3 +25,22 @@ Chain cycles (checker-reported 整链 / smoke cycles; bit-exact PASS for all rep
 
 Source dumps: docs/reports/traces/{nr,wifi,lte}_ddr_{B2,L,M,H}_dump.txt
 (B2 = base-only; L/M/H include single/tail. Older pre-posted-CPU-write B/S10/T dumps are diagnostic only and not used.)
+
+================================================================================
+2026-12-29 UPDATE (H-05 fixed, P4.68): CPU write B latency is now ACTIVE
+================================================================================
+After the CVA6 MMIO non-idempotent region fix (patch_cva6.py), CPU writes take
+the same rd/wr/single/tail delays as CGRA (mem_cpu_en=1, mem_cgra_en=1).
+tb_soc.cpp defaults are now the M profile (rd8/wr6/single30/tail80@5%);
+bytes above (CPU write posted) are historical.
+
+Default-gate results (no --mem-* args => M profile on both sides, bit-exact PASS):
+  NR smoke   (tiled-smoke, 296 words) : 1,345,111  (PASS 296/296, samebin 5.700x vs CPU 7,667,147)
+  WiFi 11be  (full chain, tiled LDPC) : 1,983,815  (PASS; perf_cycles 2,051,594)
+  LTE PDSCH  (full chain, crc_ok/tb_ok): 15,739,959 (PASS; perf_cycles 15,748,163)
+  CPU baselines under M: NR samebin 7,667,147 (5.700x); WiFi CPU-only
+  (WL_WIFI_NO_TILED_FFT=1 WL_WIFI_NO_TILED_VIT=1) 2,615,388 (1.318x);
+  LTE CPU baseline under M: not re-measured (old 21,289,521 was x86/double ref, not comparable).
+Ideal (all-zero) mode is still reproducible with explicit
+  --mem-rd-base 0 --mem-wr-base 0 --mem-single-extra 0 --mem-tail-add 0 --mem-tail-pct 0
+Logs: docs/reports/logs/P4.68-{nr,wifi,lte}-ddrM.log

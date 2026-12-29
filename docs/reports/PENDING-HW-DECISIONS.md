@@ -65,6 +65,12 @@
   C) 软件绕行（代价大且无完成确认）。
 - 风险：改 `third_party/cva6`（csr_regfile/controller）需 patch + 重编 + 重跑三链门；影响面积/时序需重综合。
 - 建议：采纳 A 或 B；落地前所有 DDR 口径结果继续标注「CPU 写 posted」。
+- **状态更新（2026-12-29）：已解决，但根因与上文判断不同**——不是 D$ flush 竞态，而是 CVA6 WT D$ 写缓冲
+  对同址 8B 写的合并（coalescing）把 CGRA `TREG_SPAD_DATA(0x0138)` 自增端口连续写合并丢失
+  （trace：init 8 笔只到 6 笔且首字被覆盖，alpha 平移常数 +0xFE5CC）。
+  修复 = `cv64a6_imafdc_sv39_config_pkg.sv` 把 `[0, 0x8000_0000)` 配成非幂等区域（自动 `NonIdemPotenceEn=1`），
+  wbuffer 对 NI 写串行化不合并；`patch_cva6.py` 已收录。最小 Turbo 门 wr1=base PASS；M 档三链门禁 PASS。
+  详见 `docs/reports/P4.68-DDR-NI-MMIO-COALESCING-FIX.md`。
 
 ## H-04 状态更新（2026-12-29）：写 burst 原型需要 AGU strided-burst RTL
 

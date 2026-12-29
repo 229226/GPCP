@@ -91,7 +91,7 @@ def main() -> int:
           "module cva6_rvfi_probes\n  import ariane_pkg::*;\n#(",
           "`include \"rvfi_types.svh\"\n"
           "module cva6_rvfi_probes\n  import ariane_pkg::*;\n#(",
-          "GPCP: RVFI probe include")
+          "rvfi_types.svh")
 
     patch(CVA6 / "core" / "cva6_rvfi_probes.sv",
           "    parameter type rvfi_probes_instr_t = logic,\n"
@@ -103,7 +103,19 @@ def main() -> int:
           "      logic        csr;\n"
           "      rvfi_probes_instr_t instr;\n"
           "    }",
-          "GPCP: RVFI probe real types")
+          "RVFI_PROBES_INSTR_T(CVA6Cfg)")
+
+    # Non-idempotent MMIO region: the WT D-cache write buffer coalesces
+    # stores to the same 8-byte word.  MMIO registers with read/write side
+    # effects (e.g. the CGRA SPAD_DATA auto-increment port) must not be
+    # coalesced or reordered: mark the whole non-cached low half
+    # [0, 0x8000_0000) as non-idempotent (this also sets NonIdemPotenceEn via
+    # build_config_pkg).  Without this, a slow memory write B latency causes
+    # repeated same-address MMIO stores to merge and vanish.
+    patch(CVA6 / "core" / "include" / "cv64a6_imafdc_sv39_config_pkg.sv",
+          "      NonIdempotentLength: 1024'({64'b0, 64'b0}),",
+          "      NonIdempotentLength: 1024'({64'b0, 64'h8000_0000}),  // GPCP: MMIO (<0x8000_0000) is non-idempotent",
+          "GPCP: MMIO")
 
     print("done")
     return 0

@@ -584,8 +584,13 @@ int main(int argc, char** argv) {
     uint64_t pc_hist_every = 0;   // --pc-hist N：每 N 拍采样一次 PC
     uint32_t results_addr = 0x80002000u;
     uint32_t nwords = 0;
-    int mem_rd_base = 0, mem_wr_base = 0, mem_single_extra = 0;
-    int mem_tail_add = 0, mem_tail_pct = 0;
+    // DDR4-3200 fast-model defaults = M profile (rank: DDR4-3200AA, 8B/64B):
+    // rd_base 8, wr_base 6, single-beat extra 30, row/refresh tail +80 @ 5%.
+    // All transactions (CPU + CGRA) are modelled unless overridden.  Pass
+    // `--mem-rd-base 0 --mem-wr-base 0 --mem-single-extra 0 --mem-tail-add 0
+    // --mem-tail-pct 0` to get the old ideal (1 beat/cycle) storage.
+    int mem_rd_base = 8, mem_wr_base = 6, mem_single_extra = 30;
+    int mem_tail_add = 80, mem_tail_pct = 5;
     int mem_cpu_en = 1, mem_cgra_en = 1;
     std::string trace_spec;
     std::string trace_path;

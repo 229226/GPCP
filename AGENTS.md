@@ -195,10 +195,12 @@
 - 每链必须单独给出「周期占用前三（函数/算子）」表，分**含仿真**与**实际运行**两套，作为选点的防误判校验。
 - 必须区分「易下沉到 CGRA」与「已判定软件平台」两类判定；判定软件平台需给出窗口利用率证据。
 
-### 3.3 仿真真实性标注
+### 3.3 仿真真实性标注（2026-12-29 起默认 DDR 口径）
 
-- 当前 RTL 仿真的 SoC 主存（64 MiB）是理想零延迟、1 beat/拍的行为级数组，无 DDR 控制器/刷新/行冲突；所有拍数均为「理想存储下的 RTL 周期数」，**不得直接换算板级 ns/ms 或宣称板级加速比**。
-- 已建 DDR4-3200 参考模型（`--trace mem` + Ramulator 2 + `tools/ddr/replay_mem_trace.cpp`）与默认关闭的 RTL 快速旋钮（`--mem-rd-base/--mem-wr-base/--mem-single-extra/--mem-tail-add/--mem-tail-pct/--mem-cpu-en/--mem-cgra-en`）。引用 DDR 口径时必须注明「trace-driven 开环参考」或「快速模型档位」，并与 ideal 口径并列。
+- **所有仿真默认走 DDR4-3200 快速模型 M 档**（`tb_soc.cpp` 默认：`mem_rd_base=8, mem_wr_base=6, mem_single_extra=30, mem_tail_add=80, mem_tail_pct=5`，CPU/CGRA 双侧）；参数标定自 Ramulator 2 DDR4-3200AA trace 重放（`tools/ddr/`、`docs/reports/traces/DDR4_3200_PROFILES.txt`）。面板/门禁/夜间循环均以该口径为准。
+- 老「理想存储」口径仍可显式复现：`--mem-rd-base 0 --mem-wr-base 0 --mem-single-extra 0 --mem-tail-add 0 --mem-tail-pct 0`（仅作历史对照，不得与 DDR 数字混用）。
+- CPU 写真实计入 B 延迟（H-05 已修：CVA6 MMIO 低半区配置为非幂等区域，写缓冲不合并同址 MMIO 写；见 `P4.68-DDR-NI-MMIO-COALESCING-FIX.md`）。
+- SoC 主存仍是行为级数组＋延迟模型，没有真实 DDR 控制器的 bank/refresh 级闭环；**不得直接换算板级 ns/ms 或宣称板级加速比**；需要精度时以 trace-driven Ramulator 参考为准并注明「开环参考」。
 
 ---
 
