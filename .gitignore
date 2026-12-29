@@ -44,3 +44,4 @@ archive/2026-12-24-stale/
 
 # WorkBuddy 会话记忆（本地，不入库）
 /.workbuddy/
+tools/ddr/replay_mem_trace
