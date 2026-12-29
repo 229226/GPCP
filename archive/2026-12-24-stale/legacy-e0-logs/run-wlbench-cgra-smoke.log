@@ -1,6 +1,0 @@
-make: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
-env -u LD_LIBRARY_PATH make -C ../../sw/soc \
-    BUILD=../../build/sw_cgra_smoke WLKB_SEL=1 \
-    cgra-stubs-kb wl_cgra_kbm wl_cgra_kb_sym
-make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
-[wlkb] emit 变，重新生成 ../../../cgracc/build/wb_cgra_soc（约 200 s）

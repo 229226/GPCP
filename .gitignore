@@ -25,6 +25,8 @@ third_party/
 /tmp/
 # VP 的多个构建变体（可重建）
 /vp/build_v5*/
+/vp/build_t17_*/
+/vp/ldpc-vp5/
 # 类型实验的结果目录（每次跑都会新增 runN）
 **/type_exp/results*/
 
@@ -35,7 +37,10 @@ gmon.out
 /syn/
 
 # 历史归档产物（旧 QA/PPA 临时品不入库；文档/清单仍在 archive 下）
-archive/2026-12-24-stale/artifacts/
+archive/2026-12-24-stale/
+
+# DDR trace 原始事务流（可由 --trace mem 重建；dump 与 profile 保留）
+/docs/reports/traces/*.trace
 
 # WorkBuddy 会话记忆（本地，不入库）
 /.workbuddy/

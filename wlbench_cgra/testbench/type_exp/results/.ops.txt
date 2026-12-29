@@ -1,7 +1,0 @@
-mmse
-demap
-fft
-channel
-ldpc
-viterbi
-crc

@@ -1,9 +1,0 @@
-metric over2e3_frac_snr10 0.360337
-metric over2e3_frac_snr20 0.360278
-metric over2e3_frac 0.360337
-metric over2e3_frac_pooled 0.360307
-metric median_rel 0.001299938106
-metric p99_rel 0.1115817682
-metric snr_db 56.415751
-metric sat_cnt 0
-RESULT op=fft dtype=q8

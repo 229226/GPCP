@@ -1,4 +1,0 @@
-metric bit_agree 0.992847
-metric ber 0.007920
-metric iters_mean 0.000000
-RESULT op=viterbi dtype=bfp16

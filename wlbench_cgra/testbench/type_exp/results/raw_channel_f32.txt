@@ -1,9 +1,0 @@
-metric over2e3_frac_snr10 0.000005
-metric over2e3_frac_snr20 0.000004
-metric over2e3_frac 0.000005
-metric over2e3_frac_pooled 0.000005
-metric median_rel 3.999650002e-08
-metric p99_rel 9.494668968e-07
-metric snr_db 145.635955
-metric sat_cnt 0
-RESULT op=channel dtype=f32

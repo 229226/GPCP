@@ -1,4 +1,0 @@
-metric bit_agree 0.995287
-metric ber 0.005396
-metric iters_mean 6.922500
-RESULT op=ldpc dtype=bfp16

@@ -1,9 +1,0 @@
-metric over2e3_frac_snr10 0.529470
-metric over2e3_frac_snr20 0.507343
-metric over2e3_frac 0.529470
-metric over2e3_frac_pooled 0.518406
-metric median_rel 0.002181070872
-metric p99_rel 5.134644857
-metric snr_db 7.083391
-metric sat_cnt 127751
-RESULT op=mmse dtype=bfp16

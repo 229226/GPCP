@@ -1,9 +1,0 @@
-metric over2e3_frac_snr10 0.010332
-metric over2e3_frac_snr20 0.000023
-metric over2e3_frac 0.010332
-metric over2e3_frac_pooled 0.005177
-metric median_rel 0
-metric p99_rel 0.001025641026
-metric snr_db 67.538207
-metric sat_cnt 101179
-RESULT op=demap dtype=q16
