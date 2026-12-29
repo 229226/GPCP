@@ -90,7 +90,7 @@
 
 | 编号 | 规则 | 量化约束（可判定） |
 |---|---|---|
-| **D1 产物分区** | 生成物只能落在指定目录，禁止散落源码树 | 允许：`GPCP_RTL/build/`、`GPCP_RTL/sim/*/build*`、`vp/build*`、`cgracc/build/`、`docs/reports/traces/`；一次性实验一律进 `tmp/` |
+| **D1 产物分区** | 生成物只能落在指定目录，禁止散落源码树；**删目录前必须确认无追踪文件** | 允许：`GPCP_RTL/build/`、`GPCP_RTL/sim/*/build*`、`vp/build*`、`cgracc/build/`、`docs/reports/traces/`；一次性实验一律进 `tmp/`。`git ls-files <path>` 非空时**禁止整目录删除**，只能删内部生成物（如 `GPCP_RTL/sim/cgra`、`sim/fp32`、`sim/tiled` 含 Makefile/tb 源码） |
 | **D2 索引准入** | 命中 `.gitignore` 的文件不得进入 git 索引 | `git ls-files \| git check-ignore --no-index --stdin` 输出**只能**是白名单（当前 115 个 `GPCP_RTL/sw/soc/gen/*.h`，不可移除，见 `GPCP_RTL/.gitignore` 注释） |
 | **D3 留存上限** | 带时间戳的迭代产物只留最近 2 次；PPA 只留 STA 所需最终网表 + 报告 | `*_pwr_*` / `*_sta_*` 目录 ≤2；单次综合网表导出 ≤3 个版本 |
 | **D4 大文件门槛** | 单个 ≥50 MB 或单目录 ≥200 MB 的生成物必须登记或删除 | 登记路径/用途/到期轮次到 `docs/reports/ARTIFACT-LEDGER.md`（按需创建）；未登记即删 |
@@ -102,6 +102,7 @@
 **每轮体检命令**（输出贴进面板一行）：
 ```bash
 git ls-files | git check-ignore --no-index --stdin | wc -l          # 期望 115（白名单）
+git status --short | grep '^ D'                                     # 必须为空（防误删追踪源码）
 find . -type f -size +50M -not -path './.git/*'                     # 逐项登记或删除
 du -sh GPCP_RTL/build GPCP_RTL/third_party tmp docs/reports         # 超阈值告警
 ```
