@@ -1461,6 +1461,9 @@ run-wlbench-cgra-samebin-ab:
 .PHONY: run-wlbench-ldpc-layers
 run-wlbench-ldpc-layers:
 	env -u LD_LIBRARY_PATH $(MAKE) all CGRA_TILED=1 OBJ=$(WCC_TILED_OBJ)
+	@# 冷启动（cgracc/build 已清）：先生成 wb_cgra_tiled 微码/桩，供 wl_phy.c 的 cgracc_target.h 使用
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 cgra-stubs-tiled
 	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
 	    BUILD=../../build/sw_ldpc_layers WCC_TILED=1 WL_BSS_CLEAR=0 \
 	    wlbench_ldpc_layers

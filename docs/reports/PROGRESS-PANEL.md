@@ -67,7 +67,8 @@ held-out 35/48 = 72.9%；tiled emit 核 56；覆盖矩阵 26✅/31；核归属 �
 
 ## 4. 本轮状态
 
-- 本轮（11:42）：文件放置整理——追踪 `tools/ddr` 与 DDR 证据；两份 P4 计划移入 `docs/reports/`；`docs/reports/` 按类型分为 `logs/`（216）、`data/`（50）、`traces/`；28 份阶段文档归入 `docs/history/`；`GPCP_RTL/scripts/` 并入 `GPCP_RTL/tools/`；共重写 328 处引用，校验 0 断链，D2 白名单=115。面板数值仍为 P4.65。
+- 本轮（12:12）：全量重建完成并验证三门禁：NR 540,473 PASS（296/296，LDPC 分层 4/4 PASS）、WiFi 181,346 PASS、LTE 1,764,509 PASS；Ramulator 2 重编成功。修复 `run-wlbench-ldpc-layers` 冷启动缺 `cgra-stubs-tiled` 的依赖。面板数值仍为 P4.65。
+- 前序（11:42）：文件放置整理——追踪 `tools/ddr` 与 DDR 证据；两份 P4 计划移入 `docs/reports/`；`docs/reports/` 按类型分为 `logs/`（216）、`data/`（50）、`traces/`；28 份阶段文档归入 `docs/history/`；`GPCP_RTL/scripts/` 并入 `GPCP_RTL/tools/`；共重写 328 处引用，校验 0 断链，D2 白名单=115。面板数值仍为 P4.65。
 - 前序（11:25）：规则权威源迁至根 `AGENTS.md`（README 回归项目简介/资产/工具快查/基线事实；删 `docs/contracts/WORKFLOW-RULES.md`；其余文档指针已切换）。面板数值仍为 P4.65。
 - 前序（11:20）：合并全部规则、Makefile 增加 `housekeeping / prune-old / prune-cache`，`clean` 覆盖全部分散输出目录。已用 `make -n` 校验，D2 白名单=115。
 - 前序（10:59）：磁盘瘦身第一档完成——删除 6,450.5 MB 无引用产物（旧 oss-cad-suite-20250420、tmp/、lmt.elf、trace_hart_0.dasm、vp/ldpc-vp5 与 build_t17_*、type_exp/results*、archive/stale）；项目 15.84→9.39 GB。第二档构建缓存被批量删除安全确认拦截，待交互确认后执行。门禁仿真器 build_tiled 与 PPA 基线均保留。
