@@ -823,6 +823,31 @@ int cgracc_target_gather_run_lb(uintptr_t base, int dir,
 
 /* 调用方保证上一次搬运已经完成（run_lb/ready 返回时必为 done）：
  * 省掉启动前那次 busy 轮询（每次 ~12 拍，LDPC 全译码 630 次搬运）。 */
+/* P4.70a：带扩展 CTRL 位的 run_lb（bit20 = tburst tile-major burst）。
+ * ctrl_extra 原样 OR 进 CTRL 低 32 位（start/dir/lane_base 之外的新模式位）。 */
+int cgracc_target_gather_run_lb_mode(uintptr_t base, int dir,
+                                     uint32_t lane_base, uint32_t src_byte,
+                                     uint32_t ctrl_extra)
+{
+    uint32_t i;
+    __asm__ __volatile__("fence iorw, iorw" ::: "memory");
+    for (i = 0; i < 400000u; i++) {
+        if (!(gpcp_cgra_read(base, T_G_CTRL) & 1u))
+            break;
+    }
+    gpcp_cgra_write64(base, T_G_CTRL,
+                      ((uint64_t)src_byte << 32) | 1u |
+                      ((uint32_t)(dir != 0) << 1) |
+                      ((uint64_t)(lane_base & 0x3Fu) << 6) |
+                      (uint64_t)(ctrl_extra & 0xFFFFF03Cu));
+    for (i = 0; i < 400000u; i++) {
+        uint32_t s = gpcp_cgra_read(base, T_G_CTRL);
+        if ((s & 2u) && !(s & 1u))
+            return 0;
+    }
+    return -1;
+}
+
 int cgracc_target_gather_run_lb_ready(uintptr_t base, int dir,
                                       uint32_t lane_base, uint32_t src_byte)
 {

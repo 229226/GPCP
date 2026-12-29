@@ -558,6 +558,7 @@ WLKB_EMIT_ARGS := compile-c --auto \
        --outline-bound "wl_tslice_ldpcmerge:%0=-40000:40000" \
        --outline-bound "wl_tslice_signpack:%0=-40000:40000" \
        --outline-bound "wl_tslice_fft8:%0=-8192:8192" \
+       --outline-bound "wl_tslice_fft8_b1:%0=-8192:8192" \
        --outline-bound "wl_tslice_copy16_hi48:%0=-8192:8192" \
        --outline-bound "wl_tslice_cmul16:%0=-8192:8192" \
        --outline-bound "wl_tslice_cmul16x8:%0=-8192:8192" \
@@ -1982,12 +1983,14 @@ $(WW11BE_OBJ): $(BENCH)/wlbench_wifi_11be.c stages/wifi_stages.inc \
 	    $(if $(WL_WIFI_NO_TILED_VIT),-DWL_WIFI_NO_TILED_VIT) \
 	    $(if $(WL_WIFI_STAGE_PROF),-DWL_WIFI_STAGE_PROF) \
 	    $(if $(WL_WIFI_WIN_PROF),-DWL_WIFI_WIN_PROF=$(WL_WIFI_WIN_PROF)) \
-	    $(if $(WL_FFT256_PROF),-DWL_FFT256_PROF) -c $< -o $@
+	    $(if $(WL_FFT256_PROF),-DWL_FFT256_PROF) \
+    $(if $(WL_FFT256_TBURST),-DWL_FFT256_TBURST) -c $< -o $@
 
 $(WW11BE_FFT): $(WCC_CORE_DIR)/wl_tiled_fft256.c $(WCC_INC_DIR)/wl_tiled_fft256.h
 	@mkdir -p $(dir $@)
 	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(WW11BE_OPT) $(WW11BE_ALIGN) -I$(CGRACC_WB_KB) \
-	    $(if $(WL_FFT256_PROF),-DWL_FFT256_PROF) -c $< -o $@
+	    $(if $(WL_FFT256_PROF),-DWL_FFT256_PROF) \
+    $(if $(WL_FFT256_TBURST),-DWL_FFT256_TBURST) -c $< -o $@
 
 $(WW11BE_VIT): $(WCC_CORE_DIR)/wl_tiled_viterbi.c $(WCC_INC_DIR)/wl_tiled_viterbi.h
 	@mkdir -p $(dir $@)

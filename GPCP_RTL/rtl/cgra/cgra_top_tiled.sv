@@ -535,7 +535,7 @@ module cgra_top_tiled (
     dbg_we_oh  = 16'd0;
     dma_imem_we_oh = 16'd0;
     if (g_const_bcast) dma_we_oh = 16'hFFFF;   // AGU 常量 gather：16 tile 同写
-    else if (g_dpair_we) dma_we_oh[g_dp_beat_q[4:1]] = 1'b1;
+    else if (g_dpair_we) dma_we_oh[g_dp_tile_sel] = 1'b1;
     else if (g_burst_pair) begin
       if (g_tl_valid) dma_we_oh[g_tl_q[3:0]] = 1'b1;
       if (g_th_valid) dma_we_oh[g_th_q[3:0]] = 1'b1;
@@ -823,10 +823,11 @@ module cgra_top_tiled (
                        : g_wr_en ? g_dword[10:7]
                        : (g_shuf_we ? shuf_dst_q[10:7] : dma_wr_word_q[10:7]);
   assign host_dma_bank = bfp_we ? 1'b0
-                       : g_wr_en ? (g_dpair_q ? 1'b0 : g_dword[6])
+                       : g_wr_en ? ((g_dpair_q || g_dp_new) ? 1'b0 : g_dword[6])
                        : (g_shuf_we ? shuf_dst_q[6] : dma_wr_word_q[6]);
   assign host_dma_word = bfp_we ? bfp_ww_q
-                       : g_wr_en ? (g_dpair_q ? g_dpair_word : g_dword[5:0])
+                       : g_wr_en ? ((g_dpair_q || g_dp_new) ? g_dpair_word
+                                                            : g_dword[5:0])
                        : (g_shuf_we ? shuf_dst_q[5:0] : dma_wr_word_q[5:0]);
   assign host_dma_data = bfp_we ? bfp_wdata_q
                        : g_wr_en ? g_wdata
@@ -1336,7 +1337,18 @@ module cgra_top_tiled (
   logic        g_burst_q;  /* CTRL[13]：post gather 按 lane 做 16-beat AXI burst */
   logic        g_dpair_q;  /* CTRL[2]：burst gather 64-bit beat 写同 tile 双 bank */
   logic [5:0]  g_dp_beat_q;/* dpair beat 计数（0..31；tile=beat[4:1], word+beat[0]） */
-  logic [4:0]  g_bend_q;   /* burst 当前段最后一个 tile 索引（跨 mod 分段时 <15） */
+  /* P4.70 spair（CTRL[19]，same-tile PAIR）：lane-major dpair 的定字变体——
+   * 64-bit beat 的低/高 32 位写同一 tile 的 bank0/bank1 **同一 word**（不随 beat
+   * 变），beat 推进 tile +1（不是 +2）。用于 FFT256 stage2：lane j 源 words
+   * 16j+2t / 16j+2t+1 相邻，一笔 8-beat burst 读完 8 tiles 的 (re,im)。 */
+  logic        g_spair_q;  /* CTRL[19]：burst 同 tile 双 bank 定字模式 */
+  /* P4.70 tburst（CTRL[20]，tile-major burst）：lane = tile（lane 表 off[l] 是
+   * 该 tile 的 RAM 字基址），每 lane 一笔 8-beat burst；beat j 的低/高 32 位写
+   * 本 tile 的 bank0/bank1 word j（scatter 对称读）。用于 FFT256 stage3：
+   * tile t 源 = word 2j+16t，j 是 beat 维（8B INCR ✓），t 是 lane 维。 */
+  logic        g_tburst_q; /* CTRL[20]：tile-major burst 模式 */
+  logic [5:0]  g_dp_end_q; /* 新三模式的 beat 终止计数（spair=tiles-1，tburst=每tile beat 数-1） */
+  logic [5:0]  g_bend_q;   /* burst 当前段最后一个 tile 索引（跨 mod 分段时 <15） */
   logic        g_seg2_q;   /* burst 当前 lane 还有第二段（跨 mod 回绕段） */
   logic [5:0]  g_tl_q;     /* 当前 64-bit beat 低字所属 tile（16=无效） */
   logic [5:0]  g_th_q;     /* 当前 64-bit beat 高字所属 tile（16=无效） */
@@ -1525,7 +1537,7 @@ module cgra_top_tiled (
 
   assign g_busy = (g_state != G_IDLE);
   wire        g_sb_early = (g_state == G_BURST) && g_dir_q &&
-                           (g_bstate == B_B) && g_ovl_ok;
+                           (g_bstate == B_B) && g_ovl_ok && !g_dp_new;
   /* burst gather：最后一个 R beat 同拍把下一段/lane 的 AR 发给 SoC 的
    * 1 项读地址队列，下一拍直接继续收 R，省掉每段一次 B_AR 往返。
    * 地址/长度复用 scatter 已算好的 g_ovl_*（同一套 lane/段选择）。 */
@@ -1537,11 +1549,31 @@ module cgra_top_tiled (
   wire        g_gp_arvalid = (g_state == G_BURST) && !g_dir_q &&
                              (g_bstate == B_R) && m_axi_rvalid &&
                              g_burst_beat_ok &&
-                             g_lastbeat && g_ovl_ok && !g_dpair_q;
+                             g_lastbeat && g_ovl_ok && !g_dpair_q && !g_dp_new;
   wire [31:0] g_gp_sword = g_gp_arvalid ? g_ovl_sword : g_sword;
+  /* 新三模式共用 dpair 写通路（lo→bank0、hi→bank1）：
+   *   dpair: tile=beat[4:1]，word=dword+beat[0]（原语义）
+   *   spair: tile=beat[3:0]，word=dword（固定，beat 推进 tile）
+   *   tburst: tile=lane（g_li_q），word=beat[3:0]（beat 推进 word，tile 由 lane 承载） */
+  wire g_dp_new = g_spair_q || g_tburst_q;
+  /* tburst 的 tile = lane 序（相对 lane_base）、word = beat；
+   * spair 的 tile = beat 序、word = lane 表 dst_off（g_dword[5:0]，ti=0 恒定）。 */
+  wire [5:0]  g_tb_tile = g_li_q - g_lbase_q;
+  wire [3:0] g_dp_tile_new = g_tburst_q ? g_tb_tile[3:0] : g_dp_beat_q[3:0];
+  wire [5:0] g_dp_word_new = g_tburst_q ? {2'b0, g_dp_beat_q[3:0]}
+                                         : g_dword[5:0];
   assign g_dpair_we = (g_state == G_BURST) && !g_dir_q &&
-                      (g_bstate == B_R) && m_axi_rvalid && g_dpair_q;
-  assign g_dpair_word = g_dword[5:0] + {5'd0, g_dp_beat_q[0]};
+                      (g_bstate == B_R) && m_axi_rvalid &&
+                      (g_dpair_q || g_dp_new);
+  assign g_dpair_word = g_dpair_q ? (g_dword[5:0] + {5'd0, g_dp_beat_q[0]})
+                                  : g_dp_word_new;
+  /* dma_we_oh 的 tile 选择：dpair 走老路径（[4:1]），spair/tburst 走新 4 位。 */
+  wire [4:0] g_dp_tile_sel = g_dpair_q ? {1'b0, g_dp_beat_q[4:1]}
+                                        : {1'b0, g_dp_tile_new};
+  /* 新模式的 beat 终止：spair=tiles-1（g_tend_q），tburst=每 tile beat 数-1
+   * （TSTEP 低 6 位承载，host 写 tstep=8 → 8 beats）。B_AR 时装载。 */
+  wire [5:0] g_dp_end_next = g_tburst_q ? {2'b00, g_tstep_r[5:0]} - 6'd1
+                                        : {1'b0, g_tend_q};
 
   /* 当前 run 在本拍结束（与状态机里所有 g_done_q<=1 的分支一一对应）。
    * 与 g_step_q 相与后作为 lane 表 shift 自动步进的写使能。 */
@@ -1554,7 +1586,7 @@ module cgra_top_tiled (
        m_axi_rvalid && g_burst_beat_ok && g_lastbeat && !g_seg2_q && g_li_end) ||
       ((g_state == G_BURST) && !g_dir_q && (g_bstate == B_R) &&
        m_axi_rvalid && g_burst_beat_ok && g_dpair_q &&
-       (g_dp_beat_q == 6'd31) && g_li_end) ||
+       (g_dp_beat_q == g_dp_end_q) && g_li_end) ||
       ((g_state == G_BURST) && g_dir_q && (g_bstate == B_AR) &&
        g_is_const && g_li_end) ||
       ((g_state == G_BURST) && g_dir_q && (g_bstate == B_B) &&
@@ -1715,6 +1747,7 @@ module cgra_top_tiled (
       g_lane_q <= 64'd0; g_lane_n <= 64'd0;
       g_dir_q <= 1'b0; g_bcast_q <= 1'b0; g_burst_q <= 1'b0;
       g_step_q <= 1'b0; g_dpair_q <= 1'b0; g_dp_beat_q <= 6'd0;
+      g_spair_q <= 1'b0; g_tburst_q <= 1'b0; g_dp_end_q <= 6'd31;
       g_cmd_q_valid <= 1'b0; g_cmd_q_word <= 64'd0;
       g_cmd_q_src <= 32'd0; g_cmd_q_tstep <= 16'd1; g_cmd_q_mod <= 16'd0;
       g_cmd_q_tdst <= 16'd128; g_cmd_q_dstbase <= 16'd0;
@@ -1765,6 +1798,8 @@ module cgra_top_tiled (
         g_burst_q <= wr_data[13];
         g_step_q  <= wr_data[14];
         g_dpair_q <= wr_data[2];
+        g_spair_q <= wr_data[19] && wr_data[13];
+        g_tburst_q <= wr_data[20] && wr_data[13];
         g_dp_beat_q <= 6'd0;
         g_gphase <= 1'b0;
         g_pf_valid <= 1'b0;
@@ -1912,8 +1947,9 @@ module cgra_top_tiled (
         // 依次写对应 tile 的同一 dst word（tdst=128）；const lane 在 B_AR 拍广播写。
         case (g_bstate)
           B_AR: begin
-            if (g_dpair_q) begin
+            if (g_dpair_q || g_dp_new) begin
               g_dp_beat_q <= 6'd0;
+              g_dp_end_q  <= g_dp_end_next;
               if (g_is_const) begin
                 if (g_li_end) begin
                   g_state  <= G_IDLE;
@@ -1961,7 +1997,7 @@ module cgra_top_tiled (
           B_R: begin
             if (g_dpair_q) begin
               if (m_axi_rvalid) begin
-                if (g_dp_beat_q == 6'd31) begin
+                if (g_dp_beat_q == g_dp_end_q) begin
                   if (g_li_end) begin
                     g_state  <= G_IDLE;
                     g_done_q <= 1'b1;
@@ -2028,7 +2064,16 @@ module cgra_top_tiled (
         // 拆两段发两笔写（第二段地址回绕到行首，SPAD 读地址继续累加）。
         case (g_bstate)
           B_AR: begin
-            if (g_ti_q == 5'd0) begin
+            if (g_dp_new) begin
+              /* spair：读地址 = tile 0 的 dst word（lane off 是 word，beat 推 tile）；
+               * tburst：读地址 = 本 lane（tile）的 word 0（beat 推 word）。
+               * tile 位：spair 从 0 起（beat 推进），tburst 用 lane 索引。 */
+              g_dp_beat_q <= 6'd0;
+              g_dp_end_q  <= g_dp_end_next;
+              g_rd_word_q <= g_tburst_q
+                             ? {1'b0, g_tb_tile[3:0], 1'b0, 6'd0}
+                             : {1'b0, 4'b0000, 1'b0, g_dword0[5:0]};
+            end else if (g_ti_q == 5'd0) begin
               g_rd_word_q <= g_dword0[11:0];
               g_bend_q <= g_bend_init;
               g_seg2_q <= g_bwrap;
@@ -2036,13 +2081,19 @@ module cgra_top_tiled (
               g_bend_q <= 5'd15;
               g_seg2_q <= 1'b0;
             end
-            g_t1_q <= g_t1c;
-            if (g_p0) begin
-              g_tl_q <= 6'd16;
-              g_th_q <= {1'b0, g_ti_q};
+            if (!g_dp_new) begin
+              g_t1_q <= g_t1c;
+              if (g_p0) begin
+                g_tl_q <= 6'd16;
+                g_th_q <= {1'b0, g_ti_q};
+              end else begin
+                g_tl_q <= {1'b0, g_ti_q};
+                g_th_q <= {1'b0, g_ti_q} + 6'd1;
+              end
             end else begin
-              g_tl_q <= {1'b0, g_ti_q};
-              g_th_q <= {1'b0, g_ti_q} + 6'd1;
+              /* 新模式：tl 用作 beat 索引（wstrb 已强制 FF，不依赖 tl/th）。 */
+              g_tl_q <= 6'd0;
+              g_th_q <= 6'd0;
             end
             if (g_is_const) begin
               if (g_li_end) begin
@@ -2060,8 +2111,11 @@ module cgra_top_tiled (
           end
           B_W: begin
             if (m_axi_wready) begin
-              if (g_lastbeat) begin
+              if (g_dp_new ? g_dp_lastbeat : g_lastbeat) begin
                 g_bstate <= B_B;
+              end else if (g_dp_new) begin
+                g_dp_beat_q <= g_dp_beat_q + 6'd1;
+                g_rd_word_q <= g_dp_rd_next;
               end else if (g_tl_valid) begin
                 g_tl_q <= g_tl_q + 6'd2;
                 g_th_q <= g_th_q + 6'd2;
@@ -2073,7 +2127,19 @@ module cgra_top_tiled (
           end
           B_B: begin
             if (m_axi_bvalid) begin
-              if (g_sb_early && m_axi_awready) begin
+              if (g_dp_new) begin
+                /* 新模式：无段拆分/预取，B 后直接下一 lane 或结束。 */
+                if (g_li_end) begin
+                  g_state  <= G_IDLE;
+                  g_done_q <= 1'b1;
+                end else begin
+                  g_lane_q <= g_lane_n;
+                  g_lane_n <= g_lane[g_li_next2];
+                  g_li_q   <= g_li_q + 6'd1;
+                  g_ti_q   <= 5'd0;
+                  g_bstate <= B_AR;
+                end
+              end else if (g_sb_early && m_axi_awready) begin
                 /* B 握手同拍提前 AW 也握手：直接进下一笔的 B_W */
                 if (g_ovl_seg2) begin
                   g_ti_q   <= g_ovl_ti;
@@ -2342,6 +2408,8 @@ module cgra_top_tiled (
         g_burst_q     <= g_cmd_q_word[13];
         g_step_q      <= g_cmd_q_word[14];
         g_dpair_q     <= g_cmd_q_word[2];
+        g_spair_q     <= g_cmd_q_word[19] && g_cmd_q_word[13];
+        g_tburst_q    <= g_cmd_q_word[20] && g_cmd_q_word[13];
         g_dp_beat_q   <= 6'd0;
         g_gphase      <= 1'b0;
         g_pf_valid    <= 1'b0;
@@ -2513,7 +2581,8 @@ module cgra_top_tiled (
                                 : dma_araddr;
   assign m_axi_arsize  = (g_busy && (g_state == G_BURST)) ? 3'b011 : AX_SIZE;
   assign m_axi_arlen   = g_busy ? ((g_state == G_BURST)
-                                    ? (g_dpair_q ? 8'd31
+                                    ? ((g_dpair_q || g_dp_new)
+                                       ? {2'd0, g_dp_end_q}
                                        : (g_gp_arvalid ? g_ovl_barlen : g_barlen))
                                     : 8'd0)
                                 : dma_arlen;
@@ -2528,15 +2597,27 @@ module cgra_top_tiled (
                                 : dma_awaddr;
   assign m_axi_awsize  = g_sb ? 3'b011 : AX_SIZE;
   assign m_axi_awlen   = g_busy ? (g_sb
-                                    ? (g_sb_early ? g_ovl_barlen : g_barlen)
+                                    ? ((g_spair_q || g_tburst_q)
+                                       ? {2'd0, g_dp_end_q}
+                                       : (g_sb_early ? g_ovl_barlen : g_barlen))
                                     : 8'd0)
                                 : dma_awlen;
   assign m_axi_wvalid  = g_busy ? (g_sb ? g_sburst_wvalid : g_wvalid) : dma_wvalid;
-  assign m_axi_wdata   = g_busy ? (g_sb ? {g_pair_hi, g_pair_lo}
+  /* 新模式 lastbeat：beat 计数到 dp_end_q。 */
+  wire g_dp_lastbeat = (g_dp_beat_q == g_dp_end_q);
+  /* 新模式 W beat 推进：beat+1，同时读地址 +1 tile（spair）或 +1 word（tburst）。 */
+  wire [11:0] g_dp_rd_next = g_tburst_q ? (g_rd_word_q + 12'd1)
+                                        : (g_rd_word_q + 12'h100);
+  assign m_axi_wdata   = g_busy ? (g_sb
+                                        ? ((g_spair_q || g_tburst_q)
+                                           ? {dma_rd_b1_sel, dma_rd_b0_sel}
+                                           : {g_pair_hi, g_pair_lo})
                                         : {2{g_wdata_q}})
                                 : dma_wdata;
   assign m_axi_wstrb   = g_busy ? (g_sb
-                                  ? { {4{g_th_valid}}, {4{g_tl_valid}} }
+                                  ? ((g_spair_q || g_tburst_q)
+                                     ? 8'hFF
+                                     : { {4{g_th_valid}}, {4{g_tl_valid}} })
                                   : (g_awaddr_q[2] ? 8'hF0 : 8'h0F))
                                 : dma_wstrb;
   assign m_axi_wlast   = g_busy ? (g_sb ? g_lastbeat : 1'b1)

@@ -620,6 +620,82 @@ void wl_tslice_fft8(int32_t *data)
     data[7] = or7; data[15] = oi7;
 }
 
+/* P4.70a：fft8 的 bank1 变体 —— re 在 bank0 word 0..7、im 在 bank1 word 0..7
+ * （SPAD 逻辑 word 64..71）。配合 AGU tburst（CTRL[20]）64-bit beat 的
+ * 低/高 32 位分别写 bank0/bank1 同 word，使 FFT256 stage3 的每 tile 64B
+ * RAM 块一笔 8-beat burst 完成 gather/scatter（原 16 笔单拍 8B）。
+ * 运算与 wl_tslice_fft8 逐位一致（仅数据布局不同）。 */
+void wl_tslice_fft8_b1(int32_t *data)
+{
+    int32_t ur, ui, vr, vi, dr, di;
+    int32_t or0, oi0, or1, oi1, or2, oi2, or3, oi3;
+    int32_t or4, oi4, or5, oi5, or6, oi6, or7, oi7;
+
+    /* 第 1 级：len=8，蝶形对 (n, n+4)，旋转因子 W8^n，输出各 /2 */
+    ur = data[0]; ui = data[64]; vr = data[4]; vi = data[68];
+    data[0] = (ur + vr) >> 1; data[64] = (ui + vi) >> 1;
+    data[4] = (ur - vr) >> 1; data[68] = (ui - vi) >> 1;
+
+    ur = data[1]; ui = data[65]; vr = data[5]; vi = data[69];
+    data[1] = (ur + vr) >> 1; data[65] = (ui + vi) >> 1;
+    dr = ur - vr; di = ui - vi;
+    data[5] = (dr * 11585 + di * 11585) >> 15;
+    data[69] = (di * 11585 - dr * 11585) >> 15;
+
+    ur = data[2]; ui = data[66]; vr = data[6]; vi = data[70];
+    data[2] = (ur + vr) >> 1; data[66] = (ui + vi) >> 1;
+    data[6] = (ui - vi) >> 1; data[70] = (vr - ur) >> 1;
+
+    ur = data[3]; ui = data[67]; vr = data[7]; vi = data[71];
+    data[3] = (ur + vr) >> 1; data[67] = (ui + vi) >> 1;
+    dr = ur - vr; di = ui - vi;
+    data[7] = (di * 11585 - dr * 11585) >> 15;
+    data[71] = (-(dr * 11585 + di * 11585)) >> 15;
+
+    /* 第 2 级：len=4，两组 {0..3}/{4..7}，对 (g,g+2)、(g+1,g+3)，W4^0=1 / W4^1=-j */
+    ur = data[0]; ui = data[64]; vr = data[2]; vi = data[66];
+    data[0] = (ur + vr) >> 1; data[64] = (ui + vi) >> 1;
+    data[2] = (ur - vr) >> 1; data[66] = (ui - vi) >> 1;
+    ur = data[1]; ui = data[65]; vr = data[3]; vi = data[67];
+    data[1] = (ur + vr) >> 1; data[65] = (ui + vi) >> 1;
+    dr = ur - vr; di = ui - vi;
+    data[3] = di >> 1; data[67] = (-dr) >> 1;
+
+    ur = data[4]; ui = data[68]; vr = data[6]; vi = data[70];
+    data[4] = (ur + vr) >> 1; data[68] = (ui + vi) >> 1;
+    data[6] = (ur - vr) >> 1; data[70] = (ui - vi) >> 1;
+    ur = data[5]; ui = data[69]; vr = data[7]; vi = data[71];
+    data[5] = (ur + vr) >> 1; data[69] = (ui + vi) >> 1;
+    dr = ur - vr; di = ui - vi;
+    data[7] = di >> 1; data[71] = (-dr) >> 1;
+
+    /* 第 3 级：len=2，四对 (2m,2m+1)，输出按自然序回写（见上面置换） */
+    ur = data[0]; ui = data[64]; vr = data[1]; vi = data[65];
+    or0 = (ur + vr) >> 1; oi0 = (ui + vi) >> 1;
+    or4 = (ur - vr) >> 1; oi4 = (ui - vi) >> 1;
+
+    ur = data[2]; ui = data[66]; vr = data[3]; vi = data[67];
+    or2 = (ur + vr) >> 1; oi2 = (ui + vi) >> 1;
+    or6 = (ur - vr) >> 1; oi6 = (ui - vi) >> 1;
+
+    ur = data[4]; ui = data[68]; vr = data[5]; vi = data[69];
+    or1 = (ur + vr) >> 1; oi1 = (ui + vi) >> 1;
+    or5 = (ur - vr) >> 1; oi5 = (ui - vi) >> 1;
+
+    ur = data[6]; ui = data[70]; vr = data[7]; vi = data[71];
+    or3 = (ur + vr) >> 1; oi3 = (ui + vi) >> 1;
+    or7 = (ur - vr) >> 1; oi7 = (ui - vi) >> 1;
+
+    data[0] = or0; data[64] = oi0;
+    data[1] = or1; data[65] = oi1;
+    data[2] = or2; data[66] = oi2;
+    data[3] = or3; data[67] = oi3;
+    data[4] = or4; data[68] = oi4;
+    data[5] = or5; data[69] = oi5;
+    data[6] = or6; data[70] = oi6;
+    data[7] = or7; data[71] = oi7;
+}
+
 /* wl_tslice_fir8 —— 8 抽头 FIR 块（每 tile 8 个输出，原地）。
  *
  * data[0..14]  = x[0..14]（每输出 y[i] 用 x[i..i+7]）
