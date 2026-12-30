@@ -129,7 +129,13 @@ schema 1，只做描述/查询/校验，**不改变任何生成物**。详见
   DMA_MAX_WORDS)`，块内 `xfer.plan_bulk` 按 `XferCost` 选 burst/single）、双缓冲页与预取重叠预测；
   几何全部取自 target（`store.spad`、`move.engines.dma`），`io_included` 算子不叠加搬运。
   详见 `docs/reports/S1-MEMPLAN.md`。
-- **S1.2 搬运表生成**（`cgracc/xfer_gen.py`）：`XferPlan` → `lane_entries`（`(dst_off<<48)|src_off`）
-  / `hal_args`（`tiles/lanes/tstep/ctrl`）→ 生成物 `wl_*_xfer_gen.inc`（`{prefix}_{CTRL,TILES,
-  LANES,TSTEP,N}` 宏 + `static const uint64_t` 表）；首例 FFT256 stage2 数据 spair + stage3
-  tburst，驱动 `wl_tiled_fft256.c` 已切生成表（手写表清零）；详见 `docs/reports/S1.2-XFER-GEN.md`。
+- **S1.2/S1.3 搬运表生成**（`cgracc/xfer_gen.py`）：`XferPlan` → `lane_entries`（`(dst_off<<48)|src_off`）
+  / `hal_args`（`tiles/lanes/tstep/ctrl`）→ 生成物 `wl_*_xfer_gen.inc`
+  （每组 `{prefix}_{LANE_BASE,CTRL,TILES,LANES,TSTEP,N}` 宏 + `{TABLE}_TAB_N` + `static const uint64_t` 表；
+  `TableSpec`/`LaneGroup` 支持一张表拼多组 lane，`encode_lanes` 支持布局派生表）。FFT256 默认路径
+  全部搬运表（stage1 三搬合并表、stage2 W 常驻、stage2 数据 spair、stage3 tburst）由编译器生成，
+  驱动 `wl_tiled_fft256.c` 已切生成表（手写表清零）；详见 `docs/reports/S1.2-XFER-GEN.md`、`S1.3-XFER-GEN-STAGE1-COST.md`。
+- **S1.3 AGU run 级代价模型**（`cgracc/xfer.py`）：`AguRunCost(single_cyc=43.0, burst_issue_cyc=9.6,
+  burst_beat_cyc=1.4, run_overhead_cyc=140.0)` + `run_wall_cycles(plan)` /
+  `fft256_stage{1,2,3}_transfer(nsym)`；`XferCost` 仍负责 single/burst/spair 模式选型，`AguRunCost`
+  负责 run 墙钟（AGU 忙 + 每 run 开销），经 3 组 stageprof dump 标定，搬运/AGU 聚合量误差 ≤4.5%。

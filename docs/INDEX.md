@@ -19,6 +19,7 @@
 | **S0 Workload 全局图 IR（整链算子图 + 足迹/布局描述符 + 反填 manifest/partition）** | `docs/reports/S0-WORKLOAD-GRAPH-IR.md` |
 | **S1 全程序内存/搬运规划器（DDR 复用 + SPAD 分块 staging + 双缓冲预取）** | `docs/reports/S1-MEMPLAN.md` |
 | **S1.2 搬运表代码生成（XferPlan → wl_fft256_xfer_gen.inc，驱动切换 + WiFi 11be 门禁）** | `docs/reports/S1.2-XFER-GEN.md` |
+| **S1.3 stage1/W 表生成 + AGU run 级代价模型（3 组 stageprof 标定，搬运误差 ≤4.5%）** | `docs/reports/S1.3-XFER-GEN-STAGE1-COST.md` |
 
 ## 2. 指标与真相
 

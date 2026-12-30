@@ -38,7 +38,7 @@
  *            fft256 / estimate / equalise / demap / viterbi 之后各一次
  *   [26]    AGU LDPC（窗口 B，perf_clear 后 tiled LDPC 的 agu_busy）
  *           注：仅默认构建有效；prof 构建（WL_WIFI_STAGE_PROF）下 res[20..24]=
- *           阶段拍数、res[25..44]=g_fft256_prof[0..19]（P4.30 含 AGU 内部剖分）
+ *           阶段拍数、res[25..48]=g_fft256_prof[0..23]（P4.30 含 AGU 内部剖分；S1.3 加 stage3 墙钟）
  *   [64..129] 66 个 CGRA 性能计数器（perf.h 索引 0..65，64=agu_busy，65=bus_busy；窗口 A
  *             链+Viterbi + 窗口 B tiled LDPC；tb --nwords 65）
  *             注：prof 构建（WL_WIFI_STAGE_PROF）下 [64..129] 改为 FFT256 窗口
@@ -163,8 +163,8 @@ int main(void)
         for (i = 0; i < 5; i++) res[20 + i] = st[i];
 #ifdef WL_FFT256_PROF
         {
-            extern uint32_t g_fft256_prof[20];
-            for (i = 0; i < 20; i++) res[25 + i] = g_fft256_prof[i];
+            extern uint32_t g_fft256_prof[24];
+            for (i = 0; i < 24; i++) res[25 + i] = g_fft256_prof[i];
         }
 #endif
     }

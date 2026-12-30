@@ -8,14 +8,24 @@ from cgracc.xfer import (
     CTRL_SPAIR,
     CTRL_TBURST,
     DEFAULT_COST,
+    DEFAULT_RUN_COST,
+    AguRunCost,
     PairAccess,
     XferCost,
     estimate_fft256_stage2,
     estimate_fft256_stage3,
+    fft256_stage1_data_pairs,
+    fft256_stage1_scatter_lanes,
+    fft256_stage1_transfer,
+    fft256_stage1_w_pairs,
     fft256_stage2_pairs,
+    fft256_stage2_transfer,
+    fft256_stage2_w_lanes,
     fft256_stage3_pairs,
+    fft256_stage3_transfer,
     plan_bulk,
     plan_pairs,
+    run_wall_cycles,
 )
 
 
@@ -151,3 +161,82 @@ def test_bulk_rejects_bad_geometry():
         plan_bulk(-1)
     with pytest.raises(ValueError):
         plan_bulk(10, "other")
+
+
+# ---------------------------------------------------------------------------
+# S1.3：stage1 / W 常驻访问描述 + AGU run 级代价模型（stageprof 实测标定）
+# ---------------------------------------------------------------------------
+
+def test_stage1_plans_are_spair():
+    d = plan_pairs(fft256_stage1_data_pairs(), "gather")
+    assert d.mode == "spair" and d.ctrl == CTRL_BURST | CTRL_SPAIR
+    assert (d.lanes, d.beats, d.tstep) == (8, 16, 0)
+    assert d.lane_off == [32 * j for j in range(8)]
+    assert d.lane_dst == list(range(8))
+    w = plan_pairs(fft256_stage1_w_pairs(), "gather")
+    assert w.mode == "spair" and (w.lanes, w.beats) == (8, 16)
+    assert w.lane_off == [64 * j for j in range(8)]
+
+
+def test_stage1_scatter_and_stage2_w_lane_lists():
+    sc = fft256_stage1_scatter_lanes()
+    assert len(sc) == 16 and sc[0] == (0, 8) and sc[8] == (1, 72)
+    assert sc[15] == (128 * 3 + 3, 79)
+    wl = fft256_stage2_w_lanes()
+    assert len(wl) == 16 and wl[0] == (0, 16) and wl[7] == (112, 23)
+    assert wl[8] == (128, 24) and wl[15] == (240, 31)
+
+
+def test_agu_run_cost_matches_stageprof_dumps():
+    c = DEFAULT_RUN_COST
+    assert c.run_overhead_cyc == pytest.approx(140.0)
+    # 多 dump 样本（P4.74 / 2026-12-30 两次 / 用户当前）：
+    # stage2 spair 8 burst×8 beat 单 run AGU 忙 159~187（均值 166.3）→ 预测 166.4
+    assert c.burst_run(8, 8, wall=False) == pytest.approx(166.4, abs=0.1)
+    # stage1 spair 8×16 单 run：234~281（均值 256）→ 预测 256
+    assert c.burst_run(8, 16, wall=False) == pytest.approx(256.0, abs=0.1)
+    # stage3 tburst 16×8 单 run：330~366（均值 340.5）→ 预测 332.8（−2.3%）
+    assert c.burst_run(16, 8, wall=False) == pytest.approx(332.8, abs=0.1)
+    assert abs(332.8 - 340.5) / 340.5 < 0.03
+    # 单拍：stage2 W 128 笔（实测 5,554~5,874）、stage1 scatter 256 笔（10,886）
+    assert abs(c.single_run(128, wall=False) - 5554) / 5554 < 0.01
+    assert abs(c.single_run(256, wall=False) - 10886) / 10886 < 0.02
+
+
+def test_stage_transfer_estimators():
+    s2 = fft256_stage2_transfer(nsym=6)
+    assert s2["mode"] == "spair" and s2["runs"] == 48
+    assert s2["w_resident"] == pytest.approx(128 * 43.0 + 140)          # 5,644
+    assert s2["per_run"] == pytest.approx(8 * 9.6 + 64 * 1.4 + 140)     # 306.4
+    assert s2["total"] == pytest.approx(20351.2)
+    # 实测 stage2 gather+scatter 墙钟（prof6）：20,198 / 20,680 / 20,684（P4.74）
+    for measured in (20198, 20680, 20684):
+        assert abs(s2["total"] - measured) / measured < 0.02
+
+    s3 = fft256_stage3_transfer(nsym=6)
+    assert s3["mode"] == "tburst" and s3["runs"] == 24
+    assert s3["per_run"] == pytest.approx(16 * 9.6 + 128 * 1.4 + 140)   # 472.8
+    assert s3["total"] == pytest.approx(11347.2)
+    # 实测 stage3 gather+scatter 墙钟 = 6,223 + 5,569 = 11,792
+    assert abs(s3["total"] - 11792) / 11792 < 0.05
+
+    s1 = fft256_stage1_transfer(nsym=6)
+    assert s1["mode"] == "spair+spair+single" and s1["runs"] == 12
+    assert s1["data_run"] == pytest.approx(8 * 9.6 + 128 * 1.4 + 140)   # 396.0
+    assert s1["scatter_run"] == pytest.approx(256 * 43.0 + 140)         # 11,148
+    assert s1["total"] == pytest.approx(12 * (2 * 396.0 + 11148))       # 143,280
+    # 实测 stage1 三搬 AGU 忙合计（两 dump）：136,340 / 136,420 → 预测 AGU 部分：
+    agu = 12 * ((8 * 9.6 + 128 * 1.4) * 2 + 256 * 43.0)
+    assert abs(agu - 136340) / 136340 < 0.02
+    assert abs(agu - 136420) / 136420 < 0.02
+
+
+def test_run_wall_cycles_modes():
+    p = plan_pairs(fft256_stage2_pairs(), "gather")
+    assert run_wall_cycles(p) == pytest.approx(306.4)
+    single = plan_pairs([PairAccess(ram_word=1, tile=0, word=0)], "gather")
+    assert single.mode == "single"
+    assert run_wall_cycles(single) == pytest.approx(single.n_single * 43.0 + 140)
+    cheap = AguRunCost(single_cyc=1.0, burst_issue_cyc=0.0, burst_beat_cyc=0.0,
+                       run_overhead_cyc=0.0)
+    assert run_wall_cycles(p, cheap) == pytest.approx(0.0)

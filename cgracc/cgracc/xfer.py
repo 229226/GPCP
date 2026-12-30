@@ -344,6 +344,145 @@ def estimate_fft256_stage2(cost: XferCost = DEFAULT_COST) -> Dict[str, float]:
     }
 
 
+# ---------------------------------------------------------------------------
+# S1.3：FFT256 stage1 / W 常驻的访问描述 + AGU run 级代价模型（实测标定）
+# ---------------------------------------------------------------------------
+
+def fft256_stage1_data_pairs() -> List[PairAccess]:
+    """FFT256 stage1 数据 gather（spair）：lane j（word j）读 TD_s1 block j
+    （16 tile × 8B = 32 words），beat t 写 tile t 的 bank0/bank1 word j
+    （fft4x2_b1 布局：re @ 0..7、im @ 64..71）。"""
+    return [PairAccess(ram_word=32 * j + 2 * t, tile=t, word=j)
+            for j in range(8) for t in range(16)]
+
+
+def fft256_stage1_w_pairs() -> List[PairAccess]:
+    """FFT256 stage1 W gather（spair）：lane j（word j）读 tw2 stage1 block j
+    （每批 16 tile × 8B = 32 words，批间 +32），beat t 写 tile t 的
+    bank0/bank1 word j（cmul16x8_b1：wr @ 0..7、wi @ 64..71）。"""
+    return [PairAccess(ram_word=64 * j + 2 * t, tile=t, word=j)
+            for j in range(8) for t in range(16)]
+
+
+def fft256_stage1_scatter_lanes() -> List[Tuple[int, int]]:
+    """FFT256 stage1 scatter（16 lane 单拍，TILES=16/TSTEP=4）：返回 (src_off, dst_off)。
+
+    源：s_work 输出平面 —— l<4: A re（128*l）；4..7: B re（+2）；8..11: A im（+1）；
+    12..15: B im（+3）。目的：tile l 的 fft4x2_b1/cmul16x8_b1 输出端 ——
+    re → spad 8..15、im → 72..79（即 `cgracc.layout` C3 映射 `0-7:+8, 8-15:+64`）。
+    """
+    out: List[Tuple[int, int]] = []
+    for l in range(16):
+        if l < 4:
+            off = 128 * l
+        elif l < 8:
+            off = 128 * (l - 4) + 2
+        elif l < 12:
+            off = 128 * (l - 8) + 1
+        else:
+            off = 128 * (l - 12) + 3
+        out.append((off, 8 + l if l < 8 else 72 + (l - 8)))
+    return out
+
+
+def fft256_stage2_w_lanes() -> List[Tuple[int, int]]:
+    """FFT256 stage2 W 常驻 gather（16 lane 单拍，TILES=8/TSTEP=2）：返回 (src_off, dst_off)。
+
+    wr lane m 读 tw 行 m（off=16m）写 spad word 16+m；wi lane m 读 off=128+16m 写 24+m
+    （fft8_tw_b1 常驻 W 区 16..31）。"""
+    out: List[Tuple[int, int]] = []
+    for m in range(8):
+        out.append((16 * m, 16 + m))
+    for m in range(8):
+        out.append((128 + 16 * m, 24 + m))
+    return out
+
+
+@dataclass(frozen=True)
+class AguRunCost:
+    """一次 AGU run 的实测标定代价（P4.74 + 2026-12-30 两次 stageprof dump，WiFi 11be）。
+
+    `XferCost` 是「一笔事务 / 一笔 burst」的 DMA 视角预算；AGU run 的墙钟由两部分组成：
+
+    - **AGU 忙**（`wall=False`）：
+      - 单拍事务（single / `run_lb_ready`）：每笔 8B ~ ``single_cyc`` 拍
+        （W 常驻 128 笔实测 5,554~5,874；stage1 scatter 256 笔实测 10,886 → 42.5~43.4）；
+      - burst/spair 流水：``burst_issue_cyc × n_burst + burst_beat_cyc × beats``
+        （多 dump 样本 → 最小二乘 9.6/burst + 1.4/beat：stage2 spair 8×8 预测 166.4
+        （实测均值 166.3）；stage1 spair 8×16 预测 256（实测 234~281）；stage3 tburst
+        16×8 预测 332.8（实测 330~366））；
+    - **每次 run 的软件/MMIO/轮询墙钟开销** ``run_overhead_cyc``：
+      (墙钟 − AGU 忙) 残差均摊：stage2 6,906/49 = 141、6,820/49 = 139；stage3 152/134 → 取 140。
+    """
+    single_cyc: float = 43.0
+    burst_issue_cyc: float = 9.6
+    burst_beat_cyc: float = 1.4
+    run_overhead_cyc: float = 140.0
+
+    def single_run(self, n_txn: int, *, wall: bool = True) -> float:
+        c = float(n_txn) * self.single_cyc
+        return c + (self.run_overhead_cyc if wall else 0.0)
+
+    def burst_run(self, n_burst: int, beats: int, *, wall: bool = True) -> float:
+        """``beats`` 为每笔 burst 的 beat 数（总 beat = n_burst × beats）。"""
+        c = (float(n_burst) * self.burst_issue_cyc
+             + float(n_burst * beats) * self.burst_beat_cyc)
+        return c + (self.run_overhead_cyc if wall else 0.0)
+
+
+DEFAULT_RUN_COST = AguRunCost()
+
+FFT256_STAGE2_W_TXN = 128      # stage2 W 常驻 gather：16 lane × 8 beat 单拍事务数
+FFT256_STAGE1_SCATTER_TXN = 256  # stage1 scatter：16 lane × 16 tile 单拍事务数
+FFT256_STAGE2_GROUPS_PER_SYM = 4
+FFT256_STAGE3_BATCHES_PER_SYM = 2
+
+
+def run_wall_cycles(plan: XferPlan, cost: AguRunCost = DEFAULT_RUN_COST) -> float:
+    """一次 AGU run（一个 XferPlan = 一个批次一个方向）的墙钟预测。"""
+    if plan.mode == "single":
+        return cost.single_run(plan.n_single)
+    if plan.mode in ("tburst", "spair"):
+        return cost.burst_run(plan.n_burst, plan.beats)
+    raise ValueError(f"{plan.mode} 模式无法预测 run 墙钟")
+
+
+def fft256_stage1_transfer(nsym: int = 6, cost: AguRunCost = DEFAULT_RUN_COST,
+                           item_cost: XferCost = DEFAULT_COST) -> Dict[str, float]:
+    """FFT256 stage1 三搬预算（nsym×2 批）：data spair + W spair + scatter 单拍。"""
+    d = plan_pairs(fft256_stage1_data_pairs(), "gather", item_cost)
+    w = plan_pairs(fft256_stage1_w_pairs(), "gather", item_cost)
+    runs = max(int(nsym), 0) * 2
+    data_run = run_wall_cycles(d, cost)
+    w_run = run_wall_cycles(w, cost)
+    sc_run = cost.single_run(FFT256_STAGE1_SCATTER_TXN)
+    return {"mode": f"{d.mode}+{w.mode}+single", "runs": float(runs),
+            "data_run": data_run, "w_run": w_run, "scatter_run": sc_run,
+            "per_batch": data_run + w_run + sc_run,
+            "total": (data_run + w_run + sc_run) * runs}
+
+
+def fft256_stage2_transfer(nsym: int = 6, cost: AguRunCost = DEFAULT_RUN_COST,
+                           item_cost: XferCost = DEFAULT_COST) -> Dict[str, float]:
+    """FFT256 stage2 搬运预算：W 常驻单拍 gather（1 次）+ 数据 spair（nsym×4 组×2 方向）。"""
+    plan = plan_pairs(fft256_stage2_pairs(), "gather", item_cost)
+    w = cost.single_run(FFT256_STAGE2_W_TXN)
+    run = run_wall_cycles(plan, cost)
+    runs = max(int(nsym), 0) * FFT256_STAGE2_GROUPS_PER_SYM * 2
+    return {"mode": plan.mode, "w_resident": w, "runs": float(runs),
+            "per_run": run, "data": run * runs, "total": w + run * runs}
+
+
+def fft256_stage3_transfer(nsym: int = 6, cost: AguRunCost = DEFAULT_RUN_COST,
+                           item_cost: XferCost = DEFAULT_COST) -> Dict[str, float]:
+    """FFT256 stage3 tburst 搬运预算（nsym×2 批 ×2 方向；每 run 16 burst × 8 beat）。"""
+    plan = plan_pairs(fft256_stage3_pairs(), "gather", item_cost)
+    run = run_wall_cycles(plan, cost)
+    runs = max(int(nsym), 0) * FFT256_STAGE3_BATCHES_PER_SYM * 2
+    return {"mode": plan.mode, "runs": float(runs), "per_run": run,
+            "total": run * runs}
+
+
 def _main(argv: Sequence[str]) -> int:
     for name, pairs, batches in (
         ("FFT256 stage3 (16 tile × 8 word, 12 批)", fft256_stage3_pairs(), 12),

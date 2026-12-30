@@ -56,15 +56,16 @@ extern void cgracc_spad_invalidate_keep_imem(void);
 
 #ifdef WL_FFT256_PROF
 #include "perf.h"
-/* g_fft256_prof 索引语义（P4.30 扩 8→20）：
+/* g_fft256_prof 索引语义（P4.30 扩 8→20；S1.3 扩 20→24 加 stage3 墙钟）：
  *   时间（rdcycle）：[0] total  [1] init  [2] stage1  [3] stage2  [4] stage3
  *                   [5] flush  [6] stage2 gather+scatter  [7] stage2 kernel
  *   AGU busy（perf_read(PERF_AGU_BUSY) delta，P4.30）：
  *     [8] stage1 总  [9] stage2 总  [10] stage3 总
  *     [11] stage1 data gather   [12] stage1 W gather  [13] stage1 scatter
  *     [14] stage2 W 常驻 gather [15] stage2 data gather [16] stage2 scatter
- *     [17] stage3 gather        [18] stage3 scatter */
-uint32_t g_fft256_prof[20];
+ *     [17] stage3 gather        [18] stage3 scatter
+ *   stage3 墙钟（rdcycle，S1.3）：[19] gather  [20] scatter  [21] kernel */
+uint32_t g_fft256_prof[24];
 static inline uint32_t fft256_cyc(void)
 {
     uint32_t x;
@@ -87,7 +88,10 @@ static inline uint32_t fft256_agu(void)
 #endif
 
 static int32_t s_work[WL_FFT256_MAX_SYM][512] __attribute__((aligned(8)));
-static uint64_t s_tab[32] __attribute__((aligned(8)));
+#if !defined(WL_FFT256_S1SPAIR) || !defined(WL_FFT256_S2SPAIR) || \
+    !defined(WL_FFT256_TBURST)
+static uint64_t s_tab[32] __attribute__((aligned(8)));   /* 仅回退路径（宏关闭）用 */
+#endif
 
 static inline void fft256_agu_sync(uintptr_t base)
 {
@@ -103,6 +107,8 @@ static inline void fft256_set_dstb(uintptr_t base, uint32_t dstb)
     (void)*(volatile uint32_t *)(base + 0x0418u);
 }
 
+#if !defined(WL_FFT256_S1SPAIR) || !defined(WL_FFT256_S2SPAIR) || \
+    !defined(WL_FFT256_TBURST)
 static void fft256_setup(uintptr_t base, uint32_t tiles, uint32_t tstep,
                          const uint64_t *tab, uint32_t n)
 {
@@ -110,37 +116,9 @@ static void fft256_setup(uintptr_t base, uint32_t tiles, uint32_t tstep,
                                    tab, n);
     fft256_agu_sync(base);
 }
+#endif
 
-/* C3 stage1 全 spair 布局 lanes：
- *   data lanes 0..7：lane j 读 TD_s1 的 block j（32 words = 16 tile × 8B），
- *     beat t 写 tile t 的 bank0 word j（re）/ bank1 word j（im）→ SPAD 0..7/64..71；
- *   W lanes 8..15：lane j 读 tw2 stage1 的 block j（64 words = 2 batch × 32），
- *     beat t 写 tile t 的 bank0 word j（wr）/ bank1 word j（wi）→ 覆盖 data 区；
- *   scatter lanes 16..31：原 16-lane RAM 偏移不变，dst_off 改为
- *     re（l<8）→ bank0 word 8+l；im（l>=8）→ bank1 word 8+(l-8)（逻辑 72..79）。
- *   布局由 cgracc.layout 生成的 wl_tslice_fft4x2_b1 / wl_tslice_cmul16x8_b1 消费。 */
-static void fft256_lanes_s1_spair(void)
-{
-    uint32_t l, j;
-    for (j = 0; j < 8u; j++)
-        s_tab[j] = ((uint64_t)j << 48) | ((uint64_t)(j * 32u));
-    for (j = 0; j < 8u; j++)
-        s_tab[8u + j] = ((uint64_t)j << 48) | ((uint64_t)(j * 64u));
-    for (l = 0; l < 16u; l++) {
-        uint32_t off, dst;
-        if (l < 4u)
-            off = 128u * l;
-        else if (l < 8u)
-            off = 128u * (l - 4u) + 2u;
-        else if (l < 12u)
-            off = 128u * (l - 8u) + 1u;
-        else
-            off = 128u * (l - 12u) + 3u;
-        dst = (l < 8u) ? (8u + l) : (72u + (l - 8u));
-        s_tab[16u + l] = ((uint64_t)dst << 48) | (uint64_t)off;
-    }
-}
-
+#if !defined(WL_FFT256_S1SPAIR)
 /* stage 1 lanes (radix-4 pair): data words -> spad 0..15 in fft4x2 layout
  *   spad 0..3 A re (RAM 128m+0)   spad 4..7  B re (128m+2)
  *   spad 8..11 A im (128m+1)      spad 12..15 B im (128m+3)
@@ -166,7 +144,9 @@ static void fft256_lanes_s1(void)
                        | (uint64_t)((8u + m) * 128u);
     }
 }
+#endif
 
+#if !defined(WL_FFT256_S2SPAIR) || !defined(WL_FFT256_TBURST)
 /* radix-8 stage lanes: data 0..15 (re j=0..7 at spad 0..7, im at 8..15),
  * W lanes 16..23 (wr -> spad 16..23) / 24..31 (wi -> spad 24..31).
  * dim = rows-per-wr-block (8 for stage 2; with_w=0 for stage 3). */
@@ -190,6 +170,7 @@ static void fft256_lanes_r8(uint32_t M, int with_w, uint32_t dim)
         }
     }
 }
+#endif
 
 
 void wl_tiled_fft256_chain(const int32_t *td, int td_stride_words,
@@ -212,10 +193,13 @@ void wl_tiled_fft256_chain(const int32_t *td, int td_stride_words,
 #if defined(WL_FFT256_S1SPAIR)
     /* C3：stage1 三搬全 spair/双 bank（编译器布局协同）。data/W 各 8 lanes×16 beats
      * （原 16 lanes×16 tiles 单拍 4B 的 1/16 事务数）；scatter 仍 16 lanes 单拍
-     * （RAM 平面布局不变），dst 改为 re/im 双 bank。 */
-    fft256_lanes_s1_spair();
-    cgracc_target_gather_setup_tab(base, 0u, 16u, 8u, 0u, 0u, 128u, 0u,
-                                   s_tab, 32u);
+     * （RAM 平面布局不变），dst 改为 re/im 双 bank。
+     * S1.3：三搬合并表（data@0..7 + W@8..15 + scatter@16..31）与参数宏由
+     * cgracc.xfer_gen 生成（wl_fft256_xfer_gen.inc），不再手写。 */
+    cgracc_target_gather_setup_tab(base, 0u, WL_FFT256_S1_DATA_TILES,
+                                   WL_FFT256_S1_DATA_LANES,
+                                   WL_FFT256_S1_DATA_TSTEP, 0u, 128u, 0u,
+                                   wl_fft256_s1_tab, WL_FFT256_S1_TAB_N);
     fft256_agu_sync(base);
     for (s = 0; s < (uint32_t)nsym; s++) {
         uint32_t *ws = (uint32_t *)&s_work[s][0];
@@ -224,25 +208,31 @@ void wl_tiled_fft256_chain(const int32_t *td, int td_stride_words,
         for (b = 0; b < 2u; b++) {
             uint32_t sw = (uint32_t)(uintptr_t)(ws + 64u * b);
             /* data/W：8 lanes（spair，beat=tile），tstep 不参与地址 */
-            cgracc_target_gather_tiles(base, 16u, 8u);
-            cgracc_target_gather_tstep(base, 0u, 0u);
+            cgracc_target_gather_tiles(base, WL_FFT256_S1_DATA_TILES,
+                                       WL_FFT256_S1_DATA_LANES);
+            cgracc_target_gather_tstep(base, WL_FFT256_S1_DATA_TSTEP, 0u);
             { FP_G0(ga1);
-              cgracc_target_gather_run_lb_mode(base, 0, 0u,
+              cgracc_target_gather_run_lb_mode(base, 0,
+                  WL_FFT256_S1_DATA_LANE_BASE,
                   (uint32_t)(uintptr_t)(tds + 256u * b),
-                  (1u << 13) | (1u << 19));
+                  WL_FFT256_S1_DATA_CTRL);
               FP_AGU(11, ga1); }
             wl_tslice_fft4x2_b1_spad();
             cgracc_spad_invalidate_keep_imem();
             { FP_G0(gw1);
-              cgracc_target_gather_run_lb_mode(base, 0, 8u,
+              cgracc_target_gather_run_lb_mode(base, 0,
+                  WL_FFT256_S1_W_LANE_BASE,
                   (uint32_t)(uintptr_t)((const uint32_t *)tw + 2560u + 32u * b),
-                  (1u << 13) | (1u << 19));
+                  WL_FFT256_S1_W_CTRL);
               FP_AGU(12, gw1); }
             wl_tslice_cmul16x8_b1_spad();
-            /* scatter：原 16 lanes 单拍（TSTEP=4），dst 改为 re/im 双 bank */
-            cgracc_target_gather_tiles(base, 16u, 16u);
-            cgracc_target_gather_tstep(base, 4u, 0u);
-            { FP_G0(gs1); cgracc_target_gather_run_lb_ready(base, 1, 16u, sw);
+            /* scatter：16 lanes 单拍（TSTEP=4），dst 改为 re/im 双 bank */
+            cgracc_target_gather_tiles(base, WL_FFT256_S1_SCATTER_TILES,
+                                       WL_FFT256_S1_SCATTER_LANES);
+            cgracc_target_gather_tstep(base, WL_FFT256_S1_SCATTER_TSTEP, 0u);
+            { FP_G0(gs1);
+              cgracc_target_gather_run_lb_ready(base, 1,
+                  WL_FFT256_S1_SCATTER_LANE_BASE, sw);
               FP_AGU(13, gs1); }
         }
     }
@@ -286,15 +276,18 @@ void wl_tiled_fft256_chain(const int32_t *td, int td_stride_words,
      * 每 lane 一笔 8-beat 8B INCR burst（beat = tile 0..7）：低/高 32 位分别
      * 写/读 tile 的 bank0/bank1 word j → fft8_tw_b1 布局（re @ 0..7、im @
      * SPAD 64..71；W 常驻 16..31 不动）。原路径每批 128 笔单拍 ×2 方向。
-     * W 常驻仍用旧 16-lane 表（lanes 16..31）。 */
-    fft256_lanes_r8(8u, 1, 8u);
-    fft256_setup(base, 8u, 2u, s_tab, 32u);
+     * S1.3：W 常驻表/参数也由 cgracc.xfer_gen 生成（wl_fft256_s2_w_tab）。 */
     /* P4.15：stage2 的 W 因子只依赖 tile t（8 个），与 group g / 符号 s 无关；
      * 在 spad16..31 常驻一次即可（常量在 72..79）。 */
+    cgracc_target_gather_setup_tab(base, 0u, WL_FFT256_S2_W_TILES,
+                                   WL_FFT256_S2_W_LANES, WL_FFT256_S2_W_TSTEP,
+                                   0u, 128u, 0u, wl_fft256_s2_w_tab,
+                                   WL_FFT256_S2_W_N);
+    fft256_agu_sync(base);
     {
         FP_T0(t_g2);
         { FP_G0(gw2);
-          cgracc_target_gather_run_lb_ready(base, 0, 16u,
+          cgracc_target_gather_run_lb_ready(base, 0, WL_FFT256_S2_W_LANE_BASE,
                                     tw + 4u * FFT256_TW_STAGE2_WORDS);
           FP_AGU(14, gw2); }
         FP_ADD(6, t_g2);
@@ -392,18 +385,20 @@ void wl_tiled_fft256_chain(const int32_t *td, int td_stride_words,
             uint32_t *ws = (uint32_t *)&s_work[s][0];
             uint32_t *os = (uint32_t *)(out + 512 * (int)s);
             for (b = 0; b < 2u; b++) {
-                { FP_G0(gd3);
+                { FP_T0(t_d3w); FP_G0(gd3);
                   cgracc_target_gather_run_lb_mode(base, 0, 0u,
                                             (uint32_t)(uintptr_t)(ws + 256u * b),
                                             WL_FFT256_S3_TBURST_CTRL);
-                  FP_AGU(17, gd3); }
-                if (kfirst) { wl_tslice_fft8_b1_spad(); kfirst = 0; }
-                else if (cgracc_target_run_row(base, 172u, 154u) != 0) return;
-                { FP_G0(gs3);
+                  FP_AGU(17, gd3); FP_ADD(19, t_d3w); }
+                { FP_T0(t_k3w);
+                  if (kfirst) { wl_tslice_fft8_b1_spad(); kfirst = 0; }
+                  else if (cgracc_target_run_row(base, 172u, 154u) != 0) return;
+                  FP_ADD(21, t_k3w); }
+                { FP_T0(t_s3w); FP_G0(gs3);
                   cgracc_target_gather_run_lb_mode(base, 1, 0u,
                                             (uint32_t)(uintptr_t)(os + 256u * b),
                                             WL_FFT256_S3_TBURST_CTRL);
-                  FP_AGU(18, gs3); }
+                  FP_AGU(18, gs3); FP_ADD(20, t_s3w); }
             }
         }
     }
