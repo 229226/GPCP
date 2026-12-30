@@ -72,7 +72,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Mapping
 
-DEFAULT_DDR_BYTES_PER_CYCLE = 8.0     # 总线峰值 8 B/拍（口径见 AGENTS.md §3.1）
+DEFAULT_DDR_BYTES_PER_CYCLE = 8.0     # 总线峰值 8 B/拍（64-bit AXI 单向）
 
 
 @dataclass(frozen=True)

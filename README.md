@@ -1,7 +1,7 @@
 # GPCP 工作区
 
 本工作区（`<repo>`）研究一颗**通用通信处理器芯片**（CVA6 + CGRA 的基站基带 SoC）。
-本 README 是项目简介、资产角色、工具快查与当前基线事实；**AI 开发规则、判定口径、优化流程与仓库卫生铁律统一见根目录 [`AGENTS.md`](AGENTS.md)**。
+本 README 是项目简介、资产角色、工具快查与当前基线事实；**AI 规则统一见根目录 [`AGENTS.md`](AGENTS.md)**（2026-12-31 精简后仅保留：面板与文档、规则权威、协作澄清、文件与目录组织规范）。
 
 > 规范/细则：`wlbench/docs/spec/`（Spec-F 功能一致性 / Spec-P 性能测量）、
 > `vp/docs/phy-cgra-status.md`（算子下沉现状）、`GPCP_RTL/docs/p3-cgra-feasibility.md`（容量评估）、
@@ -16,7 +16,7 @@
 
 ### 0.1 读我顺序与关键概念
 
-> **AI 开发规则（唯一权威源）**：[`AGENTS.md`](AGENTS.md)（R1–R6 平台铁律、算子下沉规则、指标白名单与双口径、三链循环优化流程、D1–D8 产物卫生）。
+> **AI 规则（唯一权威源）**：[`AGENTS.md`](AGENTS.md)（§5 面板与文档 / §7 规则权威 / §8 协作澄清 / §9 文件与目录组织规范）。
 
 读我顺序：**`AGENTS.md`** → `GPCP_RTL/docs/soc-wlbench-cgra-channel.md`（块核 SoC 通道）与
 `GPCP_RTL/docs/errata-cgra-run-boundary.md`（run 边界缺陷与哨兵）→ 各子仓 README
@@ -27,9 +27,9 @@
 - **SoC 测试集**：`GPCP_RTL/sim/soc/suite/` 下的一组裸机用例——每个 case 经 cgracc 编译成
   "host C + CGRA 微码/桩"混合镜像，在 Verilator SoC 上运行，用独立手算期望值逐字对拍；
   外加 6 个系统基础门（overhead/ring/dma/irq/parallel/cgracc-dot）。
-  **这是 SoC 基本功能正确性的唯一判据**（`AGENTS.md` §1 R1）。
+  **这是 SoC 基本功能正确性的唯一判据**。
 - **编译产物**：cgracc 对内核 C 源生成的 CGRA 微码（`kernels.h` 的 `*_prog[]`）与 host 桩
-  （`host_stubs.c`）。"能编译/能链接"不算对，必须由 VP 跑 `wlbench_cgra` 变体对账判定（`AGENTS.md` §1 R2）。
+  （`host_stubs.c`）。"能编译/能链接"不算对，必须由 VP 跑 `wlbench_cgra` 变体对账判定。
 - **VP 功能与精度**：同一 `wlbench` preset/seed 下，VP 与 SoC 各跑一次，只比较
   ①309 字结果字逐字一致性；②cycles 偏差归入精度审计，**不作性能结论**。
   数值精度随时可对；VP 的周期只在审计通过后用于趋势。
@@ -47,12 +47,8 @@
 
 ## 2. 规则与工作流 → 见 [`AGENTS.md`](AGENTS.md)
 
-平台职责铁律 R1–R6、论文证据链、判定口径、瓶颈与"到顶"判定、标准工作流、明确禁止事项、
-算子下沉规则（⓪–⑧）、量化指标白名单与双口径、三链循环优化流程、面板规范、D1–D8 产物卫生铁律，
-全部统一维护在根目录 `AGENTS.md`；本节不再重复规则条文。
-原 §3–§5 已迁入 `AGENTS.md`，后续章节号保持不变以免破坏既有文档引用（如 `docs/TRUTH.md` 的 `README.md §7.0`）。
-
-文档放置约定：`docs/` 根为当前态/契约/索引，`docs/history/` 为阶段计划与历史状态，`docs/reports/` 为报告（`*.md`）、日志（`logs/`）、数据表（`data/`）与 DDR trace/dump（`traces/`）；详见 `AGENTS.md` §5。
+AI 规则统一维护在根目录 `AGENTS.md`（2026-12-31 精简：仅保留 §5 面板与文档、§7 规则权威与修订、§8 协作澄清、§9 文件与目录组织规范）；本节不再重复规则条文。
+文档放置与命名约定见 `AGENTS.md` §9.2（`docs/` 根当前态/契约/索引；`docs/history/` 历史；`docs/reports/` 报告与账本 + `logs/` `data/` `traces/`）。
 
 ## 6. 工具快查
 
@@ -163,7 +159,7 @@
 - **`wl_phy_demap` / `ph_conv_channel` / `wl_ldpc`**：未达标/未做/编不出（动态下标、建表守卫、变长 alloca、i64+分支）。
 - 已知修复：块核桩在 `WL_CGRA_LEAF=1` 下被 GCC IPA 破坏传参 → 叶核加 `__attribute__((noipa))`。
 - 根因：CGRA 为静态空间阵列（无分支、spad 仅立即数地址、单 run≤512 拍、IMEM 8192、路由中转槽有限）——治本靠**架构**（spad 索引/间接寻址、8×8+、循环硬件），非单纯磨编译器。详见 `vp/docs/phy-cgra-status.md`。
-### 7.x 下沉审计：wlbench_cgra smoke 主链（按 AGENTS.md §2 规则，int32 通路）
+### 7.x 下沉审计：wlbench_cgra smoke 主链（int32 通路）
 
 **范围**：当前研究目标为 **int32 数据通路**的 CGRA，需要 fp32 的算子不在本轮范围。
 smoke 主链（1 PRB / 1 UE / 1 slot / LDPC 1 iter）的块算子与判定如下：

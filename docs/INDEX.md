@@ -13,7 +13,7 @@
 | P2 任务看板 / FFT 预研 / 微优化结论 / P2.1 设计 | `docs/history/P2-STATUS.md` / `docs/history/P2-FFT-PRECHECK.md` / `docs/history/P2.0-FFT-GLUE.md` / `docs/history/P2.1-DESIGN.md` |
 | **CGRA 处理 FFT 的外部调研（v2 计划依据）** | `docs/CGRA-FFT-SURVEY.md` |
 | **编译器优先路线图（C0–C4：搬运 IR/代价模型/规划器/生成接入）** | `docs/reports/COMPILER-ROADMAP.md` |
-| 编译器能力缺口/手写兜底账本（AGENTS §4.2） | `docs/reports/COMPILER-BACKLOG.md` |
+| 编译器能力缺口/手写兜底账本（编译器优先规则） | `docs/reports/COMPILER-BACKLOG.md` |
 | **P4.73 编译器 C1：搬运代价模型 + burst 规划器（cgracc.xfer）** | `docs/reports/P4.73-COMPILER-XFER-PLANNER.md` |
 | **SoC 级规划能力编译器路线图（S0–S6，全程序数据流 + 全 SoC 资源编排）** | `docs/reports/SOC-LEVEL-COMPILER-ROADMAP.md` |
 | **S0 Workload 全局图 IR（整链算子图 + 足迹/布局描述符 + 反填 manifest/partition）** | `docs/reports/S0-WORKLOAD-GRAPH-IR.md` |

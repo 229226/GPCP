@@ -9,7 +9,7 @@
 
 1. **blocker 门**：算子带 `blockers`（或 `spad_words > 每 tile 容量`）→ 留主机；
 2. **缺数据**：没有 CPU 侧代价（或没有 CGRA 微码拍数）→ 保留原引擎（不瞎猜）；
-3. **净收益门**（AGENTS §2 ④）：`savings = cpu_total − cgra_total > 0` → 下沉 CGRA；
+3. **净收益门**（原 AGENTS §2 ④，2026-12-31 规则精简前）：`savings = cpu_total − cgra_total > 0` → 下沉 CGRA；
    否则留主机（净亏），并给出**临界调用次数** `breakeven_runs`（调用多次后是否划算）。
    `cgra_total = install_cyc（首装一次） + runs × (compute + transfer) + runs × call_overhead`。
 

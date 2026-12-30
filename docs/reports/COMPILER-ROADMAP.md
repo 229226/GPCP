@@ -1,6 +1,6 @@
 # 编译器优先路线图（COMPILER-ROADMAP，2026-12-29）
 
-> 依据：`AGENTS.md` §4.2（编译器优先规则，用户 2026-12-29 定）+ 用户指示「把修改编译器的路径作为计划写进路线并开始执行」。
+> 依据：编译器优先规则（用户 2026-12-29 定；原 `AGENTS.md` §4.2，2026-12-31 规则精简后条文见 git 历史）+ 用户指示「把修改编译器的路径作为计划写进路线并开始执行」。
 > 目标：把「搬运感知 IR → 代价模型 → 搜索/生成 → 微码/桩自动产出」做成 `cgracc` 的能力，
 > 让算子搬运（gather/scatter lane 表、burst 形态、布局拆分、tiling）由编译器生成，而不是手写在
 > `wlbench_cgra/core/*.c` 驱动里。手写仅作临时兜底并登记 `COMPILER-BACKLOG.md`。
@@ -19,7 +19,7 @@
 
 ### C0 规则与账本（2026-12-29，已完成）
 
-- `AGENTS.md` §4.2 编译器优先规则 + §4 步骤 3 改为编译器优先；
+- 编译器优先规则（原 `AGENTS.md` §4.2）+ 循环流程步骤 3 改为编译器优先；
 - 本路线图 + `docs/reports/COMPILER-BACKLOG.md`（手写兜底/能力缺口账本）；
 - 面板 §3 起每轮记录编译器改动、自动生成 vs 手写搬运数、held-out / emit 核数。
 
@@ -61,7 +61,7 @@
 - **WiFi Viterbi**（550,194 拍 step 级 gather/scatter 单拍）、**LDPC** 小 burst 规整化。
 - **通用指标**：held-out 35/48 基线提升、tiled emit 核数、手写驱动净行数下降、每阶段 bit-exact 门禁 + RTL A/B + PPA 不变（纯软件/编译器改动不改 RTL 时无需重综合）。
 
-## 2. 每阶段验收清单（与 AGENTS §4.2 一致）
+## 2. 每阶段验收清单（编译器优先规则交付物）
 
 1. 编译器改动层与 IR 说明（`frontend/lowering/sched/emit/hostgen`）；
 2. 生成物 diff（`kernels.h` / `host_stubs.c` / `manifest.json` / 分区表 / held-out 覆盖）；
