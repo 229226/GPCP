@@ -45,3 +45,8 @@ archive/2026-12-24-stale/
 # WorkBuddy 会话记忆（本地，不入库）
 /.workbuddy/
 tools/ddr/replay_mem_trace
+
+# 超大工具日志（>1MB，未入库；可用 GPCP_RTL/syn/ 流程重生成）
+docs/reports/logs/P4.14-ppa.log
+docs/reports/logs/P4.28-ieda-sta.log
+docs/reports/logs/P4.28-yosys.log

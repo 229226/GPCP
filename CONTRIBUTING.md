@@ -42,10 +42,9 @@ python3 tools/check_layout.py --refs --strict
   against the RTL/target configuration.
 - `check_layout.py --refs --strict` enforces the repository file/directory organisation and
   checks that `docs/...` references in current documentation point to existing files.
-- The full pytest suite currently has **393 passing tests and 11 known-stale legacy failures**
-  (tracked as TD-11 in [`docs/reports/TECH-DEBT.md`](docs/reports/TECH-DEBT.md)). CI deselects
-  exactly those 11 tests (see [`.github/workflows/ci.yml`](.github/workflows/ci.yml)); do not
-  add new failures.
+- The full pytest suite has **393 passing tests and 11 xfailed** legacy tests (tracked as
+  TD-11 in [`docs/reports/TECH-DEBT.md`](docs/reports/TECH-DEBT.md)). CI runs the full suite
+  (see [`.github/workflows/ci.yml`](.github/workflows/ci.yml)); do not add new failures.
 - If you touch RTL, microcode, generated headers or the compiler target model, also run the
   relevant bit-exact RTL gate and PPA flow and mention the results in the PR. The uniform gate
   plan lives in [`docs/contracts/gate-plan.json`](docs/contracts/gate-plan.json).

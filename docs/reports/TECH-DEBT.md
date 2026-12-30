@@ -17,7 +17,7 @@
 | TD-08 | yellow | **open** | coverage | LTE 阶段快照 io_included=true 无逐阶段 I/O 拆分 → 存储/搬运/调度 DSE 在 LTE 上无杠杆 | LTE 整链 384 组存储/调度配置全部等于基线 2,115,016；配置空间无法评估搬运优化 | 把阶段 I/O 拆出独立建模（需逐阶段实测拆分数据） | ev=`cgracc/workloads/lte_pdsch_chain.json`,`docs/reports/S5-DSE.md` |
 | TD-09 | yellow | **open** | runtime | S4 运行期调度器单线程协同；2-worker 负载均衡仅 host mock 未上 RTL | 多 worker 均衡与依赖事件排队未在 RTL 验证；无抢占/异步运行时 | 第二真实引擎/多核 + 异步运行时接入；est 已由 S6 校准回灌（TD-02） | backlog=CB-11; ev=`docs/reports/S4-RUNTIME-DESC.md`,`wlbench_cgra/core/rtdesc_wifi_ldpc.h` |
 | TD-10 | yellow | **open** | compiler | WiFi LDPC 三份 lane 表仍由 wlbench_cgra/tools/gen_wifi_lanes.py 生成（未并入 cgracc） | 表生成与描述符注册表分属两处，shape 表变更需手工同步 expect | 表生成并入 cgracc（由基图直接出表 + 注册表），与 xfer_gen 合流 | backlog=CB-11; ev=`wlbench_cgra/tools/gen_wifi_lanes.py`,`docs/reports/S4-RUNTIME-DESC.md` |
-| TD-11 | yellow | **open** | tests | cgracc 全量 pytest 既有 11 failed（master 基线，S0–S6 未新增） | 回归信号被噪声污染，需人工区分既有失败 | 逐项归因后修复或标 xfail（不得新增失败） | ev=`docs/reports/S5-DSE.md` |
+| TD-11 | yellow | **open** | tests | cgracc 全量 pytest 既有 11 failed → 已标 xfail（待按现行行为重写） | 回归信号被噪声污染，需人工区分既有失败 | 2026-12-31 治理：11 项逐项归因后标 pytest.mark.xfail(strict=False, reason=TD-11: ...)（bitwise 1/hostgen 2/intmem 1/loops 1/outline 2/route 3/targets 1）；CI 去掉 deselect 跑全量（393 passed, 11 xfailed）；仍待按现行 emit/route/stub 行为逐项重写并移除 xfail | ev=`docs/reports/S5-DSE.md`,`docs/reports/OSS-2026-12-31.md` |
 | TD-12 | yellow | **open** | model | SoC 代价模型外推依赖 DDR-M 标定（burst 参数随突发长度/读写方向/行命中变化） | S5 仅两场景（WiFi FFT256 子链 / LTE 整链）锚定；跨链新算子需重标 | 跨链 RTL A/B 复测后用 calibrate fit/apply 回灌并留 revision 记录 | ev=`docs/reports/SOC-LEVEL-COMPILER-ROADMAP.md`,`cgracc/configs/calibration.json` |
 
 ## 闭环记录

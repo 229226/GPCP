@@ -140,15 +140,15 @@
   },
   {
    "id": "TD-11",
-   "title": "cgracc 全量 pytest 既有 11 failed（master 基线，S0–S6 未新增）",
+   "title": "cgracc 全量 pytest 既有 11 failed → 已标 xfail（待按现行行为重写）",
    "area": "tests",
    "severity": "yellow",
    "status": "open",
    "owner": "cgracc/tests",
    "detected": "2026-12-29",
    "impact": "回归信号被噪声污染，需人工区分既有失败",
-   "mitigation": "逐项归因后修复或标 xfail（不得新增失败）",
-   "evidence": ["docs/reports/S5-DSE.md"],
+   "mitigation": "2026-12-31 治理：11 项逐项归因后标 pytest.mark.xfail(strict=False, reason=TD-11: ...)（bitwise 1/hostgen 2/intmem 1/loops 1/outline 2/route 3/targets 1）；CI 去掉 deselect 跑全量（393 passed, 11 xfailed）；仍待按现行 emit/route/stub 行为逐项重写并移除 xfail",
+   "evidence": ["docs/reports/S5-DSE.md", "docs/reports/OSS-2026-12-31.md"],
    "note": "S6 全量基线见 docs/reports/S6-VERIFY-LOOP.md"
   },
   {

@@ -93,7 +93,8 @@
 | `tmp/` | 一次性实验、临时构建/采集（`.gitignore`）；命名 `<轮次>_<主题>.*`；>24h 未访问清理 | 证据（门禁日志/报告不放此处） |
 | `archive/` | 只读历史归档（`.gitignore`） | 活跃文件 |
 
-- 根目录只允许 `README.md`、`README.zh-CN.md`、`AGENTS.md`、`.gitignore`、`LICENSE`、`CONTRIBUTING.md`、`CODE_OF_CONDUCT.md`、`SECURITY.md`、`CHANGELOG.md`（开源门户文件；放新根文件须先修订本节与 `tools/check_layout.py` 的 `ROOT_FILES`）。
+- 根目录只允许 `README.md`、`README.zh-CN.md`、`AGENTS.md`、`.gitignore`、`.gitattributes`、`LICENSE`、`CONTRIBUTING.md`、`CODE_OF_CONDUCT.md`、`SECURITY.md`、`CHANGELOG.md`（开源门户文件；放新根文件须先修订本节与 `tools/check_layout.py` 的 `ROOT_FILES`）。
+- 行尾与生成物标注由 `.gitattributes` 统一：`* text=auto eol=lf`；生成物（`wl_tslice_gen.inc`、`s3_viterbi_step.h`、`rtdesc_wifi_ldpc.h`、`GPCP_RTL/sw/soc/gen/*` 等）标 `linguist-generated=true`。
 - 生成物/缓存不入库（`build*/`、`__pycache__/`、`*.egg-info/`、`.pytest_cache/` 均在 `.gitignore`）；生成物只落在既定生成目录（`build/`、`wlbench_cgra/core/`、`GPCP_RTL/sw/soc/gen/` 等）。
 
 ### 5.2 docs 布局与命名

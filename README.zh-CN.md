@@ -92,9 +92,9 @@ python3 tools/check_contracts.py
 python3 tools/check_layout.py --refs --strict
 ```
 
-`cgracc` 全量测试当前为 **393 passed** + **11 个既有失败**（早期单测陈旧，与编译流水线无关，登记在
-[`docs/reports/TECH-DEBT.md`](docs/reports/TECH-DEBT.md) 的 TD-11）；CI 用 deselect 排除这 11 项后运行，
-见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)。
+`cgracc` 全量测试为 **393 passed、11 xfailed** + 98 subtests：11 个 xfail 是早期陈旧单测
+（登记在 [`docs/reports/TECH-DEBT.md`](docs/reports/TECH-DEBT.md) 的 TD-11，标 `xfail` 而非留作失败）；
+CI 跑完整测试集，见 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)。
 
 ### 编译器 CLI
 

@@ -123,13 +123,13 @@ C 源码 ──► clang IR ──► 定点 DFG ──► 路由/调度/切段 
 
 ## 安装
 
-> 开发/测试环境是 **WSL2（Ubuntu）**：Windows 侧只放源码，编译、单测和
-> wlbench 混合构建都在 WSL 里跑。路径映射 `<repo>` ↔ `/mnt/d/Data/GPCP`。
-> `compile-c` 依赖 WSL 里的 `clang`；没有 clang 时可用 `--ll` 直接吃已有 IR。
+> 推荐开发/测试环境：**Linux 或 WSL2（Ubuntu 22.04，Clang 14）**——编译、单测与
+> wlbench 混合构建都在 Linux 侧运行。`compile-c` 依赖 `clang`；没有 clang 时
+> 可用 `--ll` 直接吃已有 IR。
 
 ```bash
-# 在 WSL2 里
-cd /mnt/d/Data/GPCP/cgracc
+# 在仓库根目录
+cd cgracc
 python -m pip install -e .
 cgracc --version
 ```
@@ -318,7 +318,7 @@ python -m cgracc compile-c --auto --arch ref_4x4 \
     --emit-build build/wb_mixed
 
 # 2) WSL 侧编译、链接（内核降弱符号）、运行、diff
-tools/run_wlbench_mixed.sh /mnt/d/Data/GPCP/cgracc/build/wb_mixed 500 1
+tools/run_wlbench_mixed.sh build/wb_mixed 500 1
 # PASS: 混合构建与纯 CPU 结果一致（500 slots, seed 1）
 ```
 

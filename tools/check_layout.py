@@ -37,8 +37,8 @@ from typing import Any, Iterable
 
 ROOT = Path(__file__).resolve().parents[1]
 
-ROOT_FILES = {".gitignore", "AGENTS.md", "README.md", "README.zh-CN.md", "LICENSE",
-              "CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "SECURITY.md", "CHANGELOG.md"}
+ROOT_FILES = {".gitignore", ".gitattributes", "AGENTS.md", "README.md", "README.zh-CN.md",
+              "LICENSE", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "SECURITY.md", "CHANGELOG.md"}
 ROOT_DIRS = {"GPCP_RTL", "cgracc", "docs", "tools", "vp", "wlbench",
              "wlbench_cgra", "tmp", "archive", ".github"}
 DOCS_DIRS = {"contracts", "history", "reports"}

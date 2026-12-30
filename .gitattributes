@@ -1,0 +1,25 @@
+# Line endings: store text as LF and check out LF on every platform.
+* text=auto eol=lf
+
+# Binary files (never convert line endings).
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.pdf binary
+*.trace binary
+
+# Generated artifacts (produced by generators; do not edit by hand).
+# Marked so GitHub collapses them in diffs and language statistics.
+wlbench_cgra/core/wl_tslice_gen.inc linguist-generated=true
+wlbench_cgra/core/wl_tslice_d19.inc linguist-generated=true
+wlbench_cgra/core/wl_tslice_turbo.inc linguist-generated=true
+wlbench_cgra/core/wl_fft256_xfer_gen.inc linguist-generated=true
+wlbench_cgra/core/s3_viterbi_step.h linguist-generated=true
+wlbench_cgra/core/rtdesc_wifi_ldpc.h linguist-generated=true
+wlbench_cgra/core/wl_bitops_gold8.h linguist-generated=true
+wlbench_cgra/core/wl_ldpc_bg1_lanes.h linguist-generated=true
+wlbench_cgra/core/wl_wifi_lanes.h linguist-generated=true
+wlbench_cgra/core/wl_wifi_1296_lanes.h linguist-generated=true
+wlbench_cgra/core/wl_wifi_1944_lanes.h linguist-generated=true
+GPCP_RTL/sw/soc/gen/* linguist-generated=true

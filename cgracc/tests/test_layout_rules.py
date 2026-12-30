@@ -72,6 +72,7 @@ def test_valid_tree_passes(tmp_path):
 
 def test_r1_open_source_root_files_allowed(tmp_path):
     files = {
+        ".gitattributes": "* text=auto eol=lf\n",
         "LICENSE": "Apache License 2.0\n",
         "README.zh-CN.md": "# 中文说明\n",
         "CONTRIBUTING.md": "# contributing\n",

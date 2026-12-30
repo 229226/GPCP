@@ -97,10 +97,10 @@ python3 tools/check_contracts.py
 python3 tools/check_layout.py --refs --strict
 ```
 
-The full `cgracc` suite currently reports **393 passed** and **11 known-stale legacy tests**
-(pre-existing failures in early unit tests, unrelated to the compilation pipeline and tracked in
-[`docs/reports/TECH-DEBT.md`](docs/reports/TECH-DEBT.md)). CI runs the suite with those 11
-tests deselected, see [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+The full `cgracc` suite reports **393 passed, 11 xfailed** and 98 subtests. The 11 xfails are
+known-stale legacy tests (TD-11 in [`docs/reports/TECH-DEBT.md`](docs/reports/TECH-DEBT.md)),
+marked `xfail` rather than left failing; CI runs the complete suite, see
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
 ### Compiler CLI
 
