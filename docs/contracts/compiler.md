@@ -200,3 +200,13 @@ schema 1，只做描述/查询/校验，**不改变任何生成物**。详见
   多 shape bench `GPCP_RTL/sw/soc/bench/wlbench_wifi_ldpc_rtdesc.c`（单镜像、无按码长分支、
   9 个 decode job 走运行期调度器）；同步/一致性契约见 `docs/contracts/abi.md` §8。
   详见 `docs/reports/S4-RUNTIME-DESC.md`。
+- **S5 DSE / auto-tuning**（`cgracc/dse.py`）：`Knob` / `DesignSpace`（约束过滤）/
+  `EvalResult` / `search`（`grid` 穷举、`coordinate` 坐标下降、`random` 种子采样；同配置缓存、
+  异常=不可行、目标并列基线优先、`pareto_keys` 非支配前沿）/ `ConfigLibrary`（JSON 配置库
+  `configs/library.json`）/ `prediction_error`（`configs/anchors.json` → 每行误差/MAPE/max）。
+  评估器：`fft256_chain_evaluator(nsym)`（S1.4 链模型 + `xfer.plan_pairs(modes=…)` 强制模式 /
+  stage2 `w_resident`）、`memplan_evaluator(wl, model)`（`pipeline`/`dma_max_words`/
+  `max_burst_beats`/`dma_mode`）、`schedule_evaluator(wl, model)`（再加 `async_array`/
+  `async_dma`/`dma_channels` → `SchedPlan.makespan`）。CLI：`python -m cgracc.dse
+  fft256|chain|pred`。验证：FFT256 子链 981,391→210,933（−78.5%，实测 211,080 −0.07%）、
+  LTE 整链 384 配置穷举基线最优、锚点 MAPE 1.59%/max 4.46%。详见 `docs/reports/S5-DSE.md`。

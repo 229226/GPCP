@@ -1,0 +1,190 @@
+{
+ "schema": 1,
+ "title": "S5 预测误差锚点（模型预测 vs 实测日志）",
+ "anchors": [
+  {
+   "name": "fft256 整链 nsym=6（S1.4 链模型）",
+   "pred": 210933,
+   "meas": 211080,
+   "include": true,
+   "note": "",
+   "source": "S1.4；S1.3-wifi-prof-dump"
+  },
+  {
+   "name": "fft256 stage1（S1.4）",
+   "pred": 158594,
+   "meas": 157216,
+   "include": true,
+   "note": "",
+   "source": "S1.4"
+  },
+  {
+   "name": "fft256 stage2（S1.4）",
+   "pred": 34944,
+   "meas": 35230,
+   "include": true,
+   "note": "",
+   "source": "S1.4"
+  },
+  {
+   "name": "fft256 stage3（S1.4）",
+   "pred": 17180,
+   "meas": 17713,
+   "include": true,
+   "note": "",
+   "source": "S1.4"
+  },
+  {
+   "name": "fft256 stage1 全单拍基线（DSE 模型 vs P4.75 前实测）",
+   "pred": 416642,
+   "meas": 410368,
+   "include": true,
+   "note": "stage1 模式 spair 改动前（P4.75）",
+   "source": "P4.75 / S1.3"
+  },
+  {
+   "name": "fft256 stage2 全单拍基线（DSE 模型 vs P4.74 前实测）",
+   "pred": 291149,
+   "meas": 286306,
+   "include": true,
+   "note": "stage2 模式 spair 改动前（P4.74）",
+   "source": "P4.74"
+  },
+  {
+   "name": "fft256 stage3 全单拍基线（DSE 模型 vs P4.70b 前实测）",
+   "pred": 273385,
+   "meas": 268518,
+   "include": true,
+   "note": "stage3 模式 tburst 改动前（P4.70b）",
+   "source": "P4.70b"
+  },
+  {
+   "name": "fft256 stage2 搬运墙钟（S1.3 AguRunCost）",
+   "pred": 20351,
+   "meas": 20680,
+   "include": true,
+   "note": "",
+   "source": "S1.3"
+  },
+  {
+   "name": "fft256 stage2 AGU 合计（S1.3）",
+   "pred": 13491,
+   "meas": 14018,
+   "include": true,
+   "note": "",
+   "source": "S1.3"
+  },
+  {
+   "name": "fft256 stage3 AGU 合计（S1.3）",
+   "pred": 7987,
+   "meas": 8360,
+   "include": true,
+   "note": "",
+   "source": "S1.3"
+  },
+  {
+   "name": "fft256 stage3 搬运墙钟（S1.3）",
+   "pred": 11347,
+   "meas": 11792,
+   "include": true,
+   "note": "",
+   "source": "S1.3"
+  },
+  {
+   "name": "fft256 stage1 三搬 AGU 合计（S1.3）",
+   "pred": 138240,
+   "meas": 136420,
+   "include": true,
+   "note": "",
+   "source": "S1.3"
+  },
+  {
+   "name": "wifi_ldpc n648 max_iter=1（校准式）",
+   "pred": 330125,
+   "meas": 335178,
+   "include": true,
+   "note": "",
+   "source": "S4 门禁 dump；groups*(2509.4+11245.8*iter)"
+  },
+  {
+   "name": "wifi_ldpc n648 max_iter=2（校准式）",
+   "pred": 600024,
+   "meas": 606263,
+   "include": true,
+   "note": "",
+   "source": "S4 门禁 dump；groups*(2509.4+11245.8*iter)"
+  },
+  {
+   "name": "wifi_ldpc n648 max_iter=3（校准式）",
+   "pred": 869923,
+   "meas": 881894,
+   "include": true,
+   "note": "",
+   "source": "S4 门禁 dump；groups*(2509.4+11245.8*iter)"
+  },
+  {
+   "name": "wifi_ldpc n1296 max_iter=1（校准式）",
+   "pred": 660250,
+   "meas": 653608,
+   "include": true,
+   "note": "",
+   "source": "S4 门禁 dump；groups*(2509.4+11245.8*iter)"
+  },
+  {
+   "name": "wifi_ldpc n1296 max_iter=2（校准式）",
+   "pred": 1200048,
+   "meas": 1203990,
+   "include": true,
+   "note": "",
+   "source": "S4 门禁 dump；groups*(2509.4+11245.8*iter)"
+  },
+  {
+   "name": "wifi_ldpc n1296 max_iter=3（校准式）",
+   "pred": 1739846,
+   "meas": 1737513,
+   "include": true,
+   "note": "",
+   "source": "S4 门禁 dump；groups*(2509.4+11245.8*iter)"
+  },
+  {
+   "name": "wifi_ldpc n1944 max_iter=1（校准式）",
+   "pred": 990374,
+   "meas": 979571,
+   "include": true,
+   "note": "",
+   "source": "S4 门禁 dump；groups*(2509.4+11245.8*iter)"
+  },
+  {
+   "name": "wifi_ldpc n1944 max_iter=2（校准式）",
+   "pred": 1800072,
+   "meas": 1786675,
+   "include": true,
+   "note": "",
+   "source": "S4 门禁 dump；groups*(2509.4+11245.8*iter)"
+  },
+  {
+   "name": "wifi_ldpc n1944 max_iter=3（校准式）",
+   "pred": 2609770,
+   "meas": 2571749,
+   "include": true,
+   "note": "",
+   "source": "S4 门禁 dump；groups*(2509.4+11245.8*iter)"
+  },
+  {
+   "name": "viterbi 单拍异步节省/步（S3.1 调度模型）",
+   "pred": 150,
+   "meas": 2.0,
+   "include": false,
+   "note": "prep 时长粗估 150 vs 实测 ~2 拍/步；S6 校准项",
+   "source": "S3.1"
+  },
+  {
+   "name": "wifi_ldpc 9-job 批量 makespan_est（S4 未校准 est）",
+   "pred": 304992,
+   "meas": 10756441,
+   "include": false,
+   "note": "est=groups*kernel_cycles 仅算力下界；校准式见上",
+   "source": "S4 门禁"
+  }
+ ]
+}

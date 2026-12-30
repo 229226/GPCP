@@ -25,6 +25,7 @@
 | **S3 全 SoC 任务图调度（多引擎重叠/事件屏障）+ 调度 → C 步骤表/`s3_run`（mock 可执行 A/B 2,512→2,280）** | `docs/reports/S3-SOC-SCHED.md` |
 | **S3.1 真链接入（Viterbi 单拍 ∥ `s3_run`，WiFi 11be 门禁 PASS：Viterbi −1,355/整链 −182；FFT256 双缓冲受 IMEM/SPAD 约束不可行）** | `docs/reports/S3.1-VITERBI-ASYNC-SCHED.md` |
 | **S4 描述符运行时 + 动态 shape（WiFi LDPC 三码长单镜像、运行期查表 + 任务图调度器；门禁 PASS，查表 15.2 拍/次）** | `docs/reports/S4-RUNTIME-DESC.md` |
+| **S5 设计空间探索（DSE）/ auto-tuning + 配置库 + 预测误差报告（FFT256 981,391→210,933；LTE 穷举基线最优；MAPE 1.59%）** | `docs/reports/S5-DSE.md` |
 
 ## 2. 指标与真相
 

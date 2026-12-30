@@ -24,7 +24,7 @@ S1 追加：`BulkPlan` / `plan_bulk()` —— **连续字块**搬运（DDR↔SPA
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 # AGU CTRL 扩展位（与 GPCP_RTL/rtl/cgra/cgra_top_tiled.sv 一致）
 CTRL_BURST = 1 << 13
@@ -205,15 +205,28 @@ def _try_spair(pairs: Sequence[PairAccess], direction: str,
 
 
 def plan_pairs(pairs: Sequence[PairAccess], direction: str = "gather",
-               cost: XferCost = DEFAULT_COST) -> XferPlan:
-    """枚举 single / tburst / spair，取代价最小者；都不合法时回退 single。"""
+               cost: XferCost = DEFAULT_COST,
+               modes: Optional[Sequence[str]] = None) -> XferPlan:
+    """枚举 single / tburst / spair，取代价最小者；都不合法时回退 single。
+
+    ``modes``（S5 DSE 用）：只允许给定模式集合（如 ``("single",)`` 模拟手写
+    单拍基线）；缺省 ``None`` = 枚举全部合法模式。给定集合内无合法方案时
+    抛 ``ValueError``（由 DSE 记为不可行配置）。
+    """
     if not pairs:
         raise ValueError("empty access set")
-    cands: List[XferPlan] = [_single_plan(pairs, direction, cost)]
-    for fn in (_try_tburst, _try_spair):
+    allowed = None if modes is None else {str(m) for m in modes}
+    cands: List[XferPlan] = []
+    if allowed is None or "single" in allowed:
+        cands.append(_single_plan(pairs, direction, cost))
+    for name, fn in (("tburst", _try_tburst), ("spair", _try_spair)):
+        if allowed is not None and name not in allowed:
+            continue
         p = fn(pairs, direction, cost)
         if p is not None:
             cands.append(p)
+    if not cands:
+        raise ValueError(f"无合法搬运模式（modes={sorted(allowed or ())}）")
     return min(cands, key=lambda p: (p.pred_cycles, 0 if p.mode != "single" else 1))
 
 
@@ -448,10 +461,15 @@ def run_wall_cycles(plan: XferPlan, cost: AguRunCost = DEFAULT_RUN_COST) -> floa
 
 
 def fft256_stage1_transfer(nsym: int = 6, cost: AguRunCost = DEFAULT_RUN_COST,
-                           item_cost: XferCost = DEFAULT_COST) -> Dict[str, float]:
-    """FFT256 stage1 三搬预算（nsym×2 批）：data spair + W spair + scatter 单拍。"""
-    d = plan_pairs(fft256_stage1_data_pairs(), "gather", item_cost)
-    w = plan_pairs(fft256_stage1_w_pairs(), "gather", item_cost)
+                           item_cost: XferCost = DEFAULT_COST,
+                           modes: Optional[Sequence[str]] = None) -> Dict[str, float]:
+    """FFT256 stage1 三搬预算（nsym×2 批）：data spair + W spair + scatter 单拍。
+
+    ``modes``（S5 DSE）：传给 data/W 两次 pair 规划的允许模式（None=自动择优）；
+    scatter 为布局派生单拍，不受该开关影响。
+    """
+    d = plan_pairs(fft256_stage1_data_pairs(), "gather", item_cost, modes=modes)
+    w = plan_pairs(fft256_stage1_w_pairs(), "gather", item_cost, modes=modes)
     runs = max(int(nsym), 0) * 2
     data_run = run_wall_cycles(d, cost)
     w_run = run_wall_cycles(w, cost)
@@ -463,20 +481,35 @@ def fft256_stage1_transfer(nsym: int = 6, cost: AguRunCost = DEFAULT_RUN_COST,
 
 
 def fft256_stage2_transfer(nsym: int = 6, cost: AguRunCost = DEFAULT_RUN_COST,
-                           item_cost: XferCost = DEFAULT_COST) -> Dict[str, float]:
-    """FFT256 stage2 搬运预算：W 常驻单拍 gather（1 次）+ 数据 spair（nsym×4 组×2 方向）。"""
-    plan = plan_pairs(fft256_stage2_pairs(), "gather", item_cost)
+                           item_cost: XferCost = DEFAULT_COST,
+                           modes: Optional[Sequence[str]] = None,
+                           w_resident: bool = True) -> Dict[str, float]:
+    """FFT256 stage2 搬运预算：W 常驻单拍 gather（1 次）+ 数据 spair（nsym×4 组×2 方向）。
+
+    ``modes``（S5 DSE）：传给数据 pair 规划的允许模式（None=自动择优）；
+    ``w_resident=False`` 时 W 不常驻，按每次 run 重装（``runs`` 次 W gather）
+    作为 DSE 的对照配置。
+    """
+    plan = plan_pairs(fft256_stage2_pairs(), "gather", item_cost, modes=modes)
     runs = max(int(nsym), 0) * FFT256_STAGE2_GROUPS_PER_SYM * 2
-    w = cost.single_run(FFT256_STAGE2_W_TXN) if runs else 0.0   # 无迭代不常驻 W
+    if runs:
+        w = cost.single_run(FFT256_STAGE2_W_TXN) * (1 if w_resident else runs)
+    else:
+        w = 0.0   # 无迭代不常驻 W
     run = run_wall_cycles(plan, cost)
-    return {"mode": plan.mode, "w_resident": w, "runs": float(runs),
+    return {"mode": plan.mode, "w_resident": w, "w_mode":
+            ("resident" if w_resident else "per_run"), "runs": float(runs),
             "per_run": run, "data": run * runs, "total": w + run * runs}
 
 
 def fft256_stage3_transfer(nsym: int = 6, cost: AguRunCost = DEFAULT_RUN_COST,
-                           item_cost: XferCost = DEFAULT_COST) -> Dict[str, float]:
-    """FFT256 stage3 tburst 搬运预算（nsym×2 批 ×2 方向；每 run 16 burst × 8 beat）。"""
-    plan = plan_pairs(fft256_stage3_pairs(), "gather", item_cost)
+                           item_cost: XferCost = DEFAULT_COST,
+                           modes: Optional[Sequence[str]] = None) -> Dict[str, float]:
+    """FFT256 stage3 tburst 搬运预算（nsym×2 批 ×2 方向；每 run 16 burst × 8 beat）。
+
+    ``modes``（S5 DSE）：传给 pair 规划的允许模式（None=自动择优）。
+    """
+    plan = plan_pairs(fft256_stage3_pairs(), "gather", item_cost, modes=modes)
     run = run_wall_cycles(plan, cost)
     runs = max(int(nsym), 0) * FFT256_STAGE3_BATCHES_PER_SYM * 2
     return {"mode": plan.mode, "runs": float(runs), "per_run": run,
@@ -548,11 +581,13 @@ def kernel_stage_cycles(micro_total: float, n_calls: int, iterations: int, *,
 def _fft256_stage_model(nsym: int, stage: int, *,
                         agu: AguRunCost = DEFAULT_RUN_COST,
                         kcost: KernelLaunchCost = DEFAULT_KERNEL_COST,
-                        item_cost: XferCost = DEFAULT_COST) -> Dict[str, float]:
+                        item_cost: XferCost = DEFAULT_COST,
+                        modes: Optional[Sequence[str]] = None,
+                        w_resident: bool = True) -> Dict[str, float]:
     n = max(int(nsym), 0)
     if stage == 1:
         iters = n * 2
-        tr = fft256_stage1_transfer(n, agu, item_cost)
+        tr = fft256_stage1_transfer(n, agu, item_cost, modes=modes)
         micro = iters * (FFT256_MICRO_FFT4X2 + FFT256_MICRO_CMUL16X8)
         k = kernel_stage_cycles(
             micro, n_calls=2 * iters, iterations=iters,
@@ -562,7 +597,8 @@ def _fft256_stage_model(nsym: int, stage: int, *,
         k["runs"] = tr["runs"]
     elif stage == 2:
         iters = n * FFT256_STAGE2_GROUPS_PER_SYM
-        tr = fft256_stage2_transfer(n, agu, item_cost)
+        tr = fft256_stage2_transfer(n, agu, item_cost, modes=modes,
+                                    w_resident=w_resident)
         micro = iters * FFT256_MICRO_FFT8_TW
         k = kernel_stage_cycles(
             micro, n_calls=iters, iterations=iters,
@@ -572,7 +608,7 @@ def _fft256_stage_model(nsym: int, stage: int, *,
         k["runs"] = tr["runs"]
     elif stage == 3:
         iters = n * FFT256_STAGE3_BATCHES_PER_SYM
-        tr = fft256_stage3_transfer(n, agu, item_cost)
+        tr = fft256_stage3_transfer(n, agu, item_cost, modes=modes)
         micro = iters * FFT256_MICRO_FFT8
         k = kernel_stage_cycles(
             micro, n_calls=iters, iterations=iters,
@@ -592,9 +628,12 @@ def _fft256_stage_model(nsym: int, stage: int, *,
 def fft256_stage_model(stage: int, nsym: int = 6, *,
                        agu: AguRunCost = DEFAULT_RUN_COST,
                        kcost: KernelLaunchCost = DEFAULT_KERNEL_COST,
-                       item_cost: XferCost = DEFAULT_COST) -> Dict[str, float]:
+                       item_cost: XferCost = DEFAULT_COST,
+                       modes: Optional[Sequence[str]] = None,
+                       w_resident: bool = True) -> Dict[str, float]:
     """FFT256 单个 stage（1/2/3）的整段预测：搬运 + 内核 + 框架（键见返回字典）。"""
-    return _fft256_stage_model(nsym, stage, agu=agu, kcost=kcost, item_cost=item_cost)
+    return _fft256_stage_model(nsym, stage, agu=agu, kcost=kcost, item_cost=item_cost,
+                               modes=modes, w_resident=w_resident)
 
 
 def fft256_chain_model(nsym: int = 6, *,
@@ -602,13 +641,20 @@ def fft256_chain_model(nsym: int = 6, *,
                        kcost: KernelLaunchCost = DEFAULT_KERNEL_COST,
                        item_cost: XferCost = DEFAULT_COST,
                        init_cyc: float = FFT256_CHAIN_INIT_CYC,
-                       flush_cyc: float = FFT256_CHAIN_FLUSH_CYC) -> Dict[str, object]:
+                       flush_cyc: float = FFT256_CHAIN_FLUSH_CYC,
+                       modes: Optional[Mapping[int, Optional[Sequence[str]]]] = None,
+                       w_resident: bool = True) -> Dict[str, object]:
     """FFT256 链（init + stage1 + stage2 + stage3 + flush）整段预测。
 
     返回 ``{"init", "stage1", "stage2", "stage3", "flush", "total", "transfer",
     "kernel", "framework"}``；stage 子字典见 `fft256_stage_model`。
+    ``modes``（S5 DSE）：``{stage: 允许模式集合}``（缺省 stage = 自动择优）；
+    ``w_resident=False`` 时 stage2 W 按 run 重装（对照配置）。
     """
-    st = {i: _fft256_stage_model(nsym, i, agu=agu, kcost=kcost, item_cost=item_cost)
+    md = dict(modes or {})
+    st = {i: _fft256_stage_model(nsym, i, agu=agu, kcost=kcost, item_cost=item_cost,
+                                 modes=md.get(i) or md.get(str(i)),
+                                 w_resident=w_resident)
           for i in (1, 2, 3)}
     total = float(init_cyc) + float(flush_cyc) + sum(s["total"] for s in st.values())
     return {

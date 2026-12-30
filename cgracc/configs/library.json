@@ -1,0 +1,512 @@
+{
+ "schema": 1,
+ "target": "gpcp_4x4_tiled",
+ "entries": {
+  "wifi_fft256_chain": {
+   "id": "wifi_fft256_chain",
+   "workload": "wifi_fft256_chain",
+   "target": "gpcp_4x4_tiled",
+   "strategy": "grid",
+   "knobs": {
+    "stage1_mode": {
+     "values": [
+      "auto",
+      "spair",
+      "tburst",
+      "single"
+     ],
+     "note": "stage1 data/W 搬运模式（auto=规划器择优；single=手写单拍基线）"
+    },
+    "stage2_mode": {
+     "values": [
+      "auto",
+      "spair",
+      "tburst",
+      "single"
+     ],
+     "note": "stage2 数据搬运模式（auto/single/...）"
+    },
+    "stage3_mode": {
+     "values": [
+      "auto",
+      "tburst",
+      "spair",
+      "single"
+     ],
+     "note": "stage3 搬运模式（auto=规划器择优 tburst）"
+    },
+    "w_resident": {
+     "values": [
+      true,
+      false
+     ],
+     "note": "stage2 W 是否一次常驻（False=每 run 重装）"
+    }
+   },
+   "space_size": 128,
+   "evaluated": 128,
+   "feasible": 54,
+   "baseline": {
+    "config": {
+     "stage1_mode": "single",
+     "stage2_mode": "single",
+     "stage3_mode": "single",
+     "w_resident": true
+    },
+    "objective": 981391.0,
+    "metrics": {
+     "total": 981391.0,
+     "transfer": 945436.0,
+     "kernel": 31324.0,
+     "framework": 4416.0,
+     "stage1": 416642.0,
+     "stage2": 291149.0,
+     "stage3": 273385.0,
+     "plans": "single+single+single|single|single"
+    }
+   },
+   "best": {
+    "config": {
+     "stage1_mode": "auto",
+     "stage2_mode": "auto",
+     "stage3_mode": "auto",
+     "w_resident": true
+    },
+    "objective": 210933.40000000002,
+    "metrics": {
+     "total": 210933.40000000002,
+     "transfer": 174978.40000000002,
+     "kernel": 31324.0,
+     "framework": 4416.0,
+     "stage1": 158594.0,
+     "stage2": 34944.2,
+     "stage3": 17180.199999999997,
+     "plans": "spair+spair+single|spair|tburst"
+    }
+   },
+   "improvement": 770457.6,
+   "top": [
+    {
+     "config": {
+      "stage1_mode": "auto",
+      "stage2_mode": "auto",
+      "stage3_mode": "auto",
+      "w_resident": true
+     },
+     "objective": 210933.40000000002,
+     "metrics": {
+      "total": 210933.40000000002,
+      "transfer": 174978.40000000002,
+      "kernel": 31324.0,
+      "framework": 4416.0,
+      "stage1": 158594.0,
+      "stage2": 34944.2,
+      "stage3": 17180.199999999997,
+      "plans": "spair+spair+single|spair|tburst"
+     }
+    },
+    {
+     "config": {
+      "stage1_mode": "auto",
+      "stage2_mode": "auto",
+      "stage3_mode": "tburst",
+      "w_resident": true
+     },
+     "objective": 210933.40000000002,
+     "metrics": {
+      "total": 210933.40000000002,
+      "transfer": 174978.40000000002,
+      "kernel": 31324.0,
+      "framework": 4416.0,
+      "stage1": 158594.0,
+      "stage2": 34944.2,
+      "stage3": 17180.199999999997,
+      "plans": "spair+spair+single|spair|tburst"
+     }
+    },
+    {
+     "config": {
+      "stage1_mode": "auto",
+      "stage2_mode": "spair",
+      "stage3_mode": "auto",
+      "w_resident": true
+     },
+     "objective": 210933.40000000002,
+     "metrics": {
+      "total": 210933.40000000002,
+      "transfer": 174978.40000000002,
+      "kernel": 31324.0,
+      "framework": 4416.0,
+      "stage1": 158594.0,
+      "stage2": 34944.2,
+      "stage3": 17180.199999999997,
+      "plans": "spair+spair+single|spair|tburst"
+     }
+    },
+    {
+     "config": {
+      "stage1_mode": "auto",
+      "stage2_mode": "spair",
+      "stage3_mode": "tburst",
+      "w_resident": true
+     },
+     "objective": 210933.40000000002,
+     "metrics": {
+      "total": 210933.40000000002,
+      "transfer": 174978.40000000002,
+      "kernel": 31324.0,
+      "framework": 4416.0,
+      "stage1": 158594.0,
+      "stage2": 34944.2,
+      "stage3": 17180.199999999997,
+      "plans": "spair+spair+single|spair|tburst"
+     }
+    },
+    {
+     "config": {
+      "stage1_mode": "spair",
+      "stage2_mode": "auto",
+      "stage3_mode": "auto",
+      "w_resident": true
+     },
+     "objective": 210933.40000000002,
+     "metrics": {
+      "total": 210933.40000000002,
+      "transfer": 174978.40000000002,
+      "kernel": 31324.0,
+      "framework": 4416.0,
+      "stage1": 158594.0,
+      "stage2": 34944.2,
+      "stage3": 17180.199999999997,
+      "plans": "spair+spair+single|spair|tburst"
+     }
+    },
+    {
+     "config": {
+      "stage1_mode": "spair",
+      "stage2_mode": "auto",
+      "stage3_mode": "tburst",
+      "w_resident": true
+     },
+     "objective": 210933.40000000002,
+     "metrics": {
+      "total": 210933.40000000002,
+      "transfer": 174978.40000000002,
+      "kernel": 31324.0,
+      "framework": 4416.0,
+      "stage1": 158594.0,
+      "stage2": 34944.2,
+      "stage3": 17180.199999999997,
+      "plans": "spair+spair+single|spair|tburst"
+     }
+    },
+    {
+     "config": {
+      "stage1_mode": "spair",
+      "stage2_mode": "spair",
+      "stage3_mode": "auto",
+      "w_resident": true
+     },
+     "objective": 210933.40000000002,
+     "metrics": {
+      "total": 210933.40000000002,
+      "transfer": 174978.40000000002,
+      "kernel": 31324.0,
+      "framework": 4416.0,
+      "stage1": 158594.0,
+      "stage2": 34944.2,
+      "stage3": 17180.199999999997,
+      "plans": "spair+spair+single|spair|tburst"
+     }
+    },
+    {
+     "config": {
+      "stage1_mode": "spair",
+      "stage2_mode": "spair",
+      "stage3_mode": "tburst",
+      "w_resident": true
+     },
+     "objective": 210933.40000000002,
+     "metrics": {
+      "total": 210933.40000000002,
+      "transfer": 174978.40000000002,
+      "kernel": 31324.0,
+      "framework": 4416.0,
+      "stage1": 158594.0,
+      "stage2": 34944.2,
+      "stage3": 17180.199999999997,
+      "plans": "spair+spair+single|spair|tburst"
+     }
+    }
+   ],
+   "note": "FFT256 子链搬运配置（S1.4 标定模型；baseline=手写全单拍）"
+  },
+  "lte_pdsch_rx_chain": {
+   "id": "lte_pdsch_rx_chain",
+   "workload": "lte_pdsch_rx_chain",
+   "target": "gpcp_4x4_tiled",
+   "strategy": "grid",
+   "knobs": {
+    "pipeline": {
+     "values": [
+      true,
+      false
+     ],
+     "note": "双缓冲预取（S1 页模型）"
+    },
+    "dma_max_words": {
+     "values": [
+      128,
+      256,
+      512,
+      1024
+     ],
+     "note": "tiling 块大小（单笔 DMA 上限内）"
+    },
+    "max_burst_beats": {
+     "values": [
+      8,
+      16,
+      32
+     ],
+     "note": "burst 长度上限（≤ target max_burst_beats）"
+    },
+    "dma_mode": {
+     "values": [
+      "auto",
+      "single"
+     ],
+     "note": "DMA 模式（auto=burst 计价择优；single=强制单拍）"
+    },
+    "async_array": {
+     "values": [
+      true,
+      false
+     ],
+     "note": "阵列异步启动（run_row_async）"
+    },
+    "async_dma": {
+     "values": [
+      true,
+      false
+     ],
+     "note": "DMA 下载异步（download_async）"
+    },
+    "dma_channels": {
+     "values": [
+      1,
+      2
+     ],
+     "note": "DMA 通道数（调度器并发度）"
+    }
+   },
+   "space_size": 384,
+   "evaluated": 384,
+   "feasible": 384,
+   "baseline": {
+    "config": {
+     "pipeline": true,
+     "dma_max_words": 1024,
+     "max_burst_beats": 32,
+     "dma_mode": "auto",
+     "async_array": true,
+     "async_dma": true,
+     "dma_channels": 1
+    },
+    "objective": 2115016.0,
+    "metrics": {
+     "makespan": 2115016.0,
+     "serial_cycles": 2115016.0,
+     "overlap_saved": 0.0,
+     "pipelined_cycles": 2115016.0,
+     "ddr_total_words": 38335,
+     "n_tasks": 11
+    }
+   },
+   "best": {
+    "config": {
+     "pipeline": true,
+     "dma_max_words": 1024,
+     "max_burst_beats": 32,
+     "dma_mode": "auto",
+     "async_array": true,
+     "async_dma": true,
+     "dma_channels": 1
+    },
+    "objective": 2115016.0,
+    "metrics": {
+     "makespan": 2115016.0,
+     "serial_cycles": 2115016.0,
+     "overlap_saved": 0.0,
+     "pipelined_cycles": 2115016.0,
+     "ddr_total_words": 38335,
+     "n_tasks": 11
+    }
+   },
+   "improvement": 0.0,
+   "top": [
+    {
+     "config": {
+      "pipeline": false,
+      "dma_max_words": 1024,
+      "max_burst_beats": 16,
+      "dma_mode": "auto",
+      "async_array": false,
+      "async_dma": false,
+      "dma_channels": 1
+     },
+     "objective": 2115016.0,
+     "metrics": {
+      "makespan": 2115016.0,
+      "serial_cycles": 2115016.0,
+      "overlap_saved": 0.0,
+      "pipelined_cycles": 2115016.0,
+      "ddr_total_words": 38335,
+      "n_tasks": 11
+     }
+    },
+    {
+     "config": {
+      "pipeline": true,
+      "dma_max_words": 1024,
+      "max_burst_beats": 16,
+      "dma_mode": "auto",
+      "async_array": false,
+      "async_dma": false,
+      "dma_channels": 1
+     },
+     "objective": 2115016.0,
+     "metrics": {
+      "makespan": 2115016.0,
+      "serial_cycles": 2115016.0,
+      "overlap_saved": 0.0,
+      "pipelined_cycles": 2115016.0,
+      "ddr_total_words": 38335,
+      "n_tasks": 11
+     }
+    },
+    {
+     "config": {
+      "pipeline": false,
+      "dma_max_words": 1024,
+      "max_burst_beats": 32,
+      "dma_mode": "auto",
+      "async_array": false,
+      "async_dma": false,
+      "dma_channels": 1
+     },
+     "objective": 2115016.0,
+     "metrics": {
+      "makespan": 2115016.0,
+      "serial_cycles": 2115016.0,
+      "overlap_saved": 0.0,
+      "pipelined_cycles": 2115016.0,
+      "ddr_total_words": 38335,
+      "n_tasks": 11
+     }
+    },
+    {
+     "config": {
+      "pipeline": true,
+      "dma_max_words": 1024,
+      "max_burst_beats": 32,
+      "dma_mode": "auto",
+      "async_array": false,
+      "async_dma": false,
+      "dma_channels": 1
+     },
+     "objective": 2115016.0,
+     "metrics": {
+      "makespan": 2115016.0,
+      "serial_cycles": 2115016.0,
+      "overlap_saved": 0.0,
+      "pipelined_cycles": 2115016.0,
+      "ddr_total_words": 38335,
+      "n_tasks": 11
+     }
+    },
+    {
+     "config": {
+      "pipeline": false,
+      "dma_max_words": 1024,
+      "max_burst_beats": 8,
+      "dma_mode": "auto",
+      "async_array": false,
+      "async_dma": false,
+      "dma_channels": 1
+     },
+     "objective": 2115016.0,
+     "metrics": {
+      "makespan": 2115016.0,
+      "serial_cycles": 2115016.0,
+      "overlap_saved": 0.0,
+      "pipelined_cycles": 2115016.0,
+      "ddr_total_words": 38335,
+      "n_tasks": 11
+     }
+    },
+    {
+     "config": {
+      "pipeline": true,
+      "dma_max_words": 1024,
+      "max_burst_beats": 8,
+      "dma_mode": "auto",
+      "async_array": false,
+      "async_dma": false,
+      "dma_channels": 1
+     },
+     "objective": 2115016.0,
+     "metrics": {
+      "makespan": 2115016.0,
+      "serial_cycles": 2115016.0,
+      "overlap_saved": 0.0,
+      "pipelined_cycles": 2115016.0,
+      "ddr_total_words": 38335,
+      "n_tasks": 11
+     }
+    },
+    {
+     "config": {
+      "pipeline": false,
+      "dma_max_words": 1024,
+      "max_burst_beats": 16,
+      "dma_mode": "single",
+      "async_array": false,
+      "async_dma": false,
+      "dma_channels": 1
+     },
+     "objective": 2115016.0,
+     "metrics": {
+      "makespan": 2115016.0,
+      "serial_cycles": 2115016.0,
+      "overlap_saved": 0.0,
+      "pipelined_cycles": 2115016.0,
+      "ddr_total_words": 38335,
+      "n_tasks": 11
+     }
+    },
+    {
+     "config": {
+      "pipeline": true,
+      "dma_max_words": 1024,
+      "max_burst_beats": 16,
+      "dma_mode": "single",
+      "async_array": false,
+      "async_dma": false,
+      "dma_channels": 1
+     },
+     "objective": 2115016.0,
+     "metrics": {
+      "makespan": 2115016.0,
+      "serial_cycles": 2115016.0,
+      "overlap_saved": 0.0,
+      "pipelined_cycles": 2115016.0,
+      "ddr_total_words": 38335,
+      "n_tasks": 11
+     }
+    }
+   ],
+   "note": "整链存储/搬运/调度配置（S1+S3 模型；baseline=默认规划配置）"
+  }
+ }
+}

@@ -92,6 +92,11 @@ C 源码 ──► clang IR ──► 定点 DFG ──► 路由/调度/切段 
   调度器）；单镜像多 shape bench `wlbench_wifi_ldpc_rtdesc` 门禁 PASS bit-exact（N648/N1296/
   N1944 × max_iter 1/2/3，9/9；查表 15.2 拍/次）；同步/一致性契约见 `docs/contracts/abi.md` §8、
   报告 `docs/reports/S4-RUNTIME-DESC.md`。
+- **S5 设计空间探索（DSE）/ auto-tuning**（`cgracc/dse.py`）：`Knob`/`DesignSpace` +
+  `search`（grid/coordinate/random + Pareto）+ `ConfigLibrary` + `prediction_error`；
+  评估器覆盖 FFT256 搬运配置（981,391→210,933，= S1 生成配置）、memplan 存储/搬运、
+  socsched 调度；配置库 `configs/library.json`、预测误差锚点 `configs/anchors.json`
+  （MAPE 1.59% / max 4.46%）；见 `docs/reports/S5-DSE.md`。
 - 前端支持：整文件自动划分（`--auto`）、子内核提取（outline）、常量闭包 CSE /
   切段常量克隆、位掩码抽象域与 `or → add` 强度削减、or/add 链重平衡、
   跨 PE 中转按（值, 目标 PE）去重、寄存器压力感知调度与两遍映射。
@@ -168,6 +173,15 @@ python -m cgracc workload --spec workloads/lte_pdsch_chain.json \
 # S4 描述符运行时：基图元数据 → 动态 shape 注册表 + 运行期任务图调度器 C 头
 python -m cgracc.rtdesc --spec workloads/wifi_ldpc_shapes.json \
     --out ../wlbench_cgra/core/rtdesc_wifi_ldpc.h
+```
+
+```bash
+# S5 DSE：FFT256 搬运配置搜索 / 整链存储-调度配置搜索 / 预测误差报告
+python -m cgracc.dse fft256 --library configs/library.json
+python -m cgracc.dse chain --spec workloads/lte_pdsch_chain.json \
+    --arch gpcp_4x4_tiled --target-path ../GPCP_RTL/compiler/targets \
+    --library configs/library.json
+python -m cgracc.dse pred --anchors configs/anchors.json
 ```
 
 `--emit-host` 生成：

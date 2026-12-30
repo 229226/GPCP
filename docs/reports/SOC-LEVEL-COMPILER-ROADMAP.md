@@ -214,4 +214,15 @@ flowchart TB
    查表切换 **15.2 拍/次**；同内核常驻、切换不重装）；同步/一致性契约落 `docs/contracts/abi.md` §8。
    见 `docs/reports/S4-RUNTIME-DESC.md`。**局限**：运行时调度仅单 worker 接真机，2-worker 均衡仅 host mock；
    `est` 未校准；NR 多 Zc / LTE 多 PRB 未接；表生成仍在 `gen_wifi_lanes.py`。
-13. [ ] **S5**：设计空间探索 / auto-tuning（tiling/buffer/II/并行度/DMA 模式，代价驱动 + 配置库）。
+13. [x] **S5 设计空间探索（DSE）/ auto-tuning + 配置库 + 预测误差报告**：`cgracc/dse.py`
+   （`Knob`/`DesignSpace`/`EvalResult`/`search` grid·coordinate·random + Pareto + `ConfigLibrary`
+   + `prediction_error`；评估器：FFT256 搬运配置 / memplan 存储搬运 / socsched；`xfer.plan_pairs`
+   增 `modes` 强制过滤、stage2 `w_resident` knob）。验收 ≥2 场景：① **WiFi 11be FFT256 子链**
+   128 组配置（54 可行）：手写全单拍基线 981,391 → **210,933（−78.5%，4.65×）**，配置=spair/spair/
+   tburst + W 常驻（= S1 生成物）；实测 stageprof 211,080（−0.07%），基线预测 vs 改动前实测 +1.5~1.8%；
+   ② **LTE PDSCH 整链** 384 组存储/搬运/调度配置穷举全部 = 基线 2,115,016 → 配置空间内到顶（3 CGRA
+   阶段 94.3%、CPU 归零下界差 5.70%、内存下界 1.05%）；③ 预测误差 21 条有效锚点 **MAPE 1.59% /
+   max 4.46%**，2 离群（Viterbi prep 150 vs 2、S4 est ~36×）如实列出，LDPC 校准式误差 ≤1.51%。
+   配置库 `cgracc/configs/library.json`、锚点 `configs/anchors.json`；见 `docs/reports/S5-DSE.md`。
+14. [ ] **S6**：验证闭环强化（校准回灌：`anchors` 校准式写回 `rtdesc`/`socsched` 生成物；预测 vs 实测
+   自动报告；每阶段 bit-exact + 同二进制 A/B + PPA 门禁模板化；TECH-DEBT 追踪）。
