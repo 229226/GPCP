@@ -2,7 +2,10 @@
  * WiFi 802.11 rate-1/2 LDPC 描述符族（N648/N1296/N1944，Z=27/54/81）
  * 动态 shape（多码长/Zc 不重编译）：运行期按 n / z 查 rd_shapes[] 取描述符；
  * 推导量：chunk_rows=ceil(z/align)*align, groups=mb*ceil(z/align),
- *         msg_words=sum(layer_deg)*chunk_rows, e=sum(layer_deg)*z。 */
+ *         msg_words=sum(layer_deg)*chunk_rows, e=sum(layer_deg)*z。
+ * 调度估算校准（S6 回灌 configs/calibration.json）：
+ *   est(shape, max_iter) = groups * (25094/10 + 112458/10 * max_iter)（见 rd_job_est）
+ */
 #ifndef WL_RTDESC_WIFI_LDPC_H
 #define WL_RTDESC_WIFI_LDPC_H
 #include <stdint.h>
@@ -61,7 +64,9 @@ typedef struct rd_shape {
     uint32_t msg_words;              /* msg 工作区字数 */
     const int8_t *base;              /* 基图 [mb][nb]（golden/伴随式） */
     const wl_tiled_rg_desc_t *desc; /* 运行期描述符 */
-    uint32_t est_cycles_per_iter;    /* 调度估算 = groups*kernel_cycles */
+    uint32_t est_cycles_per_iter;    /* 算力下界参考 = groups*kernel_cycles */
+    uint32_t est_base_x10;           /* 校准式每组基准（×10，实测回灌） */
+    uint32_t est_per_iter_x10;       /* 校准式每组每迭代增量（×10） */
 } rd_shape_t;
 
 #define RD_N_SHAPES 3u
@@ -71,11 +76,11 @@ typedef struct rd_shape {
 
 static const rd_shape_t rd_shapes[3] = {
     { "n648", 648u, 27u, 12u, 24u, 2376u, 24u, 32u, 2816u,
-      &wifi_ldpc_base[0][0], &rd_desc_n648, 8472u },
+      &wifi_ldpc_base[0][0], &rd_desc_n648, 8472u, 25094u, 112458u },
     { "n1296", 1296u, 54u, 12u, 24u, 4698u, 48u, 64u, 5568u,
-      &wifi_ldpc_base_1296[0][0], &wl_wifi1296_desc, 16944u },
+      &wifi_ldpc_base_1296[0][0], &wl_wifi1296_desc, 16944u, 25094u, 112458u },
     { "n1944", 1944u, 81u, 12u, 24u, 6966u, 72u, 96u, 8256u,
-      &wifi_ldpc_base_1944[0][0], &wl_wifi1944_desc, 25416u },
+      &wifi_ldpc_base_1944[0][0], &wl_wifi1944_desc, 25416u, 25094u, 112458u },
 };
 
 /* 动态 shape 查表：按码长 n / 按 Zc z；未知返回 0（运行期校验用） */
@@ -107,6 +112,7 @@ static inline int rd_decode(const rd_shape_t *sh, int32_t *llr,
     return wl_tiled_rg_decode(sh->desc, llr, msg, max_iter, cw, sh->n,
            syndrome_ok);
 }
+
 
 /* ===== 运行期任务图调度器（动态 shape；单线程协同模型） =====
  *
@@ -157,15 +163,24 @@ typedef struct rd_sched {
     uint32_t makespan_est;
 } rd_sched_t;
 
+/* 任务估时代价（worker 未提供 est 时的缺省值；缺省走 S6 校准式） */
 static inline uint32_t rd_job_est(const rd_worker_t *w, const rd_job_t *j)
 {
     if (w && w->est)
         return w->est(j->shape, j->max_iter);
     {
-        uint32_t per = (j->shape && j->shape->est_cycles_per_iter)
-                       ? j->shape->est_cycles_per_iter : 1u;
         int it = j->max_iter > 0 ? j->max_iter : 1;
-        return per * (uint32_t)it;
+        uint32_t g = (j->shape && j->shape->groups)
+                     ? j->shape->groups : 1u;
+        if (j->shape && (j->shape->est_base_x10
+                         || j->shape->est_per_iter_x10))
+            return (g * (j->shape->est_base_x10
+                         + j->shape->est_per_iter_x10 * (uint32_t)it)) / 10u;
+        {
+            uint32_t per = (j->shape && j->shape->est_cycles_per_iter)
+                           ? j->shape->est_cycles_per_iter : 1u;
+            return per * (uint32_t)it;
+        }
     }
 }
 

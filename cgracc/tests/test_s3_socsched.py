@@ -782,11 +782,29 @@ int main(void)
 def test_viterbi_step_header_matches_generator_and_runs(tmp_path):
     from cgracc.archreg import load_arch
 
+    from cgracc.socsched_gen import apply_op_overrides, match_socsched_calibration
+
     model, _ = load_arch("gpcp_4x4_tiled", [GP_TARGETS])
     wl = Workload.load(VSTEP)
     mp = plan_workload(wl, model)
-    p = plan_schedule(wl, model, memplan=mp)
-    text = emit_header(p, guard="CGRA_MP_S3_VITERBI_STEP_INC", source="viterbi_step.json")
+    # 原始描述（prep=150 粗估）的调度语义不变
+    p0 = plan_schedule(wl, model, memplan=mp)
+    assert p0.makespan == pytest.approx(334)
+    assert p0.serial_cycles == pytest.approx(484)
+    assert p0.overlap_saved == pytest.approx(150)
+    # S6：提交的生成物是校准回灌后（calibration.json socsched 条目覆盖 prep）
+    cal_path = ROOT / "configs" / "calibration.json"
+    wl_cal, cal_note = wl, ""
+    entry = match_socsched_calibration(cal_path, VSTEP) if cal_path.is_file() else None
+    if entry:
+        ov = dict(entry.get("op_overrides") or {})
+        before = {o.id: o.cycles for o in wl.ops if o.id in ov}
+        wl_cal = apply_op_overrides(wl, ov)
+        cal_note = ", ".join(f"{k}: {before.get(k, '?'):g} -> {float(ov[k]):g}"
+                             for k in sorted(ov))
+    p = plan_schedule(wl_cal, model, memplan=mp)
+    text = emit_header(p, guard="CGRA_MP_S3_VITERBI_STEP_INC",
+                       source="viterbi_step.json", cal_note=cal_note)
     # 自包含：不含搬运表引用 / dma_wait 外部符号（结构体注释里提到 mp_moves 不算）
     assert "&mp_moves[" not in text and "mp_bufs[" not in text
     assert "mp_chunk_off" not in text and "mp_move_spad" not in text
@@ -794,10 +812,12 @@ def test_viterbi_step_header_matches_generator_and_runs(tmp_path):
     assert "S3_KIND_LOAD:" not in text and "S3_KIND_STORE:" not in text
     assert "#define S3_N_STEPS 2u" in text
     assert "#define S3_PRED_MAKESPAN 334" in text
-    assert "#define S3_PRED_SAVED 150" in text
+    assert "#define S3_PRED_SERIAL 336" in text
+    assert "#define S3_PRED_SAVED 2" in text
     assert "#define S3_TAIL_WAIT_ARRAY 1" in text
     assert "{ 2u, 0x01u, 255u, 0u, 255u, 0u, 0u, 0u, 334u }" in text   # ACS ASYNC
-    assert "{ 3u, 0x00u, 255u, 0u, 255u, 1u, 0u, 117u, 267u }" in text  # CPU prep
+    assert "{ 3u, 0x00u, 255u, 0u, 255u, 1u, 0u, 117u, 119u }" in text  # CPU prep（校准 2 拍）
+    assert "prep: 150 -> 2" in text
     # 提交的生成物与生成器逐字一致
     assert VITERBI_HDR.is_file(), "缺少提交的 s3_viterbi_step.h"
     assert VITERBI_HDR.read_text(encoding="utf-8") == text

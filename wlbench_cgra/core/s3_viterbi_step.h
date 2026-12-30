@@ -5,7 +5,8 @@
  * 来源：viterbi_step.json
  * workload=wifi_viterbi_step  target=-
  * caps: array_async=1 upload_async=0 download_async=1 dma_channels=1 cgra_launch=117 dma_issue=24
- * 预测：makespan=334 serial=484 overlap_saved=150
+ * 预测：makespan=334 serial=336 overlap_saved=2
+ * 校准回灌（S6 configs/calibration.json）：prep: 150 -> 2
  * 自包含：本调度不含搬运步骤（load/store），不依赖 memplan_gen 头。
  * 约定：s3_steps[] 按调度开工时间排序；S3_F_ASYNC 非阻塞发起，S3_F_WAIT_ARRAY/WAIT_DMA 为事件屏障。
  */
@@ -19,8 +20,8 @@
 #define S3_N_EVENTS 4u
 #define S3_N_DEPS 0u
 #define S3_PRED_MAKESPAN 334
-#define S3_PRED_SERIAL 484
-#define S3_PRED_SAVED 150
+#define S3_PRED_SERIAL 336
+#define S3_PRED_SAVED 2
 #define S3_CGRA_LAUNCH_CYC 117
 #define S3_DMA_ISSUE_CYC 24
 #define S3_TAIL_WAIT_ARRAY 1
@@ -67,7 +68,7 @@ typedef struct {
 
 static const s3_step_t s3_steps[2] = {
     { 2u, 0x01u, 255u, 0u, 255u, 0u, 0u, 0u, 334u },
-    { 3u, 0x00u, 255u, 0u, 255u, 1u, 0u, 117u, 267u },
+    { 3u, 0x00u, 255u, 0u, 255u, 1u, 0u, 117u, 119u },
 };
 
 typedef struct { uint16_t step; uint16_t dep; uint16_t ev; } s3_dep_t;

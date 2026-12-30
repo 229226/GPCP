@@ -97,6 +97,15 @@ C 源码 ──► clang IR ──► 定点 DFG ──► 路由/调度/切段 
   评估器覆盖 FFT256 搬运配置（981,391→210,933，= S1 生成配置）、memplan 存储/搬运、
   socsched 调度；配置库 `configs/library.json`、预测误差锚点 `configs/anchors.json`
   （MAPE 1.59% / max 4.46%）；见 `docs/reports/S5-DSE.md`。
+- **S6 验证闭环强化**（`cgracc/calibrate.py` + `cgracc/techdebt.py`）：实测校准表
+  `configs/calibration.json`（rtdesc 9 点 OLS 拟合 `est=groups*(2509.4+11245.8*iter)`；
+  socsched Viterbi `prep` 150→2 拍/步）经 `calibrate fit/apply` 回灌生成物
+  （`rtdesc_wifi_ldpc.h` 的 `est_base_x10/est_per_iter_x10` + `rd_job_est` 校准式；
+  `s3_viterbi_step.h` 校准后 serial 336/saved 2）；`calibrate report` 出预测 vs 实测收敛报告
+  （合并锚点 n=21→23、MAPE 1.59%→1.47%、离群 2→0）；`techdebt` 校验并生成
+  `docs/reports/TECH-DEBT.md`（12 条：open 10 / closed 2）；统一门禁模板
+  `tools/gate_template.py` + `docs/contracts/gate-plan.json`（bit-exact/A-B/PPA，`--dry-run`/
+  `--only`/`--json`/`--md`）；见 `docs/reports/S6-VERIFY-LOOP.md`。
 - 前端支持：整文件自动划分（`--auto`）、子内核提取（outline）、常量闭包 CSE /
   切段常量克隆、位掩码抽象域与 `or → add` 强度削减、or/add 链重平衡、
   跨 PE 中转按（值, 目标 PE）去重、寄存器压力感知调度与两遍映射。
@@ -182,6 +191,17 @@ python -m cgracc.dse chain --spec workloads/lte_pdsch_chain.json \
     --arch gpcp_4x4_tiled --target-path ../GPCP_RTL/compiler/targets \
     --library configs/library.json
 python -m cgracc.dse pred --anchors configs/anchors.json
+```
+
+```bash
+# S6 校准回灌（fit/apply/report）与 TECH-DEBT 账本
+python -m cgracc.calibrate fit --write
+python -m cgracc.calibrate apply --check
+python -m cgracc.calibrate report --anchors configs/anchors.json \
+    --calibration configs/calibration.json --md ../docs/reports/data/S6-calibration-report.md
+python3 -m cgracc.techdebt --check --strict
+# 统一门禁模板（WSL/Linux 仓库根；--dry-run 只列命令）
+python3 ../tools/gate_template.py --plan ../docs/contracts/gate-plan.json --dry-run
 ```
 
 `--emit-host` 生成：

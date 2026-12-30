@@ -1,0 +1,515 @@
+{
+ "schema": 1,
+ "anchors": "anchors.json",
+ "calibration": "calibration.json",
+ "before": {
+  "n": 21,
+  "mape_pct": 1.5915699885639978,
+  "max_abs_pct": 4.461722488038278,
+  "excluded": 2
+ },
+ "after": {
+  "n": 23,
+  "mape_pct": 1.4709528448907785,
+  "max_abs_pct": 4.461722488038278,
+  "excluded": 0
+ },
+ "convergence": [
+  {
+   "stage": "S1–S5 模型（未回灌）",
+   "n": 21,
+   "mape_pct": 1.5915699885639978,
+   "max_abs_pct": 4.461722488038278,
+   "excluded": 2
+  },
+  {
+   "stage": "S6 回灌后",
+   "n": 23,
+   "mape_pct": 1.4709528448907785,
+   "max_abs_pct": 4.461722488038278,
+   "excluded": 0
+  }
+ ],
+ "rtdesc_points": [
+  {
+   "n": 648,
+   "groups": 24,
+   "max_iter": 1,
+   "meas": 335178.0,
+   "pred": 330124,
+   "err_pct": -1.5078555275107555,
+   "uncal_pred": 8472,
+   "uncal_err_pct": -97.47238780588225
+  },
+  {
+   "n": 648,
+   "groups": 24,
+   "max_iter": 2,
+   "meas": 606263.0,
+   "pred": 600024,
+   "err_pct": -1.0290913349486939,
+   "uncal_pred": 16944,
+   "uncal_err_pct": -97.20517333236566
+  },
+  {
+   "n": 648,
+   "groups": 24,
+   "max_iter": 3,
+   "meas": 881894.0,
+   "pred": 869923,
+   "err_pct": -1.357419372396229,
+   "uncal_pred": 25416,
+   "uncal_err_pct": -97.11802098664919
+  },
+  {
+   "n": 1296,
+   "groups": 48,
+   "max_iter": 1,
+   "meas": 653608.0,
+   "pred": 660249,
+   "err_pct": 1.0160524350987137,
+   "uncal_pred": 16944,
+   "uncal_err_pct": -97.4076204697617
+  },
+  {
+   "n": 1296,
+   "groups": 48,
+   "max_iter": 2,
+   "meas": 1203990.0,
+   "pred": 1200048,
+   "err_pct": -0.32741135723718634,
+   "uncal_pred": 33888,
+   "uncal_err_pct": -97.18535868238108
+  },
+  {
+   "n": 1296,
+   "groups": 48,
+   "max_iter": 3,
+   "meas": 1737513.0,
+   "pred": 1739846,
+   "err_pct": 0.1342723766671098,
+   "uncal_pred": 50832,
+   "uncal_err_pct": -97.07443915527539
+  },
+  {
+   "n": 1944,
+   "groups": 72,
+   "max_iter": 1,
+   "meas": 979571.0,
+   "pred": 990374,
+   "err_pct": 1.102829708106916,
+   "uncal_pred": 25416,
+   "uncal_err_pct": -97.40539481058545
+  },
+  {
+   "n": 1944,
+   "groups": 72,
+   "max_iter": 2,
+   "meas": 1786675.0,
+   "pred": 1800072,
+   "err_pct": 0.7498285922173871,
+   "uncal_pred": 50832,
+   "uncal_err_pct": -97.15493864301006
+  },
+  {
+   "n": 1944,
+   "groups": 72,
+   "max_iter": 3,
+   "meas": 2571749.0,
+   "pred": 2609769,
+   "err_pct": 1.4783713340609834,
+   "uncal_pred": 76248,
+   "uncal_err_pct": -97.03516945082899
+  }
+ ],
+ "rtdesc_fit": {
+  "n": 9,
+  "mape_pct": 0.9670146709159972,
+  "max_abs_pct": 1.5078555275107555,
+  "before_mape_pct": 97.2287225929711
+ },
+ "rtdesc_est": {
+  "a_x10": 25094,
+  "b_x10": 112458,
+  "a": 2509.4,
+  "b": 11245.8
+ },
+ "socsched_cal": {
+  "workload": "wifi_viterbi_step",
+  "op_overrides": {
+   "prep": 2
+  }
+ },
+ "rows_after": [
+  {
+   "name": "fft256 整链 nsym=6（S1.4 链模型）",
+   "pred": 210933.0,
+   "meas": 211080.0,
+   "err_pct": -0.06964184195565662,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "fft256 stage1（S1.4）",
+   "pred": 158594.0,
+   "meas": 157216.0,
+   "err_pct": 0.8765011194789334,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "fft256 stage2（S1.4）",
+   "pred": 34944.0,
+   "meas": 35230.0,
+   "err_pct": -0.8118081180811807,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "fft256 stage3（S1.4）",
+   "pred": 17180.0,
+   "meas": 17713.0,
+   "err_pct": -3.009089369389714,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "fft256 stage1 全单拍基线（DSE 模型 vs P4.75 前实测）",
+   "pred": 416642.0,
+   "meas": 410368.0,
+   "err_pct": 1.52887164691204,
+   "include": true,
+   "note": "stage1 模式 spair 改动前（P4.75）"
+  },
+  {
+   "name": "fft256 stage2 全单拍基线（DSE 模型 vs P4.74 前实测）",
+   "pred": 291149.0,
+   "meas": 286306.0,
+   "err_pct": 1.6915468065636068,
+   "include": true,
+   "note": "stage2 模式 spair 改动前（P4.74）"
+  },
+  {
+   "name": "fft256 stage3 全单拍基线（DSE 模型 vs P4.70b 前实测）",
+   "pred": 273385.0,
+   "meas": 268518.0,
+   "err_pct": 1.8125414311144876,
+   "include": true,
+   "note": "stage3 模式 tburst 改动前（P4.70b）"
+  },
+  {
+   "name": "fft256 stage2 搬运墙钟（S1.3 AguRunCost）",
+   "pred": 20351.0,
+   "meas": 20680.0,
+   "err_pct": -1.5909090909090908,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "fft256 stage2 AGU 合计（S1.3）",
+   "pred": 13491.0,
+   "meas": 14018.0,
+   "err_pct": -3.759452132971893,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "fft256 stage3 AGU 合计（S1.3）",
+   "pred": 7987.0,
+   "meas": 8360.0,
+   "err_pct": -4.461722488038278,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "fft256 stage3 搬运墙钟（S1.3）",
+   "pred": 11347.0,
+   "meas": 11792.0,
+   "err_pct": -3.7737449118046134,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "fft256 stage1 三搬 AGU 合计（S1.3）",
+   "pred": 138240.0,
+   "meas": 136420.0,
+   "err_pct": 1.33411523237062,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "wifi_ldpc n648 max_iter=1（校准式）",
+   "pred": 330125.0,
+   "meas": 335178.0,
+   "err_pct": -1.5075571785737727,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "wifi_ldpc n648 max_iter=2（校准式）",
+   "pred": 600024.0,
+   "meas": 606263.0,
+   "err_pct": -1.0290913349486939,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "wifi_ldpc n648 max_iter=3（校准式）",
+   "pred": 869923.0,
+   "meas": 881894.0,
+   "err_pct": -1.357419372396229,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "wifi_ldpc n1296 max_iter=1（校准式）",
+   "pred": 660250.0,
+   "meas": 653608.0,
+   "err_pct": 1.0162054320020562,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "wifi_ldpc n1296 max_iter=2（校准式）",
+   "pred": 1200048.0,
+   "meas": 1203990.0,
+   "err_pct": -0.32741135723718634,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "wifi_ldpc n1296 max_iter=3（校准式）",
+   "pred": 1739846.0,
+   "meas": 1737513.0,
+   "err_pct": 0.1342723766671098,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "wifi_ldpc n1944 max_iter=1（校准式）",
+   "pred": 990374.0,
+   "meas": 979571.0,
+   "err_pct": 1.102829708106916,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "wifi_ldpc n1944 max_iter=2（校准式）",
+   "pred": 1800072.0,
+   "meas": 1786675.0,
+   "err_pct": 0.7498285922173871,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "wifi_ldpc n1944 max_iter=3（校准式）",
+   "pred": 2609770.0,
+   "meas": 2571749.0,
+   "err_pct": 1.4784102181044885,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "viterbi 单拍异步节省/步（S3.1 调度模型）",
+   "pred": 2.0,
+   "meas": 2.0,
+   "err_pct": 0.0,
+   "include": true,
+   "note": "prep 时长粗估 150 vs 实测 ~2 拍/步；S6 校准项；S6 回灌后"
+  },
+  {
+   "name": "wifi_ldpc 9-job 批量 makespan_est（S4 未校准 est）",
+   "pred": 10800429.0,
+   "meas": 10756441.0,
+   "err_pct": 0.40894567264395354,
+   "include": true,
+   "note": "est=groups*kernel_cycles 仅算力下界；校准式见上；S6 回灌后"
+  }
+ ],
+ "rows_before": [
+  {
+   "name": "fft256 整链 nsym=6（S1.4 链模型）",
+   "pred": 210933.0,
+   "meas": 211080.0,
+   "err_pct": -0.06964184195565662,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "fft256 stage1（S1.4）",
+   "pred": 158594.0,
+   "meas": 157216.0,
+   "err_pct": 0.8765011194789334,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "fft256 stage2（S1.4）",
+   "pred": 34944.0,
+   "meas": 35230.0,
+   "err_pct": -0.8118081180811807,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "fft256 stage3（S1.4）",
+   "pred": 17180.0,
+   "meas": 17713.0,
+   "err_pct": -3.009089369389714,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "fft256 stage1 全单拍基线（DSE 模型 vs P4.75 前实测）",
+   "pred": 416642.0,
+   "meas": 410368.0,
+   "err_pct": 1.52887164691204,
+   "include": true,
+   "note": "stage1 模式 spair 改动前（P4.75）"
+  },
+  {
+   "name": "fft256 stage2 全单拍基线（DSE 模型 vs P4.74 前实测）",
+   "pred": 291149.0,
+   "meas": 286306.0,
+   "err_pct": 1.6915468065636068,
+   "include": true,
+   "note": "stage2 模式 spair 改动前（P4.74）"
+  },
+  {
+   "name": "fft256 stage3 全单拍基线（DSE 模型 vs P4.70b 前实测）",
+   "pred": 273385.0,
+   "meas": 268518.0,
+   "err_pct": 1.8125414311144876,
+   "include": true,
+   "note": "stage3 模式 tburst 改动前（P4.70b）"
+  },
+  {
+   "name": "fft256 stage2 搬运墙钟（S1.3 AguRunCost）",
+   "pred": 20351.0,
+   "meas": 20680.0,
+   "err_pct": -1.5909090909090908,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "fft256 stage2 AGU 合计（S1.3）",
+   "pred": 13491.0,
+   "meas": 14018.0,
+   "err_pct": -3.759452132971893,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "fft256 stage3 AGU 合计（S1.3）",
+   "pred": 7987.0,
+   "meas": 8360.0,
+   "err_pct": -4.461722488038278,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "fft256 stage3 搬运墙钟（S1.3）",
+   "pred": 11347.0,
+   "meas": 11792.0,
+   "err_pct": -3.7737449118046134,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "fft256 stage1 三搬 AGU 合计（S1.3）",
+   "pred": 138240.0,
+   "meas": 136420.0,
+   "err_pct": 1.33411523237062,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "wifi_ldpc n648 max_iter=1（校准式）",
+   "pred": 330125.0,
+   "meas": 335178.0,
+   "err_pct": -1.5075571785737727,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "wifi_ldpc n648 max_iter=2（校准式）",
+   "pred": 600024.0,
+   "meas": 606263.0,
+   "err_pct": -1.0290913349486939,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "wifi_ldpc n648 max_iter=3（校准式）",
+   "pred": 869923.0,
+   "meas": 881894.0,
+   "err_pct": -1.357419372396229,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "wifi_ldpc n1296 max_iter=1（校准式）",
+   "pred": 660250.0,
+   "meas": 653608.0,
+   "err_pct": 1.0162054320020562,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "wifi_ldpc n1296 max_iter=2（校准式）",
+   "pred": 1200048.0,
+   "meas": 1203990.0,
+   "err_pct": -0.32741135723718634,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "wifi_ldpc n1296 max_iter=3（校准式）",
+   "pred": 1739846.0,
+   "meas": 1737513.0,
+   "err_pct": 0.1342723766671098,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "wifi_ldpc n1944 max_iter=1（校准式）",
+   "pred": 990374.0,
+   "meas": 979571.0,
+   "err_pct": 1.102829708106916,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "wifi_ldpc n1944 max_iter=2（校准式）",
+   "pred": 1800072.0,
+   "meas": 1786675.0,
+   "err_pct": 0.7498285922173871,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "wifi_ldpc n1944 max_iter=3（校准式）",
+   "pred": 2609770.0,
+   "meas": 2571749.0,
+   "err_pct": 1.4784102181044885,
+   "include": true,
+   "note": ""
+  },
+  {
+   "name": "viterbi 单拍异步节省/步（S3.1 调度模型）",
+   "pred": 150.0,
+   "meas": 2.0,
+   "err_pct": 7400.0,
+   "include": false,
+   "note": "prep 时长粗估 150 vs 实测 ~2 拍/步；S6 校准项"
+  },
+  {
+   "name": "wifi_ldpc 9-job 批量 makespan_est（S4 未校准 est）",
+   "pred": 304992.0,
+   "meas": 10756441.0,
+   "err_pct": -97.16456400402326,
+   "include": false,
+   "note": "est=groups*kernel_cycles 仅算力下界；校准式见上"
+  }
+ ]
+}

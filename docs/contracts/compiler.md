@@ -210,3 +210,22 @@ schema 1，只做描述/查询/校验，**不改变任何生成物**。详见
   `async_dma`/`dma_channels` → `SchedPlan.makespan`）。CLI：`python -m cgracc.dse
   fft256|chain|pred`。验证：FFT256 子链 981,391→210,933（−78.5%，实测 211,080 −0.07%）、
   LTE 整链 384 配置穷举基线最优、锚点 MAPE 1.59%/max 4.46%。详见 `docs/reports/S5-DSE.md`。
+- **S6 验证闭环强化**（`cgracc/calibrate.py` + `cgracc/techdebt.py`；`tools/gate_template.py`）：
+  * 校准表 `configs/calibration.json`（schema 1）：`rtdesc.wifi_ldpc`（points 9 组实测 →
+    `fit` OLS `a_x10=25094/b_x10=112458`，误差 MAPE 0.97%/max 1.51%）、`socsched.wifi_viterbi_step`
+    （`op_overrides.prep=2`，实测净节省 2.0 拍/步）、`revisions` 收敛历史；
+  * `calibrate fit/apply/report`：`rtdesc --calibration` 把校准式写进生成物
+    `wlbench_cgra/core/rtdesc_wifi_ldpc.h`（`rd_shape_t.est_base_x10/est_per_iter_x10` +
+    `rd_job_est` 缺省 `groups*(a_x10+b_x10*iter)/10`）；`socsched_gen --calibration`
+    覆盖 `prep` cycles 写进 `s3_viterbi_step.h`（`S3_PRED_SERIAL 336`/`S3_PRED_SAVED 2`）；
+    `calibrate report` 合并锚点 n=21→23、MAPE 1.59%→1.47%、max 4.46%、离群 2→0；
+  * 统一门禁模板 `tools/gate_template.py` + `docs/contracts/gate-plan.json`（schema 1）：
+    `rtl`（cmd + dump exit_code=0x600d/timeout=0 + 可选 checker）、`ab`（逐字 words +
+    cycles 比）、`ppa`（synth 面积/cells + STA WNS/fmax 阈值）→ JSON/Markdown 报告；
+    7 门：wifi_11be / nr_tiled_smoke / lte_pdsch / wifi_ldpc / wifi_ldpc_rtdesc /
+    ab_samebin_tiled / ppa_cgra_top_tiled；
+  * TECH-DEBT：`docs/reports/TECH-DEBT.json`（schema 1）+ `cgracc.techdebt`
+    （校验必填/枚举/id 唯一/closed_by/CB 链接存在/evidence 存在）→ 生成
+    `docs/reports/TECH-DEBT.md`；当前 12 条（open 10 / closed 2：TD-01 Viterbi prep、
+    TD-02 rtdesc est 两条红区由 S6 回灌关闭）。
+  详见 `docs/reports/S6-VERIFY-LOOP.md`。

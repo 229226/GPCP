@@ -1,0 +1,284 @@
+env -u LD_LIBRARY_PATH make -C ../../sw/soc \
+    BUILD=../../build/sw_wifi_tiled WCC_TILED=1 WL_BSS_CLEAR=0 \
+    wlbench_wifi_11be
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+( cd ../../../cgracc && env -u LD_LIBRARY_PATH PYTHONPATH=. python3 -m cgracc.xfer_gen \
+    --out /mnt/d/Data/GPCP/wlbench_cgra/core/wl_fft256_xfer_gen.inc )
+[cgracc.xfer_gen] FFT256 stage1/W/stage2/stage3 搬运表 (141 行) → /mnt/d/Data/GPCP/wlbench_cgra/core/wl_fft256_xfer_gen.inc
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -O3 -funroll-loops -falign-functions=64 -I../../../cgracc/build/wb_cgra_tiled \
+     \
+    -DWL_FFT256_TBURST \
+    -DWL_FFT256_S2SPAIR \
+    -DWL_FFT256_S1SPAIR -c ../../../wlbench_cgra/core/wl_tiled_fft256.c -o ../../build/sw_wifi_tiled/ww11be/wl_tiled_fft256.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -O3 -funroll-loops -falign-functions=64 -I../../../cgracc/build/wb_cgra_tiled \
+     -c ../../../wlbench_cgra/core/wl_tiled_viterbi.c -o ../../build/sw_wifi_tiled/ww11be/wl_tiled_viterbi.o
+[wlkb] emit 变，重新生成 ../../../cgracc/build/wb_cgra_tiled（约 200 s）
+compile-c --auto: /mnt/d/Data/GPCP/wlbench_cgra/core/wl_tiled_kern.c
+  扫描   内核 60 个，主机函数 0 个
+  内核 crc24_parity()         24 节点    37 拍  微码   592 字  Q0…Q0  输入 0 字 @0，输出 0 字 @0，标量 1
+  内核 crc24_step()          937 节点   111 拍  微码  1776 字  Q0…Q0  输入 0 字 @0，输出 0 字 @0，标量 2
+  内核 crc24_tail()          507 节点    97 拍  微码  1552 字  Q0…Q0  输入 0 字 @0，输出 0 字 @0，标量 1
+  内核 crc24b_step()         914 节点   118 拍  微码  1888 字  Q0…Q0  输入 0 字 @0，输出 0 字 @0，标量 2
+  内核 crc24b_tail()         492 节点    95 拍  微码  1520 字  Q0…Q0  输入 0 字 @0，输出 0 字 @0，标量 1
+  内核 wl_llr_clip_64_blk()  708 节点   107 拍  微码  1712 字  Q0…Q0  输入 64 字 @0，输出 0 字 @0，标量 1
+  内核 wl_scr_llr_64_blk()   991 节点   113 拍  微码  1808 字  Q0…Q30  输入 66 字 @0，输出 0 字 @0，标量 1
+  内核 wl_scr_xor_64_blk()   322 节点    70 拍  微码  1120 字  Q0…Q0  输入 66 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_scrllr16()  263 节点   264 拍  微码  4224 字  Q0…Q30  输入 18 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_ldpc6()     117 节点   160 拍  微码  2560 字（2 段 [75, 85]）  Q0…Q0  输入 12 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_ldpcst4()    65 节点    66 拍  微码  1056 字  Q0…Q0  输入 11 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_ldpcst4_b()   65 节点    66 拍  微码  1056 字  Q0…Q0  输入 51 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_ldpcst2_c()   25 节点    26 拍  微码   416 字  Q0…Q0  输入 71 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_ldpcap4()    95 节点    95 拍  微码  1520 字  Q0…Q0  输入 11 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_ldpcap4_b()   95 节点    95 拍  微码  1520 字  Q0…Q0  输入 51 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_ldpcap2_c()   51 节点    51 拍  微码   816 字  Q0…Q0  输入 71 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_ldpcmerge_ab()   25 节点    26 拍  微码   416 字  Q0…Q0  输入 51 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_ldpcmerge_abc()   28 节点    29 拍  微码   464 字  Q0…Q0  输入 71 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_signpack()  388 节点   388 拍  微码  6208 字  Q0…Q0  输入 96 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_ldpc6_i0()  103 节点   148 拍  微码  2368 字（2 段 [66, 82]）  Q0…Q0  输入 12 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_ldpc4_i0()   66 节点    95 拍  微码  1520 字（2 段 [44, 51]）  Q0…Q0  输入 10 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_ldpc3_i0()   47 节点    48 拍  微码   768 字  Q0…Q0  输入 9 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_ldpc5_i0()   84 节点   121 拍  微码  1936 字（2 段 [52, 69]）  Q0…Q0  输入 11 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_fft8()      139 节点   172 拍  微码  2752 字（2 段 [82, 90]）  Q0…Q0  输入 16 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_fft8_b1()   139 节点   154 拍  微码  2464 字（2 段 [22, 132]）  Q0…Q0  输入 72 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_fir8()      159 节点   182 拍  微码  2912 字（2 段 [84, 98]）  Q0…Q0  输入 24 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_viterbi_acs()  333 节点   334 拍  微码  5344 字  Q0…Q30  输入 16 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_cmul16()     17 节点    18 拍  微码   288 字  Q0…Q0  输入 6 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_map_qpsk()   27 节点    28 拍  微码   448 字  Q0…Q0  输入 4 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_map_qam16()   63 节点    64 拍  微码  1024 字  Q0…Q0  输入 4 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_map_qam64()  135 节点   174 拍  微码  2784 字（2 段 [94, 80]）  Q0…Q0  输入 4 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_cmul16x8()  129 节点   129 拍  微码  2064 字  Q0…Q0  输入 32 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_copy16_hi48()   32 节点    32 拍  微码   512 字  Q0…Q0  输入 64 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_cmul16x8_w64hi()  129 节点   129 拍  微码  2064 字  Q0…Q0  输入 48 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_cmul16x8_w64lo()  129 节点   129 拍  微码  2064 字  Q0…Q0  输入 64 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_cmul16x8_w64m()  129 节点   129 拍  微码  2064 字  Q0…Q0  输入 39 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_d19st0()     65 节点    66 拍  微码  1056 字  Q0…Q0  输入 11 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_d19st1()     65 节点    66 拍  微码  1056 字  Q0…Q0  输入 22 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_d19st2()     65 节点    66 拍  微码  1056 字  Q0…Q0  输入 33 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_d19st3()     65 节点    66 拍  微码  1056 字  Q0…Q0  输入 44 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_d19st4()     65 节点    66 拍  微码  1056 字  Q0…Q0  输入 55 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_d19ap0()     95 节点    95 拍  微码  1520 字  Q0…Q0  输入 11 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_d19ap1()     95 节点    95 拍  微码  1520 字  Q0…Q0  输入 19 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_d19ap2()     95 节点    95 拍  微码  1520 字  Q0…Q0  输入 30 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_d19ap3()     95 节点    95 拍  微码  1520 字  Q0…Q0  输入 41 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_d19ap4()     95 节点    95 拍  微码  1520 字  Q0…Q0  输入 52 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_d19mg01()    22 节点    23 拍  微码   368 字  Q0…Q0  输入 22 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_d19mg23()    22 节点    23 拍  微码   368 字  Q0…Q0  输入 44 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_d19mg0123()   22 节点    23 拍  微码   368 字  Q0…Q0  输入 33 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_d19mg4()     22 节点    23 拍  微码   368 字  Q0…Q0  输入 55 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_turbo_fwd()  492 节点   493 拍  微码  7888 字  Q0…Q0  输入 100 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_turbo_bwd()  488 节点   489 拍  微码  7824 字  Q0…Q0  输入 100 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_fft4x2()    113 节点   113 拍  微码  1808 字  Q0…Q0  输入 32 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_fft8_tw()   236 节点   308 拍  微码  4928 字（3 段 [76, 114, 118]）  Q0…Q0  输入 32 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_fft8_tw_b1()  236 节点   334 拍  微码  5344 字（4 段 [76, 65, 56, 137]）  Q0…Q0  输入 72 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_fft4x2_b1()  113 节点   113 拍  微码  1808 字  Q0…Q0  输入 80 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_cmul16x8_b1()  129 节点   129 拍  微码  2064 字  Q0…Q0  输入 80 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_demap64_g0()  235 节点   294 拍  微码  4704 字（3 段 [55, 173, 66]）  Q0…Q2  输入 6 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_demap64_g1()  235 节点   294 拍  微码  4704 字（3 段 [55, 173, 66]）  Q0…Q2  输入 8 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_demap64_g2()  235 节点   294 拍  微码  4704 字（3 段 [55, 173, 66]）  Q0…Q2  输入 10 字 @0，输出 0 字 @0，标量 0
+  构建   -> /mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled/partition.mk
+  主机桩 -> /mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled/host_stubs.c（60 个内核，同名同签名）
+  微码   -> /mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled/kernels.h
+[wlkb] emit 落位 OK：../../../cgracc/build/wb_cgra_tiled 下 5 个产物齐全且不比 stamp 旧
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -I../../../cgracc/build/wb_cgra_tiled -c ../../../cgracc/build/wb_cgra_tiled/host_stubs.c -o ../../build/sw_wifi_tiled/wlbench_cgra_stubs.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -I../../../cgracc/build/wb_cgra_tiled -c ../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c -o ../../build/sw_wifi_tiled/cgracc_target_tiled.o
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -march=rv64gc -mabi=lp64d -mcmodel=medany -no-pie -nostdlib -nostartfiles -Wl,-T,link_wlbench.ld -Wl,--build-id=none start.S \
+    ../../build/sw_wifi_tiled/wlbench_wifi_11be.o ../../build/sw_wifi_tiled/ww11be/wl_tiled_fft256.o ../../build/sw_wifi_tiled/ww11be/wl_tiled_viterbi.o ../../build/sw_wifi_tiled/wwifi/wl_wifi_ldpc.o ../../build/sw_wifi_tiled/wwifi/wl_wifi_ldpc_cgra.o ../../build/sw_wifi_tiled/wwifi/wl_ldpc_tiled_rg.o \
+    ../../build/sw_wifi_tiled/wlbench_cgra_stubs.o ../../build/sw_wifi_tiled/cgracc_target_tiled.o ../../build/sw_wifi_tiled/wl_fast_zero.o -o ../../build/sw_wifi_tiled/wlbench_wifi_11be.elf
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-objcopy -O binary ../../build/sw_wifi_tiled/wlbench_wifi_11be.elf ../../build/sw_wifi_tiled/wlbench_wifi_11be.bin
+-rwxrwxrwx 1 root root 258120 Dec 30 23:19 ../../build/sw_wifi_tiled/wlbench_wifi_11be.bin
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+cd ../../sw/soc && python3 ../../proto/compile.py --scenario wifi_11be
+== wifi_11be ==
+scenario : wifi_11be (wifi/dl)
+ir sha   : 7bbd4a163233f2be  (1663 bytes)
+[OK ] target base    4x4 = 16 pe, 32 banks x 32 words, imem 512 cycles
+       0  received          -> control-core -               
+       1  dmrs              -> control-core ref_wifi_ltf    
+       2  ofdm_demodulate   -> array      dft256_cgra       802.11be 256 点 DFT 由 CVA6 标量执行；搜索选择 dft256_cgra
+       3  estimate          -> control-core -               
+       4  equalise          -> control-core -               
+       5  demap             -> control-core -               
+       6  decode            -> control-core wifi_ldpc_z27     802.11 N648 R1/2 (Z=27) 标量 min-sum
+[OK ] target whatif  8x8 = 64 pe, 64 banks x 64 words, imem 512 cycles
+       0  received          -> control-core -               
+       1  dmrs              -> control-core ref_wifi_ltf    
+       2  ofdm_demodulate   -> array      dft256_cgra       802.11be 256 点 DFT 由 CVA6 标量执行；搜索选择 dft256_cgra
+       3  estimate          -> control-core -               
+       4  equalise          -> control-core -               
+       5  demap             -> control-core -               
+       6  decode            -> control-core wifi_ldpc_z27     802.11 N648 R1/2 (Z=27) 标量 min-sum
+[ OK ] 换厨房测试：两个目标的 IR 摘要一致（1adab443fc9b223c）
+cd ../../sw/soc && python3 ../../proto/emit.py --scenario wifi_11be
+== wifi_11be ==
+scenario   : wifi_11be
+params hash: 0x4216565f  (1663 字节 IR + 27520 字节激励)
+plan.h     : 7 个阶段，预算 100000 周期（1.000 ms @ 100000000 Hz）
+  0  received          control-core -
+  1  dmrs              control-core ref_wifi_ltf
+  2  ofdm_demodulate   array     dft256_cgra
+  3  estimate          control-core -
+  4  equalise          control-core -
+  5  demap             control-core -
+  6  decode            control-core wifi_ldpc_z27
+env -u LD_LIBRARY_PATH ../../sim/soc/build_tiled/Vgpcp_soc \
+    --load ../../build/sw_wifi_tiled/wlbench_wifi_11be.bin@0x80000000 \
+    --load ../../build/proto/wifi_11be/stimulus.bin@0x80400000 \
+    --load ../../build/fft/fft256_tw.bin@0x80800000 \
+    --results 0x80070000 --nwords 65 \
+    --max-cycles 30000000 \
+    --dump ../../sim/soc/build_tiled/wifi_11be_dump.txt
+word 0 0x0000000100000001
+word 1 0x0000000000000001
+word 2 0x0000000100000000
+word 3 0x0000000000000001
+word 4 0x0004154a00000001
+word 5 0x00096699000941ec
+word 6 0x00000c7000053f92
+word 7 0x0000600d00000000
+word 8 0x000007e0000000ea
+word 9 0x0000000000000000
+word 10 0x0002512800000000
+word 11 0x0002512800025128
+word 12 0x000a9c6000025128
+word 13 0x0000000000033bf0
+word 14 0x0000000000000000
+word 15 0x0000000000000000
+word 16 0x0000000000000000
+word 17 0x0000000000000000
+word 18 0x0000000000000000
+word 19 0x0000000000000000
+word 20 0x0000000000000000
+word 21 0x0000000000000000
+word 22 0x0000000000000000
+word 23 0x0000000000000000
+word 24 0x0000000000000000
+word 25 0x0000000000000000
+word 26 0x0000000000000000
+word 27 0x0000000000000000
+word 28 0x0000000000000000
+word 29 0x0000000000000000
+word 30 0x0000000000000000
+word 31 0x0000000000000000
+word 32 0x00008a420013984a
+word 33 0x0008a4200000007e
+word 34 0x0000000000000f60
+word 35 0x0001bf6000005100
+word 36 0x0005af000000d560
+word 37 0x0000d5600001bf60
+word 38 0x0000000000000000
+word 39 0x00008412000006cd
+word 40 0x0000000000000050
+word 41 0x0000023a00000000
+word 42 0x0000000000000008
+word 43 0x0000894c0000894c
+word 44 0x0000894c0000894c
+word 45 0x0000894c0000894c
+word 46 0x0000894c0000894c
+word 47 0x0000894c0000894c
+word 48 0x0000894c0000894c
+word 49 0x0000894c0000894c
+word 50 0x0000894c0000894c
+word 51 0x0000000000000000
+word 52 0x0000000000000000
+word 53 0x0000000000000000
+word 54 0x0000000000000000
+word 55 0x0000000000000000
+word 56 0x0000000000000000
+word 57 0x0000000000000000
+word 58 0x0000000000000000
+word 59 0x0000028a000006cd
+word 60 0x0000042800130319
+word 61 0x00000001000000b8
+word 62 0x0000564800000412
+word 63 0x0000000000002708
+word 64 0x000ddcc5000dd850
+python3 ../../tools/checks/check_wifi_11be.py \
+    ../../sim/soc/build_tiled/wifi_11be_dump.txt
+WiFi 11be EHT SU 20MHz (MCS0) 整链 + tiled LDPC 解码：
+  SIG Viterbi: sig_ok=1
+  CPU 参考 LDPC: data_ok=1 iters=1 syn=0
+  tiled 解码: syndrome_ok=1 iters=1 data_diffs=0 cw_diffs=0
+  magic=0x600d stub_err=0
+  拍数（rdcycle）：
+    dmrs..demap（FFT/估计/均衡/解调）: 267594
+    Viterbi（K=7 BCC）               : 606700
+    CPU 标量 LDPC（10 迭代早停）      : 616089
+    tiled LDPC（N648 描述表实例）     : 343954
+    tiled 一次性预热 preheat          : 3184
+    整链（CPU LDPC）                  : 1490383
+    整链（tiled LDPC，不含预热）       : 1218248
+    LDPC 解码加速比 CPU/tiled         : 1.79x
+    整链加速比 CPU/tiled               : 1.22x
+  链路健全性: h_nz=234/234 llr_max=2016
+  Viterbi 逐位对拍: sig_cpu_diff=0/42
+  [硬件利用率] perf_cycles=1284170（整链 1218248 拍，观测窗/整链 105.4%）
+    互斥账本: 阵列 2.8% (35394 拍) / DMA 0.1% (1741 拍) / CPU 97.0% (1245977 拍)，合计 99.9%
+    CGRA 阵列: U_time 2.8%、U_slot 99.3%、U_pe_run 99.3%、U_pe_all 2.7%、MAC 0.0%、启动 126 次/均次 280.9 拍、SPAD bank 冲突 0.00%、word 冲突 0
+    AGU/DMA: dma_busy 0.1%，dma_starts 8、dma_words 1042、dma_beats 33810、dma_bursts 22088（均 burst 1.5 beat）；等待 ar/aw/b/data=80/0/0/570 拍（占 DMA 忙 37.3%）
+    AGU: 引擎忙 70.7%（907344 拍，g_busy；其中 SPAD shuffle 0 拍）、agu_ar 9992；与 DMA 拷贝引擎互斥、与阵列可重叠（不入互斥账本）；整链归一化 74.5%
+    总线带宽: 实测 0.21 B/拍 ÷ 峰值 8.00 B/拍（64-bit AXI 单向）= 2.63%；imem_writes 1064、mmio_spad_wr 184、mmio_spad_rd 1
+    总线事务: AXI 在途（地址相位+等待+响应）占用率 70.74%（bus_busy 908485 拍；纯数据拍仅 2.63%）；整链归一化 74.57%
+    整链归一化（分母=整链 1218248 拍）: 阵列 2.9% (35394 拍) / DMA 0.1% (1741 拍) / CPU 97.0% (余量)；U_time 2.9%、U_pe_all 2.9%；dma_busy 0.1%、总线 0.22 B/拍 = 2.78% 峰值、AGU 忙 74.5%、总线事务 74.57%
+  AGU 阶段剖分（agu_busy 拍；总 AGU 907344 拍 = 窗口A 695392 + 窗口B LDPC 211952）:
+    dmrs            0 拍    0.0%
+    fft256     151848 拍   16.7%
+    estimate        0 拍    0.0%
+    equalise        0 拍    0.0%
+    demap           0 拍    0.0%
+    viterbi    543544 拍   59.9%（占该阶段 89.6%）
+    ldpc       211952 拍   23.4%（占该阶段 61.6%）
+[PASS]
+
+../../../wlbench_cgra/core/wl_tiled_fft256.c: In function ‘wl_tiled_fft256_chain’:
+../../../wlbench_cgra/core/wl_tiled_fft256.c:229:41: warning: cast to pointer from integer of different size [-Wint-to-pointer-cast]
+  229 |                   (uint32_t)(uintptr_t)((const uint32_t *)tw + 2560u + 32u * b),
+      |                                         ^
+../../../cgracc/build/wb_cgra_tiled/host_stubs.c:160:17: warning: ‘q_rd_u64’ defined but not used [-Wunused-function]
+  160 | static uint64_t q_rd_u64(const void *p)
+      |                 ^~~~~~~~
+../../../cgracc/build/wb_cgra_tiled/host_stubs.c:153:15: warning: ‘q_rd_f64’ defined but not used [-Wunused-function]
+  153 | static double q_rd_f64(const void *p)
+      |               ^~~~~~~~
+../../../cgracc/build/wb_cgra_tiled/host_stubs.c:146:15: warning: ‘q_dec’ defined but not used [-Wunused-function]
+  146 | static double q_dec(uint32_t u, int q)
+      |               ^~~~~
+../../../cgracc/build/wb_cgra_tiled/host_stubs.c:39:23: warning: ‘cgracc_imem_base_row’ defined but not used [-Wunused-const-variable=]
+   39 | static const uint16_t cgracc_imem_base_row[60] = {0, 37, 148, 245, 363, 0, 107, 220, 0, 264, 424, 0, 66, 92, 187, 282, 333, 359, 0, 0, 148, 243, 291, 0, 172, 326, 0, 334, 352, 380, 0, 174, 303, 335, 0, 129, 258, 324, 390, 0, 66, 132, 227, 322, 417, 0, 95, 118, 141, 164, 0, 0, 0, 113, 0, 334, 0, 129, 0, 0};
+      |                       ^~~~~~~~~~~~~~~~~~~~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_upload_bcast’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:280:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  280 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_upload’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:547:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  547 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_download’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:558:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  558 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_load_segment’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:569:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  569 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_load_segment_bcast’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:580:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  580 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_load_segment_bcast_async’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:594:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  594 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_run_row’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:625:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  625 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c: In function ‘cgracc_target_dcache_sync’:
+../../compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c:634:14: warning: unused variable ‘t0’ [-Wunused-variable]
+  634 |     uint32_t t0 = T_STAT_T0();
+      |              ^~
+[tb] loaded ../../build/sw_wifi_tiled/wlbench_wifi_11be.bin   258120 bytes @ 0x80000000
+[tb] loaded ../../build/proto/wifi_11be/stimulus.bin    27520 bytes @ 0x80400000
+[tb] loaded ../../build/fft/fft256_tw.bin               12288 bytes @ 0x80800000
+
+[tb] exit after 2309224 cycles

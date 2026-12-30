@@ -1,0 +1,15 @@
+P0.3 四份契约校验
+  found arch.yaml: docs/contracts/arch.yaml
+  found abi.md: docs/contracts/abi.md
+  found bench.md: docs/contracts/bench.md
+  found compiler.md: docs/contracts/compiler.md
+[WARN] known discrepancy: model.yaml time_model.max_run_cycles = 2048 vs contract 512 (tiled RTL 每 tile IMEM 是 512 行 x 64-bit（imem[0:511]、9 位 PC）；2048 是共享架构 cgra_pkg 口径，不适用于 tiled top。P1 前应修正 model.yaml（v0.2.0 已确认，保留）。)
+arch: gpcp_4x4_tiled  version=0.3.0  tiles=16  SPAD=2048  IMEM=512x64  op_bits=5
+abi: 15/15 个关键项通过
+bench: 13/13 个关键项通过
+compiler: blockers 9/9  artifacts 6/6
+
+警告 1 条（不阻塞 P0.3）：
+  - known discrepancy: model.yaml time_model.max_run_cycles = 2048 vs contract 512 (tiled RTL 每 tile IMEM 是 512 行 x 64-bit（imem[0:511]、9 位 PC）；2048 是共享架构 cgra_pkg 口径，不适用于 tiled top。P1 前应修正 model.yaml（v0.2.0 已确认，保留）。)
+P0.3 RESULT: PASS
+EXIT=0

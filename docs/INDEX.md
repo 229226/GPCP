@@ -26,6 +26,10 @@
 | **S3.1 真链接入（Viterbi 单拍 ∥ `s3_run`，WiFi 11be 门禁 PASS：Viterbi −1,355/整链 −182；FFT256 双缓冲受 IMEM/SPAD 约束不可行）** | `docs/reports/S3.1-VITERBI-ASYNC-SCHED.md` |
 | **S4 描述符运行时 + 动态 shape（WiFi LDPC 三码长单镜像、运行期查表 + 任务图调度器；门禁 PASS，查表 15.2 拍/次）** | `docs/reports/S4-RUNTIME-DESC.md` |
 | **S5 设计空间探索（DSE）/ auto-tuning + 配置库 + 预测误差报告（FFT256 981,391→210,933；LTE 穷举基线最优；MAPE 1.59%）** | `docs/reports/S5-DSE.md` |
+| **S6 验证闭环强化（校准回灌 rtdesc/socsched 生成物；MAPE 1.59%→1.47% 离群 2→0；门禁模板；TECH-DEBT 账本）** | `docs/reports/S6-VERIFY-LOOP.md` |
+| **S6 校准表 / 校准前后报告（自动生成）** | `cgracc/configs/calibration.json` / `docs/reports/data/S6-calibration-report.md` |
+| **统一门禁计划（bit-exact + 同二进制 A/B + PPA）/ 报告** | `docs/contracts/gate-plan.json` / `docs/reports/S6-gates.md` |
+| **TECH-DEBT 账本（结构化 + 自动生成 md）** | `docs/reports/TECH-DEBT.json` / `docs/reports/TECH-DEBT.md` |
 
 ## 2. 指标与真相
 
@@ -36,7 +40,7 @@
 | 评估阶梯（E0–E4 标签） | `docs/BENCH-LADDER.md` / `docs/bench_ladder.yaml` |
 | 三轨成熟度 | `docs/THREE-TRACK.md`（P0 快照）/ `docs/THREE-TRACK-P1.md`（P1 更新） |
 | 覆盖矩阵 | `GPCP_RTL/docs/generality-matrix.md` / `docs/history/COVERAGE-MATRIX-P1.md` |
-| **技术债与已知红区** | `docs/TECH-DEBT.md` |
+| **技术债与已知红区** | `docs/reports/TECH-DEBT.md`（S6 结构化账本，`TECH-DEBT.json` 生成）；旧版 `docs/TECH-DEBT.md` |
 | P2 进度/验收入口 | `docs/history/P2-STATUS.md` / `tools/p2_accept.sh` |
 | **P2 决策备忘** | `docs/history/P2-DECISION.md` |
 | **P2-RTL 专项计划** | `docs/history/P2-RTL-PLAN.md` |

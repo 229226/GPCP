@@ -21,6 +21,8 @@
 from __future__ import annotations
 
 import argparse
+import json
+from dataclasses import replace
 from pathlib import Path
 from typing import List, Sequence
 
@@ -29,6 +31,32 @@ from .socsched import SchedPlan
 
 KIND_CODE = {"load": 0, "store": 1, "cgra": 2, "cpu": 3, "dma": 4}
 KIND_NAMES = {v: k for k, v in KIND_CODE.items()}
+
+
+def apply_op_overrides(wl, overrides: dict[str, float]):
+    """S6 校准回灌：按 op id 覆盖 workload 算子的 cycles（返回新 Workload）。"""
+    if not overrides:
+        return wl
+    known = {o.id for o in wl.ops}
+    missing = sorted(set(overrides) - known)
+    if missing:
+        raise ValueError(f"校准 op_overrides 含未知算子: {missing}（可用 {sorted(known)}）")
+    ops = tuple(
+        replace(o, cycles=float(overrides[o.id])) if o.id in overrides else o
+        for o in wl.ops)
+    return replace(wl, ops=ops)
+
+
+def match_socsched_calibration(calibration: str | Path | dict, spec_path: str | Path):
+    """按 spec 文件名从校准表 socsched 段取条目；无匹配返回 None。"""
+    if isinstance(calibration, (str, Path)):
+        cal = json.loads(Path(calibration).read_text(encoding="utf-8"))
+    else:
+        cal = calibration
+    for _k, entry in (cal.get("socsched") or {}).items():
+        if Path(str(entry.get("spec", ""))).name == Path(spec_path).name:
+            return entry
+    return None
 
 S3_F_ASYNC = 0x01
 S3_F_WAIT_ARRAY = 0x02
@@ -132,7 +160,7 @@ def build_steps(plan: SchedPlan) -> dict:
 
 
 def emit_header(plan: SchedPlan, *, guard: str = "CGRA_S3_SCHED_INC",
-                source: str = "") -> str:
+                source: str = "", cal_note: str = "") -> str:
     """把 `SchedPlan` 渲染成 C 头（步骤表 + 事件/依赖表 + `s3_run()`）。"""
     info = build_steps(plan)
     steps = info["steps"]
@@ -158,6 +186,8 @@ def emit_header(plan: SchedPlan, *, guard: str = "CGRA_S3_SCHED_INC",
                  f"dma_issue={caps.get('dma_issue_cyc', 0):.0f}")
     lines.append(f" * 预测：makespan={plan.makespan:.0f} serial={plan.serial_cycles:.0f} "
                  f"overlap_saved={plan.overlap_saved:.0f}")
+    if cal_note:
+        lines.append(f" * 校准回灌（S6 configs/calibration.json）：{cal_note}")
     has_moves = any(s["kind"] in (KIND_CODE["load"], KIND_CODE["store"])
                     for s in steps)
     if has_moves:
@@ -373,8 +403,9 @@ typedef struct {
 
 
 def generate_file(out_path: str, plan: SchedPlan, *, guard: str = "",
-                  source: str = "") -> int:
-    text = emit_header(plan, guard=guard or _guard_for(out_path), source=source)
+                  source: str = "", cal_note: str = "") -> int:
+    text = emit_header(plan, guard=guard or _guard_for(out_path), source=source,
+                       cal_note=cal_note)
     p = Path(out_path)
     if str(p.parent) not in ("", "."):
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -399,9 +430,26 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--max-burst-beats", type=int, default=None)
     ap.add_argument("--no-async", action="store_true", help="关闭全部异步能力（同步调度）")
     ap.add_argument("--sched-json", default="", help="可选：调度结果 JSON 落盘")
+    ap.add_argument("--calibration", default="",
+                    help="可选：S6 校准表 JSON（按 spec 匹配 socsched 条目覆盖算子 cycles）")
     a = ap.parse_args(argv)
 
     wl = Workload.load(a.spec)
+    cal_note = ""
+    if a.calibration:
+        entry = match_socsched_calibration(a.calibration, a.spec)
+        if entry is None:
+            print(f"[FAIL] 校准表无匹配 spec={Path(a.spec).name} 的 socsched 条目")
+            return 1
+        ov = dict(entry.get("op_overrides") or {})
+        before = {o.id: o.cycles for o in wl.ops if o.id in ov}
+        try:
+            wl = apply_op_overrides(wl, ov)
+        except ValueError as e:
+            print(f"[FAIL] {e}")
+            return 1
+        cal_note = ", ".join(
+            f"{k}: {before.get(k, '?'):g} -> {float(ov[k]):g}" for k in sorted(ov))
     model = None
     if a.arch:
         roots = [Path(p) for p in a.target_path.split(":") if p] if a.target_path else None
@@ -424,12 +472,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ValueError as e:
         print(f"[FAIL] {e}")
         return 1
-    n = generate_file(a.out, plan, source=Path(a.spec).name)
+    n = generate_file(a.out, plan, source=Path(a.spec).name, cal_note=cal_note)
     if a.sched_json:
         plan.save(a.sched_json)
     print(f"[cgracc.socsched_gen] {plan.workload}: {plan.n_tasks} tasks / "
           f"makespan {plan.makespan:,.0f} (serial {plan.serial_cycles:,.0f}) "
-          f"({n} 行) → {a.out}")
+          f"({n} 行) → {a.out}"
+          + (f"  [cal: {cal_note}]" if cal_note else ""))
     for msg in plan.issues:
         print(f"[FAIL] {msg}")
     return 1 if plan.issues else 0

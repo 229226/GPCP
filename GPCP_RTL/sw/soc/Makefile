@@ -661,20 +661,25 @@ $(WC_CORE_DIR)/wl_fft256_xfer_gen.inc: ../../../cgracc/cgracc/xfer_gen.py \
 $(WC_CORE_DIR)/s3_viterbi_step.h: ../../../cgracc/cgracc/socsched_gen.py \
                                   ../../../cgracc/cgracc/socsched.py \
                                   ../../../cgracc/workloads/viterbi_step.json \
+                                  ../../../cgracc/configs/calibration.json \
                                   $(WLKB_TARGET_DIR)/model.yaml
 	( cd ../../../cgracc && env -u LD_LIBRARY_PATH PYTHONPATH=. python3 -m cgracc.socsched_gen \
 	    --spec workloads/viterbi_step.json --arch gpcp_4x4_tiled \
-	    --target-path ../GPCP_RTL/compiler/targets --out $(abspath $@) )
+	    --target-path ../GPCP_RTL/compiler/targets \
+	    --calibration configs/calibration.json --out $(abspath $@) )
 
 # S4 描述符运行时：动态 shape 注册表 + 任务图调度器（cgracc.rtdesc）
 # 由 workloads/wifi_ldpc_shapes.json 推导/校验并生成（多码长 N648/N1296/N1944）；勿手改。
+# S6：--calibration 把实测校准式（configs/calibration.json rtdesc 条目）回灌 est。
 $(WC_CORE_DIR)/rtdesc_wifi_ldpc.h: ../../../cgracc/cgracc/rtdesc.py \
                                    ../../../cgracc/workloads/wifi_ldpc_shapes.json \
+                                   ../../../cgracc/configs/calibration.json \
                                    $(WC_CORE_DIR)/wl_wifi_lanes.h \
                                    $(WC_CORE_DIR)/wl_wifi_1296_lanes.h \
                                    $(WC_CORE_DIR)/wl_wifi_1944_lanes.h
 	( cd ../../../cgracc && env -u LD_LIBRARY_PATH PYTHONPATH=. python3 -m cgracc.rtdesc \
-	    --spec workloads/wifi_ldpc_shapes.json --out $(abspath $@) )
+	    --spec workloads/wifi_ldpc_shapes.json \
+	    --calibration configs/calibration.json --out $(abspath $@) )
 
 $(CGRACC_WB_KB)/.emit_stamp: $(WLKB_CORE_SRCS) $(WLKB_EMIT_INCLUDED_SRCS) $(WC_HDR) \
                              $(WLKB_TARGET_DIR)/model.yaml \

@@ -28,6 +28,7 @@ from cgracc.rtdesc import (emit_header, load_spec, registry_from_dict, validate)
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = ROOT / "workloads" / "wifi_ldpc_shapes.json"
+CAL = ROOT / "configs" / "calibration.json"    # S6 回灌（est 校准式）
 WB = ROOT.parent / "wlbench_cgra"
 GEN_HDR = WB / "core" / "rtdesc_wifi_ldpc.h"
 CORE = WB / "core"
@@ -139,7 +140,7 @@ def test_emit_header_structure():
 
 
 def test_committed_header_matches_generator():
-    reg = load_spec(SPEC)
+    reg = load_spec(SPEC, CAL)   # S6：提交的生成物含校准回灌（est 校准式）
     assert GEN_HDR.is_file(), "缺少提交的生成物 rtdesc_wifi_ldpc.h"
     assert GEN_HDR.read_text(encoding="utf-8") == emit_header(reg, source=SPEC.name)
 
@@ -148,11 +149,12 @@ def test_cli_generates_header(tmp_path):
     out = tmp_path / "rtdesc.h"
     cp = subprocess.run(
         [sys.executable, "-m", "cgracc.rtdesc", "--spec", str(SPEC),
-         "--out", str(out)],
+         "--calibration", str(CAL), "--out", str(out)],
         capture_output=True, text=True, cwd=str(ROOT))
     assert cp.returncode == 0, cp.stdout + cp.stderr
     assert "3 shapes" in cp.stdout and "max n=1944" in cp.stdout
-    assert out.read_text(encoding="utf-8") == emit_header(load_spec(SPEC),
+    assert "cal est" in cp.stdout
+    assert out.read_text(encoding="utf-8") == emit_header(load_spec(SPEC, CAL),
                                                           source=SPEC.name)
 
 

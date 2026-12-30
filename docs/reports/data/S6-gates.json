@@ -1,0 +1,86 @@
+{
+ "schema": 1,
+ "title": "GPCP 统一门禁计划（S6：bit-exact + 同二进制 A/B + 综合 PPA）",
+ "tag": "s6",
+ "dry_run": false,
+ "gates": [
+  {
+   "id": "wifi_11be",
+   "kind": "rtl",
+   "label": "WiFi 11be 整链门禁（bit-exact，magic 0x600d，iters=1）",
+   "cmd": [
+    "bash",
+    "-lc",
+    "cd /mnt/d/Data/GPCP/GPCP_RTL/sim/soc && make run-wlbench-wifi-11be"
+   ],
+   "dump": "GPCP_RTL/sim/soc/build_tiled/wifi_11be_dump.txt",
+   "cycles": 2309224,
+   "exit_code": "0x600d",
+   "timeout": 0,
+   "words": 130,
+   "replayed": true,
+   "status": "PASS"
+  },
+  {
+   "id": "wifi_ldpc_rtdesc",
+   "kind": "rtl",
+   "label": "WiFi LDPC 描述符运行时多 shape 单镜像门禁（3 码长 × iter 1/2/3，bit-exact）",
+   "cmd": [
+    "bash",
+    "-lc",
+    "cd /mnt/d/Data/GPCP/GPCP_RTL/sim/soc && make run-wlbench-wifi-ldpc-rtdesc"
+   ],
+   "dump": "GPCP_RTL/sim/soc/build_tiled/wifi_ldpc_rtdesc_dump.txt",
+   "cycles": 29519303,
+   "exit_code": "0x600d",
+   "timeout": 0,
+   "words": 68,
+   "replayed": true,
+   "status": "PASS"
+  },
+  {
+   "id": "ab_samebin_tiled",
+   "kind": "ab",
+   "label": "NR tiled 严格同二进制 A/B（同 ELF，仅运行期开关字 0x81E00800 不同）",
+   "mode": "same_binary",
+   "a": "GPCP_RTL/sim/soc/build_tiled/wlbench_cgra_samebin_cgra_dump.txt",
+   "b": "GPCP_RTL/sim/soc/build_tiled/wlbench_cgra_samebin_cpu_dump.txt",
+   "words_checked": 309,
+   "word_diffs": 0,
+   "first_diff": null,
+   "cycles_a": 1345111,
+   "cycles_b": 7667147,
+   "speedup_b_over_a": 5.700010631092899,
+   "exit_a": 24589,
+   "exit_b": 24589,
+   "fp_a": "f4a54ed7764ddf88",
+   "fp_b": "f4a54ed7764ddf88",
+   "label_a": "same ELF: CGRA",
+   "label_b": "same ELF: CPU",
+   "status": "PASS"
+  },
+  {
+   "id": "ppa_cgra_top_tiled",
+   "kind": "ppa",
+   "label": "cgra_top_tiled 综合 + OpenSTA（PERF_EN=0，nangate45，2ns；面积≤+5% vs 基线，fmax≥500MHz）",
+   "cells": 242048,
+   "area_um2": 364492.086,
+   "baseline_area_um2": 361599.07,
+   "area_growth_pct": 0.8000617921943176,
+   "area_growth_vs_prev_pct": 0.48745108622318956,
+   "fmax_mhz": 529.656709826629,
+   "worst_slack_ns": 0.11198464694740284,
+   "max_area_growth_pct": 5.0,
+   "min_fmax_mhz": 500.0,
+   "status": "PASS"
+  }
+ ],
+ "summary": {
+  "total": 4,
+  "pass": 4,
+  "fail": 0,
+  "error": 0,
+  "dry_run": 0,
+  "all_pass": true
+ }
+}

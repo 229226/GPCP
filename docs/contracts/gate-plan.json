@@ -1,0 +1,64 @@
+{
+ "schema": 1,
+ "title": "GPCP 统一门禁计划（S6：bit-exact + 同二进制 A/B + 综合 PPA）",
+ "note": "在 WSL/Linux 仓库根运行：python3 tools/gate_template.py [--only id,...] [--dry-run] [--tag TAG] [--json OUT] [--md OUT]；rtl gate 的 cmd 通过 bash -lc 在 {wsl_root} 下执行 make 目标，dump 为门禁输出文件（exit_code=0x600d 且 timeout=0 判 PASS）。",
+ "gates": [
+  {
+   "id": "wifi_11be",
+   "kind": "rtl",
+   "label": "WiFi 11be 整链门禁（bit-exact，magic 0x600d，iters=1）",
+   "cmd": ["bash", "-lc", "cd {wsl_root}/GPCP_RTL/sim/soc && make run-wlbench-wifi-11be"],
+   "dump": "GPCP_RTL/sim/soc/build_tiled/wifi_11be_dump.txt"
+  },
+  {
+   "id": "nr_tiled_smoke",
+   "kind": "rtl",
+   "label": "NR 整链 tiled-smoke（296 字逐字 + stub_err/sat=0 + exit 0x600d，先跑 ldpc-layers 42/42）",
+   "cmd": ["bash", "-lc", "cd {wsl_root}/GPCP_RTL/sim/soc && make run-wlbench-cgra-tiled-smoke"],
+   "dump": "GPCP_RTL/sim/soc/build_tiled/wlbench_cgra_tiled_dump.txt"
+  },
+  {
+   "id": "lte_pdsch",
+   "kind": "rtl",
+   "label": "LTE PDSCH 整链门禁（crc_ok=1 / tb_ok=1）",
+   "cmd": ["bash", "-lc", "cd {wsl_root}/GPCP_RTL/sim/soc && make run-wlbench-lte-pdsch-cgra"],
+   "dump": "GPCP_RTL/sim/soc/build_tiled/wlbench_lte_pdsch_cgra_dump.txt"
+  },
+  {
+   "id": "wifi_ldpc",
+   "kind": "rtl",
+   "label": "WiFi LDPC 块核差分门（N648_R12 12 层 + 1/2/3 迭代逐位）",
+   "cmd": ["bash", "-lc", "cd {wsl_root}/GPCP_RTL/sim/soc && make run-wlbench-wifi-ldpc"],
+   "dump": "GPCP_RTL/sim/soc/build_tiled/wifi_ldpc_dump.txt"
+  },
+  {
+   "id": "wifi_ldpc_rtdesc",
+   "kind": "rtl",
+   "label": "WiFi LDPC 描述符运行时多 shape 单镜像门禁（3 码长 × iter 1/2/3，bit-exact）",
+   "cmd": ["bash", "-lc", "cd {wsl_root}/GPCP_RTL/sim/soc && make run-wlbench-wifi-ldpc-rtdesc"],
+   "dump": "GPCP_RTL/sim/soc/build_tiled/wifi_ldpc_rtdesc_dump.txt"
+  },
+  {
+   "id": "ab_samebin_tiled",
+   "kind": "ab",
+   "label": "NR tiled 严格同二进制 A/B（同 ELF，仅运行期开关字 0x81E00800 不同）",
+   "mode": "same_binary",
+   "a": "GPCP_RTL/sim/soc/build_tiled/wlbench_cgra_samebin_cgra_dump.txt",
+   "b": "GPCP_RTL/sim/soc/build_tiled/wlbench_cgra_samebin_cpu_dump.txt",
+   "words": 309,
+   "label_a": "same ELF: CGRA",
+   "label_b": "same ELF: CPU"
+  },
+  {
+   "id": "ppa_cgra_top_tiled",
+   "kind": "ppa",
+   "label": "cgra_top_tiled 综合 + OpenSTA（PERF_EN=0，nangate45，2ns；面积≤+5% vs 基线，fmax≥500MHz）",
+   "synth": "docs/reports/data/P4.74-synth_stat.txt",
+   "sta": "docs/reports/data/P4.74-sta_opensta.log",
+   "baseline_area_um2": 361599.07,
+   "prev_area_um2": 362723.984,
+   "max_area_growth_pct": 5.0,
+   "min_fmax_mhz": 500.0
+  }
+ ]
+}

@@ -1,6 +1,6 @@
 # GPCP 进度面板（文档维护版）
 
-> 更新：2026-12-30 08:25（P4.75：编译器优先 C3——`cgracc.layout` 多区间重映射自动生成 fft4x2_b1/cmul16x8_b1，FFT256 stage1 data/W 改 spair；WiFi 门禁 1,483,992→1,231,725（同树 A/B −16.73%）；三链 PASS）  
+> 更新：2026-12-30 23:25（S6 验证闭环强化：校准回灌 rtdesc/socsched 生成物、合并锚点 MAPE 1.59%→1.47%/离群 2→0、门禁模板 7 门、TECH-DEBT 账本 12 条；S0–S6 收口；§1/§2 整链数据沿用 P4.75 轮）  
 > 规则：见唯一权威源 `AGENTS.md`（四段结构 + 5 项利用率白名单；双口径含仿真/实际运行；指标一律表格，未采集写「未采集」，禁估算；D1–D8 产物卫生）。  
 > **口径变更**：自 P4.68 起所有仿真默认 DDR4-3200 快速模型 **M 档**（rd8/wr6/single30/tail80@5%，CPU+CGRA 双侧；CPU 写 B 延迟已计入，H-05 修复）。下表 Table A/B 主口径 = DDR-M 含仿真；ideal 口径数字仅作历史存档。
 
@@ -86,14 +86,14 @@
 
 ## 3. 编译器/下沉能力
 
-held-out 35/48 = 72.9%；tiled emit 核 **60**（+`wl_tslice_fft4x2_b1`、`wl_tslice_cmul16x8_b1`，P4.75；P4.74 为 57）；覆盖矩阵 26✅/31；核归属 🔧/✋/🏗/🧪。
+held-out 35/48 = 72.9%；tiled emit 核 **60**（P4.75 新增 2 核；S0–S6 未增减）；覆盖矩阵 26✅/31；核归属 🔧/✋/🏗/🧪。
 
-- **本轮（P4.75，编译器优先 C3）**：① `cgracc.layout` 扩展 `--map` 多区间重映射（支持 `data[i]`/`data[16+i]`/`data[8+(k)]`），自动生成 `wl_tslice_fft4x2_b1` / `wl_tslice_cmul16x8_b1`（re/im 分 bank、in/out/W 三区不重叠）；② `gen_fft256_tw.py` 增 stage1 word-major 布局（2560..3071，512 words，旧布局 0..2047 保留）；③ `wl_tiled_fft256.c` stage1 data/W 改 spair（8 lanes×16 beats，CTRL[13]|CTRL[19]），scatter dst 改双 bank；④ `models/wifi_11be.py` 追加 TD_s1 word-major 副本（3072 words）；⑤ 单测 `test_layout_gen.py` 6 passed（新增 4，含 cmul 循环索引）。
-- 编译器改动/自动生成：新增生成 kernel 变体 2 个（0 手写重复函数）、tw 布局生成器 1 个；自动生成搬运：stage1 data/W 全部由规划器选 spair（8 lanes×16 beats）；手写剩余：CB-01 hostgen xfer 代码生成、CB-03 布局 IR、CB-04 代价模型接入、CB-08 stage1 scatter（H-06 待批）、CB-06 FFT4096/Viterbi；CB-05 done。
-- 账本：`docs/reports/COMPILER-BACKLOG.md`（CB-05 done、CB-08 open、CB-07 done）。
+- **本轮（S6，验证闭环强化）**：① `cgracc/calibrate.py` + `configs/calibration.json`：rtdesc 9 点 OLS `est=groups*(2509.4+11245.8*iter)`（`a_x10=25094/b_x10=112458`，MAPE 0.97%/max 1.51%）；Viterbi `prep` 150→2（实测净节省 2.0 拍/步）；② 回灌生成物：`rtdesc_wifi_ldpc.h`（`est_base_x10/est_per_iter_x10` + `rd_job_est` 校准式）、`s3_viterbi_step.h`（serial 336/saved 2/prep [117,119]），Makefile 规则带 `--calibration`；③ `calibrate report`：合并锚点 n 21→23、MAPE 1.59%→1.47%、max 4.46%、离群 2→0（9-job makespan +0.41%、Viterbi 0%）；④ `tools/gate_template.py` + `docs/contracts/gate-plan.json`（7 门 rtl/ab/ppa；静态同二进制 A/B 5.700×/309 字 0 diff、PPA 242,048 cells/364,492.086 µm²/529.66 MHz PASS）；⑤ `cgracc/techdebt.py` + `docs/reports/TECH-DEBT.json/md`（12 条：open 10/closed 2；red 2/orange 3/yellow 7；关闭 TD-01/02）。
+- 编译器改动/自动生成（S0–S6）：S1.2/S1.3 `xfer_gen` 生成 FFT256 全部搬运表（stage1 合并 32 项 / stage2 W 16 / spair 8 / stage3 tburst 16 → `wl_fft256_xfer_gen.inc`，手写搬运表清零）；S1.4 `memplan_gen` 生成 C 头；S3/S3.1 `socsched_gen` → `s3_viterbi_step.h`；S4 `rtdesc` → `rtdesc_wifi_ldpc.h`；S6 校准回灌两生成物。自动生成搬运数：FFT256 stage1/2/3 全部 lane 表/参数宏由规划器生成；手写剩余：CB-06（FFT4096/Viterbi 非 pair 访问）、CB-08（stage1 scatter 单拍，H-06 待批）、CB-09 部分（MemPlan 未接真实驱动）、CB-10 部分（仅 Viterbi 单拍接 `s3_run`）、CB-13（编译级在环 DSE）。
+- 账本：`docs/reports/COMPILER-BACKLOG.md`（CB-01/02/04/05/07/11/12 done；CB-09/10 部分；CB-03 draft；CB-06/08 open；CB-13 open）；`docs/reports/TECH-DEBT.md`（12 条）。
 
-> 数据搬运分工（P4.74 更新）：kernel 布局变体已由编译器生成（`layout.py`→`wl_tslice_gen.inc`）；stage2 搬运参数（lane 表/CTRL）由 C1 规划器给出但仍手写在 `wl_tiled_fft256.c`，尚未接 hostgen 代码生成（CB-01）。
+> 数据搬运分工（S6 更新）：kernel 布局变体由 `layout.py` 生成；FFT256 全部搬运 lane 表/参数宏由 `xfer_gen` 生成；`rtdesc`/`socsched` 生成物经校准表回灌（`--calibration`）；`MemPlan`→C 头（`memplan_gen`）尚未接真实驱动（CB-09）。
 
 ## 4. 本轮状态
 
-- 本轮（08:25）：**P4.75 编译器优先 C3：FFT256 stage1 全 spair 布局-微码协同**。① `cgracc.layout` 多区间重映射生成 `wl_tslice_fft4x2_b1` / `wl_tslice_cmul16x8_b1`；② stage1 data/W 改 spair（8 lanes×16 beats；TD_s1 word-major 副本 + tw2 word-major 表），scatter dst 改双 bank；③ 门禁 PASS：WiFi **1,231,725**（同树 A/B 1,486,647→1,237,908 = −248,739，−16.73%；t_chain 538,873→284,228）、NR 296/296 1,344,287、LTE crc/tb ok 15,721,758；FFT256 stage 465,264→212,942（stage1 410,368→157,399；data/W 各 2,732，scatter 129,676）；整链利用率 2.87/99.30/74.10/2.75/74.20；④ PPA 未变（纯编译器/软件，无 RTL 改动，沿用 P4.74 242,048 cells / 364,492.086 µm² / 529.66 MHz）；⑤ 未决：stage1 scatter 需 H-06（tburst/spair dstbase）或全链路 tile-major；详见 `P4.75-C3-FFT256-STAGE1-FULL-SPAIR.md`。
+- 本轮：**S6 验证闭环强化**（校准回灌 + 预测 vs 实测自动报告 + 门禁模板 + TECH-DEBT；S0–S6 路线图收口）。① `cgracc.calibrate` + `configs/calibration.json`：rtdesc 9 点 OLS `groups*(2509.4+11245.8*iter)` 与 Viterbi `prep=2` 回灌生成物（`rtdesc_wifi_ldpc.h`、`s3_viterbi_step.h`，Makefile 带 `--calibration`）；② 预测 vs 实测：合并锚点 n 21→23、MAPE 1.59%→1.47%、max 4.46%、离群 2→0（rtdesc 9 点 MAPE 97.2%→0.97%、9-job makespan +0.41%、Viterbi 0%）；③ 门禁模板 `tools/gate_template.py` + `gate-plan.json`（7 门 rtl/ab/ppa）：静态同二进制 A/B 5.700×/309 字 0 diff、PPA 242,048 cells/364,492.086 µm²/529.66 MHz PASS；复跑 **rtdesc PASS**（makespan_est=10,800,429、9/9 0 diff、查表 15.7 拍/次）与 **WiFi 11be PASS**（整链 1,218,248、sig_cpu_diff=0/42、magic 0x600d、stub_err=0）；NR/LTE/wifi_ldpc 未本轮重跑（命令在 plan）；④ TECH-DEBT 12 条（open 10/closed 2、red 2/orange 3/yellow 7；TD-01/02 红区关闭）；⑤ 测试 S6 新增 29 passed（calibrate 12/gate 9/techdebt 8），全量 **384 passed / 11 failed（既有）**；契约 PASS；未决 TD-03/04/05（orange）、CB-13；详见 `S6-VERIFY-LOOP.md`。

@@ -224,5 +224,16 @@ flowchart TB
    阶段 94.3%、CPU 归零下界差 5.70%、内存下界 1.05%）；③ 预测误差 21 条有效锚点 **MAPE 1.59% /
    max 4.46%**，2 离群（Viterbi prep 150 vs 2、S4 est ~36×）如实列出，LDPC 校准式误差 ≤1.51%。
    配置库 `cgracc/configs/library.json`、锚点 `configs/anchors.json`；见 `docs/reports/S5-DSE.md`。
-14. [ ] **S6**：验证闭环强化（校准回灌：`anchors` 校准式写回 `rtdesc`/`socsched` 生成物；预测 vs 实测
-   自动报告；每阶段 bit-exact + 同二进制 A/B + PPA 门禁模板化；TECH-DEBT 追踪）。
+14. [x] **S6 验证闭环强化（校准回灌 + 预测 vs 实测自动报告 + 门禁模板 + TECH-DEBT）**：
+    `cgracc.calibrate` + `configs/calibration.json`（schema 1，含 revisions 历史）：rtdesc 实测 9 点
+    OLS 拟合 `est=groups*(2509.4+11245.8*iter)`（`a_x10=25094/b_x10=112458`）回灌生成物
+    `rtdesc_wifi_ldpc.h`（`rd_shape_t.est_base_x10/est_per_iter_x10` + `rd_job_est` 缺省校准式，
+    `rtdesc --calibration`）；`socsched_gen --calibration` 把 Viterbi `prep` 150→2（实测净节省
+    2.0 拍/步）回灌 `s3_viterbi_step.h`（serial 484→336、saved 150→2、cpu 步 [117,119]）；
+    预测 vs 实测报告 `calibrate report`：合并锚点 **n=21→23、MAPE 1.59%→1.47%、max 4.46%、
+    离群 2→0**（rtdesc 9 点 MAPE 97.2%→0.97%/max 1.51%；9-job makespan +0.41%；Viterbi 0%）；
+    统一门禁模板 `tools/gate_template.py` + `docs/contracts/gate-plan.json`（7 门：5 个 bit-exact
+    RTL 门 + 同二进制 A/B + 综合 PPA，`--only/--dry-run/--json/--md`，JSON+Markdown 报告）；
+    TECH-DEBT 账本 `docs/reports/TECH-DEBT.json` + `cgracc.techdebt`（校验：必填/枚举/closed_by/
+    CB 链接存在/evidence 存在；生成 `TECH-DEBT.md`）：12 条（open 10 / closed 2：TD-01/02 红区
+    由本轮回灌关闭；red 2 / orange 3 / yellow 7）；见 `docs/reports/S6-VERIFY-LOOP.md`。
