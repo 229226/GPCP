@@ -30,7 +30,8 @@
 | **S6 校准表 / 校准前后报告（自动生成）** | `cgracc/configs/calibration.json` / `docs/reports/S6-CALIBRATION-REPORT.md` |
 | **统一门禁计划（bit-exact + 同二进制 A/B + PPA）/ 报告** | `docs/contracts/gate-plan.json` / `docs/reports/S6-GATES.md` |
 | **TECH-DEBT 账本（结构化 + 自动生成 md）** | `docs/reports/TECH-DEBT.json` / `docs/reports/TECH-DEBT.md` |
-| **文件与目录组织规范（所有类型文件）+ 布局审计器** | `AGENTS.md` §9 / `tools/check_layout.py`（`--refs --strict`） |
+| **文件与目录组织规范（所有类型文件）+ 布局审计器** | `AGENTS.md` §5 / `tools/check_layout.py`（`--refs --strict`） |
+| **编译器优先规则（保留并重编号为 §1）** | `AGENTS.md` §1 |
 | **大文件产物登记账本（D4）** | `docs/reports/ARTIFACT-LEDGER.md` |
 
 ## 2. 指标与真相

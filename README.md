@@ -1,7 +1,7 @@
 # GPCP 工作区
 
 本工作区（`<repo>`）研究一颗**通用通信处理器芯片**（CVA6 + CGRA 的基站基带 SoC）。
-本 README 是项目简介、资产角色、工具快查与当前基线事实；**AI 规则统一见根目录 [`AGENTS.md`](AGENTS.md)**（2026-12-31 精简后仅保留：面板与文档、规则权威、协作澄清、文件与目录组织规范）。
+本 README 是项目简介、资产角色、工具快查与当前基线事实；**AI 规则统一见根目录 [`AGENTS.md`](AGENTS.md)**（2026-12-31 精简后保留：编译器优先、面板与文档、规则权威、协作澄清、文件与目录组织规范）。
 
 > 规范/细则：`wlbench/docs/spec/`（Spec-F 功能一致性 / Spec-P 性能测量）、
 > `vp/docs/phy-cgra-status.md`（算子下沉现状）、`GPCP_RTL/docs/p3-cgra-feasibility.md`（容量评估）、
@@ -16,7 +16,7 @@
 
 ### 0.1 读我顺序与关键概念
 
-> **AI 规则（唯一权威源）**：[`AGENTS.md`](AGENTS.md)（§5 面板与文档 / §7 规则权威 / §8 协作澄清 / §9 文件与目录组织规范）。
+> **AI 规则（唯一权威源）**：[`AGENTS.md`](AGENTS.md)（§1 编译器优先 / §2 面板与文档 / §3 规则权威 / §4 协作澄清 / §5 文件与目录组织规范）。
 
 读我顺序：**`AGENTS.md`** → `GPCP_RTL/docs/soc-wlbench-cgra-channel.md`（块核 SoC 通道）与
 `GPCP_RTL/docs/errata-cgra-run-boundary.md`（run 边界缺陷与哨兵）→ 各子仓 README
@@ -47,8 +47,8 @@
 
 ## 2. 规则与工作流 → 见 [`AGENTS.md`](AGENTS.md)
 
-AI 规则统一维护在根目录 `AGENTS.md`（2026-12-31 精简：仅保留 §5 面板与文档、§7 规则权威与修订、§8 协作澄清、§9 文件与目录组织规范）；本节不再重复规则条文。
-文档放置与命名约定见 `AGENTS.md` §9.2（`docs/` 根当前态/契约/索引；`docs/history/` 历史；`docs/reports/` 报告与账本 + `logs/` `data/` `traces/`）。
+AI 规则统一维护在根目录 `AGENTS.md`（2026-12-31 精简并重新编号：§1 编译器优先、§2 面板与文档、§3 规则权威与修订、§4 协作澄清、§5 文件与目录组织规范）；本节不再重复规则条文。
+文档放置与命名约定见 `AGENTS.md` §5.2（`docs/` 根当前态/契约/索引；`docs/history/` 历史；`docs/reports/` 报告与账本 + `logs/` `data/` `traces/`）。
 
 ## 6. 工具快查
 
@@ -76,7 +76,7 @@ AI 规则统一维护在根目录 `AGENTS.md`（2026-12-31 精简：仅保留 §
 - **VP 结果字对账（功能）**：`python3 vp/tools/check_rv_vs_soc.py <vp_result> <soc_dump> --allow-short`
   （只判 309 字逐字；cycles 不作性能结论）
 - **文件/目录组织审计与契约**：`python3 tools/check_layout.py --refs --strict`（规则见
-  `AGENTS.md` §9）；`python3 tools/check_contracts.py`
+  `AGENTS.md` §5）；`python3 tools/check_contracts.py`
 
 ## 7. 当前能力基线（随架构演进更新，非永久结论）
 

@@ -1,4 +1,4 @@
-"""文件与目录组织规范（AGENTS.md §9 / tools/check_layout.py）单测。
+"""文件与目录组织规范（AGENTS.md §5 / tools/check_layout.py）单测。
 
 覆盖：合法树通过；R1–R7 各类违规（根散落、docs 命名/子目录、reports 主题大小写与
 legacy 白名单、下划线/子目录平铺、data/logs 文件名、tools snake_case、全局禁止片段）；
