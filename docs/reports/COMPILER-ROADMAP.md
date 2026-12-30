@@ -86,3 +86,4 @@
   - 修 CB-07（`segments.py` 级联 spill 覆盖，仅 n_regions==2 启用新判定 + 旧行为 fallback）；
   - WiFi 1,729,763→1,483,992（同树 A/B −14.21%）；FFT256 stage 706,324→465,264（stage2 286,306→37,064）；三链门禁 PASS；PPA 通过（242,048 cells / 364,492.09 µm² / 529.66 MHz）。
 - 下一步：C3 已完成（P4.75）。按循环规则重算三链实际运行 CGRA 利用率后选链；最大 ✓ 点可能转向 WiFi stage1 scatter（H-06 待批）与 LTE FFT4096（H-04）→ C4 泛化；hostgen xfer 代码生成（C2b/CB-01）仍待接。
+- **C2b 收口（S1.2，2026-12-30）**：`cgracc.xfer_gen` 生成 FFT256 stage2 数据 spair / stage3 tburst 的 lane 表与参数宏（`wlbench_cgra/core/wl_fft256_xfer_gen.inc`），驱动 `wl_tiled_fft256.c` 已切生成表（手写表清零）；WiFi 11be 门禁 PASS（`docs/reports/S1.2-XFER-GEN.md`）；CB-01/CB-02 → done。stage1/W 表、`MemPlan`→hostgen 分块生成与代价模型缺项留 S1.3。

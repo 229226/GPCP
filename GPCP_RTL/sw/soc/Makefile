@@ -649,6 +649,13 @@ $(WC_CORE_DIR)/wl_tslice_gen.inc: $(WC_CORE_DIR)/wl_tslice.c ../../../cgracc/cgr
 	    --func wl_tslice_cmul16x8 --name wl_tslice_cmul16x8_b1 \
 	    --map "0-7:+8,8-15:+64,16-23:-16,24-31:+40" --append --out $(abspath $@) )
 
+# S1.2 搬运表生成物：FFT256 stage2 数据 spair + stage3 tburst 的 lane 表/参数宏
+# （cgracc.xfer_gen 由 cgracc.xfer.plan_pairs 规划生成）；改规划器自动重生成。
+$(WC_CORE_DIR)/wl_fft256_xfer_gen.inc: ../../../cgracc/cgracc/xfer_gen.py \
+                                       ../../../cgracc/cgracc/xfer.py
+	( cd ../../../cgracc && env -u LD_LIBRARY_PATH PYTHONPATH=. python3 -m cgracc.xfer_gen \
+	    --out $(abspath $@) )
+
 $(CGRACC_WB_KB)/.emit_stamp: $(WLKB_CORE_SRCS) $(WLKB_EMIT_INCLUDED_SRCS) $(WC_HDR) \
                              $(WLKB_TARGET_DIR)/model.yaml \
                              $(WLKB_TARGET_DIR)/emitter.py \
@@ -2008,7 +2015,8 @@ $(WW11BE_OBJ): $(BENCH)/wlbench_wifi_11be.c stages/wifi_stages.inc \
     $(if $(filter 0,$(WL_FFT256_S2SPAIR)),,-DWL_FFT256_S2SPAIR) \
     $(if $(filter 0,$(WL_FFT256_S1SPAIR)),,-DWL_FFT256_S1SPAIR) -c $< -o $@
 
-$(WW11BE_FFT): $(WCC_CORE_DIR)/wl_tiled_fft256.c $(WCC_INC_DIR)/wl_tiled_fft256.h
+$(WW11BE_FFT): $(WCC_CORE_DIR)/wl_tiled_fft256.c $(WCC_INC_DIR)/wl_tiled_fft256.h \
+               $(WC_CORE_DIR)/wl_fft256_xfer_gen.inc
 	@mkdir -p $(dir $@)
 	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(WW11BE_OPT) $(WW11BE_ALIGN) -I$(CGRACC_WB_KB) \
 	    $(if $(WL_FFT256_PROF),-DWL_FFT256_PROF) \

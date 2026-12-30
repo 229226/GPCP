@@ -176,5 +176,6 @@ flowchart TB
 3. [x] **S0 目标整链**：LTE PDSCH 接收链 11 阶段 / 14 张量，锁定为 `cgracc/workloads/lte_pdsch_chain.json`（P4.10 prof 快照口径）。
 4. [x] 本文与 `COMPILER-ROADMAP.md` 的边界已写进 `docs/INDEX.md`（并登记 S0 报告）。
 5. [x] **S1.1 全程序内存/搬运规划器**：`cgracc/memplan.py`（DDR 生命周期 first-fit 复用、SPAD 分块 tiling、双缓冲页/预取重叠预测）+ `xfer.plan_bulk`（连续字块 burst/single 选型）+ `workload --plan`；LTE 链：DDR 38,335 vs 无复用 40,449（省 2,114）、`td_wave` 23 块流式、模型搬运 67,242 拍（io_included 不叠加）、峰值 SPAD 100/128；见 `docs/reports/S1-MEMPLAN.md`。
-6. [ ] **S1.2**：把 `MemPlan`/`XferPlan` 接到 hostgen / wlbench 驱动生成（替换手写 lane 表/参数，CB-01/CB-02 的 C2b 收尾），并跑 RTL 门禁做「预测 vs 实测 <5%」校准。
-7. [ ] **S2**：代价模型升级（带宽/启动开销、Roofline）+ 代价驱动的全局 offload 划分。
+6. [x] **S1.2 XferPlan → 驱动生成（FFT256 stage2/stage3）**：新增 `cgracc/xfer_gen.py` + 生成物 `wlbench_cgra/core/wl_fft256_xfer_gen.inc`；`wl_tiled_fft256.c` 的 stage2 数据 spair / stage3 tburst 改用生成 lane 表与参数宏（手写表清零）；单测 8 passed；WiFi 11be RTL 门禁 **PASS（bit-exact）**；见 `docs/reports/S1.2-XFER-GEN.md`。CB-01/CB-02 → done。
+7. [ ] **S1.3**：stage1/W 常驻表纳入 xfer 规划；`MemPlan` → hostgen/驱动分块+双缓冲代码生成；补代价模型缺项（W 常驻、逐批开销）把预测误差压到 <5%。
+8. [ ] **S2**：代价模型升级（带宽/启动开销、Roofline）+ 代价驱动的全局 offload 划分。

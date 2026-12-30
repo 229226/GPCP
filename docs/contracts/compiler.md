@@ -86,6 +86,7 @@ python -m cgracc compile-c --auto \
 | `manifest.json` | 每核 `name/sig/segments/inputs/input_words/outputs/output_words/scalars` |
 | `partition.json` | 每函数 `kind(kernel/host)/reason/blockers/features/calls/stub` |
 | `partition.mk` | 整文件混合编译构建片段（`objcopy --weaken-symbol` + 生成桩接管） |
+| `wl_*_xfer_gen.inc` | `cgracc.xfer_gen` 生成的搬运 lane 表 + 参数宏（驱动 `#include`；首例 `wl_fft256_xfer_gen.inc`：stage2 数据 spair / stage3 tburst） |
 
 ## 5. Target 插件契约
 
@@ -128,3 +129,7 @@ schema 1，只做描述/查询/校验，**不改变任何生成物**。详见
   DMA_MAX_WORDS)`，块内 `xfer.plan_bulk` 按 `XferCost` 选 burst/single）、双缓冲页与预取重叠预测；
   几何全部取自 target（`store.spad`、`move.engines.dma`），`io_included` 算子不叠加搬运。
   详见 `docs/reports/S1-MEMPLAN.md`。
+- **S1.2 搬运表生成**（`cgracc/xfer_gen.py`）：`XferPlan` → `lane_entries`（`(dst_off<<48)|src_off`）
+  / `hal_args`（`tiles/lanes/tstep/ctrl`）→ 生成物 `wl_*_xfer_gen.inc`（`{prefix}_{CTRL,TILES,
+  LANES,TSTEP,N}` 宏 + `static const uint64_t` 表）；首例 FFT256 stage2 数据 spair + stage3
+  tburst，驱动 `wl_tiled_fft256.c` 已切生成表（手写表清零）；详见 `docs/reports/S1.2-XFER-GEN.md`。

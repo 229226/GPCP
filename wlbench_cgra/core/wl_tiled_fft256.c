@@ -29,6 +29,9 @@
 #include "cgracc_target.h"
 #include "gpcp_cgra_rt.h"
 #include "wl_tiled_fft256.h"
+/* S1.2：stage2 数据 spair / stage3 tburst 的 lane 表与参数由 cgracc.xfer_gen 生成
+ * （xfer.plan_pairs 规划）→ 生成物，勿手改；重生成规则见 GPCP_RTL/sw/soc/Makefile。 */
+#include "wl_fft256_xfer_gen.inc"
 
 #ifndef CGRA_TARGET_BASE
 #define CGRA_TARGET_BASE 0x80060000ul
@@ -297,12 +300,14 @@ void wl_tiled_fft256_chain(const int32_t *td, int td_stride_words,
         FP_ADD(6, t_g2);
     }
     {
-        uint32_t l;
         int kfirst = 1;
-        for (l = 0; l < 8u; l++)
-            s_tab[l] = ((uint64_t)l << 48) | ((uint64_t)l * 16u);
-        cgracc_target_gather_setup_tab(base, 0u, 8u, 8u, 0u, 0u, 128u, 0u,
-                                       s_tab, 8u);
+        /* S1.2：数据 spair 的表/参数由 cgracc.xfer_gen 生成（wl_fft256_xfer_gen.inc），
+         * 与 P4.74 手写表逐项一致（lane j: off=16j, dst=j；ctrl=CTRL[13]|CTRL[19]）。 */
+        cgracc_target_gather_setup_tab(base, 0u, WL_FFT256_S2_SPAIR_TILES,
+                                       WL_FFT256_S2_SPAIR_LANES,
+                                       WL_FFT256_S2_SPAIR_TSTEP, 0u, 128u, 0u,
+                                       wl_fft256_s2_spair_tab,
+                                       WL_FFT256_S2_SPAIR_N);
         fft256_agu_sync(base);
         for (s = 0; s < (uint32_t)nsym; s++) {
             uint32_t *ws = (uint32_t *)&s_work[s][0];
@@ -310,7 +315,7 @@ void wl_tiled_fft256_chain(const int32_t *td, int td_stride_words,
                 uint32_t sw = (uint32_t)(uintptr_t)(ws + 128u * g);
                 { FP_T0(t_g); FP_G0(ga2);
                   cgracc_target_gather_run_lb_mode(base, 0, 0u, sw,
-                                                   (1u << 13) | (1u << 19));
+                                                   WL_FFT256_S2_SPAIR_CTRL);
                   FP_AGU(15, ga2); FP_ADD(6, t_g); }
                 { FP_T0(t_k);
                   if (kfirst) { wl_tslice_fft8_tw_b1_spad(); kfirst = 0; }
@@ -318,7 +323,7 @@ void wl_tiled_fft256_chain(const int32_t *td, int td_stride_words,
                   FP_ADD(7, t_k); }
                 { FP_T0(t_g3); FP_G0(gs2);
                   cgracc_target_gather_run_lb_mode(base, 1, 0u, sw,
-                                                   (1u << 13) | (1u << 19));
+                                                   WL_FFT256_S2_SPAIR_CTRL);
                   FP_AGU(16, gs2); FP_ADD(6, t_g3); }
             }
         }
@@ -374,11 +379,15 @@ void wl_tiled_fft256_chain(const int32_t *td, int td_stride_words,
      * bank0/bank1 word j 拼 8B，写回 out 的 word 16t+2j(+1)；gather/scatter
      * 共用同一 lane 表与形状（tstep=8 = 每 lane beat 数）。 */
     {
-        uint32_t l;
         int kfirst = 1;
-        for (l = 0; l < 16u; l++)
-            s_tab[l] = (uint64_t)l * 16u;   /* lane t: off = 16t；dst_off/dstbase 在 tburst 下无用 */
-        fft256_setup(base, 16u, 8u, s_tab, 16u);
+        /* S1.2：tburst 的表/参数由 cgracc.xfer_gen 生成（lane t: off=16t；
+         * ctrl=CTRL[13]|CTRL[20]；gather/scatter 共用同一表与形状）。 */
+        cgracc_target_gather_setup_tab(base, 0u, WL_FFT256_S3_TBURST_TILES,
+                                       WL_FFT256_S3_TBURST_LANES,
+                                       WL_FFT256_S3_TBURST_TSTEP, 0u, 128u, 0u,
+                                       wl_fft256_s3_tburst_tab,
+                                       WL_FFT256_S3_TBURST_N);
+        fft256_agu_sync(base);
         for (s = 0; s < (uint32_t)nsym; s++) {
             uint32_t *ws = (uint32_t *)&s_work[s][0];
             uint32_t *os = (uint32_t *)(out + 512 * (int)s);
@@ -386,14 +395,14 @@ void wl_tiled_fft256_chain(const int32_t *td, int td_stride_words,
                 { FP_G0(gd3);
                   cgracc_target_gather_run_lb_mode(base, 0, 0u,
                                             (uint32_t)(uintptr_t)(ws + 256u * b),
-                                            (1u << 13) | (1u << 20));
+                                            WL_FFT256_S3_TBURST_CTRL);
                   FP_AGU(17, gd3); }
                 if (kfirst) { wl_tslice_fft8_b1_spad(); kfirst = 0; }
                 else if (cgracc_target_run_row(base, 172u, 154u) != 0) return;
                 { FP_G0(gs3);
                   cgracc_target_gather_run_lb_mode(base, 1, 0u,
                                             (uint32_t)(uintptr_t)(os + 256u * b),
-                                            (1u << 13) | (1u << 20));
+                                            WL_FFT256_S3_TBURST_CTRL);
                   FP_AGU(18, gs3); }
             }
         }

@@ -59,6 +59,9 @@ C 源码 ──► clang IR ──► 定点 DFG ──► 路由/调度/切段 
 - **S1 全程序内存/搬运规划**（`cgracc/memplan.py` + `xfer.plan_bulk`）：DDR 生命周期 first-fit
   复用分配、SPAD 分块 staging（tiling）、`XferCost` 选 burst/single、双缓冲页与预取重叠预测；
   `workload ... --arch ... --plan`（见 `docs/reports/S1-MEMPLAN.md`）。
+- **S1.2 搬运表代码生成**（`cgracc/xfer_gen.py`）：`XferPlan` → 生成物
+  `wl_fft256_xfer_gen.inc`（lane 表 + `CTRL/TILES/LANES/TSTEP/N` 宏），FFT256 驱动
+  stage2 数据 spair / stage3 tburst 已切生成表（见 `docs/reports/S1.2-XFER-GEN.md`）。
 - 前端支持：整文件自动划分（`--auto`）、子内核提取（outline）、常量闭包 CSE /
   切段常量克隆、位掩码抽象域与 `or → add` 强度削减、or/add 链重平衡、
   跨 PE 中转按（值, 目标 PE）去重、寄存器压力感知调度与两遍映射。
