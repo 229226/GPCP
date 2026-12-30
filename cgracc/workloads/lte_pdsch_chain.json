@@ -1,0 +1,271 @@
+{
+ "schema": 1,
+ "name": "lte_pdsch_rx_chain",
+ "target": "gpcp_4x4_tiled",
+ "meta": {
+  "protocol": "LTE PDSCH SISO（36.212 Turbo，K=104，E=800，Qm=2，2 符号，CRS 每 6 RE）",
+  "source": "GPCP_RTL/sw/soc/stages/lte_stages.inc; GPCP_RTL/proto/scenarios/lte_pdsch.py",
+  "cycles_source": "docs/reports/P4.10-LTE-10X.md 阶段表（P4.10 prof 快照）：11 个已细分阶段合计 2,115,016 拍；prof 总计 2,116,096（余 1,080 为未细分项）",
+  "cgra_stages": "ofdm_modulate / ofdm_demodulate（wl_tiled_fft4096）、decode（tiled Turbo 8 iter，S=10）",
+  "note": "cycle 为整段快照（runs=1）。dmrs=8,591 是 P4.10 快照中运行时 Gold 生成的拍数（P4.19 之后改常量表）；twiddle / scr_table 为常驻常量，不计入算子动态 DDR 流量。"
+ },
+ "tensors": [
+  {
+   "id": "tb_bits",
+   "kind": "ddr",
+   "layout": {"kind": "linear", "words": 20},
+   "producer": "",
+   "note": "外部输入：传输块 A=80 bit（uint8 ×80 = 20 字）"
+  },
+  {
+   "id": "twiddle",
+   "kind": "const",
+   "layout": {"kind": "linear", "words": 18688},
+   "producer": "",
+   "note": "fft4096_tw.bin（levels 0..2，隔字展开，18,688 字），常驻 0x80700000（P4.5）"
+  },
+  {
+   "id": "scr_table",
+   "kind": "const",
+   "layout": {"kind": "linear", "words": 25},
+   "producer": "",
+   "note": "lte_scram_bits[25]：E=800 bit 的 Gold 加扰位表（P4.20 常量表）"
+  },
+  {
+   "id": "info_bits",
+   "kind": "ddr",
+   "layout": {"kind": "linear", "words": 26},
+   "producer": "transport_block",
+   "note": "80 bit TB + 24 bit CRC24A（uint8 ×104 = 26 字）"
+  },
+  {
+   "id": "coded_bits",
+   "kind": "ddr",
+   "layout": {"kind": "linear", "words": 200},
+   "producer": "encode",
+   "note": "Turbo 1/3 + 速率匹配后的 e_bits（E=800，uint8 ×800 = 200 字）"
+  },
+  {
+   "id": "symbols",
+   "kind": "ddr",
+   "layout": {"kind": "linear", "words": 800},
+   "producer": "modulate",
+   "note": "加扰 + QPSK 符号 sym[800]（int32，QPSK=2000）"
+  },
+  {
+   "id": "crs_ref",
+   "kind": "ddr",
+   "layout": {"kind": "interleaved", "words": 80, "stride": 2},
+   "producer": "dmrs",
+   "note": "CRS 导频 2 符号 × 40 复数（int16 re/im，80 字）"
+  },
+  {
+   "id": "grid",
+   "kind": "ddr",
+   "layout": {"kind": "interleaved", "words": 960, "stride": 2},
+   "producer": "map_to_grid",
+   "note": "资源网格：2 符号 × 240 RE 复数 int32（960 字）"
+  },
+  {
+   "id": "td_wave",
+   "kind": "ddr",
+   "layout": {"kind": "interleaved", "words": 17536, "stride": 2},
+   "producer": "ofdm_modulate",
+   "note": "2 符号 × (CP 288 + NFFT 4096) 复数 int32，TD_RAM 0x80400000（TX→RX 回环）"
+  },
+  {
+   "id": "rx_grid",
+   "kind": "ddr",
+   "layout": {"kind": "interleaved", "words": 960, "stride": 2},
+   "producer": "ofdm_demodulate",
+   "note": "FFT + RE 抽取后的 yre/yim（2 符号 × 240 RE，960 字）"
+  },
+  {
+   "id": "chan_est",
+   "kind": "ddr",
+   "layout": {"kind": "linear", "words": 4},
+   "producer": "estimate",
+   "note": "CRS 信道估计 hre/him × 2 符号（4 字）"
+  },
+  {
+   "id": "eq_llr",
+   "kind": "ddr",
+   "layout": {"kind": "linear", "words": 800},
+   "producer": "equalise",
+   "note": "均衡 + QPSK 软解调 llr_buf[800]（E 顺序）"
+  },
+  {
+   "id": "llr_tuple",
+   "kind": "ddr",
+   "layout": {"kind": "linear", "words": 324},
+   "producer": "demap",
+   "note": "解扰 + 解速率匹配后的三路 LLR：d0/p1/p2 各 108 字（NPOL=108）"
+  },
+  {
+   "id": "rx_info",
+   "kind": "ddr",
+   "layout": {"kind": "linear", "words": 26},
+   "producer": "decode",
+   "note": "译码硬判决 rx_info[104]（uint8 ×104 = 26 字，含 CRC 对账）"
+  }
+ ],
+ "ops": [
+  {
+   "id": "transport_block",
+   "name": "transport_block",
+   "engine": "cpu",
+   "domain": "serial",
+   "inputs": ["tb_bits"],
+   "outputs": ["info_bits"],
+   "cycles": 4543,
+   "runs": 1,
+   "ddr_in_words": 20,
+   "ddr_out_words": 26,
+   "spad_words": 0,
+   "note": "TB 80 bit + CRC24A（prof 'transport'）"
+  },
+  {
+   "id": "encode",
+   "name": "encode",
+   "engine": "cpu",
+   "domain": "serial",
+   "inputs": ["info_bits"],
+   "outputs": ["coded_bits"],
+   "cycles": 22979,
+   "runs": 1,
+   "ddr_in_words": 26,
+   "ddr_out_words": 200,
+   "spad_words": 0,
+   "note": "Turbo 1/3 编码（QPP 交织）+ 速率匹配"
+  },
+  {
+   "id": "modulate",
+   "name": "modulate",
+   "engine": "cpu",
+   "domain": "serial",
+   "inputs": ["coded_bits", "scr_table"],
+   "outputs": ["symbols"],
+   "cycles": 17460,
+   "runs": 1,
+   "ddr_in_words": 225,
+   "ddr_out_words": 800,
+   "spad_words": 0,
+   "note": "Gold 加扰 + QPSK 映射"
+  },
+  {
+   "id": "dmrs",
+   "name": "dmrs",
+   "engine": "cpu",
+   "domain": "par:config",
+   "inputs": [],
+   "outputs": ["crs_ref"],
+   "cycles": 8591,
+   "runs": 1,
+   "ddr_in_words": 0,
+   "ddr_out_words": 80,
+   "spad_words": 0,
+   "note": "CRS 导频（无数据依赖，可与 encode/modulate 并发；P4.10 快照为运行时 Gold 生成）"
+  },
+  {
+   "id": "map_to_grid",
+   "name": "map_to_grid",
+   "engine": "cpu",
+   "domain": "serial",
+   "inputs": ["symbols", "crs_ref"],
+   "outputs": ["grid"],
+   "cycles": 23252,
+   "runs": 1,
+   "ddr_in_words": 880,
+   "ddr_out_words": 960,
+   "spad_words": 0,
+   "note": "资源映射（CRS 每 6 RE 一个）"
+  },
+  {
+   "id": "ofdm_modulate",
+   "name": "ofdm_modulate",
+   "engine": "cgra",
+   "kernel": "wl_tiled_fft4096",
+   "domain": "serial",
+   "inputs": ["grid", "twiddle"],
+   "outputs": ["td_wave"],
+   "cycles": 695317,
+   "runs": 1,
+   "ddr_in_words": 960,
+   "ddr_out_words": 17536,
+   "spad_words": 48,
+   "note": "2×FFT4096（IFFT）+ CP + CPU 拷贝；tiled 核 wl_tslice_fft8 / wl_tslice_cmul16x8_w64hi（每 tile 48 字）"
+  },
+  {
+   "id": "ofdm_demodulate",
+   "name": "ofdm_demodulate",
+   "engine": "cgra",
+   "kernel": "wl_tiled_fft4096",
+   "domain": "serial",
+   "inputs": ["td_wave", "twiddle"],
+   "outputs": ["rx_grid"],
+   "cycles": 501635,
+   "runs": 1,
+   "ddr_in_words": 17536,
+   "ddr_out_words": 960,
+   "spad_words": 48,
+   "note": "2×FFT4096 + RE 抽取（64-bit 读）"
+  },
+  {
+   "id": "estimate",
+   "name": "estimate",
+   "engine": "cpu",
+   "domain": "serial",
+   "inputs": ["rx_grid", "crs_ref"],
+   "outputs": ["chan_est"],
+   "cycles": 3113,
+   "runs": 1,
+   "ddr_in_words": 1040,
+   "ddr_out_words": 4,
+   "spad_words": 0,
+   "note": "CRS 信道估计"
+  },
+  {
+   "id": "equalise",
+   "name": "equalise",
+   "engine": "cpu",
+   "domain": "serial",
+   "inputs": ["rx_grid", "chan_est"],
+   "outputs": ["eq_llr"],
+   "cycles": 10409,
+   "runs": 1,
+   "ddr_in_words": 964,
+   "ddr_out_words": 800,
+   "spad_words": 0,
+   "note": "均衡 + QPSK 软解调（按 CRS 周期分组）"
+  },
+  {
+   "id": "demap",
+   "name": "demap",
+   "engine": "cpu",
+   "domain": "serial",
+   "inputs": ["eq_llr", "scr_table"],
+   "outputs": ["llr_tuple"],
+   "cycles": 30255,
+   "runs": 1,
+   "ddr_in_words": 825,
+   "ddr_out_words": 324,
+   "spad_words": 0,
+   "note": "解扰 + 解速率匹配（bin 收集）"
+  },
+  {
+   "id": "decode",
+   "name": "decode",
+   "engine": "cgra",
+   "kernel": "",
+   "domain": "serial",
+   "inputs": ["llr_tuple"],
+   "outputs": ["rx_info"],
+   "cycles": 797462,
+   "runs": 1,
+   "ddr_in_words": 324,
+   "ddr_out_words": 26,
+   "spad_words": 100,
+   "note": "Turbo max-log-MAP × 8 iter + CRC24A（tiled S=10 切片核 wl_tslice_turbo_fwd/bwd，每 tile 100 字）"
+  }
+ ]
+}

@@ -53,6 +53,9 @@ C 源码 ──► clang IR ──► 定点 DFG ──► 路由/调度/切段 
 ## 能力
 
 - 单测 179 项通过；`tools/compare_add2.py` 黄金微码逐字一致。
+- **S0 workload 全局图 IR**（`cgracc/ir/workload.py`，`python -m cgracc workload`）：整链算子图、
+  DDR/SPAD 足迹、并发域、最小布局描述符（CB-03），可从 `manifest.json` / `partition.json` 反填；
+  只做描述/查询/校验，不改任何生成物（见 `docs/reports/S0-WORKLOAD-GRAPH-IR.md`）。
 - 前端支持：整文件自动划分（`--auto`）、子内核提取（outline）、常量闭包 CSE /
   切段常量克隆、位掩码抽象域与 `or → add` 强度削减、or/add 链重平衡、
   跨 PE 中转按（值, 目标 PE）去重、寄存器压力感知调度与两遍映射。
@@ -102,6 +105,13 @@ python -m cgracc compile-c --arch gpcp_4x4 \
     --target-path d:/Data/GPCP/GPCP_RTL/compiler/targets \
     --src examples/dot8.c --auto --route \
     --emit build/kernels.h --emit-host build/host
+```
+
+workload 全局图（S0，只读查询，不改产物）：
+
+```bash
+python -m cgracc workload --spec workloads/lte_pdsch_chain.json
+python -m cgracc workload --partition build/partition.json --manifest build/host/manifest.json
 ```
 
 `--emit-host` 生成：

@@ -124,6 +124,32 @@ def cmd_static(args) -> int:
     return 0
 
 
+def cmd_workload(args) -> int:
+    """S0：workload 全局图 —— 描述符/manifest/partition 反填 + 查询 + 校验。"""
+    from .ir.workload import Workload
+
+    try:
+        wl = Workload.from_artifacts(
+            spec=args.spec or None, manifest=args.manifest or None,
+            partition=args.partition or None,
+            name=args.name or None, target=args.target or None)
+    except (OSError, ValueError, KeyError) as e:
+        print(f"workload: {e}")
+        return 1
+    model = None
+    if args.arch:
+        model, _ = load_arch(args.arch, _roots(args))
+    issues = wl.validate(model)
+    print(wl.summary())
+    for msg in issues:
+        print(f"[FAIL] {msg}")
+    if args.json:
+        wl.save(args.json)
+        print(f"workload -> {args.json}")
+    print(f"workload: {'OK' if not issues else f'{len(issues)} issue(s)'}")
+    return 1 if issues else 0
+
+
 def _critical_path(dfg) -> int:
     """无限 PE 下的下界：DAG 最长依赖链（拍）。"""
     succ = dfg.forward_edges()
@@ -406,6 +432,18 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--src", required=True, help="普通 Python 源文件")
     s.add_argument("--json", default="", help="可选：报告落盘")
     s.set_defaults(func=cmd_static)
+
+    s = sub.add_parser("workload", parents=[common],
+                       help="S0：workload 全局图（manifest/partition/描述符 反填 + 查询/校验）")
+    s.add_argument("--spec", default="",
+                   help="整链描述符 JSON（如 cgracc/workloads/lte_pdsch_chain.json）")
+    s.add_argument("--manifest", default="", help="--emit-host 产出的 manifest.json")
+    s.add_argument("--partition", default="", help="--auto --partition 产出的 partition.json")
+    s.add_argument("--arch", default="", help="可选：配合 --target-path 做 SPAD 容量校验")
+    s.add_argument("--name", default="", help="可选：覆盖 workload 名字")
+    s.add_argument("--target", default="", help="可选：覆盖 target 名")
+    s.add_argument("--json", default="", help="可选：规范化 workload 图落盘")
+    s.set_defaults(func=cmd_workload)
 
     s = sub.add_parser("compile", parents=[common], help="M2：普通 Python 函数 → DFG → 调度")
     s.add_argument("--src", required=True)

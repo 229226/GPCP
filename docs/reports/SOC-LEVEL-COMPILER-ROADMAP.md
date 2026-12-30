@@ -162,17 +162,17 @@ flowchart TB
 **已执行处置（2026-12-30）**：
 1. 已把 P4.76 全部改动（14 文件：xfer 模块+单测+生成物+内核/Makefile 改动+P4.76 日志/数据）**存档到 `p4.76-wip` 分支**（commit `8d54d0a`）；`master` 保持干净（`548ec1b`）。
 2. **未合并 master**：因当前树晚于最后通过被再次修改，需先重跑门禁。
-3. **待办（收尾）**：WSL 跑 `make -C GPCP_RTL/sim/soc run-wlbench-fft4096-probe` 与 `run-wlbench-lte-pdsch-cgra`（需 Verilator 全量构建 CVA6，较重）→ 通过后合并 `p4.76-wip` 到 master、更新 `COMPILER-BACKLOG` CB-06→`done`、`COMPILER-ROADMAP` §4 到 C4a/C4b。
-4. 恢复现场：`git checkout p4.76-wip`。禁止 `checkout/reset` 丢弃该分支。
+3. **最终决定（2026-12-30，用户）：P4.76 不做了**。不合并、不重跑 FFT4096/LTE 门禁；`p4.76-wip` 分支保留作历史存档（不删除、不 `checkout/reset`）；CB-06 维持 `open` 但暂缓，FFT4096 burst 规划留待 S1 的通用搬运规划（`xfer.py` 泛化）重做，而非以手写 lane 表形式收尾。
+4. 恢复现场（如需查阅）：`git checkout p4.76-wip`。
 
-**与 S 系列关系**：P4.76 属 S1（全局搬运规划）在 FFT4096 这一条链上的纵向切片，收尾后即成为 S1 的首个验收样例，不需重做。
+**与 S 系列关系**：P4.76 原属 S1（全局搬运规划）在 FFT4096 链上的纵向切片；现放弃，S1 改为在 S0 全局 IR 之上用通用搬运规划统一解决（见 `docs/reports/S0-WORKLOAD-GRAPH-IR.md`）。
 
 ---
 
 ## 8. 立即行动（首个 Sprint 清单）
 
-1. [~] **P4.76** 已存档 `p4.76-wip`（`8d54d0a`），待在 WSL 重跑 FFT4096/LTE 门禁通过后合并 master（见 §7）。
-2. [ ] 起草 **S0 全局 IR** 的最小 schema（workload graph + 内存足迹字段），对齐 `manifest.json`/`partition.json`。
-3. [ ] 明确 **S0 目标整链**（建议 LTE FFT4096 链，与 P4.76 复用）。
-4. [ ] 把本文与 `COMPILER-ROADMAP.md` 的边界一句话写进 `docs/INDEX.md`（已完成登记）。
-5. [ ] 评审：确认 S0–S6 阶段划分与优先级，再进入实现。
+1. [x] **P4.76** 已放弃（2026-12-30 用户决定）；存档 `p4.76-wip`（`8d54d0a`）保留不合并，CB-06 暂缓（见 §7）。
+2. [x] **S0 全局 IR 最小 schema** 已落地：`cgracc/cgracc/ir/workload.py`（`Workload`/`OpNode`/`Tensor`/`BufferLayout`）+ `cgracc workload` 子命令；见 `docs/reports/S0-WORKLOAD-GRAPH-IR.md`。
+3. [x] **S0 目标整链**：LTE PDSCH 接收链 11 阶段 / 14 张量，锁定为 `cgracc/workloads/lte_pdsch_chain.json`（P4.10 prof 快照口径）。
+4. [x] 本文与 `COMPILER-ROADMAP.md` 的边界已写进 `docs/INDEX.md`（并登记 S0 报告）。
+5. [ ] **下一步 S1**：在 workload 图上做全程序缓冲生命周期 / DDR↔SPAD 搬运编排，并让 `xfer.py` 的代价模型接管 hostgen（CB-01/CB-02）。

@@ -102,3 +102,23 @@ python -m cgracc compile-c --auto \
 - 新增 blocker 类别必须同时更新本文件、`probe_catalog.py` 和 `generality-matrix.md`；
 - 任何 C 子集/产物字段变更必须通过：`python -m unittest discover -s cgracc/tests -v` + `python3 tools/check_contracts.py`；
 - 每次编译器升级必须重跑 `python3 wlbench_cgra/tools/probe_catalog.py`，把 `catalog_probe.json/md` 作为 P0 证据。
+
+## 7. Workload 全局图 IR（S0，`cgracc/ir/workload.py`）
+
+在 `DFG` / `Schedule`（单核微码）之上的**全程序算子图**：`Workload`（`ops` + `tensors`），
+schema 1，只做描述/查询/校验，**不改变任何生成物**。详见
+`docs/reports/S0-WORKLOAD-GRAPH-IR.md`。
+
+- **Tensor**：`id / kind(ddr|spad|const) / elem_bits / layout / producer / note`；
+  `producer=""` 表示外部输入，数据边由 `producer → op.inputs` 自动推出。
+- **BufferLayout（CB-03 最小布局描述符）**：`kind(linear|interleaved|planar) / words /
+  stride / plane_words / align_words`；`offset(e, comp)` 与 `access_matrix(elems, comps)`。
+- **OpNode**：`engine(cgra|cpu|dma) / kernel / domain(serial 或并行域) / inputs / outputs /
+  cycles / runs / launch_cycles / ddr_in_words / ddr_out_words / spad_words / segments /
+  features / blockers / reason / after(显式顺序依赖) / note`；`total_cycles = runs × (cycles + launch_cycles)`。
+- **反填**：`from_manifest`（`manifest.json`：每内核一算子，`cycles=sum(segments)`）、
+  `from_partition`（`partition.json`：kernel→cgra、host→cpu，`host.calls` → 控制边）。
+- **CLI**：`python -m cgracc workload [--spec JSON | --partition P --manifest M] [--arch A ...] [--json OUT]`，
+  报告含串行总拍数、关键路径、DDR 流量、常量字数、峰值 SPAD、并发域/并行宽度与校验结果；
+  有 `issues` 时退出码 1。
+- `model.yaml` 的 SPAD 容量校验：`private` 空间按 `words_per_tile` 计，否则按 `banks × words_per_bank`。
