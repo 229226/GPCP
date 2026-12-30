@@ -174,6 +174,12 @@ schema 1，只做描述/查询/校验，**不改变任何生成物**。详见
   落 `array/cpu/dma` 三资源，事件 `op_done/compute/page_free/load/store`，事件驱动 list
   scheduling；指标 `makespan/serial_cycles/overlap_saved/critical_path/resource_busy/utilization`
   与 `MemPlan.serial/pipelined` 对照；`validate_schedule(plan)` 校验资源互斥与事件先后。
+- **S3.1 真链接入**：`OpNode.launch_async`（默认 false；`io_included` 的 CGRA 内核显式声明可按异步
+  阵列启动建模 → `socsched` 用 `cpu_hold=cgra_launch_cyc`）；`socsched_gen` 对不含 load/store 的
+  调度生成**自包含**头（不引用 `mp_*`、按需裁剪 WAIT_DMA）；新生成物
+  `wlbench_cgra/core/s3_viterbi_step.h`（`workloads/viterbi_step.json` → steps=[cgra ASYNC, cpu]，
+  tail WAIT_ARRAY）被 `wl_tiled_viterbi.c` 的 `s3_run` 钩子调用（`WL_VIT_ASYNC=0` → `WL_VIT_NO_ASYNC`
+  回退原循环）。详见 `docs/reports/S3.1-VITERBI-ASYNC-SCHED.md`。
 - **S3 调度代码生成**（`cgracc/socsched_gen.py`，依赖先 include `memplan_gen` 生成头）：
   `build_steps` / `emit_header` / `generate_file` / CLI → C 头：`s3_steps[]`（按开工时间排序，
   `flags` = `S3_F_ASYNC`（非阻塞发起）/`S3_F_WAIT_ARRAY`/`S3_F_WAIT_DMA`）、`s3_events[]`、

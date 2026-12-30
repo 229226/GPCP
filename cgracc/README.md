@@ -81,6 +81,11 @@ C 源码 ──► clang IR ──► 定点 DFG ──► 路由/调度/切段 
   `socsched_gen` 生成 C 步骤表（ASYNC/WAIT_ARRAY/WAIT_DMA）+ 事件依赖 + `s3_run()`
   （`workload ... --sched [--emit-sched OUT] [--no-async]`）；独立两算子链串行 2,512 →
   调度 2,280（gcc+mock 可执行 A/B），见 `docs/reports/S3-SOC-SCHED.md`。
+- **S3.1 真链接入**：`workloads/viterbi_step.json`（acs 334 ∥ prep 150）→ `socsched_gen` 生成
+  `wlbench_cgra/core/s3_viterbi_step.h`，WiFi Viterbi 驱动用 `s3_run` 钩子跑（`WL_VIT_ASYNC=0`
+  回退）；WiFi 11be 门禁 PASS bit-exact、Viterbi −1,355 拍；`OpNode.launch_async` 与无搬运
+  自包含调度头。FFT256/LDPC 双缓冲受 IMEM 512 行/SPAD 布局约束不可行（见
+  `docs/reports/S3.1-VITERBI-ASYNC-SCHED.md`）。
 - 前端支持：整文件自动划分（`--auto`）、子内核提取（outline）、常量闭包 CSE /
   切段常量克隆、位掩码抽象域与 `or → add` 强度削减、or/add 链重平衡、
   跨 PE 中转按（值, 目标 PE）去重、寄存器压力感知调度与两遍映射。

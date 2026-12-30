@@ -34,6 +34,9 @@
 #endif
 
 extern void wl_tslice_viterbi_acs_spad(void);
+/* S3.1：tiled 运行时的阵列异步/等待原语（cgracc_target.c；非 hostgen 的 page 版接口） */
+extern int cgracc_target_run_row_async(uintptr_t base, uint32_t row, uint32_t cycles);
+extern int cgracc_target_array_wait(uintptr_t base);
 
 #define VIT_NEG        (-(1 << 29))
 #define VIT_MAX_STEPS  48
@@ -160,6 +163,69 @@ static inline int vit_run_packed(uintptr_t base, int dir, uint32_t lane_base,
     return -1;
 }
 
+#if !defined(WL_VIT_NO_ASYNC)
+#include "s3_viterbi_step.h"
+
+static int v3_kfirst = 1;
+static int v3_sync_step;
+static int v3_cur_n;
+static int v3_cur_steps;
+static const int32_t *v3_cur_llr;
+
+/* cgra 钩子：op 0 = ACS 内核（async=1 时非阻塞启动；首拍走 wrapper 同步装核） */
+static int v3_op_cgra(uintptr_t base, unsigned op, int page, int async_)
+{
+    (void)op;
+    (void)page;
+    (void)async_;
+    if (v3_kfirst) {
+        wl_tslice_viterbi_acs_spad();
+        v3_kfirst = 0;
+        v3_sync_step = 1;
+        return 0;
+    }
+    v3_sync_step = 0;
+    return cgracc_target_run_row_async(base, 0u, 334u);
+}
+
+/* cpu 钩子：op 1 = 下一拍预备（scatter lane24 dec 槽 + llr(n+1) 写入 s_vwork） */
+static int v3_op_cpu(uintptr_t base, unsigned op)
+{
+    uint64_t de;
+    int t;
+    (void)op;
+    de = ((uint64_t)15u << 48)
+       | ((uint64_t)(512u + 64u * (uint32_t)v3_cur_n) << 32);
+    cgracc_target_gather_load(base, 24u, &de, 1u);
+    (void)*(volatile uint32_t *)(base + 0x0420u + 24u * 8u);
+    (void)*(volatile uint32_t *)(base + 0x0420u + 24u * 8u + 4u);
+    if (v3_cur_n + 1 < v3_cur_steps) {
+        int32_t l0 = v3_cur_llr[2 * (v3_cur_n + 1)];
+        int32_t l1 = v3_cur_llr[2 * (v3_cur_n + 1) + 1];
+        for (t = 0; t < 16; t++)
+            ((uint64_t *)s_vwork)[64 + 4 * t] =
+                ((uint64_t)(uint32_t)l1 << 32) | (uint64_t)(uint32_t)l0;
+    }
+    return 0;
+}
+
+static int v3_op_dma(uintptr_t base, unsigned op)
+{
+    (void)base;
+    (void)op;
+    return -1;
+}
+
+static int v3_op_wait_array(uintptr_t base)
+{
+    return v3_sync_step ? 0 : cgracc_target_array_wait(base);
+}
+
+static const s3_ops_t v3_ops = {
+    v3_op_cgra, v3_op_cpu, v3_op_dma, v3_op_wait_array
+};
+#endif /* !WL_VIT_NO_ASYNC */
+
 int wl_tiled_viterbi_k7(const int32_t *llr, int nsteps, uint8_t *out)
 {
     const uintptr_t base = (uintptr_t)CGRA_TARGET_BASE;
@@ -188,6 +254,7 @@ int wl_tiled_viterbi_k7(const int32_t *llr, int nsteps, uint8_t *out)
     (void)vit_run_packed(base, 0, 10u, (uint32_t)(uintptr_t)s_vwork, 8u);
     vit_shape(base, 16u, 10u);
 
+#if defined(WL_VIT_NO_ASYNC)
     int kfirst_v = 1;
     for (n = 0; n < nsteps; n++) {
         int32_t l0 = llr[2 * n];
@@ -212,6 +279,33 @@ int wl_tiled_viterbi_k7(const int32_t *llr, int nsteps, uint8_t *out)
         /* scatter: TSTEP=4, lanes 16..24 + 25 const 跳过 (pm0..3, mirror, dec) */
         (void)vit_run_packed(base, 1, 16u, (uint32_t)(uintptr_t)s_vwork, 4u);
     }
+#else
+    /* S3.1：编译器生成调度（cgracc.socsched_gen → s3_viterbi_step.h）：
+     *   步骤表 = [cgra:acs 异步 0..334] → [cpu:prep 117..267] + 尾部 wait_array。
+     * 每拍：gather → s3_run（异步启动 ACS 阵列 → CPU 在阵列窗口内预备下一拍：
+     *   scatter 的 lane24(dec 槽) + 下一拍 llr 写入 s_vwork → wait_array）→ scatter。
+     * 首拍的 ACS 仍走 wl_tslice_viterbi_acs_spad()（同步装 owner/常量/IMEM）。 */
+    {
+        int32_t l0 = llr[0];
+        int32_t l1 = llr[1];
+        for (t = 0; t < 16; t++)
+            ((uint64_t *)s_vwork)[64 + 4 * t] =
+                ((uint64_t)(uint32_t)l1 << 32) | (uint64_t)(uint32_t)l0;
+    }
+    v3_kfirst = 1;
+    v3_sync_step = 1;
+    v3_cur_llr = llr;
+    v3_cur_steps = nsteps;
+    for (n = 0; n < nsteps; n++) {
+        /* gather: TSTEP=8, 10 lanes (0..9: 8 pm + l0 + l1；flags 常驻 spad10) */
+        (void)vit_run_packed(base, 0, 0u, (uint32_t)(uintptr_t)s_vwork, 8u);
+        v3_cur_n = n;
+        if (s3_run(base, 0, &v3_ops) != 0)
+            return 0;
+        /* scatter: TSTEP=4, lanes 16..24 + 25 const 跳过 (pm0..3, mirror, dec) */
+        (void)vit_run_packed(base, 1, 16u, (uint32_t)(uintptr_t)s_vwork, 4u);
+    }
+#endif
 
     rt_dcache_flush();
 

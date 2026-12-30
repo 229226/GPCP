@@ -1,0 +1,14 @@
+{
+  "name": "wifi_viterbi_step",
+  "note": "WiFi 11be K=7 Viterbi 单拍（wl_tiled_viterbi_k7 循环体）：CGRA ACS 内核 334 拍（wl_tslice_viterbi_acs，io 由 AGU gather/scatter 承担、不在内核内）与 CPU 下一拍准备（scatter lane24 + 16×uint64 llr 写入，cycle 为粗估 150）可在 array_async 下重叠。S3.1 真实链驱动用此图生成 s3_run 步骤表。",
+  "tensors": [],
+  "ops": [
+    {"id": "acs", "name": "viterbi_acs kernel", "engine": "cgra",
+     "domain": "serial", "cycles": 334, "runs": 1, "io_included": true, "launch_async": true,
+     "launch_cycles": 0,
+     "note": "run_row(0, 334) / 首拍 wl_tslice_viterbi_acs_spad()"},
+    {"id": "prep", "name": "next-step CPU prep", "engine": "cpu",
+     "domain": "serial", "cycles": 150, "runs": 1, "io_included": true,
+     "note": "scatter lane24(de) + flush 读 + 下一拍 llr 写入 s_vwork[128+8t]"}
+  ]
+}

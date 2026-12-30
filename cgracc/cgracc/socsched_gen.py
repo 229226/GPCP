@@ -158,8 +158,13 @@ def emit_header(plan: SchedPlan, *, guard: str = "CGRA_S3_SCHED_INC",
                  f"dma_issue={caps.get('dma_issue_cyc', 0):.0f}")
     lines.append(f" * 预测：makespan={plan.makespan:.0f} serial={plan.serial_cycles:.0f} "
                  f"overlap_saved={plan.overlap_saved:.0f}")
-    lines.append(" * 依赖：先 include memplan_gen 生成头（mp_moves / mp_chunk_off / "
-                 "mp_move_spad / mp_move_src / HAL 声明），再 include 本头。")
+    has_moves = any(s["kind"] in (KIND_CODE["load"], KIND_CODE["store"])
+                    for s in steps)
+    if has_moves:
+        lines.append(" * 依赖：先 include memplan_gen 生成头（mp_moves / mp_chunk_off / "
+                     "mp_move_spad / mp_move_src / HAL 声明），再 include 本头。")
+    else:
+        lines.append(" * 自包含：本调度不含搬运步骤（load/store），不依赖 memplan_gen 头。")
     lines.append(" * 约定：s3_steps[] 按调度开工时间排序；S3_F_ASYNC 非阻塞发起，"
                  "S3_F_WAIT_ARRAY/WAIT_DMA 为事件屏障。")
     lines.append(" */")
@@ -265,6 +270,9 @@ def emit_header(plan: SchedPlan, *, guard: str = "CGRA_S3_SCHED_INC",
     lines.append("")
 
     # ---- 运行器 ----
+    need_dma_wait = (has_moves
+                     or any(s["flags"] & S3_F_WAIT_DMA for s in steps)
+                     or bool(info["tail"] & S3_F_WAIT_DMA))
     lines.append("""/* 目标侧内核钩子（整合方实现；测试可 mock）：
  *   run_cgra(base, op, page, async)：async=1 非阻塞启动（如 run_row_async），async=0 同步跑完；
  *   run_cpu(base, op) / run_dma(base, op)：CPU / DMA 算子（engine=dma）；
@@ -275,24 +283,29 @@ typedef struct {
     int (*run_dma)(uintptr_t base, unsigned op);
     int (*wait_array)(uintptr_t base);
 } s3_ops_t;
-
-int s3_run(uintptr_t base, const uint32_t *arena, const s3_ops_t *ops)
-{
-    unsigned i;
-    (void)arena;
-    (void)ops;
-    for (i = 0; i < S3_N_STEPS; i++) {
-        const s3_step_t *s = &s3_steps[i];
-        if (s->flags & S3_F_WAIT_ARRAY) {
-            if (!ops || !ops->wait_array || ops->wait_array(base))
-                return -1;
-        }
-        if (s->flags & S3_F_WAIT_DMA) {
-            if (cgracc_target_dma_wait(base))
-                return -1;
-        }
-        switch (s->kind) {
-        case S3_KIND_LOAD: {
+""")
+    if need_dma_wait and not has_moves:
+        lines.append("extern int cgracc_target_dma_wait(uintptr_t base);")
+        lines.append("")
+    lines.append("int s3_run(uintptr_t base, const uint32_t *arena, const s3_ops_t *ops)")
+    lines.append("{")
+    lines.append("    unsigned i;")
+    lines.append("    (void)arena;")
+    lines.append("    (void)ops;")
+    lines.append("    for (i = 0; i < S3_N_STEPS; i++) {")
+    lines.append("        const s3_step_t *s = &s3_steps[i];")
+    lines.append("        if (s->flags & S3_F_WAIT_ARRAY) {")
+    lines.append("            if (!ops || !ops->wait_array || ops->wait_array(base))")
+    lines.append("                return -1;")
+    lines.append("        }")
+    if need_dma_wait:
+        lines.append("        if (s->flags & S3_F_WAIT_DMA) {")
+        lines.append("            if (cgracc_target_dma_wait(base))")
+        lines.append("                return -1;")
+        lines.append("        }")
+    lines.append("        switch (s->kind) {")
+    if has_moves:
+        lines.append("""        case S3_KIND_LOAD: {
             const mp_move_t *m = &mp_moves[s->move];
             uint32_t off = mp_chunk_off(m, s->chunk);
             uint32_t nw = (uint32_t)m->chunks[s->chunk];
@@ -322,7 +335,8 @@ int s3_run(uintptr_t base, const uint32_t *arena, const s3_ops_t *ops)
                 return -1;
             break;
         }
-        case S3_KIND_CGRA:
+""")
+    lines.append("""        case S3_KIND_CGRA:
             if (!ops || !ops->run_cgra
                 || ops->run_cgra(base, s->op, (int)s->page,
                                  (s->flags & S3_F_ASYNC) ? 1 : 0))
@@ -344,13 +358,16 @@ int s3_run(uintptr_t base, const uint32_t *arena, const s3_ops_t *ops)
         if (!ops || !ops->wait_array || ops->wait_array(base))
             return -1;
     }
-    if (S3_TAIL_WAIT_DMA) {
+""")
+    if need_dma_wait:
+        lines.append("""    if (S3_TAIL_WAIT_DMA) {
         if (cgracc_target_dma_wait(base))
             return -1;
     }
-    return 0;
-}
 """)
+    lines.append("    return 0;")
+    lines.append("}")
+    lines.append("")
     lines.append(f"#endif /* {guard} */")
     return "\n".join(lines) + "\n"
 

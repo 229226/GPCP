@@ -656,6 +656,16 @@ $(WC_CORE_DIR)/wl_fft256_xfer_gen.inc: ../../../cgracc/cgracc/xfer_gen.py \
 	( cd ../../../cgracc && env -u LD_LIBRARY_PATH PYTHONPATH=. python3 -m cgracc.xfer_gen \
 	    --out $(abspath $@) )
 
+# S3.1：WiFi Viterbi 单拍调度（socsched.plan_schedule → socsched_gen → s3_steps + s3_run）
+# 由 workloads/viterbi_step.json 生成（capability 取自 tiled target model.yaml）；勿手改。
+$(WC_CORE_DIR)/s3_viterbi_step.h: ../../../cgracc/cgracc/socsched_gen.py \
+                                  ../../../cgracc/cgracc/socsched.py \
+                                  ../../../cgracc/workloads/viterbi_step.json \
+                                  $(WLKB_TARGET_DIR)/model.yaml
+	( cd ../../../cgracc && env -u LD_LIBRARY_PATH PYTHONPATH=. python3 -m cgracc.socsched_gen \
+	    --spec workloads/viterbi_step.json --arch gpcp_4x4_tiled \
+	    --target-path ../GPCP_RTL/compiler/targets --out $(abspath $@) )
+
 $(CGRACC_WB_KB)/.emit_stamp: $(WLKB_CORE_SRCS) $(WLKB_EMIT_INCLUDED_SRCS) $(WC_HDR) \
                              $(WLKB_TARGET_DIR)/model.yaml \
                              $(WLKB_TARGET_DIR)/emitter.py \
@@ -2025,9 +2035,11 @@ $(WW11BE_FFT): $(WCC_CORE_DIR)/wl_tiled_fft256.c $(WCC_INC_DIR)/wl_tiled_fft256.
     $(if $(filter 0,$(WL_FFT256_S2SPAIR)),,-DWL_FFT256_S2SPAIR) \
     $(if $(filter 0,$(WL_FFT256_S1SPAIR)),,-DWL_FFT256_S1SPAIR) -c $< -o $@
 
-$(WW11BE_VIT): $(WCC_CORE_DIR)/wl_tiled_viterbi.c $(WCC_INC_DIR)/wl_tiled_viterbi.h
+$(WW11BE_VIT): $(WCC_CORE_DIR)/wl_tiled_viterbi.c $(WCC_INC_DIR)/wl_tiled_viterbi.h \
+               $(WC_CORE_DIR)/s3_viterbi_step.h
 	@mkdir -p $(dir $@)
-	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(WW11BE_OPT) $(WW11BE_ALIGN) -I$(CGRACC_WB_KB) -c $< -o $@
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(WW11BE_OPT) $(WW11BE_ALIGN) -I$(CGRACC_WB_KB) \
+	    $(if $(filter 0,$(WL_VIT_ASYNC)),-DWL_VIT_NO_ASYNC,) -c $< -o $@
 
 $(WW11BE_ELF): start.S link_wlbench.ld $(WW11BE_OBJ) $(WW11BE_FFT) $(WW11BE_VIT) \
                $(WWIFI_CORE1) \

@@ -173,6 +173,8 @@ class OpNode:
     cycles: float = 0.0
     cpu_cycles: float = 0.0        # S2：CPU 侧单次调用拍数（0=未知）
     cgra_cycles: float = 0.0       # S2：CGRA 侧微码拍数（0=未知）
+    launch_async: bool = False     # S3.1：io_included 的 CGRA 算子按异步阵列启动建模
+                                   #       （单次内核 run_row_async：CPU 只占 launch 开销）
     runs: int = 1
     launch_cycles: float = 0.0
     io_included: bool = False
@@ -199,7 +201,8 @@ class OpNode:
             "kernel": self.kernel, "domain": self.domain,
             "inputs": list(self.inputs), "outputs": list(self.outputs),
             "cycles": self.cycles, "cpu_cycles": self.cpu_cycles,
-            "cgra_cycles": self.cgra_cycles, "runs": self.runs,
+            "cgra_cycles": self.cgra_cycles, "launch_async": self.launch_async,
+            "runs": self.runs,
             "launch_cycles": self.launch_cycles,
             "io_included": self.io_included,
             "ddr_in_words": self.ddr_in_words, "ddr_out_words": self.ddr_out_words,
@@ -219,6 +222,7 @@ class OpNode:
             cycles=float(d.get("cycles", 0.0)),
             cpu_cycles=float(d.get("cpu_cycles", 0.0)),
             cgra_cycles=float(d.get("cgra_cycles", 0.0)),
+            launch_async=bool(d.get("launch_async", False)),
             runs=int(d.get("runs", 1)),
             launch_cycles=float(d.get("launch_cycles", 0.0)),
             io_included=bool(d.get("io_included", False)),

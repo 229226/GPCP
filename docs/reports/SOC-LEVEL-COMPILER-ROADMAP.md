@@ -194,6 +194,14 @@ flowchart TB
    gcc+mock HAL 可执行 A/B：**实测 2,280 == 预测 < 串行 2,512**、DMA∥阵列重叠、数据逐字一致；LTE 链
    11 任务 == 2,115,016（全 io_included）；顺带修正 `memplan_gen` 双缓冲页步长（`spad_per_tile/2`）；
    见 `docs/reports/S3-SOC-SCHED.md`。**真实链驱动接 `s3_run()` 的 RTL A/B 未做 → S3.1 / CB-10**。
-11. [ ] **S3.1（CB-10）**：把 `sched_gen` 接到真实链驱动（首选 FFT256 stage2 双缓冲页 1 布局变体 + 驱动
-   `s3_run` 化），跑 WiFi 11be 门禁做同二进制 A/B（目标 ≥−0.5% 整链、bit-exact）；异步 HAL 主线化。
+11. [x] **S3.1 真链接入（Viterbi 单拍 ∥，WiFi 门禁 A/B）**：先核对硬件约束——FFT256 stage2/LDPC
+   双缓冲页**不可行**（`run_row_async` 行号 9bit/512 行，`fft8_tw_b1` 334 行、`ldpcbig` 353 行 →
+   2×334>512 无法同驻；stage1/2 SPAD 布局读写重叠，无双缓冲空间）；改选唯一可行的 **Viterbi 单拍
+   `acs`(阵列 334) ∥ `prep`(CPU)**：新增 `OpNode.launch_async`、`socsched_gen` 无搬运头自包含、
+   `workloads/viterbi_step.json` → `s3_viterbi_step.h`（steps=[cgra ASYNC 0..334, cpu 117..267],
+   tail WAIT_ARRAY；预测 334 vs 串行 484）；`wl_tiled_viterbi.c` 接 `s3_run`（钩子 + `WL_VIT_ASYNC=0`
+   回退）。WiFi 11be 门禁双跑 **PASS bit-exact**：Viterbi 608,055 → **606,700（−1,355/−0.22%）**、
+   整链 1,218,430 → **1,218,248（−182；其余阶段布局漂移 +708/+465 抵消）**；`static inline` 去虚化
+   试验更差已回退。**未达 ≥−0.5% 整链**：大头（AGU∥阵列/跨组双缓冲）受 IMEM 512 行与 SPAD
+   布局/端口语义约束，需 RTL/内核页支持；见 `docs/reports/S3.1-VITERBI-ASYNC-SCHED.md`。
 12. [ ] **S4**：描述符运行时 + 动态 shape（多 Zc/PRB/码长不重编译、运行期 task graph/事件/负载均衡）。

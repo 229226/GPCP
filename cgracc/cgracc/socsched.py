@@ -410,8 +410,11 @@ def plan_schedule(wl: Workload, model: Any = None, *, memplan: MemPlan | None = 
 
         # 无搬运任务（io_included 阶段 / cpu / dma 算子）：单任务
         if engine == "cgra":
-            kind, resource, launch_async = "cgra", "array", False
-            cpu_hold = dur_op
+            kind, resource = "cgra", "array"
+            # 只有显式标了 launch_async 的 io_included 内核才按异步启动建模
+            # （否则按实测口径同步占满：阶段快照拍数已包含自身等待）
+            launch_async = bool(c.array_async and op.launch_async)
+            cpu_hold = min(c.cgra_launch_cyc * runs if launch_async else dur_op, dur_op)
         elif engine == "dma":
             kind, resource, launch_async = "dma", "dma", False
             cpu_hold = dur_op

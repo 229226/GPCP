@@ -677,3 +677,146 @@ def test_cli_workload_sched_on_lte_chain(tmp_path):
         capture_output=True, text=True, cwd=str(ROOT))
     assert cp0.returncode == 0, cp0.stdout + cp0.stderr
     assert "makespan 2,115,016" in cp0.stdout
+
+
+# ---------------------------------------------------------------------------
+# S3.1：真实链（WiFi Viterbi 单拍）调度 → 驱动
+# ---------------------------------------------------------------------------
+
+VSTEP = ROOT / "workloads" / "viterbi_step.json"
+VITERBI_DRIVER = ROOT.parent / "wlbench_cgra" / "core" / "wl_tiled_viterbi.c"
+VITERBI_HDR = ROOT.parent / "wlbench_cgra" / "core" / "s3_viterbi_step.h"
+
+
+def test_launch_async_flag_overlaps_cpu_with_array():
+    wl = Workload.load(VSTEP)
+    mp = plan_workload(wl, **GEOM)
+    # 默认（无异步能力）→ 串行 484
+    p0 = plan_schedule(wl, memplan=mp, caps=Caps())
+    assert p0.makespan == pytest.approx(484.0)
+    assert p0.overlap_saved == pytest.approx(0.0)
+    # tiled 能力 + launch_async：acs 异步启动（CPU 只占 117），prep 在阵列窗口内
+    p = plan_schedule(wl, memplan=mp, caps=TILED)
+    assert validate_schedule(p) == []
+    assert p.serial_cycles == pytest.approx(484.0)
+    assert p.makespan == pytest.approx(334.0)
+    assert p.overlap_saved == pytest.approx(150.0)
+    T = {t.id: t for t in p.tasks}
+    assert T["cgra:acs"].launch_async is True and T["cgra:acs"].cpu_hold == pytest.approx(117.0)
+    assert T["cpu:prep"].start == pytest.approx(117.0)
+    assert T["cpu:prep"].end == pytest.approx(267.0)
+    assert T["cpu:prep"].end < T["cgra:acs"].end
+    # 不带 launch_async 的 io_included 阶段不假设异步（LTE 阶段快照口径不变）
+    wl2 = Workload.from_dict({
+        "name": "s3-noflag",
+        "tensors": [],
+        "ops": [{"id": "a", "engine": "cgra", "cycles": 100, "io_included": True},
+                {"id": "s", "engine": "cpu", "cycles": 50, "io_included": True}],
+    })
+    p2 = plan_schedule(wl2, memplan=plan_workload(wl2, **GEOM), caps=TILED)
+    T2 = {t.id: t for t in p2.tasks}
+    assert T2["cgra:a"].launch_async is False
+    assert T2["cpu:s"].start >= T2["cgra:a"].end - 1e-6
+    assert p2.overlap_saved == pytest.approx(0.0)
+    # launch_async 字段序列化往返
+    d = wl.op("acs").to_dict()
+    assert d["launch_async"] is True
+    assert Workload.from_dict({"name": "x", "tensors": [], "ops": [d]}).op("acs").launch_async is True
+
+
+VSTEP_HARNESS = r"""
+#include <stdio.h>
+#include <stdint.h>
+#include "s3_viterbi_step.h"
+
+static int g_busy, g_n;
+static int g_order[8];
+
+static int h_cgra(uintptr_t b, unsigned op, int page, int async_)
+{
+    (void)b; (void)page;
+    if (op != 0u || !async_ || g_busy) return -1;   /* 阵列必须非阻塞启动 */
+    g_busy = 1;
+    g_order[g_n++] = 1;
+    return 0;
+}
+static int h_cpu(uintptr_t b, unsigned op)
+{
+    (void)b;
+    if (op != 1u || !g_busy) return -1;             /* CPU 预备必须落在阵列窗口内 */
+    g_order[g_n++] = 2;
+    return 0;
+}
+static int h_dma(uintptr_t b, unsigned op) { (void)b; (void)op; return -1; }
+static int h_wait_array(uintptr_t b)
+{
+    (void)b;
+    if (!g_busy) return -1;
+    g_busy = 0;
+    g_order[g_n++] = 3;
+    return 0;
+}
+
+int main(void)
+{
+    s3_ops_t ops = { h_cgra, h_cpu, h_dma, h_wait_array };
+    if (S3_N_STEPS != 2u) { printf("FAIL steps %u\n", (unsigned)S3_N_STEPS); return 1; }
+    if ((s3_steps[0].kind != S3_KIND_CGRA) || !(s3_steps[0].flags & S3_F_ASYNC)) {
+        printf("FAIL step0 not cgra-async\n"); return 1;
+    }
+    if (s3_steps[1].kind != S3_KIND_CPU) { printf("FAIL step1 not cpu\n"); return 1; }
+    if (!S3_TAIL_WAIT_ARRAY) { printf("FAIL no tail wait_array\n"); return 1; }
+    if (s3_run(0u, 0, &ops) != 0) { printf("FAIL s3_run rc\n"); return 1; }
+    if (g_busy || g_n != 3 || g_order[0] != 1 || g_order[1] != 2 || g_order[2] != 3) {
+        printf("FAIL order n=%d [%d,%d,%d]\n", g_n, g_order[0], g_order[1], g_order[2]);
+        return 1;
+    }
+    printf("VIT_S3_OK\n");
+    return 0;
+}
+"""
+
+
+@pytest.mark.skipif(not (GP_TARGETS / "gpcp_4x4_tiled" / "model.yaml").is_file(),
+                    reason="GPCP_RTL target 不在旁边（独立部署 cgracc 时跳过）")
+def test_viterbi_step_header_matches_generator_and_runs(tmp_path):
+    from cgracc.archreg import load_arch
+
+    model, _ = load_arch("gpcp_4x4_tiled", [GP_TARGETS])
+    wl = Workload.load(VSTEP)
+    mp = plan_workload(wl, model)
+    p = plan_schedule(wl, model, memplan=mp)
+    text = emit_header(p, guard="CGRA_MP_S3_VITERBI_STEP_INC", source="viterbi_step.json")
+    # 自包含：不含搬运表引用 / dma_wait 外部符号（结构体注释里提到 mp_moves 不算）
+    assert "&mp_moves[" not in text and "mp_bufs[" not in text
+    assert "mp_chunk_off" not in text and "mp_move_spad" not in text
+    assert "cgracc_target_dma_wait" not in text
+    assert "S3_KIND_LOAD:" not in text and "S3_KIND_STORE:" not in text
+    assert "#define S3_N_STEPS 2u" in text
+    assert "#define S3_PRED_MAKESPAN 334" in text
+    assert "#define S3_PRED_SAVED 150" in text
+    assert "#define S3_TAIL_WAIT_ARRAY 1" in text
+    assert "{ 2u, 0x01u, 255u, 0u, 255u, 0u, 0u, 0u, 334u }" in text   # ACS ASYNC
+    assert "{ 3u, 0x00u, 255u, 0u, 255u, 1u, 0u, 117u, 267u }" in text  # CPU prep
+    # 提交的生成物与生成器逐字一致
+    assert VITERBI_HDR.is_file(), "缺少提交的 s3_viterbi_step.h"
+    assert VITERBI_HDR.read_text(encoding="utf-8") == text
+    # 真驱动已接生成调度（默认路径调用 s3_run；WL_VIT_NO_ASYNC 保留旧循环）
+    drv = VITERBI_DRIVER.read_text(encoding="utf-8")
+    assert '#include "s3_viterbi_step.h"' in drv
+    assert "s3_run(base, 0, &v3_ops)" in drv
+    assert "cgracc_target_run_row_async" in drv and "cgracc_target_array_wait" in drv
+    assert "WL_VIT_NO_ASYNC" in drv and "wl_tslice_viterbi_acs_spad()" in drv
+    # 生成头单独可编译 + mock 钩子验证调用顺序（cgra async → cpu → wait_array）
+    if GCC is not None:
+        (tmp_path / "s3_viterbi_step.h").write_text(text, encoding="utf-8")
+        (tmp_path / "h.c").write_text(VSTEP_HARNESS, encoding="utf-8")
+        exe = tmp_path / "h"
+        cp = subprocess.run([GCC, "-std=c11", "-O0", "-Wall", "-Wno-unused-function",
+                             "-Wno-unused-parameter", "-I", str(tmp_path),
+                             str(tmp_path / "h.c"), "-o", str(exe)],
+                            capture_output=True, text=True)
+        assert cp.returncode == 0, cp.stderr
+        run = subprocess.run([str(exe)], capture_output=True, text=True)
+        assert run.returncode == 0, run.stdout + run.stderr
+        assert "VIT_S3_OK" in run.stdout

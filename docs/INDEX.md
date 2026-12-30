@@ -23,6 +23,7 @@
 | **S1.4 整段级代价模型闭合（FFT256 整链预测 −0.07%）+ MemPlan → C 代码生成（CB-09 首出口）** | `docs/reports/S1.4-MEMPLAN-GEN-KERNEL-MODEL.md` |
 | **S2 代价模型升级（带宽/容量/启动开销）+ 代价驱动 offload 划分 + Roofline（held-out 48 验证）** | `docs/reports/S2-COST-PARTITION.md` |
 | **S3 全 SoC 任务图调度（多引擎重叠/事件屏障）+ 调度 → C 步骤表/`s3_run`（mock 可执行 A/B 2,512→2,280）** | `docs/reports/S3-SOC-SCHED.md` |
+| **S3.1 真链接入（Viterbi 单拍 ∥ `s3_run`，WiFi 11be 门禁 PASS：Viterbi −1,355/整链 −182；FFT256 双缓冲受 IMEM/SPAD 约束不可行）** | `docs/reports/S3.1-VITERBI-ASYNC-SCHED.md` |
 
 ## 2. 指标与真相
 
