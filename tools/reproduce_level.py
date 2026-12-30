@@ -2,7 +2,8 @@
 """按评估级别复现 benchmark 目标。
 
 P0.5：`--level E0` 串行跑 bench_ladder.yaml 中所有 gate=true 的 E0 目标，
-保存每个目标的日志，汇总到 docs/reports/E0-summary.{json,md}；
+保存每个目标到 docs/reports/logs/{LEVEL}-<target>.log，
+汇总到 docs/reports/data/{LEVEL}-summary.json 与 docs/reports/{LEVEL}-SUMMARY.md；
 任一目标失败时退出码非零。
 
 用法：
@@ -28,7 +29,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 LADDER = ROOT / "docs" / "bench_ladder.yaml"
 REPORT_DIR = ROOT / "docs" / "reports"
-LOG_DIR = REPORT_DIR / "E0-logs"
+LOG_DIR = REPORT_DIR / "logs"
+DATA_DIR = REPORT_DIR / "data"
 LEVELS = {"E0", "E1", "E2", "E3", "E4"}
 
 
@@ -85,11 +87,12 @@ def make_cmd(target: str) -> list[str]:
     raise RuntimeError("找不到 make，也找不到 wsl；请在 WSL/Linux 或安装 make 的终端运行")
 
 
-def run_one(name: str, budget: float, timeout_extra: int = 180) -> dict:
-    """执行一个目标，返回结果 dict；日志写入 docs/reports/E0-logs."""
+def run_one(name: str, budget: float, timeout_extra: int = 180,
+            level: str = "E0") -> dict:
+    """执行一个目标，返回结果 dict；日志写入 docs/reports/logs/{level}-<target>.log。"""
     started = time.time()
     safe = name.replace("/", "_")
-    log = LOG_DIR / f"{safe}.log"
+    log = LOG_DIR / f"{level}-{safe}.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     cmd = make_cmd(name)
     timeout_s = max(int(budget * 4), 180) + timeout_extra
@@ -121,6 +124,7 @@ def run_one(name: str, budget: float, timeout_extra: int = 180) -> dict:
 
 def write_reports(results: list[dict], level: str, started_at: str, elapsed: float, max_seconds: float = 600.0) -> None:
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
     summary = {
         "level": level,
         "started_at": started_at,
@@ -131,7 +135,7 @@ def write_reports(results: list[dict], level: str, started_at: str, elapsed: flo
         "failed": sum(1 for r in results if r["status"] != "PASS"),
         "total": len(results),
     }
-    (REPORT_DIR / f"{level}-summary.json").write_text(
+    (DATA_DIR / f"{level}-summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     lines = [
         f"# {level} 复现摘要",
@@ -148,7 +152,7 @@ def write_reports(results: list[dict], level: str, started_at: str, elapsed: flo
             f"| `{r['target']}` | {r['status']} | {r['elapsed_s']:.1f} | {r['budget_s']:.0f} | `{r['log']}` |"
         )
     lines += ["", "> E0 总预算必须 <600 s；实际耗时以本表为准。"]
-    (REPORT_DIR / f"{level}-summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (REPORT_DIR / f"{level}-SUMMARY.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def main() -> int:
@@ -180,7 +184,7 @@ def main() -> int:
     print(f"\n开始 {args.level}（串行）…")
     for i, (name, budget, group, gate) in enumerate(targets, 1):
         print(f"[{i}/{len(targets)}] {name}")
-        r = run_one(name, budget)
+        r = run_one(name, budget, level=args.level)
         r["group"] = group
         results.append(r)
         print(f"    -> {r['status']}  {r['elapsed_s']:.1f}s  log={r['log']}")
@@ -191,7 +195,8 @@ def main() -> int:
     failed = len(results) - passed
     budget_ok = args.level != "E0" or elapsed <= args.max_seconds
     print(f"\n{args.level}: PASS {passed} / FAIL {failed} / {len(results)}  total={elapsed:.1f}s")
-    print(f"写报告：docs/reports/{args.level}-summary.md / .json")
+    print(f"写报告：docs/reports/{args.level}-SUMMARY.md / "
+          f"docs/reports/data/{args.level}-summary.json")
     if not budget_ok:
         print(f"[FAIL] {args.level} 总耗时 {elapsed:.1f}s > 上限 {args.max_seconds:.0f}s")
     return 0 if failed == 0 and budget_ok else 1

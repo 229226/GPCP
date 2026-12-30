@@ -70,7 +70,7 @@
 | P1.1 目标 ≤60k/iter | ❌ 未达 | 当前 82,868；只有 L1 能达标 |
 | 3GPP/802.11be 官方外部向量 | ⬜ | 已有独立模型 8/8，仍缺官方文件 |
 | P2 结构级 FFT 优化 | ❌ 两条路线均否决 | P2.2a/b 中间级下沉实测 +83.7k / +44.4k；见 `docs/history/P2-DECISION.md` |
-| E4 SoC 套件（共享架构） | ❌ 当前树 FAIL | 2026-12-25 重跑至少 6 个 case 失败；旧 PASS 已标 stale，见 `docs/TECH-DEBT.md` §1 |
+| E4 SoC 套件（共享架构） | ❌ 当前树 FAIL | 2026-12-25 重跑至少 6 个 case 失败；旧 PASS 已标 stale，见 `docs/history/TECH-DEBT-LEGACY-2026-12-25.md` §1 |
 
 ## 5. 醒来后建议先做
 

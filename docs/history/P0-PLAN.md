@@ -137,7 +137,7 @@ python3 tools/check_truth.py
 
 **交付物**
 - `tools/reproduce_level.py`
-- `docs/reports/E0-summary.md`（运行后生成）
+- `docs/reports/E0-SUMMARY.md`（运行后生成）
 
 **验收命令**
 ```bash

@@ -60,7 +60,7 @@ def test_committed_markdown_matches_render():
     assert "| TD-02 | red | **closed** |" in md
     assert "| TD-04 | orange | **open** |" in md
     assert "## 闭环记录" in md and "关闭依据" in md
-    assert "S6-calibration-report" in md
+    assert "S6-CALIBRATION-REPORT" in md
 
 
 def test_cli_check_and_write(tmp_path):

@@ -1,7 +1,7 @@
 # GPCP —— AI 开发规则（唯一权威源）
 
 > 生效：2026-12-29。本文件是本项目**所有 AI 开发规则、判定口径、优化流程与仓库卫生铁律的唯一权威源**，
-> 合并自原 `README.md` §2–§5、`docs/contracts/WORKFLOW-RULES.md`、`docs/reports/PROGRESS-PANEL.md`、
+> 合并自原 `README.md` §2–§5、原 WORKFLOW-RULES 文档（已并入本文件，不另保留）、`docs/reports/PROGRESS-PANEL.md`、
 > `docs/reports/NIGHT-RUN-STATE.md` 及用户下达的规则。
 > `README.md` 回归项目简介/资产角色/工具快查/基线事实，不再承载规则；其它文档只放事实与状态。
 > 冲突时以本文件为准；修改本文件须经用户明确同意。
@@ -53,11 +53,11 @@
 | 体系结构性能 | **RTL 同二进制 A/B 的 cycles/bit + 利用率 + PPA** | VP 周期、标定扣减、单 workload 加速比 |
 | 能效/面积/频率 | **syn PPA** | 估算 |
 | 算子能否下沉 | **probe**（compilable/emit/blockers） | 主观判断 |
-| **瓶颈在硬件还是软件 / 是否优化到顶** | **`docs/perf-bottleneck-methodology.md`**（Roofline + `T−L*`） | 凭"这轮没收益"下结论 |
+| **瓶颈在硬件还是软件 / 是否优化到顶** | **`docs/PERF-BOTTLENECK-METHODOLOGY.md`**（Roofline + `T−L*`） | 凭"这轮没收益"下结论 |
 
 ### 1.3 瓶颈与"到顶"判定（长期流程）
 
-任何"加速比/周期到底了"的结论，必须按 `docs/perf-bottleneck-methodology.md` 给出量化证据，而非经验判断。
+任何"加速比/周期到底了"的结论，必须按 `docs/PERF-BOTTLENECK-METHODOLOGY.md` 给出量化证据，而非经验判断。
 **其中 `T` 必须是 RTL 同二进制 A/B 的实测值；用 VP 的 `T` 得出的"到顶"只算假设，不算结论。**
 
 - **Roofline** 只判"离硬件天花板多远"（理想下界 `L_ideal`）；**不能**据此断言"软件还有优化空间"。
@@ -313,3 +313,58 @@ du -sh GPCP_RTL/build GPCP_RTL/third_party tmp docs/reports         # 超阈值�
 - **提问方式**：写清现状与证据 → 给出候选项及各自影响（有推荐则标「推荐」）→ 一次问清；用户答复前不做不可逆或高代价动作（改 RTL/契约、重跑长门禁、删文件、批量改动）。
 - **先自查再问**：能从仓库/文档/实测确认的事实先按 §1.2 判定口径、§4.1 硬件决策、§4.2 编译器优先自查；确认后仍不确定再问。**禁止凭猜测补全用户意图**；自查清楚了就按规则闭环执行，不把可自查的事推回给用户。
 - **紧急阻塞**（门禁/契约被破坏等）：可先做只读排查与止损（如回退未提交改动），再向用户报告并请确认下一步。
+
+---
+
+## 9. 文件与目录组织规范（所有类型文件，用户 2026-12-30 定）
+
+> 适用于仓库内**所有文件**：文档、报告、数据、日志、脚本、代码、生成物、临时文件。
+> 判定器：`python3 tools/check_layout.py --refs --strict`（结构规则 + 当前态文档 `docs/...` 引用断链；0 error 0 warning 才通过）。
+> 历史遗留（2026-12-30 前）按「不改历史文件名」保留（§9.5 白名单）；**新增/移动/改名一律按本节**。
+
+### 9.1 顶层职责（根目录不得散落文件）
+
+| 目录 | 放什么 | 不放什么 |
+|---|---|---|
+| `GPCP_RTL/` | RTL / 固件 / 仿真 / 综合 / target 插件及其 `docs/` | 仓库级脚本（→`tools/`）、阶段报告（→`docs/reports/`） |
+| `cgracc/` | 编译器包（`cgracc/` 内 snake_case 模块）、单测（`tests/`）、配置 `configs/`、工作负载 `workloads/` | 生成缓存（`build/` 忽略） |
+| `wlbench_cgra/`、`wlbench/`、`vp/` | 负载内核 / 载具 / 参考模型及其 `docs/` | — |
+| `tools/` | 仓库级脚本（校验 `check_*.py`、A/B、生成器、门禁 `gate_template.py`、布局审计 `check_layout.py`）；可按主题建子目录（先例 `tools/ddr/`） | 一次性实验（→`tmp/`） |
+| `docs/` | 文档树（见 §9.2） | 构建/缓存 |
+| `tmp/` | 一次性实验、临时构建/采集（`.gitignore`）；命名 `<轮次>_<主题>.*`；>24h 未访问清理（D7） | 证据（门禁日志/报告不放此处） |
+| `archive/` | 只读历史归档（`.gitignore`） | 活跃文件 |
+
+- 根目录只允许 `README.md`、`AGENTS.md`、`.gitignore`（放新根文件须先修订本节）。
+- 生成物/缓存不入库（`build*/`、`__pycache__/`、`*.egg-info/`、`.pytest_cache/` 均在 `.gitignore`）；生成物只落在既定生成目录（`build/`、`wlbench_cgra/core/`、`GPCP_RTL/sw/soc/gen/` 等，D1）。
+
+### 9.2 docs 布局与命名
+
+- `docs/` 根 = **当前态**文档：`.md` 文件名**全大写主题**（`INDEX.md` `STATUS.md` `TRUTH.md` `BENCH-LADDER.md` `DEVELOPMENT-PLAN-2027.md` `PERF-BOTTLENECK-METHODOLOGY.md` `DEV-ITERATION-FLOW.md` 等）；配置/数据 `.yaml/.json` 用小写 `snake_case`（`bench_ladder.yaml` `coverage_ledger.json` `coverage_matrix.yaml` `three_track.json`）；子目录只允许 `contracts/`（契约：`abi.md` `bench.md` `compiler.md` `arch.yaml` `gate-plan.json` 等组件名）、`history/`（历史阶段计划/状态/账本快照，允许历史混合大小写）、`reports/`。
+- `docs/reports/` 根 = 报告 + 活跃账本：
+  - 报告 `.md`：**全大写主题**，`<系列>-<主题>.md`（系列 `P4.74` / `S6` / `E0` / `COMPILER` …；版本后缀单小写字母允许：`P4.70b`、`P2.G1a`）；禁止下划线/空格/中文、禁止连续 ≥3 小写字母（历史遗留见 §9.5）；新报告禁止 `final/final2/new/old/draft` 等模糊词。
+  - 活跃账本：`PROGRESS-PANEL.md`、`NIGHT-RUN-STATE.md`、`COMPILER-BACKLOG.md`、`COMPILER-ROADMAP.md`、`SOC-LEVEL-COMPILER-ROADMAP.md`、`PENDING-HW-DECISIONS.md`、`TECH-DEBT.md`（源数据 `TECH-DEBT.json` 成对同目录）、`CHAIN-LEVEL-BASELINE.md`、`ARTIFACT-LEDGER.md` 等（大写主题）。
+  - 子目录仅 `data/` `logs/` `traces/`，**其下平铺不再建子目录**：
+    - `data/`：机器可读结果与证据数据（`*.json` `*.csv` `*.txt` dump/统计、`*synth_stat.txt` `*sta_opensta.log` 类工具输出）；命名 `<系列>-<主题>.<ext>`（系列大写前缀、主题小写连字符，如 `S6-calibration-report.json`、`P4.69-lte-cpu-dump.txt`）；自动生成的报告型 md 放 `docs/reports/` 根大写命名（如 `S6-CALIBRATION-REPORT.md`），不放 `data/`。
+    - `logs/`：运行/门禁/测试日志（`*.log`）；命名 `<系列>-<主题>.log`（`E0-run-isa-v2.log`、`S6-pytest.log`、`S6-gate-wifi_11be.log`）。
+    - `traces/`：DDR 原始事务 trace / replay dump（`.trace` 忽略、replay txt 保留），`DDR4_3200_PROFILES.txt` / `DDR4_3200_replay.txt` 风格。
+  - E0 专用旧日志子目录（E0-logs）**已删除、不再新建**：E0 日志统一 `docs/reports/logs/E0-<target>.log`，摘要 `docs/reports/data/E0-summary.json` + `docs/reports/E0-SUMMARY.md`（`tools/reproduce_level.py` 按此写，`tools/check_e0_summary.py` 校验）。
+
+### 9.3 文件名通用规则（所有类型）
+
+- 仅 ASCII `[A-Za-z0-9._-]`，无空格/中文；扩展名小写。
+- 多词分隔：文档/报告/数据/日志用 `-`（kebab）；代码/脚本/C 符号用 `_`（snake_case）；同一目录内一致。
+- 禁止备份/临时/拷贝后缀：`*.bak`、`*~`、`*_old`、`*_tmp`、`*copy*`、`File (1)`；版本靠 `<系列>-...` 或 git 历史，不靠文件名堆 `final2/new`。
+- 同名冲突靠规范命名/归档解决，不靠错位存放：旧版根下 TECH-DEBT 已归档 `docs/history/TECH-DEBT-LEGACY-2026-12-25.md`，现行账本 `docs/reports/TECH-DEBT.md`。
+
+### 9.4 代码 / 脚本 / 配置
+
+- 编译器模块 `cgracc/cgracc/*.py` snake_case，入口 `python -m cgracc.<module>`；配置 `cgracc/configs/*.json`（`library.json` `anchors.json` `calibration.json`）；工作负载 `cgracc/workloads/*.json`（小写 snake_case）。
+- 仓库脚本 `tools/<topic>_<action>.py|sh`（snake_case；校验器 `check_<topic>.py`、门禁 `gate_template.py`、布局审计 `check_layout.py`）。
+- 不在代码目录散落输出（dump/log/json 走 `docs/reports/{data,logs}/` 或 `tmp/`）。
+
+### 9.5 历史遗留白名单与执行流程
+
+- `LEGACY_LOWERCASE_REPORTS`（保留原名不改）：`P1.0-ab-baseline.md` `P1.0a-fft8-ab.md` `P1.0c-samebin-ab.md` `P1.3-bitdomain-ab.md` `P2.R0-fft-cycle-model.md` `P2.R1d-0-shuffle-model.md`；历史日志 `final-acceptance-2026-12-25*.log`、`regression-2026-12-25-*.log` 保留原名（不再新增此类）。
+- **落盘前**：先判类型（文档/报告/数据/日志/脚本/生成物/临时）→ 按 §9.1–§9.4 选目录与命名。
+- **移动/改名**：必须全仓更新引用（`grep` 旧名：文档/脚本/Makefile/测试/索引/生成器文案），重生成受影响生成物，并把改名后的旧路径从校验器白名单同步。
+- **阶段收尾/提交前**：`python3 tools/check_layout.py --refs --strict` 必须 0 error 0 warning（`--refs` 检查当前态文档中 `docs/...` 引用存在；`{json,md}`/`*` 等占位跳过）。

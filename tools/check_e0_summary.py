@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SUMMARY = ROOT / "docs" / "reports" / "E0-summary.json"
+SUMMARY = ROOT / "docs" / "reports" / "data" / "E0-summary.json"
 
 errors: list[str] = []
 

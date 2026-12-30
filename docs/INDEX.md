@@ -6,7 +6,7 @@
 
 | 想了解 | 文件 |
 |---|---|
-| 开发路线（v3.1 骨架 + v3.3 执行状态） | `docs/development-plan-2027.md` |
+| 开发路线（v3.1 骨架 + v3.3 执行状态） | `docs/DEVELOPMENT-PLAN-2027.md` |
 | P0 验收合同 / 进度 / 证据索引 | `docs/history/P0-PLAN.md` / `docs/history/P0-STATUS.md` / `docs/history/P0-ACCEPTANCE.md` |
 | P1 阶段总结（目标 vs 实际） | `docs/history/P1-FINAL-REPORT.md` |
 | P1 任务看板 / 验收包 | `docs/history/P1-STATUS.md` / `docs/history/P1-ACCEPTANCE.md` |
@@ -27,9 +27,11 @@
 | **S4 描述符运行时 + 动态 shape（WiFi LDPC 三码长单镜像、运行期查表 + 任务图调度器；门禁 PASS，查表 15.2 拍/次）** | `docs/reports/S4-RUNTIME-DESC.md` |
 | **S5 设计空间探索（DSE）/ auto-tuning + 配置库 + 预测误差报告（FFT256 981,391→210,933；LTE 穷举基线最优；MAPE 1.59%）** | `docs/reports/S5-DSE.md` |
 | **S6 验证闭环强化（校准回灌 rtdesc/socsched 生成物；MAPE 1.59%→1.47% 离群 2→0；门禁模板；TECH-DEBT 账本）** | `docs/reports/S6-VERIFY-LOOP.md` |
-| **S6 校准表 / 校准前后报告（自动生成）** | `cgracc/configs/calibration.json` / `docs/reports/data/S6-calibration-report.md` |
-| **统一门禁计划（bit-exact + 同二进制 A/B + PPA）/ 报告** | `docs/contracts/gate-plan.json` / `docs/reports/S6-gates.md` |
+| **S6 校准表 / 校准前后报告（自动生成）** | `cgracc/configs/calibration.json` / `docs/reports/S6-CALIBRATION-REPORT.md` |
+| **统一门禁计划（bit-exact + 同二进制 A/B + PPA）/ 报告** | `docs/contracts/gate-plan.json` / `docs/reports/S6-GATES.md` |
 | **TECH-DEBT 账本（结构化 + 自动生成 md）** | `docs/reports/TECH-DEBT.json` / `docs/reports/TECH-DEBT.md` |
+| **文件与目录组织规范（所有类型文件）+ 布局审计器** | `AGENTS.md` §9 / `tools/check_layout.py`（`--refs --strict`） |
+| **大文件产物登记账本（D4）** | `docs/reports/ARTIFACT-LEDGER.md` |
 
 ## 2. 指标与真相
 
@@ -40,7 +42,7 @@
 | 评估阶梯（E0–E4 标签） | `docs/BENCH-LADDER.md` / `docs/bench_ladder.yaml` |
 | 三轨成熟度 | `docs/THREE-TRACK.md`（P0 快照）/ `docs/THREE-TRACK-P1.md`（P1 更新） |
 | 覆盖矩阵 | `GPCP_RTL/docs/generality-matrix.md` / `docs/history/COVERAGE-MATRIX-P1.md` |
-| **技术债与已知红区** | `docs/reports/TECH-DEBT.md`（S6 结构化账本，`TECH-DEBT.json` 生成）；旧版 `docs/TECH-DEBT.md` |
+| **技术债与已知红区** | `docs/reports/TECH-DEBT.md`（S6 结构化账本，`TECH-DEBT.json` 生成）；旧版 `docs/history/TECH-DEBT-LEGACY-2026-12-25.md` |
 | P2 进度/验收入口 | `docs/history/P2-STATUS.md` / `tools/p2_accept.sh` |
 | **P2 决策备忘** | `docs/history/P2-DECISION.md` |
 | **P2-RTL 专项计划** | `docs/history/P2-RTL-PLAN.md` |

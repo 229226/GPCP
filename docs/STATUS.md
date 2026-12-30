@@ -75,8 +75,8 @@
 
 ## 4. 已知红区（不得引用为 PASS）
 
-- `run-soc-suite`（共享架构旧用例）：当前树 FAIL（≥6 case），见 `docs/TECH-DEBT.md`；
-- `verify.sh smart`：在 `wifi_vn` 黄金处 FAIL，见 `docs/TECH-DEBT.md`；
+- `run-soc-suite`（共享架构旧用例）：当前树 FAIL（≥6 case），见 `docs/history/TECH-DEBT-LEGACY-2026-12-25.md`；
+- `verify.sh smart`：在 `wifi_vn` 黄金处 FAIL，见 `docs/history/TECH-DEBT-LEGACY-2026-12-25.md`；
 - 3GPP/802.11be 官方外部测试向量：仍缺（现有独立 Python 模型 8/8 过渡）；
 - `run-new-kernels` / 旧共享架构 bring-up：已知 red，不在 E0 验收内。
 
@@ -87,4 +87,4 @@
 - P1 总结：`docs/history/P1-FINAL-REPORT.md`
 - P2 决策：`docs/history/P2-DECISION.md`
 - P3 候选：`docs/history/P3-STATUS.md`
-- 技术债：`docs/TECH-DEBT.md`
+- 技术债：`docs/reports/TECH-DEBT.md`（S6 结构化账本；旧版归档 `docs/history/TECH-DEBT-LEGACY-2026-12-25.md`）

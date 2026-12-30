@@ -3,9 +3,9 @@
   "schema": "gpcp.three-track/1",
   "generated_at": "2026-12-24",
   "source_of_truth": [
-    "docs/development-plan-2027.md §4.3/§4.4（级别定义与协同规则）",
+    "docs/DEVELOPMENT-PLAN-2027.md §4.3/§4.4（级别定义与协同规则）",
     "docs/bench_ladder.yaml（E0–E4 目标与 gate 标记）",
-    "docs/reports/E0-summary.json（E0 实测证据）",
+    "docs/reports/data/E0-summary.json（E0 实测证据）",
     "docs/COVERAGE-LEDGER.md（覆盖率与基线证据）",
     "docs/TRUTH.md（主指标唯一真相源）"
   ],
@@ -17,7 +17,7 @@
       "current_index": 2,
       "summary": "子系统：tile 阵列 + AGU + 微任务 + LDPC 通路可跑；整链 smoke 可跑但仅 LDPC 一个算子下沉",
       "evidence": [
-        "docs/reports/E0-summary.md：7/7 E0 gate PASS（tiled-ops / tiled-phy-ops / wifi-kernels / smoke-ops / ldpc-layers / wifi-ldpc / pbch-pack）",
+        "docs/reports/E0-SUMMARY.md：7/7 E0 gate PASS（tiled-ops / tiled-phy-ops / wifi-kernels / smoke-ops / ldpc-layers / wifi-ldpc / pbch-pack）",
         "docs/TRUTH.md：run-wlbench-cgra-tiled-smoke = 1,100,998 拍（整链 smoke，E3 级）",
         "docs/TRUTH.md：LDPC 1 iter 51,621 拍 / 8 iter 649,804 拍（E1 级）",
         "docs/COVERAGE-LEDGER.md：当前仅 LDPC decode 下沉，offload_coverage 70.3%（CPU 基线）/ runtime_share 8.1%"

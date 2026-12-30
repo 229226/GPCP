@@ -79,6 +79,8 @@
   `run-wl-crc-errata`（实测 ≈33 s，run 边界哨兵，见 errata 文档）
 - **VP 结果字对账（功能）**：`python3 vp/tools/check_rv_vs_soc.py <vp_result> <soc_dump> --allow-short`
   （只判 309 字逐字；cycles 不作性能结论）
+- **文件/目录组织审计与契约**：`python3 tools/check_layout.py --refs --strict`（规则见
+  `AGENTS.md` §9）；`python3 tools/check_contracts.py`
 
 ## 7. 当前能力基线（随架构演进更新，非永久结论）
 
@@ -89,7 +91,7 @@
 > **当前口径（2026-12-25）**：严格同二进制 A/B（tiled CGRA vs CPU）**2.959×**（1,102,257 vs 3,261,592 拍）；
 > NR smoke 1,102,257 拍；FFT 族 [2]+[9] 347,069 拍；LDPC 稳态 82,868 拍/iter；
 > PPA 217,940 cells / 331,033 µm² / 552.74 MHz（nangate45 2 ns）。
-> 开发路线见 `docs/development-plan-2027.md` v3.3；全部数字以 `docs/TRUTH.md` 为准。
+> 开发路线见 `docs/DEVELOPMENT-PLAN-2027.md` v3.3；全部数字以 `docs/TRUTH.md` 为准。
 
 | 项 | 数字 | 证据 | 口径 |
 |---|---|---|---|
@@ -131,7 +133,7 @@
      "按 64 字分段线性搬运"绕开，根治需 RTL 让 `dma_baddr` 跟随 2D 走位。
   覆盖范围：**`tools/sweep_ldpc_layers.sh` 全 42 层实测 42/42 PASS（48/48 逐字一致）**，
   含工作集 1930 字、需要跨 spad 双页的 layer 0–3。
-  关键根因（2026-12-13 定位并修复，见 `docs/soc-ldpc-cgra-sink.md §3.5`）：
+  关键根因（2026-12-13 定位并修复，见 `GPCP_RTL/docs/soc-ldpc-cgra-sink.md §3.5`）：
   `cgra_top.sv` 取指时用 `buf_page` **无条件覆盖**指令 `imm[10]`（页位），而 compact42
   发射的是 11 位绝对地址 ⇒ page1 操作数被别名回 page0（`1066 → 42`），与 page0 数据
   撞同一物理 bank（spad 1R1W）⇒ 表现为"看似随机的读写口冲突 + 结果错"。

@@ -10,7 +10,7 @@
       "rc": 0,
       "elapsed_s": 13.21,
       "budget_s": 20.0,
-      "log": "docs/reports/E0-logs/run-wlbench-tiled-ops.log",
+      "log": "docs/reports/logs/E0-run-wlbench-tiled-ops.log",
       "note": "",
       "group": "e0_kernel_unit"
     },
@@ -20,7 +20,7 @@
       "rc": 0,
       "elapsed_s": 104.18,
       "budget_s": 180.0,
-      "log": "docs/reports/E0-logs/run-wlbench-tiled-phy-ops.log",
+      "log": "docs/reports/logs/E0-run-wlbench-tiled-phy-ops.log",
       "note": "",
       "group": "e0_kernel_unit"
     },
@@ -30,7 +30,7 @@
       "rc": 0,
       "elapsed_s": 2.64,
       "budget_s": 20.0,
-      "log": "docs/reports/E0-logs/run-wifi-kernels.log",
+      "log": "docs/reports/logs/E0-run-wifi-kernels.log",
       "note": "",
       "group": "e0_kernel_unit"
     },
@@ -40,7 +40,7 @@
       "rc": 0,
       "elapsed_s": 67.31,
       "budget_s": 85.0,
-      "log": "docs/reports/E0-logs/run-smoke-ops.log",
+      "log": "docs/reports/logs/E0-run-smoke-ops.log",
       "note": "",
       "group": "e0_kernel_unit"
     },
@@ -50,7 +50,7 @@
       "rc": 0,
       "elapsed_s": 9.41,
       "budget_s": 10.0,
-      "log": "docs/reports/E0-logs/run-isa-v2.log",
+      "log": "docs/reports/logs/E0-run-isa-v2.log",
       "note": "",
       "group": "e0_kernel_unit"
     },
@@ -60,7 +60,7 @@
       "rc": 0,
       "elapsed_s": 139.22,
       "budget_s": 120.0,
-      "log": "docs/reports/E0-logs/run-wlbench-ldpc-layers.log",
+      "log": "docs/reports/logs/E0-run-wlbench-ldpc-layers.log",
       "note": "",
       "group": "e0_layer_diff"
     },
@@ -70,7 +70,7 @@
       "rc": 0,
       "elapsed_s": 51.18,
       "budget_s": 90.0,
-      "log": "docs/reports/E0-logs/run-wlbench-wifi-ldpc.log",
+      "log": "docs/reports/logs/E0-run-wlbench-wifi-ldpc.log",
       "note": "",
       "group": "e0_layer_diff"
     },
@@ -80,7 +80,7 @@
       "rc": 0,
       "elapsed_s": 23.2,
       "budget_s": 30.0,
-      "log": "docs/reports/E0-logs/run-pbch-pack.log",
+      "log": "docs/reports/logs/E0-run-pbch-pack.log",
       "note": "",
       "group": "e0_soc_kernel_selfcheck"
     }

@@ -175,9 +175,9 @@ def format_md(debt: Mapping[str, Any], check: Mapping[str, Any] | None = None) -
     L.append("")
     L.append("- 编译器能力缺口/手写兜底：`docs/reports/COMPILER-BACKLOG.md`（CB-xx，"
              "本账本的 `linked_backlog` 必须存在）")
-    L.append("- 预测 vs 实测校准报告：`docs/reports/data/S6-calibration-report.md`")
+    L.append("- 预测 vs 实测校准报告：`docs/reports/S6-CALIBRATION-REPORT.md`")
     L.append("- 统一门禁计划/报告：`docs/contracts/gate-plan.json`、"
-             "`docs/reports/S6-gates.md`")
+             "`docs/reports/S6-GATES.md`")
     L.append("")
     return "\n".join(L) + "\n"
 

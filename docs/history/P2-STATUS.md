@@ -1,6 +1,6 @@
 # P2 进度表（FFT 族）
 
-> 计划：`docs/development-plan-2027.md` v3.4；专项：`docs/history/P2-RTL-PLAN.md` **v2**；预研：`docs/history/P2-FFT-PRECHECK.md`、`docs/history/P2.0-FFT-GLUE.md`；**外部调研：`docs/CGRA-FFT-SURVEY.md`**。
+> 计划：`docs/DEVELOPMENT-PLAN-2027.md` v3.4；专项：`docs/history/P2-RTL-PLAN.md` **v2**；预研：`docs/history/P2-FFT-PRECHECK.md`、`docs/history/P2.0-FFT-GLUE.md`；**外部调研：`docs/CGRA-FFT-SURVEY.md`**。
 > **2026-12-25 08:00 用户决策：继续 FFT 正收益下沉，允许修改 RTL。**
 > **2026-12-25 08:45 调研后修订：R2 改为"FFT64 全流水（8 tile/符号）"（原"单 tile"事实错误）；BFP/SCALE 升级为 R1 必做；R1 目标 250k、R2 目标 160k。**
 > **2026-12-25 10:36 用户确认纯 CGRA 路线；R1d-0 完成：AGU 新增 addr_mode=2 SPAD shuffle，跨 tile 转置不再经 RAM。**

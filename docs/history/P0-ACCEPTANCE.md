@@ -15,7 +15,7 @@ P0 RESULT: PASS (7/7)
 | P0.2 评估阶梯标签 | PASS | `docs/bench_ladder.yaml` / `docs/BENCH-LADDER.md` / `docs/reports/logs/P0.2-bench-ladder.log` | `python3 tools/check_bench_ladder.py` |
 | P0.3 四份契约 | PASS | `docs/contracts/{arch.yaml,abi.md,bench.md,compiler.md}` / `docs/reports/logs/P0.3-contracts.log` | `python3 tools/check_contracts.py` |
 | P0.4 真相表 | PASS | `docs/TRUTH.md` / `docs/reports/logs/P0.4-truth.log` | `python3 tools/check_truth.py` |
-| P0.5 E0 复现入口 | PASS | `docs/reports/E0-summary.md` / `docs/reports/data/E0-summary.json` / `docs/reports/E0-logs/` | `python3 tools/check_e0_summary.py`（或 `python3 tools/reproduce_level.py --level E0`） |
+| P0.5 E0 复现入口 | PASS | `docs/reports/E0-SUMMARY.md` / `docs/reports/data/E0-summary.json` / `docs/reports/logs/` | `python3 tools/check_e0_summary.py`（或 `python3 tools/reproduce_level.py --level E0`） |
 | P0.6 三轨看板 | PASS | `docs/THREE-TRACK.md` / `docs/three_track.json` / `docs/reports/logs/P0.6-three-track.log` | `python3 tools/check_three_track.py` |
 | P0.7 基线包 | PASS | `tools/p0_accept.sh` / 本文件 / tag `baseline-2026-12-24` | `bash tools/p0_accept.sh` |
 

@@ -5,7 +5,8 @@
 > `cgracc/cgracc/techdebt.py`、`docs/reports/TECH-DEBT.json`（+ 生成 `TECH-DEBT.md`）、
 > `tools/gate_template.py` + `docs/contracts/gate-plan.json`、
 > 重生成 `wlbench_cgra/core/rtdesc_wifi_ldpc.h` 与 `wlbench_cgra/core/s3_viterbi_step.h`、
-> 报告数据 `docs/reports/data/S6-calibration-report.{json,md}`、`docs/reports/S6-gates.{json,md}`。
+> 报告数据 `docs/reports/data/S6-calibration-report.json`、`docs/reports/S6-CALIBRATION-REPORT.md`、
+> `docs/reports/data/S6-gates.json`、`docs/reports/S6-GATES.md`。
 
 ## 0. 一句话
 
@@ -20,7 +21,7 @@ MAPE 1.59%→1.47%、max 4.46%、离群 2→0**）；并把 bit-exact / 同二�
 | S6 目标/交付 | 本轮落地 | 证据 |
 |---|---|---|
 | profile 自动回灌代价模型 | `configs/calibration.json`（rtdesc 9 点 OLS；socsched prep=2）+ `calibrate fit/apply` 重生成 `rtdesc_wifi_ldpc.h`、`s3_viterbi_step.h`（Makefile 规则带 `--calibration`） | §2、`test_s6_calibrate.py` 12 passed |
-| 预测 vs 实测自动报告 | `calibrate report`（JSON + Markdown）：校准前后合并 MAPE/max/离群数 + rtdesc 9 点逐项 + 原离群回灌后误差 | §3、`docs/reports/data/S6-calibration-report.md` |
+| 预测 vs 实测自动报告 | `calibrate report`（JSON + Markdown）：校准前后合并 MAPE/max/离群数 + rtdesc 9 点逐项 + 原离群回灌后误差 | §3、`docs/reports/S6-CALIBRATION-REPORT.md` |
 | 每阶段 bit-exact + 同二进制 A/B + PPA 门禁模板化 | `tools/gate_template.py` + `docs/contracts/gate-plan.json`：`rtl`（dump exit_code=0x600d + timeout=0 + 可选 checker）/ `ab`（逐字 words + cycles 比）/ `ppa`（面积增长 + fmax + WNS 阈值）；7 门清单；`--only/--dry-run/--replay-existing/--json/--md` | §4、`test_s6_gate_template.py` 9 passed |
 | 红区（TECH-DEBT）可追踪 | `docs/reports/TECH-DEBT.json` + `cgracc.techdebt`（字段/枚举/id/closed_by/CB 链接/evidence 校验 → 生成 md）；12 条 = open 10 / closed 2（TD-01、TD-02 本轮关闭） | §5、`test_s6_techdebt.py` 8 passed |
 | **验收：预测误差随轮次收敛** | 合并锚点 MAPE 1.59%→1.47%、离群 2→0；rtdesc 9 点 MAPE 97.2%→**0.97%**（max 1.51%）；9-job makespan 预测 304,992→**10,800,429**（实测 10,756,441，**+0.41%**）；Viterbi 150→**2**（实测 2.0，**0%**） | §3 表 |
@@ -70,7 +71,7 @@ CLI：`python -m cgracc.calibrate fit [--write]` / `apply [--check]` / `report [
 
 ## 3. 预测 vs 实测自动报告（`calibrate report`）
 
-产物：`docs/reports/data/S6-calibration-report.json`、`docs/reports/data/S6-calibration-report.md`
+产物：`docs/reports/data/S6-calibration-report.json`、`docs/reports/S6-CALIBRATION-REPORT.md`
 （由 `python3 -m cgracc.calibrate report --json … --md …` 生成）。
 
 ### 3.1 收敛（合并锚点）
@@ -139,8 +140,8 @@ bit-exact RTL 门）+ `ab_samebin_tiled`（同二进制 A/B）+ `ppa_cgra_top_ti
 
 | gate | 结果 | 证据（checker 输出 / dump） |
 |---|---|---|
-| `wifi_ldpc_rtdesc` | **PASS**（`exit_code=0x600d`、`timeout=0`） | `S6-rtdesc-gate.log`：`n_shapes=3 stub_err=0 rt_err=0 sched_jobs=9`、**`makespan_est=10,800,429`**（校准后，与 Python 预测逐位一致）、9/9 用例 `post_diffs=0 cw_diffs=0 it_hw=it_gold`（iter 1/2/3）、magic=0x600d；查表 768 次 / 12,089 拍 = **15.7 拍/次** |
-| `wifi_11be` | **PASS**（`exit_code=0x600d`、`timeout=0`） | `S6-gate-s6-wifi_11be.log`：`SIG Viterbi sig_ok=1`、`tiled 解码 syndrome_ok=1 iters=1 data_diffs=0 cw_diffs=0`、`magic=0x600d stub_err=0`、`Viterbi 逐位对拍 sig_cpu_diff=0/42`；整链（tiled LDPC，不含预热）**1,218,248 拍**（= S3.1，s3 步表预测值变更未改运行时行为） |
+| `wifi_ldpc_rtdesc` | **PASS**（`exit_code=0x600d`、`timeout=0`） | `S6-gate-wifi_ldpc_rtdesc.log`：`n_shapes=3 stub_err=0 rt_err=0 sched_jobs=9`、**`makespan_est=10,800,429`**（校准后，与 Python 预测逐位一致）、9/9 用例 `post_diffs=0 cw_diffs=0 it_hw=it_gold`（iter 1/2/3）、magic=0x600d；查表 768 次 / 12,089 拍 = **15.7 拍/次** |
+| `wifi_11be` | **PASS**（`exit_code=0x600d`、`timeout=0`） | `S6-gate-wifi_11be.log`：`SIG Viterbi sig_ok=1`、`tiled 解码 syndrome_ok=1 iters=1 data_diffs=0 cw_diffs=0`、`magic=0x600d stub_err=0`、`Viterbi 逐位对拍 sig_cpu_diff=0/42`；整链（tiled LDPC，不含预热）**1,218,248 拍**（= S3.1，s3 步表预测值变更未改运行时行为） |
 
 - **rtdesc 门禁复跑含义**：生成物仅改 `est` 字段与 `rd_job_est`（调度排序/估算），9 个 job
   的 `rd_decode` 结果逐位不变；`makespan_est` 由 S4 的 304,992 变为校准式合计 10,800,429。
@@ -152,7 +153,7 @@ bit-exact RTL 门）+ `ab_samebin_tiled`（同二进制 A/B）+ `ppa_cgra_top_ti
 - **未本轮重跑的门**：`nr_tiled_smoke` / `lte_pdsch` / `wifi_ldpc`（本轮无相关生成物或 RTL
   改动；命令已在 plan 中，`python3 tools/gate_template.py --only nr_tiled_smoke,lte_pdsch,wifi_ldpc`
   可按需执行；历史 PASS 见 P4.74/P4.75 日志）。
-- 汇总报告：`docs/reports/S6-gates.json`、`docs/reports/S6-gates.md`（4 门实跑/复判/静态评估
+- 汇总报告：`docs/reports/data/S6-gates.json`、`docs/reports/S6-GATES.md`（4 门实跑/复判/静态评估
   `PASS 4 / FAIL 0`；其余 3 门 `--dry-run` 命令已展开校验）。注：门禁 JSON 中 `cycles` 字段
   是 dump 首行**仿真总周期**（含台架加载/CPU 预热；rtdesc 29,519,303、WiFi 2,309,224），
   有效整链/用例拍数以上表 checker 输出为准。
@@ -217,5 +218,5 @@ bit-exact RTL 门）+ `ab_samebin_tiled`（同二进制 A/B）+ `ppa_cgra_top_ti
 | `docs/reports/TECH-DEBT.json`、`docs/reports/TECH-DEBT.md` | 新增：账本与生成物（12 条） |
 | `cgracc/tests/test_s6_calibrate.py`、`test_s6_gate_template.py`、`test_s6_techdebt.py` | 新增单测（12 + 9 + 8） |
 | `cgracc/tests/test_s4_rtdesc.py`、`test_s3_socsched.py` | 按 S6 校准生成物更新断言 |
-| `docs/reports/data/S6-calibration-report.{json,md}`、`docs/reports/S6-gates.{json,md}` | 自动报告数据 |
+| `docs/reports/data/S6-calibration-report.json`、`docs/reports/S6-CALIBRATION-REPORT.md`、`docs/reports/data/S6-gates.json`、`docs/reports/S6-GATES.md` | 自动报告数据与报告 |
 | `docs/contracts/compiler.md`、`docs/INDEX.md`、`cgracc/README.md`、`docs/reports/SOC-LEVEL-COMPILER-ROADMAP.md`、`docs/reports/COMPILER-ROADMAP.md`、`docs/reports/COMPILER-BACKLOG.md`（CB-12/CB-13）、`docs/reports/PROGRESS-PANEL.md` | 文档与账本 |

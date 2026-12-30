@@ -2,7 +2,7 @@
 
 > 机器可读源：`docs/three_track.json`（P0.6 快照）。校验：`python3 tools/check_three_track.py`
 > **当前 P1 状态见 `docs/THREE-TRACK-P1.md`：H2 / C1 / B2（差距 1 级，规则满足）。**
-> 生成日期：2026-12-24（P0.6）。定义来源：`docs/development-plan-2027.md` §4.3/§4.4。
+> 生成日期：2026-12-24（P0.6）。定义来源：`docs/DEVELOPMENT-PLAN-2027.md` §4.3/§4.4。
 
 ## 一句话结论
 
@@ -35,7 +35,7 @@ P0–P1 的第一优先级是补 C 轨（C0→C1）与 B 轨（B1→B2），**�
 
 ### H2（RTL 子系统）
 
-- `docs/reports/E0-summary.md`：E0 gate **7/7 PASS**（tiled-ops / tiled-phy-ops / wifi-kernels / smoke-ops / ldpc-layers / wifi-ldpc / pbch-pack），总 314.3 s < 600 s。
+- `docs/reports/E0-SUMMARY.md`：E0 gate **7/7 PASS**（tiled-ops / tiled-phy-ops / wifi-kernels / smoke-ops / ldpc-layers / wifi-ldpc / pbch-pack），总 314.3 s < 600 s。
 - `docs/TRUTH.md`：`run-wlbench-cgra-tiled-smoke` = **1,100,998 拍**（整链 smoke，E3 级）。
 - `docs/TRUTH.md`：LDPC 1 iter **51,621 拍** / 8 iter **649,804 拍**（E1 级）。
 - 缺口：标准 AXI-Stream 前传端口、完整 SoC 外设接口、多算子整链协同、多制式。

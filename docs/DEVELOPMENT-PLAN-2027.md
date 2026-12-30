@@ -533,7 +533,7 @@ P0.1 的 V1c 基线（`docs/history/COVERAGE-LEDGER.md`）推翻了 v3 的三条
 **目标**：LTE 整链的 FFT4096 换 tiled CGRA 引擎（8⁴ radix-8 DIF 四级，`wl_tslice_fft8` +
 `wl_tslice_cmul16x8_w64m`，Q15 twiddle 单表，不依赖 G_BFP、不改 RTL）。
 **出口**：`run-wlbench-lte-pdsch-cgra` PASS（crc_ok=1 tb_ok=1），**整链 ≤6.5M 拍（≥3× vs CPU double 21.29M）**；
-单次 FFT4096 ≤0.20M 拍；日常门禁全 PASS。详 `docs/docs/reports/P4.5-FFT-OFFLOAD-PLAN.md`。
+单次 FFT4096 ≤0.20M 拍；日常门禁全 PASS。详 `docs/reports/P4.5-FFT-OFFLOAD-PLAN.md`。
 **评估载体**：E2（LTE 整链）+ E1（FFT4096 探针）。
 
 ---
@@ -547,7 +547,7 @@ P0.1 的 V1c 基线（`docs/history/COVERAGE-LEDGER.md`）推翻了 v3 的三条
 **目标**：FFT256 改 tiled CGRA 8×8×4 radix DIF 引擎（复用 fft8/cmul16x8，新增小核 fft4x2，
 Q15 twiddle 表）；Viterbi 接现有 `wl_tslice_viterbi_acs`（rev6 状态重标号 + MOD=64 AGU 复制）。
 **出口**：`run-wlbench-wifi-11be` PASS（sig_ok=1、CPU/tiled LDPC 均 PASS、diff=0）、
-**WiFi 整链 ≤420k 拍（≥3× vs CPU 1,285,287）**；日常门禁全 PASS。详 `docs/docs/reports/P4.6-WIFI-OFFLOAD-PLAN.md`。
+**WiFi 整链 ≤420k 拍（≥3× vs CPU 1,285,287）**；日常门禁全 PASS。详 `docs/reports/P4.6-WIFI-OFFLOAD-PLAN.md`。
 **评估载体**：E3（WiFi 整链）+ E1（FFT256 / Viterbi 子段）。
 **结果（2026-12-28）**：P4.6 首版 349,590 拍 = 3.67×；P4.6b 284,614（Viterbi 偏移回归）；**P4.10b 修正后 272,783 拍 = 4.58×**（CPU 1,250,074）；
 Viterbi 69,668、tiled LDPC 56,673；FFT256 引擎 93,760（stage1 30.7k / stage2 42.6k / stage3 20.1k，预缩已入核）；报告 `docs/reports/P4.6-WIFI-TILED.md`。
@@ -872,12 +872,13 @@ tiled-smoke 841,706；Turbo 块级 805,419；PPA 240,454 cells / 362,378 µm² /
 ### E. 关键文档索引
 
 - 根 `README.md` §2/§2.1/§4
-- `archive/2026-12-24-stale/docs/master-roadmap.md`（旧版，已归档；原路径保留 MOVED 指针）
+- 旧版 master-roadmap（2026-12-14）曾归档于 `archive/`（该目录已被 .gitignore 排除并清理）；
+  现行文档见 `GPCP_RTL/docs/master-roadmap.md`
 - `GPCP_RTL/docs/performance-timeline.md`
 - `GPCP_RTL/docs/generality-matrix.md`
 - `GPCP_RTL/docs/operator-catalog.md`
-- `docs/dev-iteration-flow.md`
-- `docs/perf-bottleneck-methodology.md`
+- `docs/DEV-ITERATION-FLOW.md`
+- `docs/PERF-BOTTLENECK-METHODOLOGY.md`
 
 ---
 

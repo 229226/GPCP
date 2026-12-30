@@ -18,7 +18,7 @@ JSON + Markdown 报告：
 
     python3 tools/gate_template.py --plan docs/contracts/gate-plan.json --dry-run
     python3 tools/gate_template.py --only wifi_ldpc_rtdesc --tag s6 \
-        --json docs/reports/data/S6-gates.json --md docs/reports/S6-gates.md
+        --json docs/reports/data/S6-gates.json --md docs/reports/S6-GATES.md
     python3 tools/gate_template.py --only ppa_cgra_top_tiled
 
 退出码：任一门禁 FAIL/ERROR → 1；全部 PASS（或 dry-run）→ 0。

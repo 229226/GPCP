@@ -23,7 +23,7 @@
 | `model.yaml max_run_cycles` | 2048 vs tiled IMEM 512 行 | 配置注释已标；单 run >512 需分段 |
 | V1c 3.20× vs P1.0c 2.959× | V1c 是 same-source proxy（CPU FFT 走 double） | **对外用 2.959× strict**；V1c 仅作 CPU 参考构建 |
 | `run-wlbench-ldpc-cpu` 4.07M | 含首次 build、非全链口径 | 不作 coverage 分母 |
-| E0 时间 | 320.3s（2026-12-25 全量）vs 318.1/389.9 历史 | 以最新 `docs/reports/E0-summary.md` 为准 |
+| E0 时间 | 320.3s（2026-12-25 全量）vs 318.1/389.9 历史 | 以最新 `docs/reports/E0-SUMMARY.md` 为准 |
 
 ## 3. 未实现 / 技术债
 

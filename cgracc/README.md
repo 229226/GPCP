@@ -198,7 +198,7 @@ python -m cgracc.dse pred --anchors configs/anchors.json
 python -m cgracc.calibrate fit --write
 python -m cgracc.calibrate apply --check
 python -m cgracc.calibrate report --anchors configs/anchors.json \
-    --calibration configs/calibration.json --md ../docs/reports/data/S6-calibration-report.md
+    --calibration configs/calibration.json --md ../docs/reports/S6-CALIBRATION-REPORT.md
 python3 -m cgracc.techdebt --check --strict
 # 统一门禁模板（WSL/Linux 仓库根；--dry-run 只列命令）
 python3 ../tools/gate_template.py --plan ../docs/contracts/gate-plan.json --dry-run

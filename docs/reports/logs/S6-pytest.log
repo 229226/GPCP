@@ -1,8 +1,8 @@
 ...........................F................................F........F.........................F...................... [ 29%]
-.......F...................................................F.......F.... [ 48%]
-.........FF..F.......................................................... [ 66%]
-........................................................................ [ 84%]
-....F........................................................            [100%]
+...............F...................................................F.... [ 47%]
+...F.............FF..F.................................................. [ 65%]
+........................................................................ [ 82%]
+............F........................................................    [100%]
 =================================== FAILURES ===================================
 __________________ TestBitwiseEndToEnd.test_imem_matches_dfg ___________________
 
@@ -185,13 +185,13 @@ self = <test_intmem.TestIntMemoryEndToEnd testMethod=test_clang_int_array_kernel
                  "--emit", str(Path(td) / "prog.h"), "--emit-build", str(bdir)],
                 cwd=ROOT, capture_output=True, text=True)
 >           self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-E           AssertionError: 1 != 0 : compile-c --auto: /tmp/tmplwy9v8io/copy.c
+E           AssertionError: 1 != 0 : compile-c --auto: /tmp/tmpg0wdnj_2/copy.c
 E             扫描   内核 1 个，主机函数 0 个
 E             内核 copy4()                 8 节点     2 拍  微码    32 字  Q0…Q0  输入 4 字 @0，输出 4 字 @4，标量 0
-E             构建   -> /tmp/tmplwy9v8io/build/partition.mk
-E             主机桩 -> /tmp/tmplwy9v8io/build/host_stubs.c（1 个内核，同名同签名）
-E             微码   -> /tmp/tmplwy9v8io/build/kernels.h
-E             微码   -> /tmp/tmplwy9v8io/prog.h（1 个内核共用一个头文件）
+E             构建   -> /tmp/tmpg0wdnj_2/build/partition.mk
+E             主机桩 -> /tmp/tmpg0wdnj_2/build/host_stubs.c（1 个内核，同名同签名）
+E             微码   -> /tmp/tmpg0wdnj_2/build/kernels.h
+E             微码   -> /tmp/tmpg0wdnj_2/prog.h（1 个内核共用一个头文件）
 E           Traceback (most recent call last):
 E             File "/usr/lib/python3.10/runpy.py", line 196, in _run_module_as_main
 E               return _run_code(code, main_globals, None,
@@ -240,11 +240,11 @@ self = <test_loops.TestLoopEndToEnd testMethod=test_clang_runtime_loop_with_case
                  "--emit", str(Path(td) / "prog.h")],
                 cwd=ROOT, capture_output=True, text=True)
 >           self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-E           AssertionError: 1 != 0 : compile-c --auto: /tmp/tmpikk01oi1/scale.c
+E           AssertionError: 1 != 0 : compile-c --auto: /tmp/tmpr5zm8cie/scale.c
 E             补充   内核 scale_n()：含运行期标量，按测试向量的取值区间编译
 E             扫描   内核 1 个，主机函数 0 个
 E             内核 scale_n()              58 节点    34 拍  微码   544 字  Q0…Q30  输入 3 字 @0，输出 3 字 @3，标量 1
-E             微码   -> /tmp/tmpikk01oi1/prog.h（1 个内核共用一个头文件）
+E             微码   -> /tmp/tmpr5zm8cie/prog.h（1 个内核共用一个头文件）
 E           Traceback (most recent call last):
 E             File "/usr/lib/python3.10/runpy.py", line 196, in _run_module_as_main
 E               return _run_code(code, main_globals, None,
@@ -372,5 +372,5 @@ FAILED tests/test_route.py::TestRelayDedup::test_distinct_dest_pes_are_not_merge
 FAILED tests/test_route.py::TestRelayDedup::test_one_store_one_load_per_value_and_dest_pe
 FAILED tests/test_route.py::TestRelayDedup::test_route_slots_matches_insert_routes
 FAILED tests/test_targets.py::TestHostAbi::test_stub_uses_only_hal - Assertio...
-11 failed, 384 passed, 98 subtests passed in 86.40s (0:01:26)
+11 failed, 392 passed, 98 subtests passed in 82.40s (0:01:22)
 EXIT=0

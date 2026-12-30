@@ -131,7 +131,7 @@
 | S-02 | 历史 | LDPC 1 iter 旧值 | 2026-12 中旬 / 已由 51,621 取代 | 51,738 | cycles | STALE | stale | n/a | 不得引用；以 P-01 51,621 为准 | GPCP_RTL/docs/performance-timeline.md |
 | S-03 | 历史 | 旧加速比（VP/模型） | 1.03× / 1.95× / 2.73× | 1.03/1.95/2.73 | × | STALE | stale | n/a | 只能标 model estimate，不得当 RTL A/B | README.md §7.0 |
 | S-04 | 历史 | PPA 结论 | 2026-12-10 旧表 | 无有效数据 | — | STALE | stale | n/a | 以 PPA-01..04 为准 | README.md §7.0 |
-| S-05 | 历史 | 项目验收范围 | master-roadmap 2026-12-14 | 信道编码/位域子系统 | scope | STALE | stale | n/a | 已被 development-plan-2027 v3.1（加速器 SoC + PHY）取代 | archive/2026-12-24-stale/docs/master-roadmap.md |
+| S-05 | 历史 | 项目验收范围 | master-roadmap 2026-12-14 | 信道编码/位域子系统 | scope | STALE | stale | n/a | 已被 development-plan-2027 v3.1（加速器 SoC + PHY）取代 | archive（已清理；gitignore） |
 
 ## 6. 复现与引用规则
 
