@@ -83,3 +83,18 @@
   更值得做，但需先确认是否可改 arsize=2/4B（当前为 8B@+4 重复读）。
 - **P4.69 DDR-M 实测补强**：LTE `ofdm_modulate` / `ofdm_demodulate` 窗口 AGU 占用 **90.44% / 96.79%**、阵列仅 1.28%/1.37%；WiFi FFT256 窗口 AGU **94.20%**、阵列 1.27%；总线均 ~2.2%。同源码 CPU-only 下 LTE 整链 20,290,447 vs CGRA 15,739,959 = **1.29×**（ideal 口径 12.11×），说明单拍事务等 DDR 延迟已吃掉几乎全部 CGRA 收益。H-04 的 strided-burst 是 DDR-M 口径下最高结构性杠杆，建议立项评估。
 - 结论：H-04 实现为 AGU RTL 改动（+ 重综合/STA）；本轮未改 RTL，待排期。
+
+## H-06 tburst/spair scatter 增加 word 起始偏移（dstbase），用于 FFT256 stage1 scatter（2026-12-30 C3）
+
+- 背景：P4.75 把 FFT256 stage1 的 data/W gather 改为 spair（8 lanes×16 beats），stage1 410,368→157,399 拍；
+  剩余最大项是 scatter 129,676 拍（stage1 的 82.4%），仍是 16 lanes×16 tiles 单拍 4B（每批 256 笔）。
+- 现状能力：tburst/spair 的 SPAD 读写 word 固定为 beat[3:0]（从 word 0 起），无 word 起始偏移；
+  stage1 输出在 bank0 word 8..15（re）/ bank1 word 8..15（im），且 s_work 是 4 平面 × 2 batch × 16 tile × 4 words
+  布局（每 tile 4 words 不连续），无法用现有 tburst/spair scatter 一次 8B/beat 写完。
+- 最小改动：`g_dp_word_new = tburst ? (g_dstbase_q[3:0] + g_dp_beat_q[3:0]) : ...`（spair 同理由 dstbase 提供
+  lane 固定 word 的基址），即给 tburst/spair 的 SPAD word 增加 4-bit 起始偏移；不改变现有模式 bit-exact 语义
+  （dstbase=0 时逐字不变）。
+- 收益预估：stage1 scatter 可拆成 4 个平面 run（每 run 16 tiles×2 beats×8B），129,676→约 8,000 拍，
+  stage1 → ~36k，WiFi 整链预期 −9~10%（约 −115k 拍）。
+- 风险：AGU RTL 小改（地址加法 + 1 个 4-bit 寄存器），需重综合+STA（面积/频率门限同 P4.74）。
+- 建议：若同意，下一轮按 H-06 实施并跑 PPA；不同意则保持 scatter 现状（或走纯软件全链路 tile-major 重构）。

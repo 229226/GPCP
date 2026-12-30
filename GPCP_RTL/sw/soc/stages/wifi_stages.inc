@@ -33,6 +33,9 @@
 #define WIFI_NDATA      234
 #define WIFI_SYM_WORDS  (2 * (WIFI_CP + WIFI_NFFT))
 #define WIFI_TD         0x80400000ul
+/* C3：stimulus 在原 7 符号 TD 后追加 6 符号 stage1 全 spair 布局副本 */
+#define WIFI_TD_WORDS   (WIFI_NSYM * WIFI_SYM_WORDS)
+#define WIFI_TD_S1      (WIFI_TD + 4u * WIFI_TD_WORDS)
 #define WIFI_QPSK       2000
 #define WIFI_H_SCALE    16
 #define WIFI_COS_SCALE  32768
@@ -283,10 +286,16 @@ static int wifi_ofdm_demodulate(void) { return wifi_ofdm_demodulate_impl(0); }
 /* P4.6：7 符号 FFT256 批量走 tiled CGRA 8x8x4 DIF 引擎；输出 X = out << 5。 */
 static int wifi_ofdm_demodulate_fft(void)
 {
+#ifdef WL_FFT256_S1SPAIR
+    /* C3：读 stage1 全 spair 布局副本（每符号 512 words，batch-major block 序） */
+    const int32_t *td1 = (const int32_t *)WIFI_TD_S1;
+    wl_tiled_fft256_chain(td1, 512, 0, WIFI_NSYM - 1, &s_fft_out[1][0]);
+#else
     const int32_t *td = (const int32_t *)WIFI_TD;
     /* 跳过 STF 符号 0：处理 1..6（6 符号）直接写入 s_fft_out[1..6]。 */
     wl_tiled_fft256_chain(td + WIFI_SYM_WORDS, WIFI_SYM_WORDS, 2 * WIFI_CP,
                           WIFI_NSYM - 1, &s_fft_out[1][0]);
+#endif
     return 0;
 }
 #else

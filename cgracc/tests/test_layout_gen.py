@@ -5,7 +5,7 @@ import re
 
 import pytest
 
-from cgracc.layout import make_bank1_variant
+from cgracc.layout import make_bank1_variant, make_variant, parse_map
 
 
 SAMPLE = """
@@ -55,3 +55,54 @@ def test_bank1_variant_idempotent_structure():
 def test_missing_function_raises():
     with pytest.raises(ValueError):
         make_bank1_variant(SAMPLE, "no_such_kernel", "x")
+
+
+# ---- C3：多区间全布局重映射（stage1 spair 布局） ----
+
+STAGE1_MAP = "0-7:+8,8-15:+64,16-23:-16,24-31:+40"
+
+
+def test_parse_map_multi_range():
+    assert parse_map(STAGE1_MAP) == [(0, 7, 8), (8, 15, 64),
+                                     (16, 23, -16), (24, 31, 40)]
+
+
+def test_multi_range_variant_all_regions():
+    v = make_variant(SAMPLE, "wl_tslice_fft8_tw", "x_b1", parse_map(STAGE1_MAP))
+    # in re 16..23 → 0..7 ; in im 24..31 → 64..71
+    assert "data[0 + (k)]" in v and "data[64 + (k)]" in v
+    # out re 0..7 → 8..15 ; out im 8..15 → 72..79
+    assert "ur = data[8]" in v and "ui = data[72]" in v
+    assert "data[15 + 8]" not in v  # 15 → 79（无双重映射）
+
+
+def test_multi_range_output_regions_distinct():
+    v = make_variant(SAMPLE, "wl_tslice_fft8_tw", "x_b1", parse_map(STAGE1_MAP))
+    # 每个 data 下标最多命中一个区间（互不重叠）
+    assert "data[79]" in v  # data[15] → 79
+    # 16..23 的读移到 0..7
+    assert "int32_t wr_ = data[0 + (k)];" in v
+    assert "int32_t wi_ = data[64 + (k)];" in v
+
+
+CMUL_SAMPLE = """
+void wl_tslice_cmul16x8(int32_t *data)
+{
+    int i;
+    for (i = 0; i < 8; i++) {
+        int32_t zr = data[i], zi = data[8 + i];
+        int32_t wr = data[16 + i], wi = data[24 + i];
+        data[i]     = (zr * wr - zi * wi + 16384) >> 15;
+        data[8 + i] = (zr * wi + zi * wr + 16384) >> 15;
+    }
+}
+"""
+
+
+def test_cmul_loop_indices_remapped():
+    v = make_variant(CMUL_SAMPLE, "wl_tslice_cmul16x8", "wl_tslice_cmul16x8_b1",
+                     parse_map("0-7:+8,8-15:+64"))
+    assert "zr = data[8 + i], zi = data[72 + i]" in v
+    assert "wr = data[16 + i], wi = data[24 + i]" in v
+    assert "data[8 + i]     = (zr * wr" in v
+    assert "data[72 + i] = (zr * wi" in v

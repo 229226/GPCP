@@ -43,7 +43,9 @@ extern void wl_tslice_fft8_spad(void);
 extern void wl_tslice_fft8_tw_spad(void);
 extern void wl_tslice_fft8_tw_b1_spad(void);
 extern void wl_tslice_cmul16x8_spad(void);
+extern void wl_tslice_cmul16x8_b1_spad(void);
 extern void wl_tslice_fft4x2_spad(void);
+extern void wl_tslice_fft4x2_b1_spad(void);
 extern void cgracc_spad_invalidate_keep_imem(void);
 
 #define FFT256_PRESCALE 4
@@ -104,6 +106,36 @@ static void fft256_setup(uintptr_t base, uint32_t tiles, uint32_t tstep,
     cgracc_target_gather_setup_tab(base, 0u, tiles, 16u, tstep, 0u, 128u, 0u,
                                    tab, n);
     fft256_agu_sync(base);
+}
+
+/* C3 stage1 全 spair 布局 lanes：
+ *   data lanes 0..7：lane j 读 TD_s1 的 block j（32 words = 16 tile × 8B），
+ *     beat t 写 tile t 的 bank0 word j（re）/ bank1 word j（im）→ SPAD 0..7/64..71；
+ *   W lanes 8..15：lane j 读 tw2 stage1 的 block j（64 words = 2 batch × 32），
+ *     beat t 写 tile t 的 bank0 word j（wr）/ bank1 word j（wi）→ 覆盖 data 区；
+ *   scatter lanes 16..31：原 16-lane RAM 偏移不变，dst_off 改为
+ *     re（l<8）→ bank0 word 8+l；im（l>=8）→ bank1 word 8+(l-8)（逻辑 72..79）。
+ *   布局由 cgracc.layout 生成的 wl_tslice_fft4x2_b1 / wl_tslice_cmul16x8_b1 消费。 */
+static void fft256_lanes_s1_spair(void)
+{
+    uint32_t l, j;
+    for (j = 0; j < 8u; j++)
+        s_tab[j] = ((uint64_t)j << 48) | ((uint64_t)(j * 32u));
+    for (j = 0; j < 8u; j++)
+        s_tab[8u + j] = ((uint64_t)j << 48) | ((uint64_t)(j * 64u));
+    for (l = 0; l < 16u; l++) {
+        uint32_t off, dst;
+        if (l < 4u)
+            off = 128u * l;
+        else if (l < 8u)
+            off = 128u * (l - 4u) + 2u;
+        else if (l < 12u)
+            off = 128u * (l - 8u) + 1u;
+        else
+            off = 128u * (l - 12u) + 3u;
+        dst = (l < 8u) ? (8u + l) : (72u + (l - 8u));
+        s_tab[16u + l] = ((uint64_t)dst << 48) | (uint64_t)off;
+    }
 }
 
 /* stage 1 lanes (radix-4 pair): data words -> spad 0..15 in fft4x2 layout
@@ -174,6 +206,44 @@ void wl_tiled_fft256_chain(const int32_t *td, int td_stride_words,
     /* ---- stage 1: radix-4 (fft4x2) + W256, 2 batches/symbol, TSTEP=4 ---- */
     FP_T0(t_s1);
     FP_G0(g_s1);
+#if defined(WL_FFT256_S1SPAIR)
+    /* C3：stage1 三搬全 spair/双 bank（编译器布局协同）。data/W 各 8 lanes×16 beats
+     * （原 16 lanes×16 tiles 单拍 4B 的 1/16 事务数）；scatter 仍 16 lanes 单拍
+     * （RAM 平面布局不变），dst 改为 re/im 双 bank。 */
+    fft256_lanes_s1_spair();
+    cgracc_target_gather_setup_tab(base, 0u, 16u, 8u, 0u, 0u, 128u, 0u,
+                                   s_tab, 32u);
+    fft256_agu_sync(base);
+    for (s = 0; s < (uint32_t)nsym; s++) {
+        uint32_t *ws = (uint32_t *)&s_work[s][0];
+        const int32_t *tds = td + (int)(s * (uint32_t)td_stride_words)
+                                + td_off_words;
+        for (b = 0; b < 2u; b++) {
+            uint32_t sw = (uint32_t)(uintptr_t)(ws + 64u * b);
+            /* data/W：8 lanes（spair，beat=tile），tstep 不参与地址 */
+            cgracc_target_gather_tiles(base, 16u, 8u);
+            cgracc_target_gather_tstep(base, 0u, 0u);
+            { FP_G0(ga1);
+              cgracc_target_gather_run_lb_mode(base, 0, 0u,
+                  (uint32_t)(uintptr_t)(tds + 256u * b),
+                  (1u << 13) | (1u << 19));
+              FP_AGU(11, ga1); }
+            wl_tslice_fft4x2_b1_spad();
+            cgracc_spad_invalidate_keep_imem();
+            { FP_G0(gw1);
+              cgracc_target_gather_run_lb_mode(base, 0, 8u,
+                  (uint32_t)(uintptr_t)((const uint32_t *)tw + 2560u + 32u * b),
+                  (1u << 13) | (1u << 19));
+              FP_AGU(12, gw1); }
+            wl_tslice_cmul16x8_b1_spad();
+            /* scatter：原 16 lanes 单拍（TSTEP=4），dst 改为 re/im 双 bank */
+            cgracc_target_gather_tiles(base, 16u, 16u);
+            cgracc_target_gather_tstep(base, 4u, 0u);
+            { FP_G0(gs1); cgracc_target_gather_run_lb_ready(base, 1, 16u, sw);
+              FP_AGU(13, gs1); }
+        }
+    }
+#else
     fft256_lanes_s1();
     fft256_setup(base, 16u, 4u, s_tab, 32u);
     for (s = 0; s < (uint32_t)nsym; s++) {
@@ -200,6 +270,7 @@ void wl_tiled_fft256_chain(const int32_t *td, int td_stride_words,
               FP_AGU(13, gs1); }
         }
     }
+#endif
 
     FP_ADD(2, t_s1);
     FP_AGU(8, g_s1);

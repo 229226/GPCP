@@ -139,6 +139,31 @@ def _build_frame():
     return sig, data, td
 
 
+def _td_s1_words(td):
+    """C3：stage1 全 spair 布局的 TD 副本（6 符号 × 512 words，跳过 STF）。
+
+    每符号按 [batch][block j][tile t] 排：word = b*256 + j*32 + 2t（复数对）。
+    block j<4 = A 组点 j、j>=4 = B 组点 j-4；源复数索引
+    idx = 64*(j%4) + 32*b + 2t + (1 if j>=4 else 0)，与驱动原 16-lane 单拍
+    gather（off=128k + 2t，batch +64 words）的数据选择逐值一致。
+    """
+    words = []
+    for blk in td[1:]:
+        comp = blk[CP:]
+        sym = [0] * 512
+        for b in range(2):
+            for j in range(8):
+                m = j & 3
+                base = 64 * m + 32 * b + (1 if j >= 4 else 0)
+                for t in range(16):
+                    idx = base + 2 * t
+                    pos = b * 256 + j * 32 + 2 * t
+                    sym[pos] = (int(comp[idx].real) * TD_SCALE) & 0xFFFFFFFF
+                    sym[pos + 1] = (int(comp[idx].imag) * TD_SCALE) & 0xFFFFFFFF
+        words += sym
+    return words
+
+
 def stimulus_bytes():
     _sig, _data, td = _build_frame()
     out = bytearray()
@@ -146,6 +171,9 @@ def stimulus_bytes():
         for c in blk:
             out += struct.pack("<I", (int(c.real) * TD_SCALE) & 0xFFFFFFFF)
             out += struct.pack("<I", (int(c.imag) * TD_SCALE) & 0xFFFFFFFF)
+    # C3：追加 stage1 全 spair 布局副本（驱动 WIFI_TD_S1 读，CPU 参考仍读原区）
+    extra = _td_s1_words(td)
+    out += struct.pack("<%dI" % len(extra), *extra)
     return bytes(out)
 
 

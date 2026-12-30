@@ -1,7 +1,6 @@
-/* 生成物：cgracc.layout 从 `wlbench_cgra/core/wl_tslice.c` 的 `wl_tslice_fft8_tw` 自动生成布局变体
- * （im 字 8..15 → SPAD 逻辑字 64..71，即 bank1 word 0..7）。
+/* 生成物：cgracc.layout 从 `wlbench_cgra/core/wl_tslice.c` 的 `wl_tslice_fft8_tw` 自动生成布局变体（8..15 → 64..71）。
  * 勿手改；重生成：
- *   python3 -m cgracc.layout --src wlbench_cgra/core/wl_tslice.c --func wl_tslice_fft8_tw --name wl_tslice_fft8_tw_b1 --out <此文件>
+ *   python3 -m cgracc.layout --src wlbench_cgra/core/wl_tslice.c --func wl_tslice_fft8_tw --name wl_tslice_fft8_tw_b1 --map "8-15:+56" --out <此文件>
  */
 void wl_tslice_fft8_tw_b1(int32_t *data)
 {
@@ -80,4 +79,59 @@ void wl_tslice_fft8_tw_b1(int32_t *data)
     TW8_STORE(6, or6, oi6);
     TW8_STORE(7, or7, oi7);
 #undef TW8_STORE
+}
+/* 生成物：cgracc.layout 从 `wlbench_cgra/core/wl_tslice.c` 的 `wl_tslice_fft4x2` 自动生成布局变体（0..7 → 8..15, 8..15 → 72..79, 16..23 → 0..7, 24..31 → 64..71）。
+ * 勿手改；重生成：
+ *   python3 -m cgracc.layout --src wlbench_cgra/core/wl_tslice.c --func wl_tslice_fft4x2 --name wl_tslice_fft4x2_b1 --map "0-7:+8,8-15:+64,16-23:-16,24-31:+40" --out <此文件>
+ */
+void wl_tslice_fft4x2_b1(int32_t *data)
+{
+    int32_t ar0 = (data[0] + 16) >> 5, ar1 = (data[1] + 16) >> 5;
+    int32_t ar2 = (data[2] + 16) >> 5, ar3 = (data[3] + 16) >> 5;
+    int32_t br0 = (data[4] + 16) >> 5, br1 = (data[5] + 16) >> 5;
+    int32_t br2 = (data[6] + 16) >> 5, br3 = (data[7] + 16) >> 5;
+    int32_t ai0 = (data[64] + 16) >> 5, ai1 = (data[65] + 16) >> 5;
+    int32_t ai2 = (data[66] + 16) >> 5, ai3 = (data[67] + 16) >> 5;
+    int32_t bi0 = (data[68] + 16) >> 5, bi1 = (data[69] + 16) >> 5;
+    int32_t bi2 = (data[70] + 16) >> 5, bi3 = (data[71] + 16) >> 5;
+    int32_t t0r, t0i, t1r, t1i, t2r, t2i, t3r, t3i;
+    int32_t a0r, a0i, a1r, a1i, a2r, a2i, a3r, a3i;
+    int32_t b0r, b0i, b1r, b1i, b2r, b2i, b3r, b3i;
+
+    t0r = ar0 + ar2; t0i = ai0 + ai2;
+    t1r = ar0 - ar2; t1i = ai0 - ai2;
+    t2r = ar1 + ar3; t2i = ai1 + ai3;
+    t3r = ar1 - ar3; t3i = ai1 - ai3;
+    a0r = (t0r + t2r) >> 2; a0i = (t0i + t2i) >> 2;
+    a1r = (t1r + t3i) >> 2; a1i = (t1i - t3r) >> 2;
+    a2r = (t0r - t2r) >> 2; a2i = (t0i - t2i) >> 2;
+    a3r = (t1r - t3i) >> 2; a3i = (t1i + t3r) >> 2;
+
+    t0r = br0 + br2; t0i = bi0 + bi2;
+    t1r = br0 - br2; t1i = bi0 - bi2;
+    t2r = br1 + br3; t2i = bi1 + bi3;
+    t3r = br1 - br3; t3i = bi1 - bi3;
+    b0r = (t0r + t2r) >> 2; b0i = (t0i + t2i) >> 2;
+    b1r = (t1r + t3i) >> 2; b1i = (t1i - t3r) >> 2;
+    b2r = (t0r - t2r) >> 2; b2i = (t0i - t2i) >> 2;
+    b3r = (t1r - t3i) >> 2; b3i = (t1i + t3r) >> 2;
+
+    data[8] = a0r; data[9] = a1r; data[10] = a2r; data[11] = a3r;
+    data[12] = b0r; data[13] = b1r; data[14] = b2r; data[15] = b3r;
+    data[72] = a0i; data[73] = a1i; data[74] = a2i; data[75] = a3i;
+    data[76] = b0i; data[77] = b1i; data[78] = b2i; data[79] = b3i;
+}
+/* 生成物：cgracc.layout 从 `wlbench_cgra/core/wl_tslice.c` 的 `wl_tslice_cmul16x8` 自动生成布局变体（0..7 → 8..15, 8..15 → 72..79, 16..23 → 0..7, 24..31 → 64..71）。
+ * 勿手改；重生成：
+ *   python3 -m cgracc.layout --src wlbench_cgra/core/wl_tslice.c --func wl_tslice_cmul16x8 --name wl_tslice_cmul16x8_b1 --map "0-7:+8,8-15:+64,16-23:-16,24-31:+40" --out <此文件>
+ */
+void wl_tslice_cmul16x8_b1(int32_t *data)
+{
+    int i;
+    for (i = 0; i < 8; i++) {
+        int32_t zr = data[8 + i], zi = data[72 + i];
+        int32_t wr = data[0 + i], wi = data[64 + i];
+        data[8 + i]     = (zr * wr - zi * wi + 16384) >> 15;
+        data[72 + i] = (zr * wi + zi * wr + 16384) >> 15;
+    }
 }

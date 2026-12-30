@@ -48,11 +48,12 @@
 - **落地目标**：WiFi FFT256 stage2 的 spair 搬运 + fft8_tw_b1 由编译器生成，门禁 bit-exact + A/B 实测（目标整链 1.74M → ~1.49M，−14%）。
 - 若需新 AGU 形态/微码语义变化 → 按 §4.1 走硬件决策，不在本轮动 RTL。
 
-### C3 布局-微码协同优化（stage1 与通用化）
+### C3 布局-微码协同优化（2026-12-30 完成，P4.75）
 
-- 布局搜索与微码协同：把「SPAD 布局选择 + lane 表生成 + kernel 变体重编译」作为联合搜索，auto 生成 `fft4x2_b1` / `cmul16x8_b1` 或等价布局。
-- 目标：FFT256 stage1 417,344 拍（A/B re/im 分块、tstep=4 交错）由规划器给出最优可行切分（若现有 tburst/spair 不覆盖，先输出所需新 AGU 模式到 `PENDING-HW-DECISIONS.md`）。
-- 度量：规划器命中率、自动生成搬运比例、stage1 拍数变化。
+- 布局搜索与微码协同：`cgracc.layout` 新增多区间重映射（`--map`），自动生成 `wl_tslice_fft4x2_b1` / `wl_tslice_cmul16x8_b1`（re/im 分 bank、in/out/W 三区不重叠）。
+- stage1 data/W 改 spair（word-major TD 副本 + tw2 word-major 表），**stage1 410,368→157,399 拍（−61.6%）**，FFT256 465,264→212,942；WiFi 整链 1,486,647→1,237,908（同树 A/B −16.73%）。
+- 剩余 scatter 129,676 拍需 tburst/spair dstbase（H-06，待用户确认）。
+- 度量：生成 kernel 变体 2 个（0 手写）、stage1 data/W 事务 16 lanes×16 tiles 单拍 → 8 lanes×16 beats spair。
 
 ### C4 泛化到三链其它算子
 
@@ -84,4 +85,4 @@
   - RTL 修 spair scatter 读地址 tile 步进 `+0x100→+0x080`；
   - 修 CB-07（`segments.py` 级联 spill 覆盖，仅 n_regions==2 启用新判定 + 旧行为 fallback）；
   - WiFi 1,729,763→1,483,992（同树 A/B −14.21%）；FFT256 stage 706,324→465,264（stage2 286,306→37,064）；三链门禁 PASS；PPA 通过（242,048 cells / 364,492.09 µm² / 529.66 MHz）。
-- 下一步：按循环规则选链转为 **LTE**（实际运行 CGRA 利用率 LTE 2.25% < WiFi 2.39% < NR 5.23%），最大 ✓ 点 ofdm_modulate/FFT4096（H-04）→ 从编译器 C4（访问矩阵/burst 规划；若需 strided 新 AGU 模式按 §4.1 走硬件决策）切入；C3（stage1）与 hostgen xfer 代码生成（C2b）排其后。
+- 下一步：C3 已完成（P4.75）。按循环规则重算三链实际运行 CGRA 利用率后选链；最大 ✓ 点可能转向 WiFi stage1 scatter（H-06 待批）与 LTE FFT4096（H-04）→ C4 泛化；hostgen xfer 代码生成（C2b/CB-01）仍待接。
