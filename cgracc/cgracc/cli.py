@@ -143,11 +143,37 @@ def cmd_workload(args) -> int:
     print(wl.summary())
     for msg in issues:
         print(f"[FAIL] {msg}")
+
+    plan_issues: list[str] = []
+    if getattr(args, "plan", False):
+        if model is None:
+            print("[FAIL] --plan 需要 --arch（spad/dma 几何取自 target model.yaml）")
+            return 1
+        if issues:
+            print("[FAIL] workload 校验未通过，跳过 memplan")
+        else:
+            from .memplan import plan_workload
+
+            try:
+                plan = plan_workload(wl, model)
+            except ValueError as e:
+                print(f"[FAIL] memplan: {e}")
+                return 1
+            print()
+            print(plan.summary())
+            for msg in plan.issues:
+                print(f"[FAIL] {msg}")
+            plan_issues = list(plan.issues)
+            if getattr(args, "plan_json", ""):
+                plan.save(args.plan_json)
+                print(f"memplan -> {args.plan_json}")
+
     if args.json:
         wl.save(args.json)
         print(f"workload -> {args.json}")
-    print(f"workload: {'OK' if not issues else f'{len(issues)} issue(s)'}")
-    return 1 if issues else 0
+    bad = len(issues) + len(plan_issues)
+    print(f"workload: {'OK' if not bad else f'{bad} issue(s)'}")
+    return 1 if bad else 0
 
 
 def _critical_path(dfg) -> int:
@@ -443,6 +469,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--name", default="", help="可选：覆盖 workload 名字")
     s.add_argument("--target", default="", help="可选：覆盖 target 名")
     s.add_argument("--json", default="", help="可选：规范化 workload 图落盘")
+    s.add_argument("--plan", action="store_true",
+                   help="S1：再做全程序内存/搬运规划（DDR 复用 + SPAD 分块 + 双缓冲预取，需 --arch）")
+    s.add_argument("--plan-json", default="", help="可选：memplan 规划结果 JSON 落盘")
     s.set_defaults(func=cmd_workload)
 
     s = sub.add_parser("compile", parents=[common], help="M2：普通 Python 函数 → DFG → 调度")

@@ -17,6 +17,7 @@
 | **P4.73 编译器 C1：搬运代价模型 + burst 规划器（cgracc.xfer）** | `docs/reports/P4.73-COMPILER-XFER-PLANNER.md` |
 | **SoC 级规划能力编译器路线图（S0–S6，全程序数据流 + 全 SoC 资源编排）** | `docs/reports/SOC-LEVEL-COMPILER-ROADMAP.md` |
 | **S0 Workload 全局图 IR（整链算子图 + 足迹/布局描述符 + 反填 manifest/partition）** | `docs/reports/S0-WORKLOAD-GRAPH-IR.md` |
+| **S1 全程序内存/搬运规划器（DDR 复用 + SPAD 分块 staging + 双缓冲预取）** | `docs/reports/S1-MEMPLAN.md` |
 
 ## 2. 指标与真相
 

@@ -14,6 +14,7 @@ from cgracc.xfer import (
     estimate_fft256_stage3,
     fft256_stage2_pairs,
     fft256_stage3_pairs,
+    plan_bulk,
     plan_pairs,
 )
 
@@ -104,3 +105,49 @@ def test_custom_cost_switches_choice():
     expensive = XferCost(single_cyc=10.0, burst_base_cyc=1000.0, burst_beat_cyc=100.0)
     p = plan_pairs(fft256_stage3_pairs(), "gather", expensive)
     assert p.mode == "single"
+
+
+# ---------------------------------------------------------------------------
+# S1：连续字块搬运（plan_bulk）
+# ---------------------------------------------------------------------------
+
+def test_bulk_picks_burst_for_contiguous_chunk():
+    p = plan_bulk(960, "gather", beat_bits=64, max_burst_beats=32)
+    assert p.beats == 480 and p.mode == "burst"
+    assert p.burst_beats == 32 and p.n_burst == 15 and p.n_single == 0
+    assert p.pred_cycles == pytest.approx(15 * (19.0 + 3.0 * 32))
+    assert p.single_cycles == pytest.approx(480 * 43.7)
+    assert p.saved_cycles > 0
+
+
+def test_bulk_short_tail_burst_cost():
+    p = plan_bulk(26, "scatter")             # 26 字 → 13 beats → 一笔 13-beat burst
+    assert p.beats == 13 and p.n_burst == 1 and p.mode == "burst"
+    assert p.pred_cycles == pytest.approx(19.0 + 3.0 * 13)
+
+
+def test_bulk_cost_model_can_pick_single():
+    cost = XferCost(single_cyc=10.0, burst_base_cyc=100.0, burst_beat_cyc=10.0)
+    p = plan_bulk(64, "gather", beat_bits=64, max_burst_beats=32, cost=cost)
+    assert p.beats == 32 and p.mode == "single" and p.n_single == 32
+    assert p.n_burst == 0 and p.pred_cycles == pytest.approx(320.0)
+    assert p.saved_cycles == pytest.approx(0.0)
+
+
+def test_bulk_zero_and_odd_words():
+    p0 = plan_bulk(0)
+    assert p0.mode == "none" and p0.pred_cycles == 0 and p0.beats == 0
+    p = plan_bulk(5)                         # 5 字 → 向上取整 3 beats
+    assert p.beats == 3 and p.mode == "burst"
+    assert p.pred_cycles == pytest.approx(19.0 + 3.0 * 3)
+
+
+def test_bulk_rejects_bad_geometry():
+    with pytest.raises(ValueError):
+        plan_bulk(10, beat_bits=16)
+    with pytest.raises(ValueError):
+        plan_bulk(10, max_burst_beats=0)
+    with pytest.raises(ValueError):
+        plan_bulk(-1)
+    with pytest.raises(ValueError):
+        plan_bulk(10, "other")

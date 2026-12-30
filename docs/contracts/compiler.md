@@ -114,11 +114,17 @@ schema 1，只做描述/查询/校验，**不改变任何生成物**。详见
 - **BufferLayout（CB-03 最小布局描述符）**：`kind(linear|interleaved|planar) / words /
   stride / plane_words / align_words`；`offset(e, comp)` 与 `access_matrix(elems, comps)`。
 - **OpNode**：`engine(cgra|cpu|dma) / kernel / domain(serial 或并行域) / inputs / outputs /
-  cycles / runs / launch_cycles / ddr_in_words / ddr_out_words / spad_words / segments /
-  features / blockers / reason / after(显式顺序依赖) / note`；`total_cycles = runs × (cycles + launch_cycles)`。
+  cycles / runs / launch_cycles / io_included(cycles 是否已含自身 I/O) / ddr_in_words /
+  ddr_out_words / spad_words / segments / features / blockers / reason / after(显式顺序依赖) / note`；
+  `total_cycles = runs × (cycles + launch_cycles)`。
 - **反填**：`from_manifest`（`manifest.json`：每内核一算子，`cycles=sum(segments)`）、
   `from_partition`（`partition.json`：kernel→cgra、host→cpu，`host.calls` → 控制边）。
 - **CLI**：`python -m cgracc workload [--spec JSON | --partition P --manifest M] [--arch A ...] [--json OUT]`，
   报告含串行总拍数、关键路径、DDR 流量、常量字数、峰值 SPAD、并发域/并行宽度与校验结果；
   有 `issues` 时退出码 1。
 - `model.yaml` 的 SPAD 容量校验：`private` 空间按 `words_per_tile` 计，否则按 `banks × words_per_bank`。
+- **S1 memplan**（`cgracc/memplan.py`）：`workload ... --arch ... --plan [--plan-json OUT]` 追加全程序
+  规划 —— DDR 生命周期 first-fit 复用分配、SPAD 分块 staging（`chunk=min(spad_words×tiles,
+  DMA_MAX_WORDS)`，块内 `xfer.plan_bulk` 按 `XferCost` 选 burst/single）、双缓冲页与预取重叠预测；
+  几何全部取自 target（`store.spad`、`move.engines.dma`），`io_included` 算子不叠加搬运。
+  详见 `docs/reports/S1-MEMPLAN.md`。

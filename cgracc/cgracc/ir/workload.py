@@ -154,6 +154,8 @@ class OpNode:
       表示与主链无数据依赖、可与主链并发（仍需满足数据边）；
     - ``cycles`` 是**单次调用**拍数（整段快照则 ``runs=1``）；``total_cycles``
       = ``runs * (cycles + launch_cycles)``；
+    - ``io_included``：``cycles`` 是否**已经包含**该算子自身的 DDR↔SPAD 搬运
+      （整段 profile 快照为 True；manifest 反填的纯计算内核为 False）；
     - ``after``：显式顺序/控制依赖（数据依赖由张量自动推出，如 host 调用 kernel）；
     - ``ddr_in_words`` / ``ddr_out_words``：该次调用读/写 DDR 的字数；
     - ``spad_words``：该算子在 SPAD 的工作区字数（私有 tile 架构按每 tile 计）。
@@ -169,6 +171,7 @@ class OpNode:
     cycles: float = 0.0
     runs: int = 1
     launch_cycles: float = 0.0
+    io_included: bool = False
     ddr_in_words: int = 0
     ddr_out_words: int = 0
     spad_words: int = 0
@@ -192,6 +195,7 @@ class OpNode:
             "kernel": self.kernel, "domain": self.domain,
             "inputs": list(self.inputs), "outputs": list(self.outputs),
             "cycles": self.cycles, "runs": self.runs, "launch_cycles": self.launch_cycles,
+            "io_included": self.io_included,
             "ddr_in_words": self.ddr_in_words, "ddr_out_words": self.ddr_out_words,
             "spad_words": self.spad_words, "segments": list(self.segments),
             "features": list(self.features), "blockers": list(self.blockers),
@@ -208,6 +212,7 @@ class OpNode:
             outputs=tuple(str(x) for x in d.get("outputs", ())),
             cycles=float(d.get("cycles", 0.0)), runs=int(d.get("runs", 1)),
             launch_cycles=float(d.get("launch_cycles", 0.0)),
+            io_included=bool(d.get("io_included", False)),
             ddr_in_words=int(d.get("ddr_in_words", 0)),
             ddr_out_words=int(d.get("ddr_out_words", 0)),
             spad_words=int(d.get("spad_words", 0)),

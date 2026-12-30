@@ -16,6 +16,10 @@
   模型 ``burst_base=19.0``、``burst_beat=3.0`` → 8 beat = 43.0。
 
 注意：这是编译器侧的规划原型（C1），不改变任何生成物；接入 hostgen 在 C2。
+
+S1 追加：`BulkPlan` / `plan_bulk()` —— **连续字块**搬运（DDR↔SPAD staging）的块级代价，
+按同一份 `XferCost` 在 `burst`（8B INCR 突发，每笔 ≤ `max_burst_beats` 拍）与 `single`
+（每 8B 一拍事务）之间选更便宜的。`cgracc.memplan` 用它做全程序 tiling 后的逐块搬运估算。
 """
 from __future__ import annotations
 
@@ -211,6 +215,81 @@ def plan_pairs(pairs: Sequence[PairAccess], direction: str = "gather",
         if p is not None:
             cands.append(p)
     return min(cands, key=lambda p: (p.pred_cycles, 0 if p.mode != "single" else 1))
+
+
+# ---------------------------------------------------------------------------
+# S1：连续字块搬运（DDR↔SPAD staging）的块级规划
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class BulkPlan:
+    """一块连续字的搬运方案（`plan_bulk` 的产物）。
+
+    - ``words`` 是 32-bit 字数；``beats`` 是 8B 拍数（`beat_bits//32` 字/拍，向上取整）；
+    - ``mode``：``burst``（8B INCR 突发，每笔最多 ``burst_beats`` 拍）或 ``single``
+      （每 8B 一拍事务）或 ``none``（0 字）；
+    - ``pred_cycles`` 与 ``single_cycles`` 都用同一份 `XferCost` 计算，差值即 ``saved_cycles``。
+    """
+
+    direction: str             # gather(load) / scatter(store)
+    words: int
+    beat_bits: int
+    beats: int
+    mode: str                  # burst / single / none
+    burst_beats: int           # 每笔 burst 的最大 beats（实际使用值）
+    n_burst: int               # burst 笔数（含最后一笔不足的）
+    n_single: int              # single 事务数（mode=single 时为 beats）
+    pred_cycles: float
+    single_cycles: float
+
+    @property
+    def saved_cycles(self) -> float:
+        return self.single_cycles - self.pred_cycles
+
+    def to_dict(self) -> dict:
+        return {
+            "direction": self.direction, "words": self.words,
+            "beat_bits": self.beat_bits, "beats": self.beats, "mode": self.mode,
+            "burst_beats": self.burst_beats, "n_burst": self.n_burst,
+            "n_single": self.n_single, "pred_cycles": self.pred_cycles,
+            "single_cycles": self.single_cycles,
+        }
+
+
+def plan_bulk(words: int, direction: str = "gather", *,
+              beat_bits: int = 64, max_burst_beats: int = 32,
+              cost: XferCost = DEFAULT_COST) -> BulkPlan:
+    """按 `XferCost` 在 burst / single 间选更便宜的连续字块搬运方案。
+
+    代价：
+      burst  = Σ_i (burst_base + burst_beat × beats_i)，按 ``max_burst_beats`` 切笔
+      single = beats × single_cyc
+    约束：``beat_bits`` 必须是 32 的倍数（每拍整数个 32-bit 字）；字数向上取整到整拍。
+    """
+    if direction not in ("gather", "scatter"):
+        raise ValueError(f"direction 必须是 gather/scatter，当前 {direction!r}")
+    if beat_bits < 32 or beat_bits % 32:
+        raise ValueError(f"beat_bits={beat_bits} 必须是 32 的正倍数")
+    if max_burst_beats < 1:
+        raise ValueError(f"max_burst_beats={max_burst_beats} 必须 ≥1")
+    if words < 0:
+        raise ValueError(f"words={words} 不能为负")
+    words_per_beat = beat_bits // 32
+    beats = (words + words_per_beat - 1) // words_per_beat if words else 0
+    single_cyc = cost.single(beats)
+    if beats == 0:
+        return BulkPlan(direction, words, beat_bits, 0, "none", max_burst_beats,
+                        0, 0, 0.0, 0.0)
+    b = min(int(max_burst_beats), beats)
+    full, rem = divmod(beats, b)
+    burst_cyc = full * (cost.burst_base_cyc + cost.burst_beat_cyc * b)
+    if rem:
+        burst_cyc += cost.burst_base_cyc + cost.burst_beat_cyc * rem
+    if burst_cyc <= single_cyc:
+        return BulkPlan(direction, words, beat_bits, beats, "burst", b,
+                        full + (1 if rem else 0), 0, burst_cyc, single_cyc)
+    return BulkPlan(direction, words, beat_bits, beats, "single", b,
+                    0, beats, single_cyc, single_cyc)
 
 
 # ---------------------------------------------------------------------------

@@ -34,6 +34,7 @@ def test_chain_structure():
 
     fft = wl.op("ofdm_modulate")
     assert fft.engine == "cgra" and fft.kernel == "wl_tiled_fft4096"
+    assert fft.io_included is True             # 整段快照拍数已含 I/O
     wave = wl.tensor("td_wave")
     assert wave.producer == "ofdm_modulate"
     assert wave.layout.kind == "interleaved" and wave.layout.stride == 2

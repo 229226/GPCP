@@ -56,6 +56,9 @@ C 源码 ──► clang IR ──► 定点 DFG ──► 路由/调度/切段 
 - **S0 workload 全局图 IR**（`cgracc/ir/workload.py`，`python -m cgracc workload`）：整链算子图、
   DDR/SPAD 足迹、并发域、最小布局描述符（CB-03），可从 `manifest.json` / `partition.json` 反填；
   只做描述/查询/校验，不改任何生成物（见 `docs/reports/S0-WORKLOAD-GRAPH-IR.md`）。
+- **S1 全程序内存/搬运规划**（`cgracc/memplan.py` + `xfer.plan_bulk`）：DDR 生命周期 first-fit
+  复用分配、SPAD 分块 staging（tiling）、`XferCost` 选 burst/single、双缓冲页与预取重叠预测；
+  `workload ... --arch ... --plan`（见 `docs/reports/S1-MEMPLAN.md`）。
 - 前端支持：整文件自动划分（`--auto`）、子内核提取（outline）、常量闭包 CSE /
   切段常量克隆、位掩码抽象域与 `or → add` 强度削减、or/add 链重平衡、
   跨 PE 中转按（值, 目标 PE）去重、寄存器压力感知调度与两遍映射。
@@ -112,6 +115,9 @@ workload 全局图（S0，只读查询，不改产物）：
 ```bash
 python -m cgracc workload --spec workloads/lte_pdsch_chain.json
 python -m cgracc workload --partition build/partition.json --manifest build/host/manifest.json
+# S1 memplan：DDR 复用 + SPAD 分块 + 双缓冲预取（几何取自 target）
+python -m cgracc workload --spec workloads/lte_pdsch_chain.json \
+    --arch gpcp_4x4_tiled --target-path ../GPCP_RTL/compiler/targets --plan
 ```
 
 `--emit-host` 生成：
