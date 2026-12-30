@@ -4,6 +4,7 @@
 > 目标：`gpcp_4x4_tiled`（api_version = 1）
 > 状态：active。任何字段/布局变更必须 bump 版本并重跑 `python3 tools/check_contracts.py`。
 > v0.2.0：arch 新增 FFT 描述符（0x0700）与 AGU lane 表扩 64 项；本 ABI 的参数/布局/端序约定不变。
+> v0.3.0（S4 补注）：新增 §8 描述符运行时（动态 shape）与同步/一致性契约；既有参数/布局/签名不变。
 
 ## 1. 范围
 
@@ -100,7 +101,55 @@ int cgracc_target_reg_write(uintptr_t base, uint32_t reg, uint32_t value);
 
 `manifest.json` 每条内核记录：`name`, `sig`, `segments`, `inputs`, `input_words`, `outputs`, `output_words`, `scalars`。`partition.json` 每条函数记录：`name`, `kind`（kernel/host）, `reason`, `blockers`, `features`, `calls`, `stub`。
 
-## 8. 版本与变更
+## 8. 描述符运行时与同步/一致性契约（S4）
+
+> 本节固化「运行期按 shape 选描述符」与「引擎 ↔ CPU 之间数据可见性」的契约，依据
+> `cgracc.rtdesc`（生成 `wlbench_cgra/core/rtdesc_wifi_ldpc.h`）、
+> `wlbench_cgra/core/wl_ldpc_tiled_rg.c` 与 `GPCP_RTL/compiler/targets/gpcp_4x4_tiled/runtime/cgracc_target.c`
+> 的既有实现；详见 `docs/reports/S4-RUNTIME-DESC.md`。
+
+### 8.1 描述符与动态 shape
+
+- **注册表**（`rd_shape_t`）：`id / n / z / mb / nb / e / groups / chunk_rows / msg_words /
+  base / desc / est_cycles_per_iter`。推导式（编译器 `cgracc.rtdesc` 计算并按 `expect` 与
+  表头宏交叉校验）：`chunk_rows = ceil(z/row_align)*row_align`、
+  `groups = mb*ceil(z/row_align)`、`msg_words = sum(layer_deg)*chunk_rows`、
+  `e = sum(layer_deg)*z`。
+- **运行期解析**：按 shape 键（码长 `n` 或 `Zc=z`）查 `rd_find_n/rd_find_z`；**未知 shape 必须
+  拒绝**（返回 0；任务图 `rd_sched_init` 返回 -1）；`msg` 缓冲容量必须 ≥ `msg_words`（否则 init
+  拒绝）；`rd_decode(shape, ...)` 是下发到通用 runner 的唯一入口。
+- **同内核族切换 shape 的代价契约**：同一执行族共用 `kernel_row / kernel_cycles / kernel_deg`
+  （tiled LDPC 全码长共用 `ldpcbig` 五核链 353 拍），IMEM/常量仅 `wl_tiled_rg_preheat()`
+  装载一次；切换 shape 只换描述符与按组装载的 lane 表（`wl_tiled_rg_group` 内），**不重装内核、
+  不需要额外屏障**。若整合方改了 `kernel_row/cycles/deg`，必须重新 `preheat`（或 `_patch(deg)`）。
+- **运行期任务图语义**（`rd_job_t` / `rd_worker_t` / `rd_sched_t`）：`deps` 为事件位图
+  （job i 完成 → 依赖者就绪）；`rd_sched_plan` 按 `worker->est(shape, max_iter)`（缺失时用
+  `est_cycles_per_iter*max_iter`）做「最早完成 + 最少负载」分配并产出 `plan[]`/`vfinish`/
+  `makespan_est`（依赖成环返回 -1）；`rd_sched_exec` 按 `plan[]` 调用
+  `worker->run(ctx, shape, job)`（同步返回 0 为成功，非 0 中止），`worker->now` 非空时以其差值
+  记 `job->cycles`。当前为**单线程协同模型**（`run` 同步返回，不假设并发）；多 worker 真正并行时
+  共享数据一致性由整合方负责（见 §8.2 末尾）。
+
+### 8.2 数据可见性与屏障（HAL ↔ 驱动职责边界）
+
+| 方向 / 场景 | 机制（实现位置） | 契约 |
+|---|---|---|
+| CPU 写 RAM → 引擎读（AGU / DMA / 阵列） | CVA6 D$ 为写穿（WT），CPU 写直达 RAM；启动前 `fence iorw, iorw` | 直接写融合寄存器/控制寄存器前必须 fence 保序（`wl_tiled_rg.c` 的 `rg_run` 与生成桩的启动路径已内含）；调用方改 RAM 输入后由启动原语前 fence 保证可见 |
+| 引擎写 RAM → CPU 读 | `rt_dcache_flush()`：CSR `0x7c1` 使能位 0→1（排空写缓冲 + 整片 D$ 失效，32 KiB ≈ 4k 拍） | 引擎写 RAM **不会**使 D$ 失效；CPU 读前必须调用。`wl_tiled_rg_decode` 每迭代后调用一次再硬判/伴随式；`wl_wifi_preheat`/bench 读回前同理 |
+| 主机直写 SPAD（绕过生成桩） | `cgracc_spad_invalidate()` / `cgracc_spad_invalidate_keep_imem()` | 改写 SPAD 后调用；仅换常量并希望保留 IMEM 时用 `keep_imem` 变体 |
+| DMA 同步 `upload/download` | 寄存器轮询 done（`cgracc_target.c`） | 返回 0 即完成；完成前不得复用源/目标区域；单笔 ≤ 1024 字、8B 对齐（§5） |
+| DMA 异步 `download_async` | 返回前确认 start 生效（BUSY 或 done 清）；`dma_wait_fast` 收敛 | 仅当 target 声明 `move.engines.dma.download_async=true` 可用（tiled）；异步期间不得改写 SPAD 区/目标区；`upload_async` 在 tiled 为 `false`（未实现） |
+| 阵列异步 `run_row_async` / `array_wait` | 写 `NUM_CYCLES[31]=start`，行号 `row ≤ 0x1FF`（512 行）；`array_wait` 轮询**同址** | `array_wait` 收敛前不得再次启动或改写其输入 SPAD；`row > 0x1FF` 返回 -1；同址 store→load 保序（CVA6 NR_NI） |
+| 异步能力开关 | target `model.yaml` 声明（S3：`time_model.async_launch`、`dma.upload_async/download_async/issue_cycles`） | 编译器 `socsched` 的 `Caps` 按声明裁剪；未声明一律按同步占满建模 |
+
+- **一致性边界**：本 SoC 无 L2/互联缓存一致性，RAM 共享全部依赖上表显式维护；
+  多核/多 worker 并发访问共享 RAM 时由整合方保证一致（non-cacheable 区或各自 `rt_dcache_flush`）；
+  描述符运行时单线程协同模型下按上表串行保序即可。
+- **描述符切换开销口径**：`rd_find_n/z` 为 3 项线性查表（O(ND)，微秒级）；同内核族切 shape 无
+  IMEM/常量重装；跨内核族须先 `preheat`（按 HAL 实测计入）。bench 记录查表拍数与各 shape 解码
+  实测拍数（`docs/reports/S4-RUNTIME-DESC.md`）。
+
+## 9. 版本与变更
 
 - `api_version`（target model.yaml）= **1**，本契约版本 = **0.1.0**。
 - 任何参数布局、Q 规则、HAL 函数签名、SPAD 分区规则变更，必须 bump minor/major 并更新 `arch.yaml` / `bench.md`。

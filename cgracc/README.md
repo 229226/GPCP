@@ -86,6 +86,12 @@ C 源码 ──► clang IR ──► 定点 DFG ──► 路由/调度/切段 
   回退）；WiFi 11be 门禁 PASS bit-exact、Viterbi −1,355 拍；`OpNode.launch_async` 与无搬运
   自包含调度头。FFT256/LDPC 双缓冲受 IMEM 512 行/SPAD 布局约束不可行（见
   `docs/reports/S3.1-VITERBI-ASYNC-SCHED.md`）。
+- **S4 描述符运行时 + 动态 shape**（`cgracc/rtdesc.py`）：由基图元数据推导/校验多码长
+  shape（`workloads/wifi_ldpc_shapes.json` → `wlbench_cgra/core/rtdesc_wifi_ldpc.h`：
+  `rd_shapes[]` 注册表 + `rd_find_n/z` 运行期查表 + `rd_decode` 下发口 + `rd_job_t` 任务图
+  调度器）；单镜像多 shape bench `wlbench_wifi_ldpc_rtdesc` 门禁 PASS bit-exact（N648/N1296/
+  N1944 × max_iter 1/2/3，9/9；查表 15.2 拍/次）；同步/一致性契约见 `docs/contracts/abi.md` §8、
+  报告 `docs/reports/S4-RUNTIME-DESC.md`。
 - 前端支持：整文件自动划分（`--auto`）、子内核提取（outline）、常量闭包 CSE /
   切段常量克隆、位掩码抽象域与 `or → add` 强度削减、or/add 链重平衡、
   跨 PE 中转按（值, 目标 PE）去重、寄存器压力感知调度与两遍映射。
@@ -157,6 +163,11 @@ python -m cgracc workload --spec workloads/heldout_48.json \
 python -m cgracc workload --spec workloads/lte_pdsch_chain.json \
     --arch gpcp_4x4_tiled --target-path ../GPCP_RTL/compiler/targets \
     --plan --emit-c plan.h --sched --emit-sched sched.h
+```
+```bash
+# S4 描述符运行时：基图元数据 → 动态 shape 注册表 + 运行期任务图调度器 C 头
+python -m cgracc.rtdesc --spec workloads/wifi_ldpc_shapes.json \
+    --out ../wlbench_cgra/core/rtdesc_wifi_ldpc.h
 ```
 
 `--emit-host` 生成：

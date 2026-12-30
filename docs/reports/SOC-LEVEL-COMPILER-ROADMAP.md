@@ -204,4 +204,14 @@ flowchart TB
    整链 1,218,430 → **1,218,248（−182；其余阶段布局漂移 +708/+465 抵消）**；`static inline` 去虚化
    试验更差已回退。**未达 ≥−0.5% 整链**：大头（AGU∥阵列/跨组双缓冲）受 IMEM 512 行与 SPAD
    布局/端口语义约束，需 RTL/内核页支持；见 `docs/reports/S3.1-VITERBI-ASYNC-SCHED.md`。
-12. [ ] **S4**：描述符运行时 + 动态 shape（多 Zc/PRB/码长不重编译、运行期 task graph/事件/负载均衡）。
+12. [x] **S4 描述符运行时 + 动态 shape（WiFi LDPC 三码长单镜像，运行期查表）**：`cgracc.rtdesc`
+   + `workloads/wifi_ldpc_shapes.json`：规格只给 z/layer_deg/表头与基图符号，编译器推导
+   chunk_rows/groups/msg_words/e 并按 `expect` 与表头宏交叉校验 → 生成 `wlbench_cgra/core/rtdesc_wifi_ldpc.h`
+   （`rd_shapes[]` 注册表 + `rd_find_n/z` 运行期查表 + `rd_decode` 下发口 + 运行期任务图调度器
+   `rd_job/rd_worker/rd_sched`：`shape_n` 运行期解析、`deps` 事件位图、估时代价负载均衡、`exec`/`now` 钩子）；
+   多 shape bench `wlbench_wifi_ldpc_rtdesc.c`（单镜像、无按码长分支、9 job 走调度器、未知 shape/缓冲不足拒绝）；
+   RTL 门禁 `run-wlbench-wifi-ldpc-rtdesc` **PASS bit-exact**（N648/N1296/N1944 × max_iter 1/2/3 全 0 diff；
+   查表切换 **15.2 拍/次**；同内核常驻、切换不重装）；同步/一致性契约落 `docs/contracts/abi.md` §8。
+   见 `docs/reports/S4-RUNTIME-DESC.md`。**局限**：运行时调度仅单 worker 接真机，2-worker 均衡仅 host mock；
+   `est` 未校准；NR 多 Zc / LTE 多 PRB 未接；表生成仍在 `gen_wifi_lanes.py`。
+13. [ ] **S5**：设计空间探索 / auto-tuning（tiling/buffer/II/并行度/DMA 模式，代价驱动 + 配置库）。

@@ -666,6 +666,16 @@ $(WC_CORE_DIR)/s3_viterbi_step.h: ../../../cgracc/cgracc/socsched_gen.py \
 	    --spec workloads/viterbi_step.json --arch gpcp_4x4_tiled \
 	    --target-path ../GPCP_RTL/compiler/targets --out $(abspath $@) )
 
+# S4 描述符运行时：动态 shape 注册表 + 任务图调度器（cgracc.rtdesc）
+# 由 workloads/wifi_ldpc_shapes.json 推导/校验并生成（多码长 N648/N1296/N1944）；勿手改。
+$(WC_CORE_DIR)/rtdesc_wifi_ldpc.h: ../../../cgracc/cgracc/rtdesc.py \
+                                   ../../../cgracc/workloads/wifi_ldpc_shapes.json \
+                                   $(WC_CORE_DIR)/wl_wifi_lanes.h \
+                                   $(WC_CORE_DIR)/wl_wifi_1296_lanes.h \
+                                   $(WC_CORE_DIR)/wl_wifi_1944_lanes.h
+	( cd ../../../cgracc && env -u LD_LIBRARY_PATH PYTHONPATH=. python3 -m cgracc.rtdesc \
+	    --spec workloads/wifi_ldpc_shapes.json --out $(abspath $@) )
+
 $(CGRACC_WB_KB)/.emit_stamp: $(WLKB_CORE_SRCS) $(WLKB_EMIT_INCLUDED_SRCS) $(WC_HDR) \
                              $(WLKB_TARGET_DIR)/model.yaml \
                              $(WLKB_TARGET_DIR)/emitter.py \
@@ -1997,6 +2007,36 @@ $(WW1944_BIN): $(WW1944_ELF)
 
 .PHONY: wlbench_wifi_ldpc_1944
 wlbench_wifi_ldpc_1944: $(WW1944_BIN)
+
+# ---- WiFi LDPC 描述符运行时（S4）：单镜像多 shape（N648/N1296/N1944） ----
+# 零按码长分支：bench 只按生成的注册表 rd_shapes[] 循环，运行期按 n/z 查描述符；
+# 9 个 decode job 走运行期任务图调度器（sched/worker worker），golden 为通用版。
+WWRD_OBJ := $(BUILD)/wlbench_wifi_ldpc_rtdesc.o
+WWRD_ELF := $(BUILD)/wlbench_wifi_ldpc_rtdesc.elf
+WWRD_BIN := $(BUILD)/wlbench_wifi_ldpc_rtdesc.bin
+
+$(WWRD_OBJ): $(BENCH)/wlbench_wifi_ldpc_rtdesc.c $(WCC_INC_DIR)/wl_wifi_ldpc_gen.h \
+             $(WCC_INC_DIR)/wl_ldpc_tiled_rg.h $(WC_CORE_DIR)/rtdesc_wifi_ldpc.h \
+             $(WC_CORE_DIR)/wl_wifi_lanes.h $(WC_CORE_DIR)/wl_wifi_1296_lanes.h \
+             $(WC_CORE_DIR)/wl_wifi_1944_lanes.h $(abspath gen)/wifi_ldpc_648_r12.h \
+             $(abspath gen)/wifi_ldpc_1296_r12.h $(abspath gen)/wifi_ldpc_1944_r12.h \
+             $(WCC_FLAGS_STAMP)
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) -I$(abspath gen) \
+	    -c $< -o $@
+
+$(WWRD_ELF): start.S link_wlbench.ld $(WWRD_OBJ) $(WW1296_GOLD) \
+             $(WWIFI_RGC) $(WCC_STUB_OBJ) $(WCC_RUNTIME_OBJ) \
+             $(BUILD)/wl_fast_zero.o
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(LDFLAGS_WB) start.S \
+	    $(WWRD_OBJ) $(WW1296_GOLD) $(WWIFI_RGC) $(WCC_STUB_OBJ) \
+	    $(WCC_RUNTIME_OBJ) $(BUILD)/wl_fast_zero.o -o $@
+
+$(WWRD_BIN): $(WWRD_ELF)
+	env -u LD_LIBRARY_PATH $(OBJCOPY) -O binary $< $@
+	@ls -l $@
+
+.PHONY: wlbench_wifi_ldpc_rtdesc
+wlbench_wifi_ldpc_rtdesc: $(WWRD_BIN)
 
 # ---- WiFi 11be（802.11be EHT SU 20MHz, MCS0）整链 + tiled LDPC 解码 ----
 # 复用 proto 场景的算子库 stages/wifi_stages.inc（PROTO_CPU_ONLY：CPU 阶段，

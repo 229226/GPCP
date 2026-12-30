@@ -1533,6 +1533,20 @@ run-wlbench-wifi-ldpc-1944:
 	python3 $(ROOT)/tools/checks/check_wifi_ldpc_1944.py \
 	    $(ROOT)/$(WCC_TILED_OBJ)/wifi_ldpc_1944_dump.txt
 
+# ---- WiFi LDPC 描述符运行时（S4）：单镜像多 shape（N648/N1296/N1944，运行时查表）----
+.PHONY: run-wlbench-wifi-ldpc-rtdesc
+run-wlbench-wifi-ldpc-rtdesc:
+	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
+	    BUILD=../../build/sw_wifi_tiled WCC_TILED=1 WL_BSS_CLEAR=0 \
+	    wlbench_wifi_ldpc_rtdesc
+	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	    --load $(ROOT)/build/sw_wifi_tiled/wlbench_wifi_ldpc_rtdesc.bin@0x80000000 \
+	    --results 0x81E00000 --nwords 34 \
+	    --max-cycles 60000000 \
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wifi_ldpc_rtdesc_dump.txt
+	python3 $(ROOT)/tools/checks/check_wifi_ldpc_rtdesc.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wifi_ldpc_rtdesc_dump.txt
+
 # ---- WiFi 11be 整链（7 符号 256 点 OFDM）+ tiled LDPC 解码 ----
 # 阶段实现复用 proto 的 stages/wifi_stages.inc；激励由 proto/compile.py +
 # emit.py 生成（build/proto/wifi_11be/stimulus.bin）。解码 A/B：CPU 标量参考

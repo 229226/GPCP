@@ -188,3 +188,15 @@ schema 1，只做描述/查询/校验，**不改变任何生成物**。详见
   `S3_DMA_ISSUE_CYC`、`S3_TAIL_WAIT_*`。CLI `cgracc workload ... --arch ... --sched
   [--sched-json OUT] [--emit-sched OUT] [--no-async]`（与 `--offload` 联用按划分引擎调度）；
   `python3 -m cgracc.socsched_gen --spec ... --out ...`。详见 `docs/reports/S3-SOC-SCHED.md`。
+- **S4 描述符运行时 + 动态 shape**（`cgracc/rtdesc.py`，CB-11）：`workloads/wifi_ldpc_shapes.json`
+  只给最小元数据（`z` / `layer_deg` / 表头与基图符号），编译器推导
+  `chunk_rows=ceil(z/align)*align`、`groups=mb*ceil(z/align)`、`msg_words=Σdeg*chunk_rows`、
+  `e=Σdeg*z`、`est_cycles_per_iter=groups*kernel_cycles` 并用 `expect` 与表头宏交叉校验；
+  `emit_header` 生成自包含 C 头：`rd_shape_t`/`rd_shapes[]` 注册表（描述符指针+基图指针）、
+  `rd_find_n(n)`/`rd_find_z(z)` 运行期查表（未知返回 0）、`rd_decode(sh, ...)` 单一下发口，
+  以及**运行期任务图调度器**（`rd_job_t`/`rd_worker_t`/`rd_sched_t` + `rd_sched_init/plan/exec`：
+  `shape_n` 运行期解析、`deps` 事件位图、worker 估时代价做最早完成/最少负载分配、`now` 钩子记
+  实测拍数）；生成物 `wlbench_cgra/core/rtdesc_wifi_ldpc.h`（N648/N1296/N1944 单注册表）；
+  多 shape bench `GPCP_RTL/sw/soc/bench/wlbench_wifi_ldpc_rtdesc.c`（单镜像、无按码长分支、
+  9 个 decode job 走运行期调度器）；同步/一致性契约见 `docs/contracts/abi.md` §8。
+  详见 `docs/reports/S4-RUNTIME-DESC.md`。

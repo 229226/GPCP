@@ -1,0 +1,58 @@
+{
+  "name": "wifi_ldpc",
+  "guard": "WL_RTDESC_WIFI_LDPC_H",
+  "title": "WiFi 802.11 rate-1/2 LDPC 描述符族（N648/N1296/N1944，Z=27/54/81）",
+  "run_symbol": "wl_tiled_rg_decode",
+  "desc_type": "wl_tiled_rg_desc_t",
+  "mb": 12,
+  "nb": 24,
+  "row_align": 16,
+  "kernel": {
+    "lanes": 8,
+    "tdst": 128,
+    "kernel_row": 0,
+    "kernel_cycles": 353,
+    "kernel_deg": 8,
+    "msg_burst": 1
+  },
+  "base_undef": ["WIFI_LDPC_Z", "WIFI_LDPC_N", "WIFI_LDPC_K", "WIFI_LDPC_MB", "WIFI_LDPC_NB"],
+  "note": "推导量：chunk_rows = ceil(z/16)*16；groups = mb*ceil(z/16)；msg_words = sum(layer_deg)*chunk_rows；e = sum(layer_deg)*z；est_cycles_per_iter = groups*kernel_cycles（仅调度估算）。expect 与已生成 lane 头里的宏交叉校验。",
+  "shapes": [
+    {
+      "id": "n648",
+      "n": 648,
+      "z": 27,
+      "layer_deg": [7, 8, 7, 7, 7, 8, 7, 7, 8, 7, 8, 7],
+      "tables_header": "wl_wifi_lanes.h",
+      "table_prefix": "wl_wifi",
+      "desc_symbol": "",
+      "base_header": "wifi_ldpc_648_r12.h",
+      "base_symbol": "wifi_ldpc_base",
+      "expect": {"groups": 24, "msg_words": 2816, "e": 2376}
+    },
+    {
+      "id": "n1296",
+      "n": 1296,
+      "z": 54,
+      "layer_deg": [7, 8, 7, 7, 7, 7, 7, 8, 7, 7, 7, 8],
+      "tables_header": "wl_wifi_1296_lanes.h",
+      "table_prefix": "wl_wifi1296",
+      "desc_symbol": "wl_wifi1296_desc",
+      "base_header": "wifi_ldpc_1296_r12.h",
+      "base_symbol": "wifi_ldpc_base_1296",
+      "expect": {"groups": 48, "msg_words": 5568, "e": 4698}
+    },
+    {
+      "id": "n1944",
+      "n": 1944,
+      "z": 81,
+      "layer_deg": [7, 7, 7, 7, 7, 7, 8, 7, 7, 7, 7, 8],
+      "tables_header": "wl_wifi_1944_lanes.h",
+      "table_prefix": "wl_wifi1944",
+      "desc_symbol": "wl_wifi1944_desc",
+      "base_header": "wifi_ldpc_1944_r12.h",
+      "base_symbol": "wifi_ldpc_base_1944",
+      "expect": {"groups": 72, "msg_words": 8256, "e": 6966}
+    }
+  ]
+}
