@@ -146,7 +146,9 @@ def cmd_workload(args) -> int:
 
     plan_issues: list[str] = []
     emit_c = getattr(args, "emit_c", "")
-    if getattr(args, "plan", False) or emit_c:
+    sched_on = bool(getattr(args, "sched", False) or getattr(args, "emit_sched", ""))
+    plan = None
+    if getattr(args, "plan", False) or emit_c or sched_on:
         if model is None:
             print("[FAIL] --plan 需要 --arch（spad/dma 几何取自 target model.yaml）")
             return 1
@@ -160,24 +162,27 @@ def cmd_workload(args) -> int:
             except ValueError as e:
                 print(f"[FAIL] memplan: {e}")
                 return 1
-            print()
-            print(plan.summary())
-            for msg in plan.issues:
-                print(f"[FAIL] {msg}")
-            plan_issues = list(plan.issues)
-            if getattr(args, "plan_json", ""):
-                plan.save(args.plan_json)
-                print(f"memplan -> {args.plan_json}")
-            if emit_c:
-                from .memplan_gen import generate_file
+            if getattr(args, "plan", False) or emit_c:
+                print()
+                print(plan.summary())
+                for msg in plan.issues:
+                    print(f"[FAIL] {msg}")
+                plan_issues = list(plan.issues)
+                if getattr(args, "plan_json", ""):
+                    plan.save(args.plan_json)
+                    print(f"memplan -> {args.plan_json}")
+                if emit_c:
+                    from .memplan_gen import generate_file
 
-                n = generate_file(emit_c, plan, source=Path(args.spec).name if args.spec else "")
-                print(f"memplan C -> {emit_c} ({n} 行)")
-                if plan.issues:
-                    # 规划有 issue 时生成物仍可读，但状态记失败
-                    plan_issues = list(plan.issues)
+                    n = generate_file(emit_c, plan,
+                                      source=Path(args.spec).name if args.spec else "")
+                    print(f"memplan C -> {emit_c} ({n} 行)")
+                    if plan.issues:
+                        # 规划有 issue 时生成物仍可读，但状态记失败
+                        plan_issues = list(plan.issues)
 
     offload_issues: list[str] = []
+    sched_engines: dict | None = None
     if getattr(args, "offload", False):
         if model is None:
             print("[FAIL] --offload 需要 --arch（SPAD 容量/DMA 几何取自 target model.yaml）")
@@ -191,14 +196,45 @@ def cmd_workload(args) -> int:
             print()
             print(pp.summary())
             offload_issues = list(pp.issues)
+            sched_engines = {d.op: d.engine_out for d in pp.decisions}
             if getattr(args, "offload_json", ""):
                 pp.save(args.offload_json)
                 print(f"offload plan -> {args.offload_json}")
 
+    sched_issues: list[str] = []
+    if sched_on:
+        if model is None:
+            print("[FAIL] --sched/--emit-sched 需要 --arch（能力/几何取自 target model.yaml）")
+            return 1
+        if issues:
+            print("[FAIL] workload 校验未通过，跳过任务图调度")
+        elif plan is not None:
+            from .socsched import plan_schedule
+            from .socsched_gen import generate_file as gen_sched
+
+            cap_over: dict = {}
+            if getattr(args, "no_async", False):
+                cap_over = dict(array_async=False, dma_upload_async=False,
+                                dma_download_async=False, dma_channels=1)
+            sched = plan_schedule(wl, model, memplan=plan,
+                                  engines=sched_engines, **cap_over)
+            print()
+            print(sched.summary())
+            sched_issues = list(sched.issues)
+            if getattr(args, "sched_json", ""):
+                sched.save(args.sched_json)
+                print(f"sched plan -> {args.sched_json}")
+            if getattr(args, "emit_sched", ""):
+                from pathlib import Path
+
+                n = gen_sched(args.emit_sched, sched,
+                              source=Path(args.spec).name if args.spec else "")
+                print(f"sched C -> {args.emit_sched} ({n} 行)")
+
     if args.json:
         wl.save(args.json)
         print(f"workload -> {args.json}")
-    bad = len(issues) + len(plan_issues) + len(offload_issues)
+    bad = len(issues) + len(plan_issues) + len(offload_issues) + len(sched_issues)
     print(f"workload: {'OK' if not bad else f'{bad} issue(s)'}")
     return 1 if bad else 0
 
@@ -506,6 +542,14 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--offload-json", default="", help="可选：划分结果 JSON 落盘")
     s.add_argument("--no-prior", action="store_true",
                    help="S2：--offload 时不用 coverage ledger 先验估计缺 CPU 实测的算子")
+    s.add_argument("--sched", action="store_true",
+                   help="S3：任务图调度（多引擎并发/重叠 + 事件屏障；需 --arch；与 --offload 同用时按划分引擎调度）")
+    s.add_argument("--sched-json", default="", help="可选：调度结果 JSON 落盘")
+    s.add_argument("--emit-sched", default="",
+                   help="S3：把 SchedPlan 生成为 C 头（步骤表 + 事件/依赖 + s3_run；需 --arch，"
+                        "先 include --emit-c 的头）")
+    s.add_argument("--no-async", action="store_true",
+                   help="S3：--sched 时关闭全部异步能力（同步调度基准）")
     s.set_defaults(func=cmd_workload)
 
     s = sub.add_parser("compile", parents=[common], help="M2：普通 Python 函数 → DFG → 调度")

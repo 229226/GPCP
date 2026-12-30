@@ -52,7 +52,7 @@ def test_emit_header_tables_and_chunks():
     text = emit_header(plan)
     assert "#define MP_SPAD_PER_TILE 64u" in text
     assert "#define MP_TILES 2u" in text
-    assert "#define MP_PAGE_STRIDE 64u" in text
+    assert "#define MP_PAGE_STRIDE 32u" in text      # 双缓冲两页各占每 tile 容量一半（S3 修正）
     assert "#define MP_MAX_PAGES 2u" in text
     assert f"#define MP_DDR_ARENA_WORDS {plan.ddr_total_words}u" in text
     assert "#define MP_N_BUFS 3u" in text

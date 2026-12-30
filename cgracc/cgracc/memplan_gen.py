@@ -74,6 +74,9 @@ def emit_header(plan: MemPlan, *, guard: str = "CGRA_MEMPLAN_GEN_INC",
     buf_idx = {a.tensor: i for i, a in enumerate(plan.allocs)}
     slot_of = {s.op: s for s in plan.slots}
     max_pages = 2 if any(s.pages == 2 for s in plan.slots) else 1
+    # 双缓冲两页各占每 tile 容量的一半：page0 [0, stride) / page1 [stride, 2*stride)。
+    # （S1.4 原值取了完整 spad_per_tile，会让页 1 落到每 tile 容量之外；S3 修正。）
+    page_stride = plan.spad_per_tile // 2 if max_pages == 2 else plan.spad_per_tile
 
     lines: List[str] = [
         "/* 生成物：cgracc.memplan_gen —— MemPlan（全程序内存/搬运规划）→ C 表 + 分块/双缓冲驱动。",
@@ -106,7 +109,7 @@ def emit_header(plan: MemPlan, *, guard: str = "CGRA_MEMPLAN_GEN_INC",
         f"#define MP_SPAD_PER_TILE {plan.spad_per_tile}u",
         f"#define MP_TILES {plan.tiles}u",
         f"#define MP_SPAD_WORDS {plan.spad_per_tile * plan.tiles}u",
-        f"#define MP_PAGE_STRIDE {plan.spad_per_tile}u",
+        f"#define MP_PAGE_STRIDE {page_stride}u",
         f"#define MP_DDR_ARENA_WORDS {plan.ddr_total_words}u",
         f"#define MP_DDR_CONST_WORDS {plan.const_words}u",
         f"#define MP_MAX_PAGES {max_pages}u",
@@ -191,7 +194,8 @@ def emit_header(plan: MemPlan, *, guard: str = "CGRA_MEMPLAN_GEN_INC",
     for f in HAL_FUNCS:
         lines.append(f"extern {f};")
     lines.append("")
-    lines.append("""/* 页 p 的 SPAD 窗口基址（page=0xFF 单页 → 0）：每页容量 MP_PAGE_STRIDE 字 */
+    lines.append("""/* 页 p 的 SPAD 窗口基址（page=0xFF 单页 → 0）：双缓冲两页各占 [0, stride) /
+ * [stride, 2*stride)，stride = 每 tile 容量的一半（单页时该值无意义） */
 static inline uint32_t mp_move_spad(const mp_move_t *m)
 {
     return (m->page == 0xFFu) ? 0u : (uint32_t)m->page * MP_PAGE_STRIDE;

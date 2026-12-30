@@ -22,6 +22,7 @@
 | **S1.3 stage1/W 表生成 + AGU run 级代价模型（3 组 stageprof 标定，搬运误差 ≤4.5%）** | `docs/reports/S1.3-XFER-GEN-STAGE1-COST.md` |
 | **S1.4 整段级代价模型闭合（FFT256 整链预测 −0.07%）+ MemPlan → C 代码生成（CB-09 首出口）** | `docs/reports/S1.4-MEMPLAN-GEN-KERNEL-MODEL.md` |
 | **S2 代价模型升级（带宽/容量/启动开销）+ 代价驱动 offload 划分 + Roofline（held-out 48 验证）** | `docs/reports/S2-COST-PARTITION.md` |
+| **S3 全 SoC 任务图调度（多引擎重叠/事件屏障）+ 调度 → C 步骤表/`s3_run`（mock 可执行 A/B 2,512→2,280）** | `docs/reports/S3-SOC-SCHED.md` |
 
 ## 2. 指标与真相
 

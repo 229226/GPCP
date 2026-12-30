@@ -128,6 +128,10 @@ class Engine:
     overlap_compute: bool
     targets: tuple[str, ...]
     sync: str
+    # S3（可选，目标能力；缺省表示同步/无异步原语）：
+    upload_async: bool = False      # 有 upload_async（DDR→SPAD 非阻塞发起）
+    download_async: bool = False    # 有 download_async（SPAD→DDR 非阻塞发起）
+    issue_cycles: float = 0.0       # 异步 DMA 的 CPU 侧发起开销（拍）
 
 
 @dataclass(frozen=True)
@@ -135,6 +139,7 @@ class TimeModel:
     kind: str
     max_run_cycles: int
     run_overhead_cycles: int = 0      # 一次 run 的固定启动开销（软/硬启动 + DMA 编排）
+    async_launch: bool = False        # S3：阵列可非阻塞启动（run_row_async + array_wait）
 
 
 @dataclass(frozen=True)
@@ -238,6 +243,7 @@ def load_model(path: str | Path) -> MachineModel:
         kind=str(_need(tm, "kind", "time_model")),
         max_run_cycles=int(_need(tm, "max_run_cycles", "time_model")),
         run_overhead_cycles=int(tm.get("run_overhead_cycles", 0)),
+        async_launch=bool(tm.get("async_launch", False)),
     )
     if time.max_run_cycles <= 0:
         raise ModelError("time_model.max_run_cycles 必须 > 0")
@@ -307,6 +313,9 @@ def load_model(path: str | Path) -> MachineModel:
             overlap_compute=bool(e.get("overlap_compute", False)),
             targets=tuple(e.get("targets", ())),
             sync=str(e.get("sync", "polling")),
+            upload_async=bool(e.get("upload_async", False)),
+            download_async=bool(e.get("download_async", False)),
+            issue_cycles=float(e.get("issue_cycles", 0.0)),
         )
 
     ic: Interconnect | None = None

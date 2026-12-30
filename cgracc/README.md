@@ -74,6 +74,13 @@ C 源码 ──► clang IR ──► 定点 DFG ──► 路由/调度/切段 
   `partition.plan_partition(wl, model)` 逐算子比较 CPU vs CGRA（含首装/搬运/临界 runs），
   单/成对翻转搜索吃双缓冲重叠；`workload ... --offload [--offload-json OUT]`（见
   `docs/reports/S2-COST-PARTITION.md`）。
+- **S3 全 SoC 任务图调度 + 调度代码生成**：`socsched.plan_schedule(wl, model, memplan=...)`
+  把整链展开为 `array/cpu/dma` 三资源任务图（load/store 块、cgra/cpu 算子、事件
+  `op_done/compute/page_free/load/store`），事件驱动 list scheduling（能力开关取自 target
+  `model.yaml`：`async_launch` / `upload_async` / `download_async` / `issue_cycles`）；
+  `socsched_gen` 生成 C 步骤表（ASYNC/WAIT_ARRAY/WAIT_DMA）+ 事件依赖 + `s3_run()`
+  （`workload ... --sched [--emit-sched OUT] [--no-async]`）；独立两算子链串行 2,512 →
+  调度 2,280（gcc+mock 可执行 A/B），见 `docs/reports/S3-SOC-SCHED.md`。
 - 前端支持：整文件自动划分（`--auto`）、子内核提取（outline）、常量闭包 CSE /
   切段常量克隆、位掩码抽象域与 `or → add` 强度削减、or/add 链重平衡、
   跨 PE 中转按（值, 目标 PE）去重、寄存器压力感知调度与两遍映射。
@@ -141,6 +148,10 @@ python -m cgracc workload --spec workloads/lte_pdsch_chain.json \
     --arch gpcp_4x4_tiled --target-path ../GPCP_RTL/compiler/targets --offload
 python -m cgracc workload --spec workloads/heldout_48.json \
     --arch gpcp_4x4_tiled --target-path ../GPCP_RTL/compiler/targets --offload
+# S3 任务图调度 + 生成 C 步骤表/运行器（先 --emit-c 生成 memplan 头，sched 头 include 它）
+python -m cgracc workload --spec workloads/lte_pdsch_chain.json \
+    --arch gpcp_4x4_tiled --target-path ../GPCP_RTL/compiler/targets \
+    --plan --emit-c plan.h --sched --emit-sched sched.h
 ```
 
 `--emit-host` 生成：

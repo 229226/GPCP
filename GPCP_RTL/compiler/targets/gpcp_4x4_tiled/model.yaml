@@ -20,6 +20,7 @@ time_model:
   kind: synchronous_static
   max_run_cycles: 2048          # 共享架构口径；tiled RTL 每 tile IMEM 512 行，单次 run 超过 512 拍会按 pc[8:0] 回绕（见 docs/contracts/arch.yaml 已知差异）
   run_overhead_cycles: 32
+  async_launch: true            # S3：run_row_async + array_wait（阵列非阻塞启动，CPU 可与阵列/ DMA 重叠）
 
 compute:
   units: 16
@@ -92,6 +93,9 @@ move:
       overlap_compute: true
       targets: [spad]            # 当前 RTL 只做 SPAD <-> RAM
       sync: polling              # 0x150 start / 0x168 done 寄存器轮询
+      upload_async: false        # S3：HAL 无 upload_async（同步 upload 阻塞 CPU，但可与异步阵列重叠）
+      download_async: true       # S3：cgracc_target_download_async + dma_wait_fast
+      issue_cycles: 24           # S3：DMA 发起的 CPU 侧开销（约 3 次 MMIO 写 + 确认圈，近似）
 
 interconnect:
   topology: mesh

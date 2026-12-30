@@ -185,4 +185,15 @@ flowchart TB
    容量门 → 净收益门+临界 runs → 单/成对翻转搜索吃双缓冲重叠），每算子可解释；冻结 held-out 48：
    blocker 判定 13/13 + 35/35 与审计一致，代价驱动 1 个净收益下沉 / 34 个单次净亏留 host（8 个给出
    临界 runs 4–48）；LTE 链 3 CGRA 保留 + 8 CPU 保留原引擎；见 `docs/reports/S2-COST-PARTITION.md`。
-10. [ ] **S3**：全 SoC 调度与并发/重叠（kernel 级软件流水、DMA/AGU/CGRA/CPU 重叠、异步 HAL 主线化）。
+10. [x] **S3 全 SoC 任务图调度 + 能力声明 + 生成（socsched / socsched_gen）**：target 声明异步能力
+   （`time_model.async_launch`、`dma.upload_async/download_async/issue_cycles`，tiled：阵列异步、下载异步、
+   上传同步，issue 24）；`socsched.py` 把 'Workload+MemPlan' 展开为资源受限任务图（array/cpu/dma 三资源、
+   load/store/cgra/cpu 任务、`op_done/compute/page_free/load/store` 事件），事件驱动 list scheduling；
+   独立两算子链：串行 2,512 → memplan 保守 2,384 → **S3 调度 2,280**（多级流水 + 写回∥计算 + 异步启动）；
+   `socsched_gen.py` 生成步骤表（ASYNC/WAIT_ARRAY/WAIT_DMA flags 由 Gantt 推出）+ 事件依赖表 + `s3_run()`；
+   gcc+mock HAL 可执行 A/B：**实测 2,280 == 预测 < 串行 2,512**、DMA∥阵列重叠、数据逐字一致；LTE 链
+   11 任务 == 2,115,016（全 io_included）；顺带修正 `memplan_gen` 双缓冲页步长（`spad_per_tile/2`）；
+   见 `docs/reports/S3-SOC-SCHED.md`。**真实链驱动接 `s3_run()` 的 RTL A/B 未做 → S3.1 / CB-10**。
+11. [ ] **S3.1（CB-10）**：把 `sched_gen` 接到真实链驱动（首选 FFT256 stage2 双缓冲页 1 布局变体 + 驱动
+   `s3_run` 化），跑 WiFi 11be 门禁做同二进制 A/B（目标 ≥−0.5% 整链、bit-exact）；异步 HAL 主线化。
+12. [ ] **S4**：描述符运行时 + 动态 shape（多 Zc/PRB/码长不重编译、运行期 task graph/事件/负载均衡）。

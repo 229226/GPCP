@@ -165,3 +165,20 @@ schema 1，只做描述/查询/校验，**不改变任何生成物**。详见
   CLI `cgracc workload ... --arch ... --offload [--offload-json OUT] [--no-prior]`；
   冻结 held-out 48 代价集 `cgracc/workloads/heldout_48.json`（`tools/s2_heldout_costs.py` 生成，
   原始数据 `docs/reports/data/S2-heldout-48-costs.json`）。详见 `docs/reports/S2-COST-PARTITION.md`。
+- **S3 target 能力字段（可选，缺省=同步串行）**：`time_model.async_launch`（阵列非阻塞启动
+  `run_row_async`+`array_wait`）、`move.engines.dma.{upload_async,download_async,issue_cycles}`
+  （异步 DMA 原语与 CPU 侧发起开销）；`gpcp_4x4_tiled`：`async_launch=true`、`upload_async=false`、
+  `download_async=true`、`issue_cycles=24`。`dma.overlap_compute=false` → 能力全关。
+- **S3 任务图调度**（`cgracc/socsched.py`）：`Caps`（`from_model`）/`SchedTask`/`SchedPlan`/
+  `plan_schedule(wl, model, memplan=..., engines=..., caps=...)`——任务 `load/store/cgra/cpu/dma`
+  落 `array/cpu/dma` 三资源，事件 `op_done/compute/page_free/load/store`，事件驱动 list
+  scheduling；指标 `makespan/serial_cycles/overlap_saved/critical_path/resource_busy/utilization`
+  与 `MemPlan.serial/pipelined` 对照；`validate_schedule(plan)` 校验资源互斥与事件先后。
+- **S3 调度代码生成**（`cgracc/socsched_gen.py`，依赖先 include `memplan_gen` 生成头）：
+  `build_steps` / `emit_header` / `generate_file` / CLI → C 头：`s3_steps[]`（按开工时间排序，
+  `flags` = `S3_F_ASYNC`（非阻塞发起）/`S3_F_WAIT_ARRAY`/`S3_F_WAIT_DMA`）、`s3_events[]`、
+  `s3_deps[]`、`s3_op_names[]`、`s3_ops_t` 钩子（`run_cgra/run_cpu/run_dma/wait_array`）与
+  `s3_run(base, arena, ops)`；宏 `S3_PRED_MAKESPAN/SERIAL/SAVED`、`S3_CGRA_LAUNCH_CYC`、
+  `S3_DMA_ISSUE_CYC`、`S3_TAIL_WAIT_*`。CLI `cgracc workload ... --arch ... --sched
+  [--sched-json OUT] [--emit-sched OUT] [--no-async]`（与 `--offload` 联用按划分引擎调度）；
+  `python3 -m cgracc.socsched_gen --spec ... --out ...`。详见 `docs/reports/S3-SOC-SCHED.md`。
