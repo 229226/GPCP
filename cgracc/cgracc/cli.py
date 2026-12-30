@@ -145,7 +145,8 @@ def cmd_workload(args) -> int:
         print(f"[FAIL] {msg}")
 
     plan_issues: list[str] = []
-    if getattr(args, "plan", False):
+    emit_c = getattr(args, "emit_c", "")
+    if getattr(args, "plan", False) or emit_c:
         if model is None:
             print("[FAIL] --plan 需要 --arch（spad/dma 几何取自 target model.yaml）")
             return 1
@@ -167,6 +168,14 @@ def cmd_workload(args) -> int:
             if getattr(args, "plan_json", ""):
                 plan.save(args.plan_json)
                 print(f"memplan -> {args.plan_json}")
+            if emit_c:
+                from .memplan_gen import generate_file
+
+                n = generate_file(emit_c, plan, source=Path(args.spec).name if args.spec else "")
+                print(f"memplan C -> {emit_c} ({n} 行)")
+                if plan.issues:
+                    # 规划有 issue 时生成物仍可读，但状态记失败
+                    plan_issues = list(plan.issues)
 
     if args.json:
         wl.save(args.json)
@@ -472,6 +481,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--plan", action="store_true",
                    help="S1：再做全程序内存/搬运规划（DDR 复用 + SPAD 分块 + 双缓冲预取，需 --arch）")
     s.add_argument("--plan-json", default="", help="可选：memplan 规划结果 JSON 落盘")
+    s.add_argument("--emit-c", default="",
+                   help="S1.4：把 MemPlan 生成为 C 头（DDR 分配表 + 块表 + 分块/双缓冲搬运驱动；需 --arch）")
     s.set_defaults(func=cmd_workload)
 
     s = sub.add_parser("compile", parents=[common], help="M2：普通 Python 函数 → DFG → 调度")

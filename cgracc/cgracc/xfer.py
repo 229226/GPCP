@@ -466,9 +466,9 @@ def fft256_stage2_transfer(nsym: int = 6, cost: AguRunCost = DEFAULT_RUN_COST,
                            item_cost: XferCost = DEFAULT_COST) -> Dict[str, float]:
     """FFT256 stage2 搬运预算：W 常驻单拍 gather（1 次）+ 数据 spair（nsym×4 组×2 方向）。"""
     plan = plan_pairs(fft256_stage2_pairs(), "gather", item_cost)
-    w = cost.single_run(FFT256_STAGE2_W_TXN)
-    run = run_wall_cycles(plan, cost)
     runs = max(int(nsym), 0) * FFT256_STAGE2_GROUPS_PER_SYM * 2
+    w = cost.single_run(FFT256_STAGE2_W_TXN) if runs else 0.0   # 无迭代不常驻 W
+    run = run_wall_cycles(plan, cost)
     return {"mode": plan.mode, "w_resident": w, "runs": float(runs),
             "per_run": run, "data": run * runs, "total": w + run * runs}
 
@@ -481,6 +481,145 @@ def fft256_stage3_transfer(nsym: int = 6, cost: AguRunCost = DEFAULT_RUN_COST,
     runs = max(int(nsym), 0) * FFT256_STAGE3_BATCHES_PER_SYM * 2
     return {"mode": plan.mode, "runs": float(runs), "per_run": run,
             "total": run * runs}
+
+
+# ---------------------------------------------------------------------------
+# S1.4：内核启停 / 常量上传 / 驱动框架项（整段级模型闭合）
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class KernelLaunchCost:
+    """tiled 内核的启停/常量/框架代价（S1.4 标定：FFT256 干净 stageprof dump + HAL stats）。
+
+    搬运模型（`AguRunCost`）只覆盖 AGU run；一个 stage 剩下的时间由四部分组成：
+
+    - ``call_overhead_cyc``：一次 ``cgracc_target_run_row`` 除微码拍数外的 HAL + 调用开销。
+      HAL stats 交叉验算：``cyc_run`` 19,765 − 60 次微码 12,768 = 6,997 / 60 = 116.6 → 117；
+    - ``install_cyc``：内核**首装**（``_spad()`` 的 owner 检查/常量区/IMEM 装载；每内核每次
+      stage 一次）。HAL stats ``cyc_imem`` 4,554 / 4 个内核 ≈ 1,139，与三 stage 墙钟闭合取 1,225；
+    - ``const_word_cyc``：常量区广播上传**每字**（MMIO SEL + 写 + fence；stage1 每批 owner
+      失效重传 2×6 字，HAL stats ``cyc_up`` 9,444 / 158 字 ≈ 60 含调用固定，按 per-word 取 42
+      并与 stage2/3 单次上传闭合）；
+    - ``loop_overhead_cyc``：每个 (AGU run / 内核 / 写回) 轮次的驱动框架（tiles/tstep 配置写、
+      同步、循环与插桩）——stage2 残差 2,142/24 = 89、stage3 1,181/12 = 98 → 92。
+    """
+    call_overhead_cyc: float = 117.0
+    install_cyc: float = 1225.0
+    const_word_cyc: float = 42.0
+    loop_overhead_cyc: float = 92.0
+
+
+DEFAULT_KERNEL_COST = KernelLaunchCost()
+
+#: FFT256 链的固定项（干净 stageprof dump 实测：init 120 / flush(rt_dcache_flush) 95 拍）
+FFT256_CHAIN_INIT_CYC = 120.0
+FFT256_CHAIN_FLUSH_CYC = 95.0
+#: FFT256 微码拍数（生成器 `_spad()` 的 run_row 周期参数）
+FFT256_MICRO_FFT4X2 = 113
+FFT256_MICRO_CMUL16X8 = 129
+FFT256_MICRO_FFT8_TW = 334
+FFT256_MICRO_FFT8 = 154
+#: 各 kernel 常量区字数（hostgen 生成物：fft4x2/cmul 6、fft8_tw 8、fft8 6）
+FFT256_CONST_FFT4X2 = 6
+FFT256_CONST_CMUL16X8 = 6
+FFT256_CONST_FFT8_TW = 8
+FFT256_CONST_FFT8 = 6
+
+
+def kernel_stage_cycles(micro_total: float, n_calls: int, iterations: int, *,
+                        installs: int = 0, const_words: int = 0,
+                        cost: KernelLaunchCost = DEFAULT_KERNEL_COST) -> Dict[str, float]:
+    """一个 stage 的**内核侧**墙钟预测（微码 + 调用开销 + 首装 + 常量上传 + 框架）。
+
+    ``micro_total`` 是该 stage 所有内核调用的微码拍数之和；``installs`` 是内核首装次数
+    （每个内核每 stage 一次）；``const_words`` 是常量广播上传的总字数；``iterations`` 是
+    驱动主循环轮次（框架开销按轮次计）。
+    """
+    call = float(n_calls) * cost.call_overhead_cyc
+    install = float(installs) * cost.install_cyc
+    up = float(const_words) * cost.const_word_cyc
+    loop = float(iterations) * cost.loop_overhead_cyc
+    kernel = float(micro_total) + call + install + up
+    return {"micro": float(micro_total), "call_overhead": call, "install": install,
+            "const": up, "kernel": kernel, "framework": loop,
+            "total": kernel + loop}
+
+
+def _fft256_stage_model(nsym: int, stage: int, *,
+                        agu: AguRunCost = DEFAULT_RUN_COST,
+                        kcost: KernelLaunchCost = DEFAULT_KERNEL_COST,
+                        item_cost: XferCost = DEFAULT_COST) -> Dict[str, float]:
+    n = max(int(nsym), 0)
+    if stage == 1:
+        iters = n * 2
+        tr = fft256_stage1_transfer(n, agu, item_cost)
+        micro = iters * (FFT256_MICRO_FFT4X2 + FFT256_MICRO_CMUL16X8)
+        k = kernel_stage_cycles(
+            micro, n_calls=2 * iters, iterations=iters,
+            installs=2 if iters else 0,
+            const_words=iters * (FFT256_CONST_FFT4X2 + FFT256_CONST_CMUL16X8), cost=kcost)
+        k["mode"] = tr["mode"]
+        k["runs"] = tr["runs"]
+    elif stage == 2:
+        iters = n * FFT256_STAGE2_GROUPS_PER_SYM
+        tr = fft256_stage2_transfer(n, agu, item_cost)
+        micro = iters * FFT256_MICRO_FFT8_TW
+        k = kernel_stage_cycles(
+            micro, n_calls=iters, iterations=iters,
+            installs=1 if iters else 0, const_words=FFT256_CONST_FFT8_TW if iters else 0,
+            cost=kcost)
+        k["mode"] = tr["mode"]
+        k["runs"] = tr["runs"]
+    elif stage == 3:
+        iters = n * FFT256_STAGE3_BATCHES_PER_SYM
+        tr = fft256_stage3_transfer(n, agu, item_cost)
+        micro = iters * FFT256_MICRO_FFT8
+        k = kernel_stage_cycles(
+            micro, n_calls=iters, iterations=iters,
+            installs=1 if iters else 0, const_words=FFT256_CONST_FFT8 if iters else 0,
+            cost=kcost)
+        k["mode"] = tr["mode"]
+        k["runs"] = tr["runs"]
+    else:
+        raise ValueError(f"unknown FFT256 stage {stage}")
+    tr_total = tr["total"]
+    k["iterations"] = float(iters)
+    k["transfer"] = float(tr_total)
+    k["total"] = float(tr_total) + k["total"]
+    return k
+
+
+def fft256_stage_model(stage: int, nsym: int = 6, *,
+                       agu: AguRunCost = DEFAULT_RUN_COST,
+                       kcost: KernelLaunchCost = DEFAULT_KERNEL_COST,
+                       item_cost: XferCost = DEFAULT_COST) -> Dict[str, float]:
+    """FFT256 单个 stage（1/2/3）的整段预测：搬运 + 内核 + 框架（键见返回字典）。"""
+    return _fft256_stage_model(nsym, stage, agu=agu, kcost=kcost, item_cost=item_cost)
+
+
+def fft256_chain_model(nsym: int = 6, *,
+                       agu: AguRunCost = DEFAULT_RUN_COST,
+                       kcost: KernelLaunchCost = DEFAULT_KERNEL_COST,
+                       item_cost: XferCost = DEFAULT_COST,
+                       init_cyc: float = FFT256_CHAIN_INIT_CYC,
+                       flush_cyc: float = FFT256_CHAIN_FLUSH_CYC) -> Dict[str, object]:
+    """FFT256 链（init + stage1 + stage2 + stage3 + flush）整段预测。
+
+    返回 ``{"init", "stage1", "stage2", "stage3", "flush", "total", "transfer",
+    "kernel", "framework"}``；stage 子字典见 `fft256_stage_model`。
+    """
+    st = {i: _fft256_stage_model(nsym, i, agu=agu, kcost=kcost, item_cost=item_cost)
+          for i in (1, 2, 3)}
+    total = float(init_cyc) + float(flush_cyc) + sum(s["total"] for s in st.values())
+    return {
+        "init": float(init_cyc),
+        "stage1": st[1], "stage2": st[2], "stage3": st[3],
+        "flush": float(flush_cyc),
+        "transfer": sum(s["transfer"] for s in st.values()),
+        "kernel": sum(s["kernel"] for s in st.values()),
+        "framework": sum(s["framework"] for s in st.values()),
+        "total": total,
+    }
 
 
 def _main(argv: Sequence[str]) -> int:

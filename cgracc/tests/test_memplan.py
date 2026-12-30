@@ -313,3 +313,46 @@ def test_cli_plan_with_target(tmp_path):
     d = json.loads(out.read_text(encoding="utf-8"))
     assert d["totals"]["ddr_total_words"] == 38335
     assert d["issues"] == []
+
+
+# ---------------------------------------------------------------------------
+# S1.4：隐式 I/O 缓冲入 DDR 分配（manifest 反填的 workload 也有地址）
+# ---------------------------------------------------------------------------
+
+def test_manifest_derived_workload_gets_implicit_allocs():
+    man = [
+        {"name": "k1", "segments": [100], "input_words": {"%0": 16},
+         "output_words": {"%1": 8}, "scalars": {"%2": 0}},
+        {"name": "k2", "segments": [50], "input_words": {"%0": 8},
+         "output_words": {}, "scalars": {}},
+    ]
+    plan = plan_workload(Workload.from_manifest(man), **GEOM)
+    A = {a.tensor: a for a in plan.allocs}
+    assert set(A) == {"k1:in", "k1:out", "k2:in"}
+    assert all(a.space == "ddr" for a in plan.allocs)
+    assert (A["k1:in"].words, A["k1:out"].words, A["k2:in"].words) == (16, 8, 8)
+    # 存活区间：k1:in/k1:out [0,0]（同轮不可复用 → 0 / 16）；k2:in [1,1] 可复用 k1:in 槽 0
+    assert (A["k1:in"].addr, A["k1:out"].addr, A["k2:in"].addr) == (0, 16, 0)
+    assert plan.ddr_total_words == 24 and plan.ddr_sum_words == 32
+    assert plan.issues == ()
+    # 与 moves 的名字一致（generator 才能解析 buf 下标）
+    assert {m.tensor for m in plan.moves} == {"k1:in", "k1:out", "k2:in"}
+    # 原断言不变：拍数/重叠
+    assert plan.move_cycles == pytest.approx(43 + 31 + 31)
+    assert plan.overlap_saved == pytest.approx(31)
+
+
+def test_implicit_allocs_respect_liveness_reuse():
+    # 三个同构算子：隐式 in/out 各 [i,i]；不同 i 的缓冲可复用同一槽
+    man = [
+        {"name": "a", "segments": [10], "input_words": {"%0": 64},
+         "output_words": {"%1": 64}, "scalars": {}},
+        {"name": "b", "segments": [10], "input_words": {"%0": 64},
+         "output_words": {"%1": 64}, "scalars": {}},
+    ]
+    plan = plan_workload(Workload.from_manifest(man), **GEOM)
+    A = {a.tensor: a for a in plan.allocs}
+    # 同一算子 in/out 同轮（[i,i]）不能互复用 → 各占 0 / 64；下一算子（[i+1,i+1]）复用
+    assert (A["a:in"].addr, A["a:out"].addr) == (0, 64)
+    assert (A["b:in"].addr, A["b:out"].addr) == (0, 64)
+    assert plan.ddr_total_words == 128 and plan.ddr_sum_words == 256

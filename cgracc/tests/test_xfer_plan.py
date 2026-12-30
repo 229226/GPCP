@@ -18,6 +18,7 @@ from cgracc.xfer import (
     fft256_stage1_scatter_lanes,
     fft256_stage1_transfer,
     fft256_stage1_w_pairs,
+    fft256_chain_model,
     fft256_stage2_pairs,
     fft256_stage2_transfer,
     fft256_stage2_w_lanes,
@@ -240,3 +241,69 @@ def test_run_wall_cycles_modes():
     cheap = AguRunCost(single_cyc=1.0, burst_issue_cyc=0.0, burst_beat_cyc=0.0,
                        run_overhead_cyc=0.0)
     assert run_wall_cycles(p, cheap) == pytest.approx(0.0)
+
+
+# ---------------------------------------------------------------------------
+# S1.4：内核启停 / 常量 / 框架项（整段级模型闭合）
+# ---------------------------------------------------------------------------
+
+def test_kernel_launch_cost_cross_check_against_hal_stats():
+    from cgracc.xfer import (DEFAULT_KERNEL_COST, FFT256_CHAIN_FLUSH_CYC,
+                             FFT256_CHAIN_INIT_CYC)
+    c = DEFAULT_KERNEL_COST
+    assert c.call_overhead_cyc == pytest.approx(117.0)
+    assert c.install_cyc == pytest.approx(1225.0)
+    assert c.const_word_cyc == pytest.approx(42.0)
+    assert c.loop_overhead_cyc == pytest.approx(92.0)
+    # HAL stats（S1.4 dump）：cyc_run = 19,765 / 60 次调用，微码合计 12,768
+    micro = (12 * (113 + 129) + 24 * 334 + 12 * 154)
+    cyc_run, calls = 19765.0, 60
+    assert (cyc_run - micro) / calls == pytest.approx(c.call_overhead_cyc, abs=1.5)
+    # cyc_imem = 4,554 / 4 个内核首装 ≈ 1,139，与 install_cyc 同量级（±15%）
+    assert abs(4554.0 / 4 - c.install_cyc) / c.install_cyc < 0.15
+    # cyc_up = 9,444 / 158 字：含每调用固定，按 per-word 42 估计字数部分 ≈ 6.6k（70%）
+    assert 158 * c.const_word_cyc < 9444.0
+    assert (FFT256_CHAIN_INIT_CYC, FFT256_CHAIN_FLUSH_CYC) == (120.0, 95.0)
+
+
+def test_fft256_chain_model_matches_clean_stageprof_dump():
+    m = fft256_chain_model(nsym=6)
+    measured = {"stage1": 157216, "stage2": 35230, "stage3": 17713, "total": 211080}
+    # 逐 stage 与整链（S1.3 干净 stageprof dump，nsym=6）：全部 <5%
+    for k in ("stage1", "stage2", "stage3"):
+        pred = m[k]["total"]
+        assert abs(pred - measured[k]) / measured[k] < 0.05, (k, pred, measured[k])
+    assert abs(m["total"] - measured["total"]) / measured["total"] < 0.02
+    # 组成闭合：搬运 + 内核 + 框架 + init + flush == total
+    assert m["total"] == pytest.approx(
+        m["transfer"] + m["kernel"] + m["framework"] + m["init"] + m["flush"])
+    # 内核侧拆分（stage2）：24×334 微码 + 24×117 调用 + 1×1225 首装 + 8×42 常量
+    s2 = m["stage2"]
+    assert s2["micro"] == pytest.approx(8016)
+    assert s2["call_overhead"] == pytest.approx(24 * 117)
+    assert s2["install"] == pytest.approx(1225)
+    assert s2["const"] == pytest.approx(8 * 42)
+    assert s2["kernel"] == pytest.approx(12385)
+    assert s2["framework"] == pytest.approx(24 * 92)
+    # stage3 内核墙钟：模型 4,729 vs 实测 4,740（+0.2%）
+    assert abs(m["stage3"]["kernel"] - 4740) / 4740 < 0.01
+    # stage1 内核侧：24 次调用 / 2 次首装 / 144 字常量上传（owner 每批失效重传）
+    s1 = m["stage1"]
+    assert s1["micro"] == pytest.approx(12 * (113 + 129))
+    assert s1["const"] == pytest.approx(144 * 42)
+    assert s1["kernel"] == pytest.approx(14210)
+
+
+def test_fft256_chain_model_degenerate_and_custom():
+    zero = fft256_chain_model(nsym=0)
+    assert zero["stage1"]["total"] == 0 and zero["stage2"]["total"] == 0
+    assert zero["stage3"]["total"] == 0
+    assert zero["total"] == pytest.approx(120 + 95)      # 只剩 init + flush
+    assert zero["stage2"]["install"] == 0                # 无迭代不装内核
+    # 自定义成本线性生效（代价模型驱动）
+    from cgracc.xfer import KernelLaunchCost
+    free = KernelLaunchCost(call_overhead_cyc=0.0, install_cyc=0.0,
+                            const_word_cyc=0.0, loop_overhead_cyc=0.0)
+    m = fft256_chain_model(nsym=6, kcost=free)
+    assert m["kernel"] == pytest.approx(8016 + 2904 + 1848)   # 只剩微码
+    assert m["framework"] == pytest.approx(0.0)

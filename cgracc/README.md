@@ -65,6 +65,10 @@ C 源码 ──► clang IR ──► 定点 DFG ──► 路由/调度/切段 
   （见 `docs/reports/S1.2-XFER-GEN.md`、`S1.3-XFER-GEN-STAGE1-COST.md`）。
 - **S1.3 AGU run 级代价模型**（`xfer.AguRunCost` + `fft256_stage{1,2,3}_transfer`）：补 W 常驻单拍、
   burst 流水（9.6/burst + 1.4/beat）与每 run 140 拍开销，搬运/AGU 聚合量预测误差 ≤4.5%。
+- **S1.4 整段级代价模型 + MemPlan → C 代码生成**：`xfer.KernelLaunchCost` +
+  `fft256_chain_model()` 补内核调用/首装/常量上传/框架项（FFT256 整链预测 −0.07%）；
+  `cgracc/memplan_gen.py` 把 `MemPlan` 生成 C 头（DDR 分配表 + 块表 + 重叠表 + 分块/双缓冲
+  同步/异步搬运 helper），`workload ... --emit-c OUT`（见 `docs/reports/S1.4-MEMPLAN-GEN-KERNEL-MODEL.md`）。
 - 前端支持：整文件自动划分（`--auto`）、子内核提取（outline）、常量闭包 CSE /
   切段常量克隆、位掩码抽象域与 `or → add` 强度削减、or/add 链重平衡、
   跨 PE 中转按（值, 目标 PE）去重、寄存器压力感知调度与两遍映射。
@@ -124,6 +128,9 @@ python -m cgracc workload --partition build/partition.json --manifest build/host
 # S1 memplan：DDR 复用 + SPAD 分块 + 双缓冲预取（几何取自 target）
 python -m cgracc workload --spec workloads/lte_pdsch_chain.json \
     --arch gpcp_4x4_tiled --target-path ../GPCP_RTL/compiler/targets --plan
+# S1.4 MemPlan → C 头（分配表 + 块表 + 重叠表 + 分块/双缓冲搬运驱动）
+python -m cgracc workload --spec workloads/lte_pdsch_chain.json \
+    --arch gpcp_4x4_tiled --target-path ../GPCP_RTL/compiler/targets --emit-c plan.h
 ```
 
 `--emit-host` 生成：

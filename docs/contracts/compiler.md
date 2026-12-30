@@ -139,3 +139,16 @@ schema 1，只做描述/查询/校验，**不改变任何生成物**。详见
   burst_beat_cyc=1.4, run_overhead_cyc=140.0)` + `run_wall_cycles(plan)` /
   `fft256_stage{1,2,3}_transfer(nsym)`；`XferCost` 仍负责 single/burst/spair 模式选型，`AguRunCost`
   负责 run 墙钟（AGU 忙 + 每 run 开销），经 3 组 stageprof dump 标定，搬运/AGU 聚合量误差 ≤4.5%。
+- **S1.4 整段级代价模型**（`cgracc/xfer.py`）：`KernelLaunchCost(call_overhead_cyc=117,
+  install_cyc=1225, const_word_cyc=42, loop_overhead_cyc=92)` + `kernel_stage_cycles(...)` /
+  `fft256_stage{1,2,3}_model` / `fft256_chain_model(nsym)`；补齐内核调用/首装/常量上传/驱动框架，
+  FFT256 整链预测 210,933 vs 实测 211,080（−0.07%），逐 stage ±3.1%；
+  `wlbench_cgra` prof 构建新增 `WL_FFT256_HALSTAT`（HAL stats 落到 `res[51..63]`，仅 prof）。
+- **S1.4 MemPlan → C 代码生成**（`cgracc/memplan_gen.py`，CB-09 首出口）：
+  `emit_header(plan)` / `generate_file(out, plan)` / CLI `python -m cgracc.memplan_gen` /
+  `cgracc workload ... --emit-c OUT` → 自包含 C 头：`mp_bufs[]`（DDR 分配表，space 0=ddr 复用区/
+  1=const）、`mp_chunks_<i>[]` + `mp_moves[]`（块表/页/io_included/预测拍数）、`mp_overlaps[]`
+  （双缓冲预取对）与搬运 helper（`mp_load_chunk/mp_load_move/mp_store_chunk/mp_store_move/
+  mp_prefetch_move/mp_fetch_move/mp_dma_wait`，只依赖 HAL 5 原语；SPAD 侧按页窗口流式、DDR 侧
+  按块累加）。`memplan` 为 manifest 反填的无张量算子建 `<op>:in/out` 隐式动态区缓冲入 DDR 分配。
+  详见 `docs/reports/S1.4-MEMPLAN-GEN-KERNEL-MODEL.md`。

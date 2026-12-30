@@ -38,7 +38,11 @@
  *            fft256 / estimate / equalise / demap / viterbi 之后各一次
  *   [26]    AGU LDPC（窗口 B，perf_clear 后 tiled LDPC 的 agu_busy）
  *           注：仅默认构建有效；prof 构建（WL_WIFI_STAGE_PROF）下 res[20..24]=
- *           阶段拍数、res[25..48]=g_fft256_prof[0..23]（P4.30 含 AGU 内部剖分；S1.3 加 stage3 墙钟）
+ *           阶段拍数、res[25..50]=g_fft256_prof[0..25]（P4.30 含 AGU 内部剖分；S1.3 加 stage3 墙钟；
+ *           S1.4 加 stage1 核/AGU/配置墙钟）；WL_FFT256_HALSTAT 时 res[51..63]=HAL 统计
+ *           （0=up_words 1=dn_words 2=up_calls 3=dn_calls 4=imem_words 5=imem_calls
+ *            6=run_calls 7=sync_calls 8=cyc_up 9=cyc_dn 10=cyc_imem 11=cyc_run 12=cyc_sync），
+ *           仅 FFT256 窗口（reset→wifi_ofdm_demodulate_fft→读）
  *   [64..129] 66 个 CGRA 性能计数器（perf.h 索引 0..65，64=agu_busy，65=bus_busy；窗口 A
  *             链+Viterbi + 窗口 B tiled LDPC；tb --nwords 65）
  *             注：prof 构建（WL_WIFI_STAGE_PROF）下 [64..129] 改为 FFT256 窗口
@@ -53,6 +57,12 @@
 #include "perf.h"
 #include "gpcp_cgra_rt.h"
 #include "cgracc_target.h"
+
+#if defined(WL_FFT256_PROF) && defined(WL_FFT256_HALSTAT)
+/* HAL 运行统计（仅 -DCGRACC_TILED_STATS 的实现提供符号；见 S1.4 prof 构建） */
+extern uint32_t cgracc_tiled_stats_get(unsigned idx);
+extern void cgracc_tiled_stats_reset(void);
+#endif
 
 /* 纯 CPU 路径：跳过 ssb_fft.inc 的共享架构描述符环依赖，FFT 走 radix-2 CPU。 */
 #define PROTO_CPU_ONLY 1
@@ -136,6 +146,9 @@ int main(void)
         WST(0, wifi_dmrs());
         wifi_agu_snap();
         /* P4.31：FFT256 窗口（被下沉程序）66-counter 差分 → res[64..129] */
+#if defined(WL_FFT256_PROF) && defined(WL_FFT256_HALSTAT)
+        cgracc_tiled_stats_reset();
+#endif
 #if WL_WIFI_WIN_PROF == 0
         for (i = 0; i < CGRA_PERF_N_TILED; i++) pre[i] = perf_read((uint32_t)i);
         WST(1, wifi_ofdm_demodulate_fft());
@@ -143,6 +156,9 @@ int main(void)
             res[64 + i] = perf_read((uint32_t)i) - pre[i];
 #else
         WST(1, wifi_ofdm_demodulate_fft());
+#endif
+#if defined(WL_FFT256_PROF) && defined(WL_FFT256_HALSTAT)
+        for (i = 0; i < 13; i++) res[51 + i] = cgracc_tiled_stats_get((uint32_t)i);
 #endif
         wifi_agu_snap();
 #if WL_WIFI_WIN_PROF == 3
@@ -163,8 +179,8 @@ int main(void)
         for (i = 0; i < 5; i++) res[20 + i] = st[i];
 #ifdef WL_FFT256_PROF
         {
-            extern uint32_t g_fft256_prof[24];
-            for (i = 0; i < 24; i++) res[25 + i] = g_fft256_prof[i];
+            extern uint32_t g_fft256_prof[26];
+            for (i = 0; i < 26; i++) res[25 + i] = g_fft256_prof[i];
         }
 #endif
     }

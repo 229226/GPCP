@@ -64,8 +64,10 @@ extern void cgracc_spad_invalidate_keep_imem(void);
  *     [11] stage1 data gather   [12] stage1 W gather  [13] stage1 scatter
  *     [14] stage2 W 常驻 gather [15] stage2 data gather [16] stage2 scatter
  *     [17] stage3 gather        [18] stage3 scatter
- *   stage3 墙钟（rdcycle，S1.3）：[19] gather  [20] scatter  [21] kernel */
-uint32_t g_fft256_prof[24];
+ *   stage3 墙钟（rdcycle，S1.3）：[19] gather  [20] scatter  [21] kernel
+ *   stage1 墙钟（rdcycle，S1.4）：[22] fft4x2 核  [23] cmul 核
+ *     [24] AGU run（data+W+scatter）  [25] 配置写+invalidate（tiles/tstep/sync） */
+uint32_t g_fft256_prof[26];
 static inline uint32_t fft256_cyc(void)
 {
     uint32_t x;
@@ -208,32 +210,36 @@ void wl_tiled_fft256_chain(const int32_t *td, int td_stride_words,
         for (b = 0; b < 2u; b++) {
             uint32_t sw = (uint32_t)(uintptr_t)(ws + 64u * b);
             /* data/W：8 lanes（spair，beat=tile），tstep 不参与地址 */
-            cgracc_target_gather_tiles(base, WL_FFT256_S1_DATA_TILES,
-                                       WL_FFT256_S1_DATA_LANES);
-            cgracc_target_gather_tstep(base, WL_FFT256_S1_DATA_TSTEP, 0u);
-            { FP_G0(ga1);
+            { FP_T0(t_c1);
+              cgracc_target_gather_tiles(base, WL_FFT256_S1_DATA_TILES,
+                                         WL_FFT256_S1_DATA_LANES);
+              cgracc_target_gather_tstep(base, WL_FFT256_S1_DATA_TSTEP, 0u);
+              FP_ADD(25, t_c1); }
+            { FP_T0(t_w1); FP_G0(ga1);
               cgracc_target_gather_run_lb_mode(base, 0,
                   WL_FFT256_S1_DATA_LANE_BASE,
                   (uint32_t)(uintptr_t)(tds + 256u * b),
                   WL_FFT256_S1_DATA_CTRL);
-              FP_AGU(11, ga1); }
-            wl_tslice_fft4x2_b1_spad();
-            cgracc_spad_invalidate_keep_imem();
-            { FP_G0(gw1);
+              FP_AGU(11, ga1); FP_ADD(24, t_w1); }
+            { FP_T0(t_k1a); wl_tslice_fft4x2_b1_spad(); FP_ADD(22, t_k1a); }
+            { FP_T0(t_c2); cgracc_spad_invalidate_keep_imem(); FP_ADD(25, t_c2); }
+            { FP_T0(t_w2); FP_G0(gw1);
               cgracc_target_gather_run_lb_mode(base, 0,
                   WL_FFT256_S1_W_LANE_BASE,
                   (uint32_t)(uintptr_t)((const uint32_t *)tw + 2560u + 32u * b),
                   WL_FFT256_S1_W_CTRL);
-              FP_AGU(12, gw1); }
-            wl_tslice_cmul16x8_b1_spad();
+              FP_AGU(12, gw1); FP_ADD(24, t_w2); }
+            { FP_T0(t_k1c); wl_tslice_cmul16x8_b1_spad(); FP_ADD(23, t_k1c); }
             /* scatter：16 lanes 单拍（TSTEP=4），dst 改为 re/im 双 bank */
-            cgracc_target_gather_tiles(base, WL_FFT256_S1_SCATTER_TILES,
-                                       WL_FFT256_S1_SCATTER_LANES);
-            cgracc_target_gather_tstep(base, WL_FFT256_S1_SCATTER_TSTEP, 0u);
-            { FP_G0(gs1);
+            { FP_T0(t_c3);
+              cgracc_target_gather_tiles(base, WL_FFT256_S1_SCATTER_TILES,
+                                         WL_FFT256_S1_SCATTER_LANES);
+              cgracc_target_gather_tstep(base, WL_FFT256_S1_SCATTER_TSTEP, 0u);
+              FP_ADD(25, t_c3); }
+            { FP_T0(t_w3); FP_G0(gs1);
               cgracc_target_gather_run_lb_ready(base, 1,
                   WL_FFT256_S1_SCATTER_LANE_BASE, sw);
-              FP_AGU(13, gs1); }
+              FP_AGU(13, gs1); FP_ADD(24, t_w3); }
         }
     }
 #else

@@ -323,27 +323,46 @@ def plan_workload(wl: Workload, model: Any = None, *,
         f, l = life[t.id]
         allocs.append(Alloc(t.id, "const", addr, t.words, f, l))
         addr += t.words
+    # 隐式 I/O 缓冲：算子只有 ddr_in/out_words、没有显式张量（manifest 反填的
+    # workload 常见）时，为其建一个存活 [i,i] 的动态区缓冲 `<op>:in` / `<op>:out`，
+    # 与 add_move 的命名一致——这样 DDR 分配与代码生成都有完整地址。
+    implicit: list[tuple[str, int, int]] = []
+    for i, op in enumerate(ops):
+        in_t = [tid for tid in op.inputs if tid in tmap and tmap[tid].kind != "const"]
+        out_t = [tid for tid in op.outputs if tid in tmap and tmap[tid].kind != "const"]
+        if not in_t and op.ddr_in_words > 0:
+            implicit.append((f"{op.id}:in", int(op.ddr_in_words), i))
+        if not out_t and op.ddr_out_words > 0:
+            implicit.append((f"{op.id}:out", int(op.ddr_out_words), i))
+    # 动态区条目：(id, words, align, first, last, 排序稳定键)
+    dyn: list[tuple[str, int, int, int, int, int]] = []
+    for ti, t in enumerate(ddr_tensors):
+        f, l = life[t.id]
+        dyn.append((t.id, int(t.words), max(t.layout.align_words, 1), f, l, ti))
+    for k, (name, words, i) in enumerate(implicit):
+        dyn.append((name, words, wpb, i, i, len(wl.tensors) + k))
+    dyn.sort(key=lambda it: (it[3], it[5]))
+
     dyn_base = addr
     active: list[Alloc] = []
-    dyn = sorted(enumerate(ddr_tensors), key=lambda it: (life[it[1].id][0], it[0]))
-    for _, t in dyn:
-        f, l = life[t.id]
+    for name, words, al, f, l, _ in dyn:
         active = [a for a in active if a.last >= f]
-        al = max(t.layout.align_words, 1)
-        if t.words <= 0:
-            allocs.append(Alloc(t.id, "ddr", dyn_base, 0, f, l))
+        al = max(al, 1)
+        if words <= 0:
+            allocs.append(Alloc(name, "ddr", dyn_base, 0, f, l))
             continue
         cand = _align_up(dyn_base, al)
         for a in sorted(active, key=lambda x: x.addr):
-            if cand + t.words <= a.addr:
+            if cand + words <= a.addr:
                 break
             cand = _align_up(max(cand, a.addr + a.words), al)
-        a_new = Alloc(t.id, "ddr", cand, t.words, f, l)
+        a_new = Alloc(name, "ddr", cand, words, f, l)
         allocs.append(a_new)
         active.append(a_new)
 
     ddr_total = max((a.addr + a.words for a in allocs), default=int(ddr_base))
-    ddr_sum = sum(t.words for t in wl.tensors if t.kind in ("ddr", "const"))
+    ddr_sum = (sum(t.words for t in wl.tensors if t.kind in ("ddr", "const"))
+               + sum(w for _, w, _ in implicit))
     const_words = sum(t.words for t in const_tensors)
     if ddr_capacity_words is not None and ddr_total - ddr_base > ddr_capacity_words:
         issues.append(f"DDR 需求 {ddr_total - ddr_base} 字超过容量 {ddr_capacity_words}")
