@@ -272,21 +272,23 @@ def test_repository_gate_plan_dry_run_and_static_gates():
     ids = [g["id"] for g in plan["gates"]]
     assert ids == ["wifi_11be", "nr_tiled_smoke", "lte_pdsch", "wifi_ldpc",
                    "wifi_ldpc_rtdesc", "ab_samebin_tiled", "ppa_cgra_top_tiled"]
-    # dry-run：rtl 门只展开命令不执行（5 个）；ab/ppa 是静态文件解析，照常评估（2 个）
-    rep = gt.run_plan(plan, root=REPO, dry_run=True)
-    assert rep["summary"]["dry_run"] == 5 and rep["summary"]["pass"] == 2
-    assert rep["summary"]["all_pass"] is True
-    w = rep["gates"][0]
-    assert "run-wlbench-wifi-11be" in " ".join(w["cmd"])
-    assert "/mnt/" in " ".join(w["cmd"]) or str(REPO) in " ".join(w["cmd"])
-    # 静态门（同二进制 A/B + PPA）实跑：依赖的工作区 dump/日志存在
+    # 静态门（同二进制 A/B + PPA）依赖的工作区文件：PPA 数据入库，A/B dump 是本地
+    # 构建产物（build_tiled/ 不入库，干净 clone 中不存在）→ 缺任一即跳过静态段。
     miss = []
     for gid, keys in (("ab_samebin_tiled", ("a", "b")),
                       ("ppa_cgra_top_tiled", ("synth", "sta"))):
         g = next(x for x in plan["gates"] if x["id"] == gid)
         miss += [g[k] for k in keys if not (REPO / g[k]).is_file()]
+    # dry-run：rtl 门只展开命令不执行（5 个）；ab/ppa 是静态文件解析，照常评估（2 个）
+    rep = gt.run_plan(plan, root=REPO, dry_run=True)
+    assert rep["summary"]["dry_run"] == 5
+    w = rep["gates"][0]
+    assert "run-wlbench-wifi-11be" in " ".join(w["cmd"])
+    assert "/mnt/" in " ".join(w["cmd"]) or str(REPO) in " ".join(w["cmd"])
     if miss:
-        pytest.skip(f"静态门数据文件缺失: {miss}")
+        pytest.skip(f"静态门数据文件缺失（干净 clone 无本地 A/B dump）: {miss}")
+    assert rep["summary"]["pass"] == 2
+    assert rep["summary"]["all_pass"] is True
     rep = gt.run_plan(plan, root=REPO, only=["ab_samebin_tiled",
                                              "ppa_cgra_top_tiled"])
     assert rep["summary"]["all_pass"] is True, json.dumps(rep, ensure_ascii=False, indent=1)
