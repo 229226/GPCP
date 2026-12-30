@@ -179,4 +179,10 @@ flowchart TB
 6. [x] **S1.2 XferPlan → 驱动生成（FFT256 stage2/stage3）**：新增 `cgracc/xfer_gen.py` + 生成物 `wlbench_cgra/core/wl_fft256_xfer_gen.inc`；`wl_tiled_fft256.c` 的 stage2 数据 spair / stage3 tburst 改用生成 lane 表与参数宏（手写表清零）；单测 8 passed；WiFi 11be RTL 门禁 **PASS（bit-exact）**；见 `docs/reports/S1.2-XFER-GEN.md`。CB-01/CB-02 → done。
 7. [x] **S1.3 stage1/W 表生成 + AGU run 级代价模型**：`xfer_gen` 新增 stage1 三搬合并表（data/W spair + scatter 单拍）与 stage2 W 常驻表，FFT256 默认路径手写搬运表清零；`xfer.AguRunCost`（W 常驻单拍 43、burst 9.6/burst+1.4/beat、每 run 140 拍）与 `fft256_stage{1,2,3}_transfer()` 经 3 组 stageprof dump 标定，**搬运/AGU 聚合量误差 ≤4.5%**；WiFi 11be 门禁 PASS（1,218,430 拍）；见 `docs/reports/S1.3-XFER-GEN-STAGE1-COST.md`。
 8. [x] **S1.4 整段模型闭合 + MemPlan→C 首出口**：`KernelLaunchCost`（call 117 / install 1,225 / const 42/字 / loop 92）经干净 stageprof dump + HAL stats 标定，FFT256 整链预测 **210,933 vs 实测 211,080（−0.07%）**、逐 stage ±3.1%；`memplan_gen.py` 把 `MemPlan` 生成 C 头（DDR 分配表 + 块表 + 重叠表 + 分块/双缓冲异步搬运 helper，`workload --emit-c`），gcc+mock HAL 可执行验证；`memplan` 增隐式 I/O 缓冲入 DDR 分配；`xfer_gen` 推广盘点（LDPC 已由 `gen_wifi_lanes.py` 生成；Viterbi 非 pair 访问模式 → CB-06；FFT4096 沿用放弃决定）；见 `docs/reports/S1.4-MEMPLAN-GEN-KERNEL-MODEL.md`。CB-04 → done，CB-09 → 部分 done。
-9. [ ] **S2**：代价模型升级（带宽/启动开销、Roofline）+ 代价驱动的全局 offload 划分。
+9. [x] **S2 代价模型升级 + 代价驱动全局划分**：`cost.py` 新增 `SocCostModel`（容量/带宽/启动开销，
+   参数取自 target + S1 标定）+ `Roofline` + `Calibration`（coverage ledger 实测加速比 prior 5.04×、
+   覆盖率/Amdahl、held-out 审计、E0–E4 bench ladder 回灌）；`partition.py` 代价驱动划分（blocker/
+   容量门 → 净收益门+临界 runs → 单/成对翻转搜索吃双缓冲重叠），每算子可解释；冻结 held-out 48：
+   blocker 判定 13/13 + 35/35 与审计一致，代价驱动 1 个净收益下沉 / 34 个单次净亏留 host（8 个给出
+   临界 runs 4–48）；LTE 链 3 CGRA 保留 + 8 CPU 保留原引擎；见 `docs/reports/S2-COST-PARTITION.md`。
+10. [ ] **S3**：全 SoC 调度与并发/重叠（kernel 级软件流水、DMA/AGU/CGRA/CPU 重叠、异步 HAL 主线化）。

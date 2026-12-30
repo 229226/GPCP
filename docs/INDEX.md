@@ -21,6 +21,7 @@
 | **S1.2 搬运表代码生成（XferPlan → wl_fft256_xfer_gen.inc，驱动切换 + WiFi 11be 门禁）** | `docs/reports/S1.2-XFER-GEN.md` |
 | **S1.3 stage1/W 表生成 + AGU run 级代价模型（3 组 stageprof 标定，搬运误差 ≤4.5%）** | `docs/reports/S1.3-XFER-GEN-STAGE1-COST.md` |
 | **S1.4 整段级代价模型闭合（FFT256 整链预测 −0.07%）+ MemPlan → C 代码生成（CB-09 首出口）** | `docs/reports/S1.4-MEMPLAN-GEN-KERNEL-MODEL.md` |
+| **S2 代价模型升级（带宽/容量/启动开销）+ 代价驱动 offload 划分 + Roofline（held-out 48 验证）** | `docs/reports/S2-COST-PARTITION.md` |
 
 ## 2. 指标与真相
 

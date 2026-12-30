@@ -1,0 +1,916 @@
+{
+ "schema": 1,
+ "name": "heldout_48",
+ "target": "gpcp_4x4_tiled",
+ "meta": {
+  "source": "docs/reports/data/S2-heldout-48-costs.json（tools/s2_heldout_costs.py 重新采集）",
+  "note": "冻结 held-out 48 函数（17 既有 + 31 新增）；cycles=CGRA 微码拍数（segments 和），ddr_in/out_words 来自 emit manifest.json；CPU 侧代价未实测（由 partition 先验标定）。",
+  "protocol": "P2.G0/G4 generality audit（compile-c --auto --arch gpcp_4x4_tiled）"
+ },
+ "tensors": [],
+ "ops": [
+  {
+   "id": "wl_rm_select_blk",
+   "engine": "cpu",
+   "cycles": 0.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 0,
+   "ddr_out_words": 0,
+   "features": [
+    "bit_ops",
+    "control_flow",
+    "int_arith",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [
+    "CONTROL-非结构化控制流"
+   ],
+   "reason": "if/else 两条分支没有汇合点：控制流未结构化，只能留给主机",
+   "note": "bitfield | existing | core/wl_bitops.c | nodes=0 blocker_tags=CONTROL-非结构化控制流 | ABI-返回值 | ARITH-整数除法/转换 | MEMORY-指针算术 | MEMORY-整数访存 | if/else 两条分支没有汇合点：控制流未结构化，只能留给主机"
+  },
+  {
+   "id": "wl_rm_combine_blk",
+   "engine": "cpu",
+   "cycles": 0.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 0,
+   "ddr_out_words": 0,
+   "features": [
+    "bit_ops",
+    "control_flow",
+    "int_arith",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [
+    "CONTROL-非结构化控制流"
+   ],
+   "reason": "if/else 两条分支没有汇合点：控制流未结构化，只能留给主机",
+   "note": "bitfield | existing | core/wl_bitops.c | nodes=0 blocker_tags=CONTROL-非结构化控制流 | ABI-返回值 | ARITH-整数除法/转换 | MEMORY-指针算术 | MEMORY-整数访存 | if/else 两条分支没有汇合点：控制流未结构化，只能留给主机"
+  },
+  {
+   "id": "wl_rm_combine_i16_blk",
+   "engine": "cpu",
+   "cycles": 0.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 0,
+   "ddr_out_words": 0,
+   "features": [
+    "bit_ops",
+    "control_flow",
+    "int_arith",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [
+    "CONTROL-非结构化控制流"
+   ],
+   "reason": "if/else 两条分支没有汇合点：控制流未结构化，只能留给主机",
+   "note": "bitfield | existing | core/wl_bitops.c | nodes=0 blocker_tags=CONTROL-非结构化控制流 | ABI-返回值 | ARITH-整数除法/转换 | MEMORY-指针算术 | MEMORY-整数访存 | if/else 两条分支没有汇合点：控制流未结构化，只能留给主机"
+  },
+  {
+   "id": "wl_scr_bits_blk",
+   "engine": "cpu",
+   "cycles": 0.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 0,
+   "ddr_out_words": 0,
+   "features": [
+    "bit_ops",
+    "control_flow",
+    "int_arith",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [
+    "SHAPE-运行期循环"
+   ],
+   "reason": "循环次数的上界未知：需要测试向量（--cases）给出取值范围，或把循环改成编译期常量次数",
+   "note": "bitfield | existing | core/wl_bitops.c | nodes=0 blocker_tags=SHAPE-运行期循环 | CONTROL-非结构化控制流 | ABI-返回值 | ARITH-整数除法/转换 | MEMORY-指针算术 | MEMORY-整数访存 | 循环次数的上界未知：需要测试向量（--cases）给出取值范围，或把循环改成编译期常量次数"
+  },
+  {
+   "id": "wl_scr_bits_mask_blk",
+   "engine": "cpu",
+   "cycles": 0.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 0,
+   "ddr_out_words": 0,
+   "features": [
+    "bit_ops",
+    "control_flow",
+    "int_arith",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [
+    "CONTROL-非结构化控制流"
+   ],
+   "reason": "i64 整数运算超出 32 位机器字，暂不支持：mul nuw nsw i64 %153, 16385",
+   "note": "bitfield | existing | core/wl_bitops.c | nodes=0 blocker_tags=CONTROL-非结构化控制流 | ABI-返回值 | ARITH-整数除法/转换 | MEMORY-指针算术 | MEMORY-整数访存 | i64 整数运算超出 32 位机器字，暂不支持：mul nuw nsw i64 %153, 16385"
+  },
+  {
+   "id": "wl_scr_llr_blk",
+   "engine": "cgra",
+   "cycles": 13.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 1,
+   "ddr_out_words": 0,
+   "features": [
+    "bit_ops",
+    "control_flow",
+    "int_arith",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [],
+   "reason": "",
+   "note": "bitfield | existing | core/wl_bitops.c | nodes=10 blocker_tags=",
+   "cgra_cycles": 13.0
+  },
+  {
+   "id": "wl_scr_llr_mask_blk",
+   "engine": "cpu",
+   "cycles": 0.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 0,
+   "ddr_out_words": 0,
+   "features": [
+    "bit_ops",
+    "control_flow",
+    "int_arith",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [
+    "CONTROL-非结构化控制流"
+   ],
+   "reason": "循环不是可展开的规范计数形式（需要单块自环 + 整数归纳变量 + < 上界）",
+   "note": "bitfield | existing | core/wl_bitops.c | nodes=0 blocker_tags=CONTROL-非结构化控制流 | ABI-返回值 | ARITH-整数除法/转换 | MEMORY-指针算术 | MEMORY-整数访存 | 循环不是可展开的规范计数形式（需要单块自环 + 整数归纳变量 + < 上界）"
+  },
+  {
+   "id": "wl_harq_combine_blk",
+   "engine": "cgra",
+   "cycles": 17.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 2,
+   "ddr_out_words": 0,
+   "features": [
+    "bit_ops",
+    "control_flow",
+    "int_arith",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [],
+   "reason": "",
+   "note": "bitfield | existing | core/wl_bitops.c | nodes=11 blocker_tags=",
+   "cgra_cycles": 17.0
+  },
+  {
+   "id": "wl_llr_clip_blk",
+   "engine": "cgra",
+   "cycles": 20.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 1,
+   "ddr_out_words": 0,
+   "features": [
+    "bit_ops",
+    "control_flow",
+    "int_arith",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [],
+   "reason": "",
+   "note": "bitfield | existing | core/wl_bitops.c | nodes=16 blocker_tags=",
+   "cgra_cycles": 20.0
+  },
+  {
+   "id": "wl_map_qpsk_blk",
+   "engine": "cgra",
+   "cycles": 14.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 0,
+   "ddr_out_words": 2,
+   "features": [
+    "call",
+    "int_arith",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [],
+   "reason": "",
+   "note": "comm | existing | core/wl_map_blk.c | nodes=12 blocker_tags=",
+   "cgra_cycles": 14.0
+  },
+  {
+   "id": "wl_map_qam16_blk",
+   "engine": "cgra",
+   "cycles": 19.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 0,
+   "ddr_out_words": 2,
+   "features": [
+    "bit_ops",
+    "call",
+    "int_arith",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [],
+   "reason": "",
+   "note": "comm | existing | core/wl_map_blk.c | nodes=18 blocker_tags=",
+   "cgra_cycles": 19.0
+  },
+  {
+   "id": "wl_map_qam64_blk",
+   "engine": "cgra",
+   "cycles": 19.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 0,
+   "ddr_out_words": 2,
+   "features": [
+    "bit_ops",
+    "call",
+    "int_arith",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [],
+   "reason": "",
+   "note": "comm | existing | core/wl_map_blk.c | nodes=24 blocker_tags=",
+   "cgra_cycles": 19.0
+  },
+  {
+   "id": "wl_viterbi_ref",
+   "engine": "cpu",
+   "cycles": 0.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 0,
+   "ddr_out_words": 0,
+   "features": [
+    "bit_ops",
+    "call",
+    "control_flow",
+    "int_arith",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [
+    "CONTROL-非结构化控制流"
+   ],
+   "reason": "if/else 两条分支没有汇合点：控制流未结构化，只能留给主机",
+   "note": "comm | existing | core/wl_viterbi.c | nodes=0 blocker_tags=CONTROL-非结构化控制流 | ABI-返回值 | ABI-函数调用 | ARITH-整数除法/转换 | MEMORY-指针算术 | MEMORY-整数访存 | if/else 两条分支没有汇合点：控制流未结构化，只能留给主机"
+  },
+  {
+   "id": "wl_fft8_blk",
+   "engine": "cgra",
+   "cycles": 47.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 16,
+   "ddr_out_words": 0,
+   "features": [],
+   "blockers": [],
+   "reason": "",
+   "note": "comm | existing | core/wl_fft_blk.c | nodes=116 blocker_tags=",
+   "cgra_cycles": 47.0
+  },
+  {
+   "id": "wl_fft4096_blk",
+   "engine": "cpu",
+   "cycles": 0.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 0,
+   "ddr_out_words": 0,
+   "features": [
+    "bit_ops",
+    "call",
+    "control_flow",
+    "fcmp",
+    "int_arith",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [
+    "MEMORY-全局指针"
+   ],
+   "reason": "未支持的 IR 指令：store double* %0, double** @s_fre, align 8, !tbaa !11",
+   "note": "comm | existing | core/wl_fft_blk.c | nodes=0 blocker_tags=MEMORY-全局指针 | CONTROL-非结构化控制流 | ABI-函数调用 | ARITH-整数除法/转换 | MEMORY-指针算术 | MEMORY-整数访存 | 未支持的 IR 指令：store double* %0, double** @s_fre, align 8, !tbaa !11"
+  },
+  {
+   "id": "wl_mmse_sc_blk",
+   "engine": "cgra",
+   "cycles": 85.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 0,
+   "ddr_out_words": 2,
+   "features": [
+    "call",
+    "fcmp"
+   ],
+   "blockers": [],
+   "reason": "",
+   "note": "comm | existing | core/wl_scalar_blk.c | nodes=101 blocker_tags=",
+   "cgra_cycles": 85.0
+  },
+  {
+   "id": "wl_demap_qam64_blk",
+   "engine": "cpu",
+   "cycles": 0.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 0,
+   "ddr_out_words": 0,
+   "features": [
+    "control_flow",
+    "fcmp"
+   ],
+   "blockers": [
+    "RESOURCE-路由中转区"
+   ],
+   "reason": "路由中转区不足：需要 17 字，容量 16（数据区到 29）；试过切在深度 [35, 17, 8, 4, 2, 1] 仍未通过：段间 spad 传递区已满",
+   "note": "comm | existing | core/wl_scalar_blk.c | nodes=406 blocker_tags=RESOURCE-路由中转区 | 路由中转区不足：需要 17 字，容量 16（数据区到 29）；试过切在深度 [35, 17, 8, 4, 2, 1] 仍未通过：段间 spad 传递区已满"
+  },
+  {
+   "id": "h_dot16_q15",
+   "engine": "cgra",
+   "cycles": 70.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 32,
+   "ddr_out_words": 1,
+   "features": [
+    "bit_ops",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [],
+   "reason": "",
+   "note": "dsp | new | heldout/wl_heldout_dsp.c | nodes=80 blocker_tags=",
+   "cgra_cycles": 70.0
+  },
+  {
+   "id": "h_fir8_q15",
+   "engine": "cgra",
+   "cycles": 58.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 23,
+   "ddr_out_words": 8,
+   "features": [
+    "bit_ops",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [],
+   "reason": "",
+   "note": "dsp | new | heldout/wl_heldout_dsp.c | nodes=215 blocker_tags=",
+   "cgra_cycles": 58.0
+  },
+  {
+   "id": "h_vecadd16",
+   "engine": "cgra",
+   "cycles": 35.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 32,
+   "ddr_out_words": 0,
+   "features": [
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [],
+   "reason": "",
+   "note": "dsp | new | heldout/wl_heldout_dsp.c | nodes=64 blocker_tags=",
+   "cgra_cycles": 35.0
+  },
+  {
+   "id": "h_vecscale_const16",
+   "engine": "cgra",
+   "cycles": 21.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 16,
+   "ddr_out_words": 0,
+   "features": [
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [],
+   "reason": "",
+   "note": "dsp | new | heldout/wl_heldout_dsp.c | nodes=49 blocker_tags=",
+   "cgra_cycles": 21.0
+  },
+  {
+   "id": "h_clip16",
+   "engine": "cgra",
+   "cycles": 32.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 16,
+   "ddr_out_words": 0,
+   "features": [
+    "int_arith",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [],
+   "reason": "",
+   "note": "dsp | new | heldout/wl_heldout_dsp.c | nodes=82 blocker_tags=",
+   "cgra_cycles": 32.0
+  },
+  {
+   "id": "h_abs16",
+   "engine": "cgra",
+   "cycles": 19.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 16,
+   "ddr_out_words": 0,
+   "features": [
+    "call",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [],
+   "reason": "",
+   "note": "dsp | new | heldout/wl_heldout_dsp.c | nodes=48 blocker_tags=",
+   "cgra_cycles": 19.0
+  },
+  {
+   "id": "h_satadd16",
+   "engine": "cgra",
+   "cycles": 35.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 32,
+   "ddr_out_words": 16,
+   "features": [
+    "int_arith",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [],
+   "reason": "",
+   "note": "dsp | new | heldout/wl_heldout_dsp.c | nodes=64 blocker_tags=",
+   "cgra_cycles": 35.0
+  },
+  {
+   "id": "h_norm16_bfp",
+   "engine": "cpu",
+   "cycles": 0.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 0,
+   "ddr_out_words": 0,
+   "features": [
+    "bit_ops",
+    "call",
+    "control_flow",
+    "int_arith",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [
+    "OTHER"
+   ],
+   "reason": "节点 'xg67_ld' 在 PE4 第 1 拍的后继 link_hop 无法预留（link 只保留最近一次写）；试过切在深度 [3, 2, 1] 仍未通过：节点 'xg66_ld' 在 PE2 第 0 拍的后继 link_hop 无法预留（link 只保留最近一次写）",
+   "note": "dsp | new | heldout/wl_heldout_dsp.c | nodes=189 blocker_tags= | 节点 'xg67_ld' 在 PE4 第 1 拍的后继 link_hop 无法预留（link 只保留最近一次写）；试过切在深度 [3, 2, 1] 仍未通过：节点 'xg66_ld' 在 PE2 第 0 拍的后继 link_hop 无法预留（link 只保留最近一次写）"
+  },
+  {
+   "id": "h_scale16_var",
+   "engine": "cgra",
+   "cycles": 58.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 16,
+   "ddr_out_words": 0,
+   "features": [
+    "bit_ops",
+    "control_flow",
+    "int_arith",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [],
+   "reason": "",
+   "note": "dsp | new | heldout/wl_heldout_dsp.c | nodes=145 blocker_tags=",
+   "cgra_cycles": 58.0
+  },
+  {
+   "id": "h_dotn_q15",
+   "engine": "cgra",
+   "cycles": 35.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 16,
+   "ddr_out_words": 1,
+   "features": [
+    "bit_ops",
+    "control_flow",
+    "int_arith",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [],
+   "reason": "",
+   "note": "dsp | new | heldout/wl_heldout_dsp.c | nodes=50 blocker_tags=",
+   "cgra_cycles": 35.0
+  },
+  {
+   "id": "h_matvec4x4_q15",
+   "engine": "cgra",
+   "cycles": 26.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 20,
+   "ddr_out_words": 4,
+   "features": [
+    "bit_ops",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [],
+   "reason": "",
+   "note": "matrix | new | heldout/wl_heldout_matrix.c | nodes=68 blocker_tags=",
+   "cgra_cycles": 26.0
+  },
+  {
+   "id": "h_transpose4x4",
+   "engine": "cgra",
+   "cycles": 18.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 16,
+   "ddr_out_words": 16,
+   "features": [
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [],
+   "reason": "",
+   "note": "matrix | new | heldout/wl_heldout_matrix.c | nodes=32 blocker_tags=",
+   "cgra_cycles": 18.0
+  },
+  {
+   "id": "h_matmul4x4_q15",
+   "engine": "cgra",
+   "cycles": 53.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 32,
+   "ddr_out_words": 16,
+   "features": [
+    "bit_ops",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [],
+   "reason": "",
+   "note": "matrix | new | heldout/wl_heldout_matrix.c | nodes=224 blocker_tags=",
+   "cgra_cycles": 53.0
+  },
+  {
+   "id": "h_matvec8x8_q15",
+   "engine": "cgra",
+   "cycles": 79.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 72,
+   "ddr_out_words": 8,
+   "features": [
+    "bit_ops",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [],
+   "reason": "",
+   "note": "matrix | new | heldout/wl_heldout_matrix.c | nodes=264 blocker_tags=",
+   "cgra_cycles": 79.0
+  },
+  {
+   "id": "h_pack16_bits",
+   "engine": "cgra",
+   "cycles": 65.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 16,
+   "ddr_out_words": 1,
+   "features": [
+    "bit_ops",
+    "int_arith",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [],
+   "reason": "",
+   "note": "bitfield | new | heldout/wl_heldout_bitfield.c | nodes=47 blocker_tags=",
+   "cgra_cycles": 65.0
+  },
+  {
+   "id": "h_unpack16_bits",
+   "engine": "cgra",
+   "cycles": 22.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 0,
+   "ddr_out_words": 16,
+   "features": [
+    "bit_ops",
+    "int_arith",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [],
+   "reason": "",
+   "note": "bitfield | new | heldout/wl_heldout_bitfield.c | nodes=84 blocker_tags=",
+   "cgra_cycles": 22.0
+  },
+  {
+   "id": "h_crc24_step",
+   "engine": "cgra",
+   "cycles": 375.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 0,
+   "ddr_out_words": 1,
+   "features": [
+    "bit_ops",
+    "int_arith",
+    "int_memory"
+   ],
+   "blockers": [],
+   "reason": "",
+   "note": "bitfield | new | heldout/wl_heldout_bitfield.c | nodes=348 blocker_tags=",
+   "cgra_cycles": 375.0
+  },
+  {
+   "id": "h_popcount32",
+   "engine": "cgra",
+   "cycles": 4.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 0,
+   "ddr_out_words": 1,
+   "features": [
+    "call",
+    "int_memory"
+   ],
+   "blockers": [],
+   "reason": "",
+   "note": "bitfield | new | heldout/wl_heldout_bitfield.c | nodes=3 blocker_tags=",
+   "cgra_cycles": 4.0
+  },
+  {
+   "id": "h_clz32",
+   "engine": "cgra",
+   "cycles": 8.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 0,
+   "ddr_out_words": 1,
+   "features": [
+    "bit_ops",
+    "call",
+    "int_memory"
+   ],
+   "blockers": [],
+   "reason": "",
+   "note": "bitfield | new | heldout/wl_heldout_bitfield.c | nodes=5 blocker_tags=",
+   "cgra_cycles": 8.0
+  },
+  {
+   "id": "h_bitrev8",
+   "engine": "cgra",
+   "cycles": 4.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 0,
+   "ddr_out_words": 1,
+   "features": [
+    "call",
+    "int_memory"
+   ],
+   "blockers": [],
+   "reason": "",
+   "note": "bitfield | new | heldout/wl_heldout_bitfield.c | nodes=3 blocker_tags=",
+   "cgra_cycles": 4.0
+  },
+  {
+   "id": "h_qam_map_qpsk",
+   "engine": "cgra",
+   "cycles": 33.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 0,
+   "ddr_out_words": 2,
+   "features": [
+    "int_arith",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [],
+   "reason": "",
+   "note": "comm | new | heldout/wl_heldout_comm.c | nodes=29 blocker_tags=",
+   "cgra_cycles": 33.0
+  },
+  {
+   "id": "h_qam_demap_qpsk",
+   "engine": "cgra",
+   "cycles": 5.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 0,
+   "ddr_out_words": 2,
+   "features": [
+    "call",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [],
+   "reason": "",
+   "note": "comm | new | heldout/wl_heldout_comm.c | nodes=6 blocker_tags=",
+   "cgra_cycles": 5.0
+  },
+  {
+   "id": "h_conv_step",
+   "engine": "cpu",
+   "cycles": 0.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 0,
+   "ddr_out_words": 0,
+   "features": [
+    "bit_ops",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [
+    "ANALYSIS-Q区间未知"
+   ],
+   "reason": "乘法操作数区间未知，无法定标",
+   "note": "comm | new | heldout/wl_heldout_comm.c | nodes=0 blocker_tags=ANALYSIS-Q区间未知 | MEMORY-指针算术 | MEMORY-整数访存 | 乘法操作数区间未知，无法定标"
+  },
+  {
+   "id": "h_viterbi_acs4",
+   "engine": "cgra",
+   "cycles": 18.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 12,
+   "ddr_out_words": 4,
+   "features": [
+    "int_arith",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [],
+   "reason": "",
+   "note": "comm | new | heldout/wl_heldout_comm.c | nodes=28 blocker_tags=",
+   "cgra_cycles": 18.0
+  },
+  {
+   "id": "h_interleave16",
+   "engine": "cgra",
+   "cycles": 18.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 16,
+   "ddr_out_words": 16,
+   "features": [
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [],
+   "reason": "",
+   "note": "comm | new | heldout/wl_heldout_comm.c | nodes=32 blocker_tags=",
+   "cgra_cycles": 18.0
+  },
+  {
+   "id": "h_llr_combine16",
+   "engine": "cpu",
+   "cycles": 0.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 0,
+   "ddr_out_words": 0,
+   "features": [
+    "bit_ops",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [
+    "ANALYSIS-Q区间未知"
+   ],
+   "reason": "乘法操作数区间未知，无法定标",
+   "note": "comm | new | heldout/wl_heldout_comm.c | nodes=0 blocker_tags=ANALYSIS-Q区间未知 | MEMORY-指针算术 | MEMORY-整数访存 | 乘法操作数区间未知，无法定标"
+  },
+  {
+   "id": "h_select16",
+   "engine": "cpu",
+   "cycles": 0.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 0,
+   "ddr_out_words": 0,
+   "features": [
+    "int_arith",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [
+    "ANALYSIS-Q格式"
+   ],
+   "reason": "整数写回要求 Q0（%8）",
+   "note": "control | new | heldout/wl_heldout_control.c | nodes=0 blocker_tags=ANALYSIS-Q格式 | ARITH-整数除法/转换 | MEMORY-指针算术 | MEMORY-整数访存 | 整数写回要求 Q0（%8）"
+  },
+  {
+   "id": "h_branchy16",
+   "engine": "cgra",
+   "cycles": 139.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 16,
+   "ddr_out_words": 0,
+   "features": [
+    "int_arith",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [],
+   "reason": "",
+   "note": "control | new | heldout/wl_heldout_control.c | nodes=60 blocker_tags=",
+   "cgra_cycles": 139.0
+  },
+  {
+   "id": "h_memcpy16",
+   "engine": "cgra",
+   "cycles": 18.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 16,
+   "ddr_out_words": 16,
+   "features": [
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [],
+   "reason": "",
+   "note": "control | new | heldout/wl_heldout_control.c | nodes=32 blocker_tags=",
+   "cgra_cycles": 18.0
+  },
+  {
+   "id": "h_struct_acc",
+   "engine": "cgra",
+   "cycles": 20.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 16,
+   "ddr_out_words": 16,
+   "features": [
+    "int_memory",
+    "ptr_arith",
+    "struct"
+   ],
+   "blockers": [],
+   "reason": "",
+   "note": "control | new | heldout/wl_heldout_control.c | nodes=48 blocker_tags=",
+   "cgra_cycles": 20.0
+  },
+  {
+   "id": "h_call_helper",
+   "engine": "cgra",
+   "cycles": 21.0,
+   "runs": 1,
+   "io_included": false,
+   "ddr_in_words": 16,
+   "ddr_out_words": 0,
+   "features": [
+    "call",
+    "int_memory",
+    "ptr_arith"
+   ],
+   "blockers": [],
+   "reason": "",
+   "note": "control | new | heldout/wl_heldout_control.c | nodes=49 blocker_tags=",
+   "cgra_cycles": 21.0
+  }
+ ]
+}

@@ -177,10 +177,28 @@ def cmd_workload(args) -> int:
                     # 规划有 issue 时生成物仍可读，但状态记失败
                     plan_issues = list(plan.issues)
 
+    offload_issues: list[str] = []
+    if getattr(args, "offload", False):
+        if model is None:
+            print("[FAIL] --offload 需要 --arch（SPAD 容量/DMA 几何取自 target model.yaml）")
+            return 1
+        if issues:
+            print("[FAIL] workload 校验未通过，跳过代价驱动划分")
+        else:
+            from .partition import plan_partition
+
+            pp = plan_partition(wl, model, allow_prior=not getattr(args, "no_prior", False))
+            print()
+            print(pp.summary())
+            offload_issues = list(pp.issues)
+            if getattr(args, "offload_json", ""):
+                pp.save(args.offload_json)
+                print(f"offload plan -> {args.offload_json}")
+
     if args.json:
         wl.save(args.json)
         print(f"workload -> {args.json}")
-    bad = len(issues) + len(plan_issues)
+    bad = len(issues) + len(plan_issues) + len(offload_issues)
     print(f"workload: {'OK' if not bad else f'{bad} issue(s)'}")
     return 1 if bad else 0
 
@@ -483,6 +501,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--plan-json", default="", help="可选：memplan 规划结果 JSON 落盘")
     s.add_argument("--emit-c", default="",
                    help="S1.4：把 MemPlan 生成为 C 头（DDR 分配表 + 块表 + 分块/双缓冲搬运驱动；需 --arch）")
+    s.add_argument("--offload", action="store_true",
+                   help="S2：代价驱动的 offload 划分 + Roofline（CPU vs CGRA 含启动/搬运开销；需 --arch）")
+    s.add_argument("--offload-json", default="", help="可选：划分结果 JSON 落盘")
+    s.add_argument("--no-prior", action="store_true",
+                   help="S2：--offload 时不用 coverage ledger 先验估计缺 CPU 实测的算子")
     s.set_defaults(func=cmd_workload)
 
     s = sub.add_parser("compile", parents=[common], help="M2：普通 Python 函数 → DFG → 调度")

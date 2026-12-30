@@ -158,7 +158,9 @@ class OpNode:
       （整段 profile 快照为 True；manifest 反填的纯计算内核为 False）；
     - ``after``：显式顺序/控制依赖（数据依赖由张量自动推出，如 host 调用 kernel）；
     - ``ddr_in_words`` / ``ddr_out_words``：该次调用读/写 DDR 的字数；
-    - ``spad_words``：该算子在 SPAD 的工作区字数（私有 tile 架构按每 tile 计）。
+    - ``spad_words``：该算子在 SPAD 的工作区字数（私有 tile 架构按每 tile 计）；
+    - ``cpu_cycles`` / ``cgra_cycles``（S2）：两侧**单次调用**拍数（反事实代价）。
+      ``cycles`` 是当前引擎的实测；缺少一侧时由 S2 划分器用 coverage ledger 先验估计。
     """
 
     id: str
@@ -169,6 +171,8 @@ class OpNode:
     inputs: tuple[str, ...] = ()
     outputs: tuple[str, ...] = ()
     cycles: float = 0.0
+    cpu_cycles: float = 0.0        # S2：CPU 侧单次调用拍数（0=未知）
+    cgra_cycles: float = 0.0       # S2：CGRA 侧微码拍数（0=未知）
     runs: int = 1
     launch_cycles: float = 0.0
     io_included: bool = False
@@ -194,7 +198,9 @@ class OpNode:
             "id": self.id, "name": self.name or self.id, "engine": self.engine,
             "kernel": self.kernel, "domain": self.domain,
             "inputs": list(self.inputs), "outputs": list(self.outputs),
-            "cycles": self.cycles, "runs": self.runs, "launch_cycles": self.launch_cycles,
+            "cycles": self.cycles, "cpu_cycles": self.cpu_cycles,
+            "cgra_cycles": self.cgra_cycles, "runs": self.runs,
+            "launch_cycles": self.launch_cycles,
             "io_included": self.io_included,
             "ddr_in_words": self.ddr_in_words, "ddr_out_words": self.ddr_out_words,
             "spad_words": self.spad_words, "segments": list(self.segments),
@@ -210,7 +216,10 @@ class OpNode:
             kernel=str(d.get("kernel", "")), domain=str(d.get("domain", "serial")),
             inputs=tuple(str(x) for x in d.get("inputs", ())),
             outputs=tuple(str(x) for x in d.get("outputs", ())),
-            cycles=float(d.get("cycles", 0.0)), runs=int(d.get("runs", 1)),
+            cycles=float(d.get("cycles", 0.0)),
+            cpu_cycles=float(d.get("cpu_cycles", 0.0)),
+            cgra_cycles=float(d.get("cgra_cycles", 0.0)),
+            runs=int(d.get("runs", 1)),
             launch_cycles=float(d.get("launch_cycles", 0.0)),
             io_included=bool(d.get("io_included", False)),
             ddr_in_words=int(d.get("ddr_in_words", 0)),

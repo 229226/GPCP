@@ -152,3 +152,16 @@ schema 1，只做描述/查询/校验，**不改变任何生成物**。详见
   mp_prefetch_move/mp_fetch_move/mp_dma_wait`，只依赖 HAL 5 原语；SPAD 侧按页窗口流式、DDR 侧
   按块累加）。`memplan` 为 manifest 反填的无张量算子建 `<op>:in/out` 隐式动态区缓冲入 DDR 分配。
   详见 `docs/reports/S1.4-MEMPLAN-GEN-KERNEL-MODEL.md`。
+- **S1/S2 布局与代价字段**：`OpNode` 另带 `cpu_cycles` / `cgra_cycles`（S2：两侧单次调用代价，
+  0=未知；划分器缺 CPU 实测时用 coverage ledger 先验估计并标 `cpu_src=prior`）。
+- **S2 代价模型**（`cgracc/cost.py`）：`SocCostModel`（容量 `spad_words/tiles`、带宽
+  `beat_bits/max_burst_beats`+`XferCost`+`ddr_bytes_per_cycle=8`、启动 `install/call/loop/run`
+  开销；方法 `bulk_cycles/cgra_op_cost/cpu_op_cost/roofline`，`from_target(model)`）、`Roofline`、
+  `Calibration.load(root)`（回灌 `docs/coverage_ledger.json`、`docs/reports/data/P2.G4.json`、
+  `docs/bench_ladder.yaml`：`speedup_prior`、`offload_coverage/amdahl_max`、`heldout`、`evidence`）。
+- **S2 代价驱动划分**（`cgracc/partition.py`）：`plan_partition(wl, model, ...)` →
+  `PartitionPlan`（逐算子 `OpDecision`：引擎 in/out、cpu/cgra 代价分解、savings、`breakeven_runs`、
+  roofline、reason；全局 CPU 基线/规划串行/makespan/Amdahl 覆盖与上限、`search_steps`）；
+  CLI `cgracc workload ... --arch ... --offload [--offload-json OUT] [--no-prior]`；
+  冻结 held-out 48 代价集 `cgracc/workloads/heldout_48.json`（`tools/s2_heldout_costs.py` 生成，
+  原始数据 `docs/reports/data/S2-heldout-48-costs.json`）。详见 `docs/reports/S2-COST-PARTITION.md`。
