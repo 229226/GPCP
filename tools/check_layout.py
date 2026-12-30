@@ -37,9 +37,10 @@ from typing import Any, Iterable
 
 ROOT = Path(__file__).resolve().parents[1]
 
-ROOT_FILES = {".gitignore", "AGENTS.md", "README.md"}
+ROOT_FILES = {".gitignore", "AGENTS.md", "README.md", "README.zh-CN.md", "LICENSE",
+              "CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "SECURITY.md", "CHANGELOG.md"}
 ROOT_DIRS = {"GPCP_RTL", "cgracc", "docs", "tools", "vp", "wlbench",
-             "wlbench_cgra", "tmp", "archive"}
+             "wlbench_cgra", "tmp", "archive", ".github"}
 DOCS_DIRS = {"contracts", "history", "reports"}
 REPORT_DIRS = {"data", "logs", "traces"}
 REPORT_ROOT_DATA = {"TECH-DEBT.json"}
@@ -99,7 +100,7 @@ def _bad_basename(name: str) -> str | None:
 
 
 CURRENT_DOCS = (
-    "AGENTS.md", "README.md",
+    "AGENTS.md", "README.md", "README.zh-CN.md", "CONTRIBUTING.md", "CHANGELOG.md",
 )
 _CURRENT_DOC_PREFIXES = (
     "docs/", "docs/contracts/",

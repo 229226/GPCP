@@ -1,7 +1,7 @@
 # GPCP 真相表（TRUTH）
 
 > 更新时间：2026-12-26 13:00
-> **本文件是主指标的唯一真相源**。`README.md §7.0`、`GPCP_RTL/docs/master-roadmap.md`、`GPCP_RTL/docs/performance-timeline.md` 与本文件冲突时，一律以本文件为准；旧数字必须标 `stale`。
+> **本文件是主指标的唯一真相源**。`docs/history/README-LEGACY-2026-12-31.md` §7.0、`GPCP_RTL/docs/master-roadmap.md`、`GPCP_RTL/docs/performance-timeline.md` 与本文件冲突时，一律以本文件为准；旧数字必须标 `stale`。
 >
 > 状态定义：`active` = 可直接引用；`candidate` = 已测量但还需 strict same-binary/A-B 定稿；`derived` = 由其他记录计算得出；`pending` = 待补；`stale` = 旧口径，不得引用。
 >
@@ -127,7 +127,7 @@
 
 | id | 类别 | 指标 | 工作点 | 值 | 单位 | 评估级别 | 状态 | commit | 命令 | 日志/证据 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| S-01 | 历史 | README §7.0 wlbench smoke cycles | 2026-12-14 旧表 / 1 PRB×1 slot | 10,028,046 | cycles | STALE | stale | n/a | 不得引用；以 P-10 1,100,998 为准 | README.md §7.0 |
+| S-01 | 历史 | 归档 README §7.0 wlbench smoke cycles | 2026-12-14 旧表 / 1 PRB×1 slot | 10,028,046 | cycles | STALE | stale | n/a | 不得引用；以 P-10 1,100,998 为准 | README.md §7.0 |
 | S-02 | 历史 | LDPC 1 iter 旧值 | 2026-12 中旬 / 已由 51,621 取代 | 51,738 | cycles | STALE | stale | n/a | 不得引用；以 P-01 51,621 为准 | GPCP_RTL/docs/performance-timeline.md |
 | S-03 | 历史 | 旧加速比（VP/模型） | 1.03× / 1.95× / 2.73× | 1.03/1.95/2.73 | × | STALE | stale | n/a | 只能标 model estimate，不得当 RTL A/B | README.md §7.0 |
 | S-04 | 历史 | PPA 结论 | 2026-12-10 旧表 | 无有效数据 | — | STALE | stale | n/a | 以 PPA-01..04 为准 | README.md §7.0 |
@@ -139,4 +139,4 @@
 2. `candidate` 只能写"候选/待 A/B"，不得写"正式加速比"。
 3. `derived` 必须写出推导来源；`pending` 不得当结论。
 4. 新增/修改数字必须同时补：工作点、单位、评估级别、commit、命令、日志路径；否则 `python3 tools/check_truth.py` FAIL。
-5. 旧文档（README §7.0、master-roadmap、performance-timeline）保留作历史，不做二次加工；引用时指向本表对应 id。
+5. 旧文档（`docs/history/README-LEGACY-2026-12-31.md` §7.0、master-roadmap、performance-timeline）保留作历史，不做二次加工；引用时指向本表对应 id。

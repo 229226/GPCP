@@ -2,6 +2,16 @@
 
 > 项目文档已经很多，这个索引只回答一个问题：**要查某类信息，先看哪一份。**
 
+## 0. 开源门户（对外入口）
+
+| 想了解 | 文件 |
+|---|---|
+| 项目简介与快速开始 | `README.md`（English）/ `README.zh-CN.md`（中文） |
+| 许可证 / 贡献指南 / 行为准则 / 安全政策 / 变更记录 | `LICENSE`（Apache-2.0）/ `CONTRIBUTING.md` / `CODE_OF_CONDUCT.md` / `SECURITY.md` / `CHANGELOG.md` |
+| 旧版详细 README（历史口径归档） | `docs/history/README-LEGACY-2026-12-31.md` |
+| CI 与 Issue/PR 模板 | `.github/workflows/ci.yml` / `.github/ISSUE_TEMPLATE/` / `.github/pull_request_template.md` |
+| 开源门面改造记录（2026-12-31） | `docs/reports/OSS-2026-12-31.md` |
+
 ## 1. 计划与进度
 
 | 想了解 | 文件 |

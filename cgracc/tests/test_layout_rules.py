@@ -70,6 +70,24 @@ def test_valid_tree_passes(tmp_path):
     assert rep["errors"] == [] and rep["warnings"] == []
 
 
+def test_r1_open_source_root_files_allowed(tmp_path):
+    files = {
+        "LICENSE": "Apache License 2.0\n",
+        "README.zh-CN.md": "# 中文说明\n",
+        "CONTRIBUTING.md": "# contributing\n",
+        "CODE_OF_CONDUCT.md": "# coc\n",
+        "SECURITY.md": "# security\n",
+        "CHANGELOG.md": "# changelog\n",
+        ".github/workflows/ci.yml": "name: CI\n",
+        ".github/ISSUE_TEMPLATE/bug_report.md": "---\nname: Bug\n---\n",
+        ".github/ISSUE_TEMPLATE/config.yml": "blank_issues_enabled: false\n",
+        ".github/pull_request_template.md": "## Summary\n",
+    }
+    assert _errs(tmp_path, files) == []
+    errs = _errs(tmp_path / "b", {"NOTICE.txt": "x"})
+    assert any("R1 NOTICE.txt" in e for e in errs)
+
+
 def test_r1_root_strays(tmp_path):
     errs = _errs(tmp_path, {"notes.txt": "x"})
     assert any("R1 notes.txt" in e for e in errs)

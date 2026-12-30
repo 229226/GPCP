@@ -188,7 +188,7 @@ L_ideal_body = max(L_cmp, L_spad, L_cp)
 - ❌ 只扫参数阈值（gap/capmul）就宣称"切点已最优"（要穷举切点组合）。
 - ❌ 把 `run_overhead`（32 拍起）算进软件浪费（短核尤其致命）。
 - ❌ 忽略 `broadcast: same_word` 免费特性，把 spad 多读误算成带宽瓶颈。
-- ❌ 把"能编译/能链接"当作"优化到位"（正确性另由 VP 对账保证，见 README §4）。
+- ❌ 把"能编译/能链接"当作"优化到位"（正确性另由 VP 对账与契约校验保证，见 `docs/contracts/`）。
 
 ---
 

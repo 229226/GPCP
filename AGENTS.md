@@ -88,11 +88,12 @@
 | `cgracc/` | 编译器包（`cgracc/` 内 snake_case 模块）、单测（`tests/`）、配置 `configs/`、工作负载 `workloads/` | 生成缓存（`build/` 忽略） |
 | `wlbench_cgra/`、`wlbench/`、`vp/` | 负载内核 / 载具 / 参考模型及其 `docs/` | — |
 | `tools/` | 仓库级脚本（校验 `check_*.py`、A/B、生成器、门禁 `gate_template.py`、布局审计 `check_layout.py`）；可按主题建子目录（先例 `tools/ddr/`） | 一次性实验（→`tmp/`） |
+| `.github/` | GitHub 门户文件：`workflows/`（CI）、`ISSUE_TEMPLATE/`、PR 模板 | 项目源码/文档 |
 | `docs/` | 文档树（见 §5.2） | 构建/缓存 |
 | `tmp/` | 一次性实验、临时构建/采集（`.gitignore`）；命名 `<轮次>_<主题>.*`；>24h 未访问清理 | 证据（门禁日志/报告不放此处） |
 | `archive/` | 只读历史归档（`.gitignore`） | 活跃文件 |
 
-- 根目录只允许 `README.md`、`AGENTS.md`、`.gitignore`（放新根文件须先修订本节）。
+- 根目录只允许 `README.md`、`README.zh-CN.md`、`AGENTS.md`、`.gitignore`、`LICENSE`、`CONTRIBUTING.md`、`CODE_OF_CONDUCT.md`、`SECURITY.md`、`CHANGELOG.md`（开源门户文件；放新根文件须先修订本节与 `tools/check_layout.py` 的 `ROOT_FILES`）。
 - 生成物/缓存不入库（`build*/`、`__pycache__/`、`*.egg-info/`、`.pytest_cache/` 均在 `.gitignore`）；生成物只落在既定生成目录（`build/`、`wlbench_cgra/core/`、`GPCP_RTL/sw/soc/gen/` 等）。
 
 ### 5.2 docs 布局与命名
