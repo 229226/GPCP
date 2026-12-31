@@ -32,7 +32,14 @@ typedef struct {
     const uint8_t *grp_post_burst;  /* [ngroups] 1 = 第 g 组 post gather/scatter 走
                                      CTRL[13] lane-major burst（cgracc.ldpc_rg 规划：
                                      tiles==16 且 zc>=16）；0 或 NULL = element 单拍 */
+    const uint32_t (*grp_plan)[4];  /* [ngroups][4] 生成的行组派发控制字
+                                     (pg, mg, ps, ms)；NULL → 通用路径（wl_tiled_rg_group） */
+    const int32_t *msg_zero;        /* ≥ msg_words 字的零源：首迭代 msg gather 从它读
+                                     （等价入口清零 msg；NULL → 旧清零路径） */
 } wl_tiled_rg_desc_t;
+
+/* 1 = 描述符带生成派发计划且几何满足快路径（lane 表双 bank，需 msg_burst） */
+int wl_tiled_rg_plan_ok(const wl_tiled_rg_desc_t *d);
 
 /* 一次性预热：常量/IMEM 装载（同步跑一次 DEG10 全链）+ patch DEG8。 */
 void wl_tiled_rg_preheat(void);
@@ -43,6 +50,15 @@ void wl_tiled_rg_group(const wl_tiled_rg_desc_t *d, uint32_t g,
 
 /* 一次迭代：顺序跑完描述符的全部 ngroups 组。 */
 void wl_tiled_rg_iter(const wl_tiled_rg_desc_t *d, int32_t *post, int32_t *msg);
+
+/* C7：一次迭代（msg_zero_src != NULL 时 msg gather 从该零区读：首迭代免清零；
+ * 仅在 wl_tiled_rg_plan_ok(d) 时生效，否则等价 wl_tiled_rg_iter）。 */
+void wl_tiled_rg_iter_ex(const wl_tiled_rg_desc_t *d, int32_t *post,
+                         int32_t *msg, const int32_t *msg_zero_src);
+
+/* C7：硬判决向量化（8 个 int32 符号位拼 1 个 64-bit 字写 cw，8B 对齐段用
+ * 64-bit store；对齐头/尾按字节兜底）。语义同 for v: cw[v]=(post[v]<0)。 */
+void wl_tiled_rg_decision(const int32_t *post, uint8_t *cw, uint32_t n);
 
 /* 通用分层解码主循环（调用前须 preheat 一次）：每迭代跑一轮调度器 →
  * D$ 失效 → 读 648/1296 个 post 符号成 cw → 非末轮判伴随式（回调由标准

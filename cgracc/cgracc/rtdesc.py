@@ -563,6 +563,8 @@ def emit_header(reg: ShapeRegistry, source: str = "") -> str:
             L.append(f"    .msg_burst = {k.msg_burst}u,")
             L.append(f"    .msg_words = {s.msg_words}u,")
             L.append(f"    .grp_post_burst = rd_post_burst_{s.id},")
+            L.append(f"    .grp_plan = {pre}_rg_step,")
+            L.append(f"    .msg_zero = {pre}_msg_zero,")
             L.append("};")
             L.append("")
 

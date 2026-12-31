@@ -9,8 +9,12 @@ CORE = REPO / "wlbench_cgra" / "core"
 
 from cgracc.ldpc_rg import (  # noqa: E402
     CODES,
+    CTRL_BURST,
+    CTRL_DIR,
+    CTRL_START,
     LaneShift,
     build_code,
+    dispatch_steps,
     generate_text,
     plan_post,
     post_burst_flags,
@@ -85,6 +89,48 @@ def test_committed_headers_match_generator():
         flags = build_code(code).burst_flags
         row = "    " + ", ".join(str(b) for b in flags)
         assert row in txt
+        assert "rg_step[" in txt
+        assert "msg_zero[" in txt
+
+
+def test_dispatch_steps_encoding():
+    """C7 派发计划：每组 4 个字（pg/mg/ps/ms），lane 表双 bank 交替。"""
+    for code in CODES:
+        plan = build_code(code)
+        steps = dispatch_steps(plan)
+        assert len(steps) == len(plan.groups)
+        for g, (pg, mg, ps, ms) in enumerate(steps):
+            bank = 16 if (g & 1) else 0
+            burst = CTRL_BURST if plan.post_plans[g].mode == "burst" else 0
+            # post 交互：start|dir|burst|post 基址（bank 起始）
+            assert pg == (CTRL_START | burst | (bank << 6))
+            assert ps == (CTRL_START | CTRL_DIR | burst | (bank << 6))
+            # msg 交互：start|dir|burst|tstep=1<<16|msg 基址（bank+8）
+            assert mg == (CTRL_START | 1 << 16 | CTRL_BURST | ((bank + 8) << 6))
+            assert ms == (CTRL_START | CTRL_DIR | 1 << 16 | CTRL_BURST
+                          | ((bank + 8) << 6))
+            # 字段落在 RTL 位域内：lane 基址 [11:6] ≤ 31；post burst 位与规划一致
+            for w in (pg, mg, ps, ms):
+                assert ((w >> 6) & 0x3F) <= 31
+            assert (pg & CTRL_BURST) == (ps & CTRL_BURST)
+            assert (pg & CTRL_BURST) == burst
+
+
+def test_msg_zero_src_covers_msg_layout():
+    """首迭代零源：msg gather 读的地址集合 == msg scatter 写的地址集合（同一张表），
+    且都在 [0, msg_words) 内 —— 首迭代换零源读取等价于入口清零 msg。"""
+    for code in CODES:
+        plan = build_code(code)
+        for (li, row0, tiles), mt in zip(plan.groups, plan.msg_tabs):
+            deg = plan.layers[li]["deg"]
+            for k in range(8):
+                e = mt[k]
+                if e & 0x80000000:            # const lane：不读 RAM
+                    continue
+                ui = e & 0xFFFFFFFF
+                src_off = ui & 0xFFFF
+                assert k < deg
+                assert src_off + tiles <= plan.msg_words
 
 
 def test_cli_generate_and_check(tmp_path):

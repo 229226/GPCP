@@ -1962,7 +1962,8 @@ $(WWIFI_RGC): $(WC_CORE_DIR)/wl_ldpc_tiled_rg.c $(WCC_INC_DIR)/wl_ldpc_tiled_rg.
               $(WCC_FLAGS_STAMP)
 	@mkdir -p $(dir $@)
 	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -O3 -funroll-loops -I$(CGRACC_WB_KB) \
-	    $(if $(filter 0,$(WL_RG_POST_BURST)),-DWL_RG_POST_BURST=0,) -fno-inline -c $< -o $@
+	    $(if $(filter 0,$(WL_RG_POST_BURST)),-DWL_RG_POST_BURST=0,) \
+	    $(if $(filter 0,$(WL_RG_PLAN)),-DWL_RG_PLAN=0,) -fno-inline -c $< -o $@
 
 $(WWIFI_ELF): start.S link_wlbench.ld $(WWIFI_OBJ) $(WWIFI_CORE1) \
               $(WWIFI_CORE2) $(WWIFI_RGC) $(WCC_STUB_OBJ) $(WCC_RUNTIME_OBJ) \

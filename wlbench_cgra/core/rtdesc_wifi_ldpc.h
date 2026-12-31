@@ -54,6 +54,8 @@ static const wl_tiled_rg_desc_t rd_desc_n648 = {
     .msg_burst = 1u,
     .msg_words = 2816u,
     .grp_post_burst = rd_post_burst_n648,
+    .grp_plan = wl_wifi_rg_step,
+    .msg_zero = wl_wifi_msg_zero,
 };
 
 typedef struct rd_shape {

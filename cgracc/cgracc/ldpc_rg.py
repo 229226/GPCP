@@ -247,6 +247,45 @@ def post_burst_mask(z: int, mb: int = MB, align: int = GROUP_SIZE) -> int:
 
 
 # ---------------------------------------------------------------------------
+# 行组派发计划（C7）：每组 4 个 32-bit 控制字（lane 表双 bank）
+# ---------------------------------------------------------------------------
+BANK_LANES = 16          # 每 bank 16 条 lane 槽：post 0..7 + msg 8..15
+MSG_LANE = 8             # bank 内 msg 表相对偏移（槽 8..15）
+CTRL_START = 0x0001      # bit0 start
+CTRL_DIR = 0x0002        # bit1 dir（1 = scatter）
+CTRL_BURST = 0x2000      # bit13 lane-major burst
+TSTEP1_WORD = 1 << 16    # 0x0520/0x0530 打包字 [31:16] = tstep 1
+
+
+def dispatch_steps(plan: CodePlan) -> List[Tuple[int, int, int, int]]:
+    """行组派发计划：每组 4 个 32-bit 控制字 (pg, mg, ps, ms)。
+
+    lane 表双缓冲：偶数组用 bank0（lane 0..15：post 0..7 / msg 8..15），奇数
+    组用 bank1（lane 16..31：post 16..23 / msg 24..31）——配合「kernel 异步
+    发射、等待期间预装下一组 lane 表」的重叠发射（`wl_ldpc_tiled_rg.c` 的
+    `rg_iter_plan`）。字内位域与 RTL 一致：
+      bit0 start、bit1 dir、[11:6] lane 基址、bit13 burst；
+      0x0520/0x0530 打包字另有 [31:16] tstep=1（msg 走 burst + 无 mod）。
+    - pg：post gather  → 0x0400 64-bit 打包写（高 32 位 SRC；tstep/mod 由 0x0410 给）
+    - mg：msg  gather  → 0x0520 打包写（tstep=1 / mod=0 内嵌）
+    - ps：post scatter → 0x0400 打包写（dir=1）
+    - ms：msg  scatter → 0x0520 打包写（dir=1）
+    """
+    out: List[Tuple[int, int, int, int]] = []
+    for g, p in enumerate(plan.post_plans):
+        base = BANK_LANES if (g & 1) else 0
+        pbase = base
+        mbase = base + MSG_LANE
+        burst = CTRL_BURST if p.mode == "burst" else 0
+        pg = CTRL_START | burst | (pbase << 6)
+        ps = CTRL_START | CTRL_DIR | burst | (pbase << 6)
+        mg = CTRL_START | TSTEP1_WORD | CTRL_BURST | (mbase << 6)
+        ms = CTRL_START | CTRL_DIR | TSTEP1_WORD | CTRL_BURST | (mbase << 6)
+        out.append((pg, mg, ps, ms))
+    return out
+
+
+# ---------------------------------------------------------------------------
 # 代码规划（表 + 每组 post 模式）
 # ---------------------------------------------------------------------------
 @dataclass
@@ -392,6 +431,21 @@ def generate_text(code: str, gen_dir: Path = GEN_DIR) -> str:
     lines.append(emit_u64_rows(f"{pre}msg0", plan.msg_tabs,
                               decl=(len(plan.groups), 8)))
     lines.append("")
+    steps = dispatch_steps(plan)
+    lines.append("/* 行组派发计划（cgracc.ldpc_rg 生成，C7）：每组 4 个 32-bit 控制字")
+    lines.append(" * (pg, mg, ps, ms) —— post gather / msg gather / post scatter / msg scatter；")
+    lines.append(" * lane 表双 bank：偶数组 bank0（lane 0..15）、奇数组 bank1（lane 16..31），")
+    lines.append(" * 配合 kernel 异步发射时预装下一组表（见 wl_ldpc_tiled_rg.c rg_iter_plan）。")
+    lines.append(" * 位域：bit0 start | bit1 dir | [11:6] lane 基址 | bit13 burst | [31:16] tstep。 */")
+    lines.append(f"static const uint32_t {pre}rg_step[{len(steps)}][4] = {{")
+    for row in steps:
+        lines.append("    { " + ", ".join(f"0x{w:08x}u" for w in row) + " },")
+    lines.append("};")
+    lines.append("")
+    lines.append(f"/* 首迭代 msg 零源（{plan.msg_words} 字，静态零初始化）：iter0 的 msg gather 从它读，")
+    lines.append(" * 与入口把 msg 工作区逐字清零语义等价（省掉 4B store 风暴）。 */")
+    lines.append(f"static int32_t {pre}msg_zero[{plan.msg_words}] __attribute__((unused));")
+    lines.append("")
     if cfg["desc"]:
         lines.append("/* 可直接交给通用行组调度器（wl_ldpc_tiled_rg.c）的描述符。 */")
         lines.append(f"static const wl_tiled_rg_desc_t wl_wifi{code}_desc = {{")
@@ -411,6 +465,8 @@ def generate_text(code: str, gen_dir: Path = GEN_DIR) -> str:
         lines.append("    .msg_burst = 1u,")
         lines.append(f"    .msg_words = {plan.msg_words}u,")
         lines.append(f"    .grp_post_burst = {pre}grp_post_burst,")
+        lines.append(f"    .grp_plan = {pre}rg_step,")
+        lines.append(f"    .msg_zero = {pre}msg_zero,")
         lines.append("};")
         lines.append("")
     lines.append("/* 每组 8 条 lane 的 TILES/LANES 固定：TILES=grp_tiles[g]、LANES=8。 */")

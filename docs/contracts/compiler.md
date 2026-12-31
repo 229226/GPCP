@@ -248,3 +248,12 @@ schema 1，只做描述/查询/校验，**不改变任何生成物**。详见
     `grp_post_burst[ngroups]`；`wl_ldpc_tiled_rg.c` 按表选模式（`WL_RG_POST_BURST=0`
     回退）；N648 12/24 组 burst。WiFi 整链 901,220→789,273（−12.42%）、LDPC
     345,209→233,208（AGU −55.65%）；详见 `docs/reports/C6-LDPC-POST-BURST.md`。
+
+  * C7 行组派发计划生成化（`cgracc/ldpc_rg.py` `dispatch_steps`）：每组生成 4 个
+    32-bit 派发控制字 `rg_step[ngroups][4]`（pg/mg/ps/ms，lane 表双 bank 0/16，
+    配合 kernel 异步发射预装下一组表）+ 首迭代零源 `msg_zero[msg_words]`；描述符
+    增 `grp_plan`/`msg_zero`。驱动 `rg_iter_plan`（0x0400/0x0520 打包启动、每组
+    两次 0x0410 设 tstep/mod、`run_row_async` + `array_wait`）、`wl_tiled_rg_iter_ex`
+    （iter0 msg gather 读零源）、`wl_tiled_rg_decision`（硬判决 8→1 64-bit store）；
+    `WL_RG_PLAN=0` 回退。WiFi 同树 A/B 整链 779,286→685,285（−12.06%）、LDPC
+    226,320→128,418（−43.26%）；详见 `docs/reports/C7-RG-DISPATCH.md`。

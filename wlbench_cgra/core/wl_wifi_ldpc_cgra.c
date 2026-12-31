@@ -40,6 +40,8 @@ static const wl_tiled_rg_desc_t wl_wifi_rg_desc = {
     .msg_burst = 1u,            /* msg 转置布局 + AGU burst */
     .msg_words = WL_WIFI_MSG_WORDS,
     .grp_post_burst = wl_wifi_grp_post_burst, /* cgracc.ldpc_rg 规划 */
+    .grp_plan = wl_wifi_rg_step,             /* C7 生成派发计划（双 bank） */
+    .msg_zero = wl_wifi_msg_zero,            /* 首迭代 msg 零源 */
 };
 
 /* 一次性预热：装 ldpcbig 常量/IMEM 并 patch 到 DEG8 五核链。 */
@@ -67,24 +69,28 @@ int wl_wifi_decode_cgra_tiled(int32_t *llr, int max_iter, uint8_t *cw)
     static int32_t msg[WL_WIFI_MSG_WORDS];
     int32_t *post = llr;
     int iter, v, ok = 0;
+    int fast = wl_tiled_rg_plan_ok(&wl_wifi_rg_desc) &&
+               wl_wifi_rg_desc.msg_zero != 0;
 
     if (max_iter < 1)
         max_iter = 1;
 
-    for (v = 0; v < WL_WIFI_MSG_WORDS; v++)
-        msg[v] = 0;
-    __asm__ __volatile__("fence" ::: "memory");
+    if (!fast) {
+        for (v = 0; v < WL_WIFI_MSG_WORDS; v++)
+            msg[v] = 0;
+        __asm__ __volatile__("fence" ::: "memory");
+    }
 
     /* 调用者须先执行一次 wl_wifi_preheat()（常量/IMEM 常驻，不随调用
      * 重装）——性能基准测的就是纯译码迭代成本。 */
 
     for (iter = 0; iter < max_iter; iter++) {
-        wl_tiled_rg_iter(&wl_wifi_rg_desc, post, msg);
+        wl_tiled_rg_iter_ex(&wl_wifi_rg_desc, post, msg,
+                            (iter == 0 && fast) ? wl_wifi_rg_desc.msg_zero : 0);
         /* CPU 硬判决：post 由引擎写回 RAM（WT），先排空 store buffer，
          * 再 D$ 失效一次后读符号。 */
         rt_dcache_flush();
-        for (v = 0; v < WL_WIFI_N; v++)
-            cw[v] = (uint8_t)(post[v] < 0);
+        wl_tiled_rg_decision(post, cw, WL_WIFI_N);
         if (iter + 1 < max_iter && wl_wifi_syndrome_ok(cw)) {
             ok = 1;
             iter++;

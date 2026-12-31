@@ -1,0 +1,19 @@
+python3 ../../tools/checks/check_wifi_ldpc_rtdesc.py \
+    ../../sim/soc/build_tiled/wifi_ldpc_rtdesc_dump.txt
+WiFi LDPC 描述符运行时（S4）多 shape 单镜像差分门：
+  n_shapes=3 stub_err=0 rt_err=0 sched_jobs=9 makespan_est=10800429 magic=0x600d
+  描述符查表：768 次 / 12089 拍（均 15.7 拍/次）
+  shape 648 (Z=27, groups=24, msg_words=2816):
+    max_iter=1: post_diffs=0 cw_diffs=0 it_hw=1 it_gold=1 cycles=121341 (121341/iter)
+    max_iter=2: post_diffs=0 cw_diffs=0 it_hw=2 it_gold=2 cycles=240452 (120226/iter)
+    max_iter=3: post_diffs=0 cw_diffs=0 it_hw=3 it_gold=3 cycles=361348 (120449/iter)
+  shape 1296 (Z=54, groups=48, msg_words=5568):
+    max_iter=1: post_diffs=0 cw_diffs=0 it_hw=1 it_gold=1 cycles=120275 (120275/iter)
+    max_iter=2: post_diffs=0 cw_diffs=0 it_hw=2 it_gold=2 cycles=239610 (119805/iter)
+    max_iter=3: post_diffs=0 cw_diffs=0 it_hw=3 it_gold=3 cycles=359179 (119726/iter)
+  shape 1944 (Z=81, groups=72, msg_words=8256):
+    max_iter=1: post_diffs=0 cw_diffs=0 it_hw=1 it_gold=1 cycles=117704 (117704/iter)
+    max_iter=2: post_diffs=0 cw_diffs=0 it_hw=2 it_gold=2 cycles=237630 (118815/iter)
+    max_iter=3: post_diffs=0 cw_diffs=0 it_hw=3 it_gold=3 cycles=357823 (119274/iter)
+[PASS]
+EXIT=0

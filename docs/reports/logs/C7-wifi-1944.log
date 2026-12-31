@@ -1,0 +1,6 @@
+WiFi LDPC N1944_R12 (Z=81) 第三描述表实例差分门：
+  n=1944 stub_err=0 magic=0x600d
+  解码 case0 (max_iter=1): post_diffs=0 cw_diffs=0 it_hw=1 it_gold=1
+  解码 case1 (max_iter=2): post_diffs=0 cw_diffs=0 it_hw=2 it_gold=2
+  解码 case2 (max_iter=3): post_diffs=0 cw_diffs=0 it_hw=3 it_gold=3
+[PASS]
