@@ -1,0 +1,8 @@
+1023:#define WL_TXOUT_MODE 0
+V0 rc=0 out_cyc=84575 out_inst=8883 calls=7 fx4=120938 txf_win=171339 agu=10248 bus=5204
+1023:#define WL_TXOUT_MODE 1
+V1 rc=0 out_cyc=87379 out_inst=22855 calls=7 fx4=121685 txf_win=169549 agu=9608 bus=4713
+1023:#define WL_TXOUT_MODE 2
+V2 rc=0 out_cyc=180940 out_inst=14077 calls=7 fx4=213578 txf_win=264156 agu=9848 bus=4804
+ALLDONE
+EXIT=0
