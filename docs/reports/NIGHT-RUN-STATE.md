@@ -4,6 +4,7 @@
 
 ## 当前状态（每次运行前先读本文件）
 
+- **C10（2026-12-31 18:25）B 路线方案 1**：SoC 4 KiB scratch SRAM + 内部突发 DMA 落地（用户批准 RTL）；NR 同树 A/B 1,338,711→1,294,787（−3.28%，296/296 bit-exact），TX FFT64 窗口 171,339→118,005（−31.1%）；PPA 240,927 cells / 362,175.492 µm² / 545.48 MHz 不变；全门禁 PASS。选链仍 **NR**。C4–C10 各轮明细见下方轮次表与 `docs/reports/C4..C10-*.md`。
 - **P4.74（2026-12-29 23:50）编译器优先 C2**：`cgracc.layout` 自动生成 `wl_tslice_fft8_tw_b1` + stage2 spair（按 C1 规划）+ RTL spair scatter 步进修复 + CB-07 编译器级联 spill 修复；WiFi 同树 A/B 1,729,763→1,483,992（−14.21%），FFT256 stage 706,324→465,264；三链 PASS；PPA 242,048 cells / 364,492.09 µm²（+0.49%）/ 529.66 MHz。**选链已变为 LTE**（LTE 2.25% < WiFi 2.39% < NR 5.23%），下一步 LTE FFT4096/H-04（编译器 C4）。
 - **P4.73（2026-12-29 21:30）编译器优先 C1**：规则 `AGENTS.md §4.2` + 路线 `COMPILER-ROADMAP.md` + 账本 `COMPILER-BACKLOG.md`；`cgracc/cgracc/xfer.py` 搬运代价模型（单拍 43.7 / 8-beat burst 43.0）+ 规划器（single/tburst/spair，单测 10 passed；stage3 预测 16,512 vs 实测 16,517，stage2 spair 预测 286,306→~34.5k）。无 RTL/生成物改动。下一步 C2：hostgen 接入 + `wl_tslice_fft8_tw_b1` 自动生成 + WiFi stage2 门禁/A-B。
 - 最新版本：**P4.70b**（WiFi FFT256 stage3 tburst 打通，2026-12-29）。门禁（DDR-M 默认，bit-exact PASS）：
@@ -57,6 +58,16 @@
 | P4.64 | 2026-12-29 04:30-05:00 | NR | wl_sin_cos 双 Taylor 展开 | gate −35,711 | 556,035 PASS | 5d67b37 |
 | P4.65 | 2026-12-29 05:00-05:30 | NR | wl_sqrt bit-hack+6 Newton | gate −15,562 | 540,473 PASS | dfd59df |
 | P4.66 | 2026-12-29 02:45-03:05 | NR | RM 选择表 / Gold 扩展表（均未采纳） | tx[5] 3.2k→19.2k、tx[2] 6.4k→23.7k → 均回退 | — | — |
+| C10 | 2026-12-31 17:30-18:25 | NR/B 路线 | SoC 4 KiB scratch SRAM + 内部突发 DMA（用户批准方案 1）；HAL scr_dma_write + TX 输出 scratch 化 | NR 1,338,711→1,294,787（−3.28%）bit-exact；TX FFT64 窗口 −31.1%；PPA 不变 | PASS | 318a021 |
+| C9d | 2026-12-31 17:26-17:30 | NR/B 预探 | MMIO→SPAD 写通路验证（−39.9%）；零 RTL 受 SPAD 常驻区与 lane 表限制不可行 | 探针已还原 | — | — |
+| C9c | 2026-12-31 17:10-17:25 | NR | A 路线排除：CPU store 合并/连续写（V1 +3.3%、V2 ×2.14；三组逐字一致） | CVA6 WT 无跨 store 合并 | — | 2edaa7e |
+| C9b | 2026-12-31 17:00-17:10 | NR | 输出缩放慢因定性：WT 逐 8B store 65,610 / 77.6%（排除查表/冷 D$） | 6 组诊断变体 | — | 94b70f5 |
+| C9 | 2026-12-31 16:35-17:00 | NR | TX FFT64 窗口先测：CPU 胶水 70.1%（输出缩放写回 56.1%） | 窗口 171,839 构成 | — | caf5828 |
+| C8 | 2026-12-31 15:20-16:20 | WiFi | H-06 tburst/spair dstbase（RTL）+ fft4x2_b2/cmul16x8_b2 布局 + llr spair | WiFi 681,734→514,054（−24.60%）；PPA 545.48 MHz | PASS | e45df3c |
+| C7 | 2026-12-31 14:10-15:05 | WiFi | LDPC 行组派发计划生成化（rg_step/msg_zero/rg_iter_plan/硬判决 64-bit） | WiFi 779,286→685,285（−12.06%）；LDPC −43.26%；无 RTL | PASS | ff3f07c |
+| C6 | 2026-12-31 11:30-14:00 | WiFi | LDPC post burst（cgracc.ldpc_rg 生成 grp_post_burst，TD-10 关闭） | WiFi 901,220→790,279（−12.31%）；LDPC −32.13% | PASS | ba6d836 |
+| C5 | 2026-12-31 09:30-11:30 | WiFi | Viterbi 非 pair 泛化（layout 非仿射/仿射映射 + llr/npm/dec/flags 生成表） | WiFi 1,220,451→901,220（−26.16%）；CB-06 done | PASS | 481b6f1 |
+| C4 | 2026-12-31 08:00-09:30 | LTE | FFT4096 burst（fft4096_xfer + route_cap 单核覆盖 + W-spair dstbase=0） | LTE 15,813,135→3,536,504（−77.63%）；FFT4096 探针 14.47× | PASS | de6da4b |
 | P4.74 | 2026-12-29 22:10-23:50 | WiFi/编译器 | C2：stage2 spair（C1 规划）+ layout.py 自动生成 fft8_tw_b1 + CB-07 spill 修复 + RTL spair 步进 | WiFi 1,729,763→1,483,992（−14.21%）；FFT256 stage 706,324→465,264；NR/LTE PASS；PPA 通过 | PASS | 选链转 LTE：FFT4096/H-04（C4）；C2b hostgen xfer 代码生成 |
 | P4.73 | 2026-12-29 21:10-21:30 | 全局/编译器 | 编译器优先规则+路线+C1 搬运规划器（cgracc.xfer） | 单测 10 passed；stage3/stage2 预测与实测吻合；无 RTL/生成物改动 | — | C2：hostgen 接入 + stage2 spair；无 RTL 改动 |
 | P4.72 | 2026-12-29 20:15-21:10 | 全局 | 新增第 5 指标「总线事务占用率」：RTL perf_bus_busy(idx65) + 三链 bench/checker/面板/AGENTS 白名单 | 三链门禁 PASS（NR 1,342,608 / LTE 15,717,809 / WiFi 1,739,634）；新指标 NR 4.90（实际 7.85）/ LTE 81.96 / WiFi 82.20；窗口 WiFi/LTE 已测、NR 窗口未采集；PPA 通过 | PASS | NR 窗口扩 7-counter；WiFi stage2 spair |
