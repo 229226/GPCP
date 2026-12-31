@@ -10,6 +10,10 @@ AGU-friendly layout (32-bit words, little-endian), loaded at WL_FFT4096_TW_ADDR
   level 1 (L=512,  M=64 ): base 16384  wr[m=0..7][2t] (8*128)  then wi (8*128)
   level 2 (L=64,   M=8  ): base 18432  wr[m=0..7][2t] (8*16)   then wi (8*16)
 
+  C4 W-spair 区（追加，旧区完全不动）：base 32768/40960/41984（L0/L1/L2），
+  每表 [m][t] 的 (wr,wi) 相邻成 8B 对：word = base + m*2M + 2t（wr）/+1（wi），
+  供 AGU spair（lane=m、beat=t）8B/beat 搬到 bank0/bank1 word m。
+
   W_L^{m*t} = exp(-2*pi*i*m*t/L) in Q15 (same q15() rounding as fft_plan.py).
   m=0 stored as (32767, 0): with |z|<=16384, (z*32767 + 16384) >> 15 == z.
 """
@@ -25,6 +29,7 @@ def q15(v: float) -> int:
 
 
 LEVELS = [(4096, 0), (512, 16384), (64, 18432)]
+XPAIR_BASES = {4096: 32768, 512: 40960, 64: 41984}
 
 
 def main() -> int:
@@ -44,10 +49,25 @@ def main() -> int:
                     wr.append(q15(math.cos(ang)))
                     wi.append(q15(math.sin(ang)))
         words += wr + wi
+    # ---- C4 W-spair 区：追加 [m][t] (wr,wi) 成对布局（旧区保持原样）----
+    words += [0] * (32768 - len(words))
+    for L, _base in LEVELS:
+        M = L // 8
+        base = XPAIR_BASES[L]
+        seg = [0] * (16 * M)
+        for m in range(8):
+            for t in range(M):
+                ang = -2.0 * math.pi * (m * t) / L
+                seg[m * 2 * M + 2 * t] = q15(math.cos(ang))
+                seg[m * 2 * M + 2 * t + 1] = q15(math.sin(ang))
+        need = base + len(seg)
+        if len(words) < need:
+            words += [0] * (need - len(words))
+        words[base:need] = seg
     buf = b"".join(struct.pack("<i", w) for w in words)
     out.write_bytes(buf)
     print(f"[fft4096_tw] {out}: {len(words)} words ({len(buf)} bytes), "
-          f"level bases {[b for _, b in LEVELS]}")
+          f"level bases {[b for _, b in LEVELS]}, W-spair bases {XPAIR_BASES}")
     return 0
 
 

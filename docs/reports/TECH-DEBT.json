@@ -62,17 +62,18 @@
   },
   {
    "id": "TD-05",
-   "title": "LTE FFT4096 burst 规划未做（H-04，单拍 299,520 笔）；P4.76 手写方案已放弃",
+   "title": "LTE FFT4096 burst 规划（H-04）",
    "area": "compiler",
    "severity": "orange",
-   "status": "open",
+   "status": "closed",
    "owner": "cgracc/xfer",
    "detected": "2026-12-30",
-   "impact": "LTE ofdm_mod/demod 窗口 AGU 占用 90%+（96.79%/90.44%），FFT4096 是最低利用率链的最大点",
-   "mitigation": "通用访问模式提取 + burst 规划的 S1 泛化（CB-06）；按编译器优先规则由 cgracc 生成而非手写 lane 表",
-   "evidence": ["docs/reports/P4.69-DDR-M-FULL-PROFILE.md", "docs/reports/SOC-LEVEL-COMPILER-ROADMAP.md"],
+   "closed_by": "C4-FFT4096-BURST",
+   "impact": "原 LTE ofdm_mod/demod 窗口 AGU 占用 90%+（96.79%/90.44%）；已由编译器规划 burst 解决",
+   "mitigation": "cgracc/fft4096_xfer.py + xfer.plan_pairs 生成 spair/tburst + cgracc.layout b3 变体；LTE 整链 15,813,135→3,536,504（−77.63%）、AGU 80.7%→9.0%；无需 RTL 改动",
+   "evidence": ["docs/reports/C4-FFT4096-BURST.md", "docs/reports/logs/C4-lte-xfer.log", "docs/reports/P4.69-DDR-M-FULL-PROFILE.md"],
    "linked_backlog": ["CB-06"],
-   "note": "p4.76-wip 分支仅存档不合并"
+   "note": "p4.76-wip 分支仍仅存档不合并；本轮干净重做并经 bit-exact 门禁 A/B 验证"
   },
   {
    "id": "TD-06",

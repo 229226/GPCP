@@ -98,3 +98,9 @@
   stage1 → ~36k，WiFi 整链预期 −9~10%（约 −115k 拍）。
 - 风险：AGU RTL 小改（地址加法 + 1 个 4-bit 寄存器），需重综合+STA（面积/频率门限同 P4.74）。
 - 建议：若同意，下一轮按 H-06 实施并跑 PPA；不同意则保持 scatter 现状（或走纯软件全链路 tile-major 重构）。
+
+## H-04 状态更新（2026-12-31）：已由编译器规划解决，不需 RTL 改动
+
+- `cgracc/fft4096_xfer.py` 复用 `xfer.plan_pairs` 从 LevelSpec 推导访问表，自动生成 L0–L2 `spair`（8 lanes×tiles beats）与 L3 `tburst`（16 lanes×8 beats）搬运表（`wl_fft4096_xfer_gen.inc`）；配合 `cgracc.layout` 生成的 `wl_tslice_fft8_tw_b3` 布局变体与 W-spair twiddle 区，直接使用现有 AGU `CTRL[13]|CTRL[19]/CTRL[20]` 模式达成 burst，**无需新增 strided-burst RTL**。
+- 同树 RTL A/B（DDR-M，`WL_FFT4096_XFER=0/1`）：FFT4096 探针 3,296,999→227,903（14.47×，max_abs=2）；LTE PDSCH 整链 15,813,135→3,536,504（−77.63%，4.47×），`crc_ok=1 tb_ok=1 stub_err=0`；AGU 忙 80.7%→9.0%、AXI 在途事务 81.46%→12.31%。详见 `docs/reports/C4-FFT4096-BURST.md`。
+- 结论：**关闭（编译器方案，无 RTL/PPA 变化）**；H-06 仍待批（FFT256 stage1 scatter 无对应软件布局变体）。

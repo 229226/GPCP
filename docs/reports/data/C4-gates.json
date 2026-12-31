@@ -1,0 +1,50 @@
+{
+ "schema": 1,
+ "title": "GPCP 统一门禁计划（S6：bit-exact + 同二进制 A/B + 综合 PPA）",
+ "tag": "c4",
+ "dry_run": false,
+ "gates": [
+  {
+   "id": "wifi_11be",
+   "kind": "rtl",
+   "label": "WiFi 11be 整链门禁（bit-exact，magic 0x600d，iters=1）",
+   "cmd": [
+    "bash",
+    "-lc",
+    "cd /mnt/d/Data/GPCP/GPCP_RTL/sim/soc && make run-wlbench-wifi-11be"
+   ],
+   "dump": "GPCP_RTL/sim/soc/build_tiled/wifi_11be_dump.txt",
+   "cycles": 2330868,
+   "exit_code": "0x600d",
+   "timeout": 0,
+   "words": 130,
+   "replayed": true,
+   "status": "PASS"
+  },
+  {
+   "id": "lte_pdsch",
+   "kind": "rtl",
+   "label": "LTE PDSCH 整链门禁（crc_ok=1 / tb_ok=1）",
+   "cmd": [
+    "bash",
+    "-lc",
+    "cd /mnt/d/Data/GPCP/GPCP_RTL/sim/soc && make run-wlbench-lte-pdsch-cgra"
+   ],
+   "dump": "GPCP_RTL/sim/soc/build_tiled/wlbench_lte_pdsch_cgra_dump.txt",
+   "cycles": 3545701,
+   "exit_code": "0x600d",
+   "timeout": 0,
+   "words": 130,
+   "replayed": true,
+   "status": "PASS"
+  }
+ ],
+ "summary": {
+  "total": 2,
+  "pass": 2,
+  "fail": 0,
+  "error": 0,
+  "dry_run": 0,
+  "all_pass": true
+ }
+}

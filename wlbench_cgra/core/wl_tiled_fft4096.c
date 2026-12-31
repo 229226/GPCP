@@ -27,6 +27,7 @@
 #include "cgracc_target.h"
 #include "gpcp_cgra_rt.h"
 #include "wl_tiled_fft4096.h"
+#include "wl_fft4096_xfer_gen.inc"
 
 #ifndef CGRA_TARGET_BASE
 #define CGRA_TARGET_BASE 0x80060000ul
@@ -37,6 +38,30 @@ extern int cgracc_target_gather_run_lb_ready(uintptr_t base, int dir, uint32_t l
  * 之后直接 run_row 省掉每次 owner/IMEM 检查与统计（行为/反馈一致）。 */
 extern void wl_tslice_fft8_spad(void);
 extern void wl_tslice_fft8_tw_spad(void);
+extern void wl_tslice_fft8_b1_spad(void);
+extern void wl_tslice_fft8_tw_b1_spad(void);
+extern void wl_tslice_fft8_tw_b3_spad(void);
+
+#ifndef WL_FFT4096_XFER_LVLS
+#define WL_FFT4096_XFER_LVLS 0xFu   /* bit lvl：该 level 用生成 plan（默认 4 层全开） */
+#endif
+#define FFT4096_XFER_ON(lvl) (((WL_FFT4096_XFER_LVLS) >> (lvl)) & 1u)
+
+#if defined(WL_FFT4096_XFER)
+/* 数据 spair/tburst 落 bank0 word j（re）+ bank1 word j（im）→ 用 b1 布局核 */
+#define FFT4096_K_FFT8(lvl)    (FFT4096_XFER_ON(lvl) ? wl_tslice_fft8_b1_spad()    : wl_tslice_fft8_spad())
+#define FFT4096_K_FFT8_TW(lvl) ((FFT4096_XFER_ON(lvl) && (lvl) < 3u) \
+                                 ? wl_tslice_fft8_tw_b3_spad() \
+                                 : (FFT4096_XFER_ON(lvl) ? wl_tslice_fft8_tw_b1_spad() : wl_tslice_fft8_tw_spad()))
+/* 后续批次的 run_row：b1 变体在 emitter 中的 IMEM 基址/拍数 */
+#define FFT4096_K_ROW_FFT8(lvl)  (FFT4096_XFER_ON(lvl) ? 172u : 0u)
+#define FFT4096_K_CYC_FFT8(lvl)  (FFT4096_XFER_ON(lvl) ? 154u : 172u)
+#define FFT4096_K_ROW_TW(lvl)    (FFT4096_XFER_ON(lvl) ? 0u : 113u)
+#define FFT4096_K_CYC_TW(lvl)    (FFT4096_XFER_ON(lvl) ? 334u : 308u)
+#else
+#define FFT4096_K_FFT8(lvl)    wl_tslice_fft8_spad()
+#define FFT4096_K_FFT8_TW(lvl) wl_tslice_fft8_tw_spad()
+#endif
 
 /* level table word-base (32-bit words) inside fft4096_tw.bin (levels 0..2) */
 static const uint32_t s_tw_base[3] = { 0u, 16384u, 18432u };
@@ -77,6 +102,88 @@ static inline void fft_agu_setup(uintptr_t base, uint32_t tiles, uint32_t tstep,
 }
 
 static uint64_t s_lane_tab[32] __attribute__((aligned(8)));
+static void fft4096_lanes(uint32_t M);
+
+#if defined(WL_FFT4096_XFER)
+/* C4b：数据/W 搬运改用 cgracc.fft4096_xfer 生成的 lane 表 + 每 level 形状。
+ * data：L0-L2 spair（8 lanes × tiles beats）、L3 tburst（16 lanes × 8 beats）。 */
+static inline void fft4096_setup_lvl(uintptr_t base, uint32_t lvl,
+                                     uint32_t M, uint32_t tiles, uint32_t tstep)
+{
+    const fft4096_xfer_desc_t *d = &fft4096_xfer_desc[lvl];
+    if (FFT4096_XFER_ON(lvl)) {
+        cgracc_target_gather_load(base, 0u, d->data_tab, d->lanes);
+        if (d->w_tab)
+            cgracc_target_gather_load(base, 8u, d->w_tab, d->w_lanes);
+        cgracc_target_gather_dst(base, 128u, 0u);
+    } else {
+        fft4096_lanes(M);
+        fft_agu_setup(base, tiles, tstep, s_lane_tab);
+    }
+    (void)*(volatile uint32_t *)(base + 0x0408u);
+    (void)*(volatile uint32_t *)(base + 0x0410u);
+    (void)*(volatile uint32_t *)(base + 0x0418u);
+}
+
+static inline int fft4096_data_run(uintptr_t base, uint32_t lvl, int dir, uint32_t src)
+{
+    const fft4096_xfer_desc_t *d = &fft4096_xfer_desc[lvl];
+    if (!FFT4096_XFER_ON(lvl))
+        return cgracc_target_gather_run_lb_ready(base, dir, 0u, src);
+    cgracc_target_gather_tiles(base, d->tiles, d->lanes);
+    cgracc_target_gather_dst(base, 128u, 0u);
+    fft_agu_tstep(base, d->tstep);
+    return cgracc_target_gather_run_lb_mode(base, dir, 0u, src, d->ctrl);
+}
+
+static inline uint32_t fft4096_w_word_base(uint32_t lvl)
+{
+#if defined(WL_FFT4096_XFER)
+    if (FFT4096_XFER_ON(lvl))
+        return fft4096_xfer_desc[lvl].w_base;
+#endif
+    return s_tw_base[lvl];
+}
+
+static inline int fft4096_w_run(uintptr_t base, uint32_t lvl, uint32_t src)
+{
+    const fft4096_xfer_desc_t *d = &fft4096_xfer_desc[lvl];
+    if (!FFT4096_XFER_ON(lvl))
+        return cgracc_target_gather_run_lb_ready(base, 0, 16u, src);
+    cgracc_target_gather_tiles(base, d->w_tiles, d->w_lanes);
+    cgracc_target_gather_dst(base, 128u, 0u);   /* W: lane_dst=8..15 → bank0 8..15 / bank1 72..79 */
+    fft_agu_tstep(base, d->w_tstep);
+    return cgracc_target_gather_run_lb_mode(base, 0, 8u, src, d->w_ctrl);
+}
+#else
+static inline void fft4096_setup_lvl(uintptr_t base, uint32_t lvl,
+                                     uint32_t M, uint32_t tiles, uint32_t tstep)
+{
+    (void)lvl;
+    fft4096_lanes(M);
+    fft_agu_setup(base, tiles, tstep, s_lane_tab);
+}
+static inline int fft4096_data_run(uintptr_t base, uint32_t lvl, int dir, uint32_t src)
+{
+    (void)lvl;
+    return cgracc_target_gather_run_lb_ready(base, dir, 0u, src);
+}
+static inline int fft4096_w_run(uintptr_t base, uint32_t lvl, uint32_t src)
+{
+    (void)lvl;
+    return cgracc_target_gather_run_lb_ready(base, 0, 16u, src);
+}
+static inline uint32_t fft4096_w_word_base(uint32_t lvl)
+{
+    return s_tw_base[lvl];
+}
+#define FFT4096_K_FFT8(lvl)      wl_tslice_fft8_spad()
+#define FFT4096_K_FFT8_TW(lvl)   wl_tslice_fft8_tw_spad()
+#define FFT4096_K_ROW_FFT8(lvl)  0u
+#define FFT4096_K_CYC_FFT8(lvl)  172u
+#define FFT4096_K_ROW_TW(lvl)    113u
+#define FFT4096_K_CYC_TW(lvl)    308u
+#endif
 
 #ifdef WL_FFT4096_DBG
 uint32_t g_fft_dbg_a[16], g_fft_dbg_b[16];
@@ -127,8 +234,7 @@ void wl_tiled_fft4096(int32_t *x)
 #ifdef WL_FFT4096_PROF
         FP_T0(t_set);
 #endif
-        fft4096_lanes(M);
-        fft_agu_setup(base, tiles, tstep, s_lane_tab);
+        fft4096_setup_lvl(base, lvl, M, tiles, tstep);
 #ifdef WL_FFT4096_PROF
         FP_ADD(6, t_set);
 #endif
@@ -142,7 +248,7 @@ void wl_tiled_fft4096(int32_t *x)
 #ifdef WL_FFT4096_PROF
                 FP_T0(tg);
 #endif
-                if (cgracc_target_gather_run_lb_ready(base, 0, 0u, src) != 0) {
+                if (fft4096_data_run(base, lvl, 0, src) != 0) {
                     return;
                 }
 #ifdef WL_FFT4096_PROF
@@ -150,16 +256,16 @@ void wl_tiled_fft4096(int32_t *x)
                 FP_T0(tk);
 #endif
                 if (kfirst) {
-                    wl_tslice_fft8_spad();
+                    FFT4096_K_FFT8(lvl);
                     kfirst = 0;
-                } else if (cgracc_target_run_row(base, 0u, 172u) != 0) {
+                } else if (cgracc_target_run_row(base, FFT4096_K_ROW_FFT8(lvl), FFT4096_K_CYC_FFT8(lvl)) != 0) {
                     return;
                 }
 #ifdef WL_FFT4096_PROF
                 FP_ADD(3, tk);
                 FP_T0(ts);
 #endif
-                if (cgracc_target_gather_run_lb_ready(base, 1, 0u, src) != 0) {
+                if (fft4096_data_run(base, lvl, 1, src) != 0) {
                     return;
                 }
 #ifdef WL_FFT4096_PROF
@@ -181,11 +287,11 @@ void wl_tiled_fft4096(int32_t *x)
 #endif
                 uint32_t src_d = xb + 8u * (g * L + t0);                  /* byte */
                 uint32_t src_w = (uint32_t)WL_FFT4096_TW_ADDR
-                               + 4u * (s_tw_base[lvl] + 2u * t0);         /* byte */
+                               + 4u * (fft4096_w_word_base(lvl) + 2u * t0); /* byte */
 #ifdef WL_FFT4096_PROF
                 FP_T0(tg);
 #endif
-                if (cgracc_target_gather_run_lb_ready(base, 0, 0u, src_d) != 0) {
+                if (fft4096_data_run(base, lvl, 0, src_d) != 0) {
                     return;
                 }
 #ifdef WL_FFT4096_PROF
@@ -193,7 +299,7 @@ void wl_tiled_fft4096(int32_t *x)
                 FP_T0(tw);
 #endif
                 /* P4.8：W 先 gather 到 spad16..31，再由融合核 fft8+twiddle 一次算完 */
-                if (cgracc_target_gather_run_lb_ready(base, 0, 16u, src_w) != 0) {
+                if (fft4096_w_run(base, lvl, src_w) != 0) {
                     return;
                 }
 #ifdef WL_FFT4096_PROF
@@ -201,9 +307,11 @@ void wl_tiled_fft4096(int32_t *x)
                 FP_T0(tk);
 #endif
                 if (kfirst) {
-                    wl_tslice_fft8_tw_spad();
+                    FFT4096_K_FFT8_TW(lvl);
                     kfirst = 0;
-                } else if (cgracc_target_run_row(base, 113u, 308u) != 0) {
+                } else if (FFT4096_XFER_ON(lvl) && lvl < 3u) {
+                    FFT4096_K_FFT8_TW(lvl);   /* b3：行号由 stub 内部管理 */
+                } else if (cgracc_target_run_row(base, FFT4096_K_ROW_TW(lvl), FFT4096_K_CYC_TW(lvl)) != 0) {
                     return;
                 }
 #ifdef WL_FFT4096_DBG
@@ -214,7 +322,7 @@ void wl_tiled_fft4096(int32_t *x)
                 FP_ADD(3, tk);
                 FP_T0(ts);
 #endif
-                if (cgracc_target_gather_run_lb_ready(base, 1, 0u, src_d) != 0) {
+                if (fft4096_data_run(base, lvl, 1, src_d) != 0) {
                     return;
                 }
 #ifdef WL_FFT4096_PROF
@@ -229,11 +337,11 @@ void wl_tiled_fft4096(int32_t *x)
              * spad16..31（fft8_tw 只写 0..15、常量 32..39），g 内层只搬 data。 */
             for (t0 = 0; t0 < M; t0 += 16u) {
                 uint32_t src_w = (uint32_t)WL_FFT4096_TW_ADDR
-                               + 4u * (s_tw_base[lvl] + 2u * t0);         /* byte */
+                               + 4u * (fft4096_w_word_base(lvl) + 2u * t0); /* byte */
 #ifdef WL_FFT4096_PROF
                 FP_T0(tw);
 #endif
-                if (cgracc_target_gather_run_lb_ready(base, 0, 16u, src_w) != 0) {
+                if (fft4096_w_run(base, lvl, src_w) != 0) {
                     return;
                 }
 #ifdef WL_FFT4096_PROF
@@ -244,7 +352,7 @@ void wl_tiled_fft4096(int32_t *x)
 #ifdef WL_FFT4096_PROF
                     FP_T0(tg);
 #endif
-                    if (cgracc_target_gather_run_lb_ready(base, 0, 0u, src_d) != 0) {
+                    if (fft4096_data_run(base, lvl, 0, src_d) != 0) {
                         return;
                     }
 #ifdef WL_FFT4096_PROF
@@ -252,16 +360,18 @@ void wl_tiled_fft4096(int32_t *x)
                     FP_T0(tk);
 #endif
                     if (kfirst) {
-                        wl_tslice_fft8_tw_spad();
+                        FFT4096_K_FFT8_TW(lvl);
                         kfirst = 0;
-                    } else if (cgracc_target_run_row(base, 113u, 308u) != 0) {
+                    } else if (FFT4096_XFER_ON(lvl) && lvl < 3u) {
+                        FFT4096_K_FFT8_TW(lvl);
+                    } else if (cgracc_target_run_row(base, FFT4096_K_ROW_TW(lvl), FFT4096_K_CYC_TW(lvl)) != 0) {
                         return;
                     }
 #ifdef WL_FFT4096_PROF
                     FP_ADD(3, tk);
                     FP_T0(ts);
 #endif
-                    if (cgracc_target_gather_run_lb_ready(base, 1, 0u, src_d) != 0) {
+                    if (fft4096_data_run(base, lvl, 1, src_d) != 0) {
                         return;
                     }
 #ifdef WL_FFT4096_PROF

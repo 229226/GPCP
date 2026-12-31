@@ -120,12 +120,27 @@ def _lower_with_cases(src: str, entry: str, ll: str, data, limit: int,
     return lang
 
 
-def _with_route_cap_tries(fn):
+def _with_route_cap_tries(fn, name: str = ""):
     """link-only 模式下按 kernel 自动试路由区容量：小的给段间区留空间，
-    大的能装下更多本地 spill。哪个成功用哪个（CGRA_LINK_ROUTE_CAP=auto）。"""
+    大的能装下更多本地 spill。哪个成功用哪个（CGRA_LINK_ROUTE_CAP=auto）。
+
+    ``CGRA_LINK_ROUTE_CAP_<KERNEL>`` 可给单个内核固定容量，不影响其它内核。
+    """
     import os
     if os.environ.get("CGRA_ROUTE_LINK_ONLY") != "1":
         return fn()
+    if name:
+        override = os.environ.get("CGRA_LINK_ROUTE_CAP_" + name.upper(), "")
+        if override:
+            prev = os.environ.get("CGRA_LINK_ROUTE_CAP")
+            try:
+                os.environ["CGRA_LINK_ROUTE_CAP"] = override
+                return fn()
+            finally:
+                if prev is None:
+                    os.environ.pop("CGRA_LINK_ROUTE_CAP", None)
+                else:
+                    os.environ["CGRA_LINK_ROUTE_CAP"] = prev
     want = os.environ.get("CGRA_LINK_ROUTE_CAP", "")
     if want not in ("", "auto"):
         return fn()
@@ -292,7 +307,7 @@ def _split_runs_one_inner(nodes, model, route, scheduler, name, const_addrs=None
     try:
         return _with_route_cap_tries(lambda: split_into_runs(
             nodes, model, route=route, scheduler=scheduler,
-            name=name, const_addrs=const_addrs)), route
+            name=name, const_addrs=const_addrs), name=name), route
     except RuntimeError as e4:
         if name.startswith("wl_tslice_"):
             # 切片核固定单 PE 顺序调度，不允许退到跨 PE 路由（否则调度会

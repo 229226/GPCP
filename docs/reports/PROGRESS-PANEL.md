@@ -1,15 +1,15 @@
 # GPCP 进度面板（文档维护版）
 
-> 更新：2026-12-30 23:25（S6 验证闭环强化：校准回灌 rtdesc/socsched 生成物、合并锚点 MAPE 1.59%→1.47%/离群 2→0、门禁模板 7 门、TECH-DEBT 账本 12 条；S0–S6 收口；§1/§2 整链数据沿用 P4.75 轮）  
+> 更新：2026-12-31 10:40（C4 FFT4096 编译器规划 burst 化：LTE 整链 15,813,135→3,536,504，−77.63%/4.47×，AGU 80.7%→9.0%，H-04 无需 RTL；§1/§2 其余链沿用 P4.75 轮）  
 > 规则：四段结构 + 5 项利用率白名单 + 双口径（含仿真/实际运行）；指标一律表格，未采集写「未采集」，禁估算。文件规范见 `AGENTS.md` §2/§5。  
 > **口径变更**：自 P4.68 起所有仿真默认 DDR4-3200 快速模型 **M 档**（rd8/wr6/single30/tail80@5%，CPU+CGRA 双侧；CPU 写 B 延迟已计入，H-05 修复）。下表 Table A/B 主口径 = DDR-M 含仿真；ideal 口径数字仅作历史存档。
 
 ## 0. 循环优化状态
 
-- 按规则选链（实际运行 CGRA 利用率，P4.75 后重算）：**LTE 2.25% < WiFi 2.87% < NR 5.23%**（WiFi 由 2.39% 升至 2.87%，FFT256 大幅缩短后阵列占比上升）→ 下一轮仍选 **LTE**（ofdm_modulate/FFT4096，H-04/C4）。
-- WiFi 实际运行最大可优化点（P4.75）：**Viterbi 613,097 / 49.8%** ✓ > **tiled LDPC 343,844 / 27.9%** ✓ > **FFT256 212,942 / 17.3%** ✓（stage1 157,399，其中 scatter 129,676）。LTE ofdm_modulate 7,073,648 / 44.9%（窗口 AGU 90.44%）；NR TX FFT64 166,936 / 19.9%。
-- 瓶颈判定：FFT256 stage1 三搬中 data/W 已 spair 化（各 2,732 拍），**scatter 129,676 拍（stage1 82.4%）成为唯一单拍大项**；Viterbi 613k（step 级单拍）为 WiFi 最大点。AGU 占整链 74.1%、总线事务 74.2%，带宽仅 2.75%——仍是单拍事务笔数×DDR 延迟，非带宽瓶颈。
-- 本轮（P4.75）：C3 落地——`cgracc.layout` 多区间重映射自动生成 `wl_tslice_fft4x2_b1` / `wl_tslice_cmul16x8_b1`；stage1 data/W 改 spair（8 lanes×16 beats，TD_s1 word-major 副本 + tw2 word-major 表）；FFT256 stage1 410,368→157,399（−61.6%），stage 465,264→212,942（−54.2%）；WiFi 同树 A/B 1,486,647→1,237,908（−16.73%），门禁 1,231,725。详见 `P4.75-C3-FFT256-STAGE1-FULL-SPAIR.md`。
+- 按规则选链（实际运行 CGRA 利用率，C4 后重算）：**WiFi 2.87% < NR 5.23% < LTE 10.3%**（LTE 由 2.25% 升至 10.3%）→ 下一轮按排序选 **WiFi**（Viterbi / stage1 scatter，H-06 待批或 CB-06 非 pair 映射）；LTE 三链实测窗口本次未全量重采，数值以 C4 门禁观测窗为准。
+- WiFi 实际运行最大可优化点（P4.75）：**Viterbi 613,097 / 49.8%** ✓ > **tiled LDPC 343,844 / 27.9%** ✓ > **FFT256 212,942 / 17.3%** ✓（stage1 157,399，其中 scatter 129,676）。LTE C4 后 CPU 阶段占 86.4%（3,060,978 拍），阵列 10.3%；NR TX FFT64 166,936 / 19.9%。
+- 瓶颈判定：LTE FFT4096 单拍事务已由 C4 生成 burst 规划消除（AGU 引擎忙 80.7%→9.0%、agu_ar 168,448→7,328、AXI 在途事务 81.46%→12.31%），瓶颈转向 CPU 阶段；WiFi FFT256 stage1 scatter 129,676 拍（stage1 82.4%）与 Viterbi 613k 仍为单拍大项。
+- 本轮（C4）：`cgracc/fft4096_xfer.py` 复用 `xfer.plan_pairs` 生成 L0–L2 spair + L3 tburst 表（`wl_fft4096_xfer_gen.inc`），`cgracc.layout` 生成 `wl_tslice_fft8_tw_b3` 变体，`cgracc.clic` 支持 `CGRA_LINK_ROUTE_CAP_<KERNEL>` 单核覆盖；FFT4096 探针 3,296,999→227,903（14.47×，max_abs=2），LTE 同树 A/B 15,813,135→3,536,504（−77.63%，4.47×，`crc_ok=1 tb_ok=1`），H-04 无需 RTL。详见 `C4-FFT4096-BURST.md`。
 - AGU 占用率成分（P4.71）：LTE 12,750,913 = 单拍 gather 56.79% + 单拍 scatter 43.21%（299,520 笔 1 beat，42.6 拍/笔，95.3% 忙拍无握手）；WiFi 1,430,050 同构（55.65/43.31/1.04%，42.4 拍/笔，94.9%）。G_SHUF/G_BFP=0 → AGU ≈ 事务笔数×单拍 DDR 延迟，降它只能减少事务笔数。
 - 新指标（P4.72）：总线事务占用率 = perf_bus_busy/拍数（AXI 在途全程，idx65@0x0204）。P4.75 WiFi 74.20%（纯数据 2.75%）、LTE 81.87%（2.10%）、NR 4.94%（1.95%）。
 - 下一步：LTE ofdm_modulate/FFT4096（H-04，C4 访问矩阵/burst 规划）；WiFi stage1 scatter 需 H-06（tburst/spair dstbase，已登记待批）或全链路 tile-major 重构；Viterbi step 级 gather/scatter（549k 拍）。
@@ -22,14 +22,14 @@
 | ------------------------ | ----------- | ----------------------: | ---------------------------------: | --------: | --------------------------------------------- |
 | NR 整链（tiled-smoke 296 字） | 含仿真（DDR-M）  |           **1,345,111** |             **7,667,147**（samebin） | **5.70×** | —                                             |
 | NR 整链                    | 实际运行（DDR-M） | **837,997**（剔除 507,114） |    **7,159,540**（CPU 模式剔除 507,607） | **8.54×** | 补齐                                            |
-| LTE 整链（PDSCH）            | 含仿真（DDR-M）  |          **15,739,959** | **20,290,447**（同源码 CPU-only，DDR-M） | **1.29×** | 补齐 CPU 基线                                     |
-| LTE 整链                   | 实际运行（DDR-M） |    **15,739,955**（剔除 4） |                     **20,290,447** | **1.29×** | 补齐                                            |
+| LTE 整链（PDSCH）            | 含仿真（DDR-M）  |          **3,536,504** | **20,290,447**（同源码 CPU-only，DDR-M） | **5.74×** | 3,536,504（同树 A/B 15,813,135→3,536,504，−77.63%，4.47×） |
+| LTE 整链                   | 实际运行（DDR-M） |    **3,536,500**（剔除 4） |                     **20,290,447** | **5.74×** | 3,536,500（C4）                                     |
 | WiFi 整链（11be）            | 含仿真（DDR-M）  |           **1,231,725** |  **2,615,388**（同源码 CPU-only，DDR-M） | **2.12×** | **−252,267（−17.00%；同树 A/B −248,739，−16.73%）** |
 | WiFi 整链                  | 实际运行（DDR-M） |     **1,231,725**（剔除 0） |                      **2,615,388** | **2.12×** | **−252,267（−17.00%；同树 A/B −248,739，−16.73%）** |
 
-> 门禁全部 bit-exact PASS（P4.75）：NR 296/296（1,344,287）；WiFi PASS（1,231,725，magic=0x600d、iters=1、sig_cpu_diff=0/42、data/cw diffs=0）；LTE `crc_ok=1 tb_ok=1`（15,721,758）。  
-> 本轮 WiFi 同树 A/B（`WL_FFT256_S1SPAIR=0`）：1,486,647 → 1,237,908（−248,739，−16.73%，t_chain 538,873→284,228，−47.26%）；门禁非 prof 1,231,725。日志 `docs/reports/logs/P4.75-*.log`，报告 `P4.75-C3-FFT256-STAGE1-FULL-SPAIR.md`。  
-> 回归附注：P4.74 NR/LTE 较 P4.72 记录 +0.14%/+0.21%（emit 重跑/修复后微码布局抖动；功能 PASS，双口径明细未重采，沿用 P4.72 采集值）。
+> 门禁 bit-exact PASS：NR 296/296（1,344,287，P4.75）；WiFi PASS（C4 复跑 1,217,390，magic=0x600d、sig_cpu_diff=0/42）；LTE PASS（C4 3,536,504 / 基线 15,813,135，`crc_ok=1 tb_ok=1 stub_err=0`）。  
+> 本轮 LTE 同树 A/B（`WL_FFT4096_XFER=0/1`）：FFT4096 探针 3,296,999→227,903（14.47×，max_abs=2）；整链 15,813,135→3,536,504（−12,276,631，−77.63%，4.47×）；AGU 引擎忙 80.7%→9.0%、agu_ar 168,448→7,328、AXI 在途事务 81.46%→12.31%。日志 `docs/reports/logs/C4-{lte,probe}-*.log`，报告 `C4-FFT4096-BURST.md`。  
+> 回归附注：P4.74 NR/LTE 较 P4.72 记录 +0.14%/+0.21%（emit 重跑/修复后微码布局抖动；功能 PASS，双口径明细未重采，沿用 P4.72 采集值）；C4 后 LTE 实际运行净拍按剔除 4 拍登记（剔除段明细未重采）。
 
 ### 表 B 整链硬件利用率（整链归一化，DDR-M 双口径；5 项白名单）
 
@@ -37,14 +37,14 @@
 | ------- | ----------- | --------: | ----------: | ------: | ------: | ---------: |
 | NR 整链   | 含仿真（DDR-M）  |     3.26% |      99.72% |   5.45% |   1.95% |      4.90% |
 | NR 整链   | 实际运行（DDR-M） | **5.23%** |      99.72% |   8.73% |   3.12% |  **7.85%** |
-| LTE 整链  | 含仿真（DDR-M）  |     2.25% |      99.47% |  81.24% |   2.10% | **81.96%** |
-| LTE 整链  | 实际运行（DDR-M） | **2.25%** |      99.47% |  81.24% |   2.10% | **81.96%** |
+| LTE 整链  | 含仿真（DDR-M）  |     10.31% |      99.30% |   9.02% |   5.11% | **12.34%** |
+| LTE 整链  | 实际运行（DDR-M） | **10.31%** |      99.30% |   9.02% |   5.11% | **12.34%** |
 | WiFi 整链 | 含仿真（DDR-M）  | **2.87%** |      99.30% |  74.10% |   2.75% | **74.20%** |
 | WiFi 整链 | 实际运行（DDR-M） | **2.87%** |      99.30% |  74.10% |   2.75% | **74.20%** |
 
 > 分子（P4.72 门禁重测，新指标已入 dump；分母=整链拍数，实际运行行用净拍数）：  
 > NR 43,805 / 698,896 / 73,129 / 26,177 / **65,752**（含仿真分母 1,342,608；实际运行分母沿用 P4.69 实测净拍 837,997，剔除段实测无 AXI 事务→分子不变）；  
-> LTE 353,536 / 5,656,576−30,208 / 12,769,473 / 330,848 / **12,882,548**（分母 15,717,809；实际运行 15,717,805）；  
+> LTE **364,544 / 5,832,704−40,448 / 318,932 / 181,032 / 436,404**（C4 门禁 dump；分母 3,536,504；实际运行 3,536,500，剔除段明细未重采、分子沿用）；  
 > WiFi **35,394 / 566,304−3,936 / 912,703 / 33,810 / 913,894**（P4.75 门禁 dump；分母 1,231,725）。  
 > 表 A 的 NR/LTE 拍数为 P4.69 记录（P4.72/P4.74 门禁复跑值 1,342,608→1,344,458 / 15,717,809→15,750,863，差 ≤0.21%，来自 bench 布局/emit 微码抖动；功能 PASS）；WiFi 为 P4.74 同树 A/B。  
 > 旧 ideal 口径（P4.65）已归档 `CHAIN-LEVEL-BASELINE.md`，不与 DDR-M 混用。
@@ -56,7 +56,7 @@
 | 链    | #1                                                                   | #2                                                                                               | #3                                         |
 | ---- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------ |
 | NR   | `[2] TX IFFT+CP+信道卷积` 323,617 / 24.1%（含 ph_conv_channel 127,481 ✗仿真） | `[6] 解扰+RM+LDPC+CRC` 207,537 / 15.4%（拆：LDPC 译码 91,170 / RM 合并 89,169 / 解扰 15,302 / CRC24B 5,918） | `[3] RX 噪声+写 grid` 189,133 / 14.1%（✗仿真）    |
-| LTE  | `ofdm_modulate`（FFT4096 IFFT+AGU 单拍写+CPU 拷贝）7,073,648 / 44.9%        | `ofdm_demodulate`（FFT4096 FFT+AGU 单拍读）6,595,181 / 41.9%                                          | `Turbo 译码` 1,575,314 / 10.0%               |
+| LTE  | **未采集**（C4 后算子级 prof 未重采；原 ofdm_modulate 7,073,648 / 44.9%、ofdm_demodulate 6,595,181 / 41.9%、Turbo 译码 1,575,314 / 10.0% 已失效） | 未采集 | 未采集 |
 | WiFi | `Viterbi` 613,097 / 49.8% ✓                                          | `tiled LDPC` 343,844 / 27.9% ✓                                                                   | `FFT256` 212,942 / 17.3% ✓（stage1 157,399） |
 
 ### 各链周期占用前三 — 实际运行口径（算子级，剔除后重排）
@@ -64,7 +64,7 @@
 | 链               | #1                                | #2                                  | #3                                                           |
 | --------------- | --------------------------------- | ----------------------------------- | ------------------------------------------------------------ |
 | NR（837,997）     | **TX FFT64** 166,936 / 19.9% ✓    | **RX FFT64** 118,964 / 14.2% ✓      | **LDPC 译码** 91,170 / 10.9% ✓（第 4 RM 合并 89,169 / 10.6%）       |
-| LTE（15,739,955） | `ofdm_modulate` 7,073,648 / 44.9% | `ofdm_demodulate` 6,595,181 / 41.9% | `Turbo 译码` 1,575,314 / 10.0%                                 |
+| LTE（3,536,500）  | **未采集**（C4 后算子级 prof 未重采） | **未采集** | **未采集** |
 | WiFi（1,231,725） | **Viterbi** 613,097 / 49.8% ✓     | **tiled LDPC** 343,844 / 27.9% ✓    | **FFT256** 212,942 / 17.3% ✓（stage1 157,399，scatter 129,676） |
 
 ### 窗口硬件利用率（DDR-M 实测，最大可优化点）
@@ -74,27 +74,27 @@
 | NR 实际-TX FFT64                     |   166,936 |    2.10% |     100.00% |   5.95% |   1.24% |        未采集 |
 | NR 实际-RX FFT64                     |   118,964 |    2.80% |     100.00% |   7.27% |   0.94% |        未采集 |
 | NR 实际-LDPC 译码                      |    91,170 |   31.43% |      99.57% |  54.25% |  22.08% |        未采集 |
-| LTE 实际-ofdm_modulate（FFT4096×2）    | 7,060,548 |    1.28% |      99.15% |  90.44% |   2.13% | **90.44%** |
-| LTE 实际-ofdm_demodulate（FFT4096×2）  | 6,617,483 |    1.36% |      99.15% |  96.77% |   2.28% | **96.77%** |
-| LTE 实际-Turbo 译码                    | 1,582,353 |   10.94% |      99.80% |   0.00% |   1.86% |  **7.28%** |
+| LTE 实际-ofdm_modulate（FFT4096×2）    |  **未采集** | **未采集** | **未采集** | **未采集** | **未采集** | **未采集** |
+| LTE 实际-ofdm_demodulate（FFT4096×2）  |  **未采集** | **未采集** | **未采集** | **未采集** | **未采集** | **未采集** |
+| LTE 实际-Turbo 译码                    |  **未采集** | **未采集** | **未采集** | **未采集** | **未采集** | **未采集** |
 | WiFi 实际-FFT256（P4.75 stage1 spair） |   212,942 |  **未采集** |     **未采集** | **未采集** | **未采集** |    **未采集** |
 | WiFi 实际-Viterbi                    |   616,449 |    2.28% |      99.70% |  88.76% |   2.13% | **88.81%** |
 | WiFi 实际-tiled LDPC                 |   346,531 |    2.45% |      98.87% |  60.70% |   2.18% | **60.60%** |
 | WiFi 实际-est+eq+demap（CPU）          |    75,215 |    0.00% |           — |   0.00% |   0.00% |  **0.00%** |
 
-判定：DDR-M 下 AGU 单拍等待仍主导（LTE FFT 窗口 AGU 90.44%/96.77%；WiFi FFT256 已由 P4.74 的 459,869 拍降至 212,942，窗口 6-counter 本轮未重采 → 未采集）；下一轮按规则选 **LTE**（ofdm_modulate/FFT4096）。WiFi 剩余最大点已转为 Viterbi 613,097（49.8%）与 stage1 scatter 129,676。
+判定：LTE FFT4096 单拍等待已由 C4 生成 burst 规划消除（整链 AGU 80.7%→9.0%、AXI 在途事务 81.46%→12.31%），LTE 算子级窗口本轮未重采 → 未采集；WiFi FFT256 窗口 6-counter 本轮未重采 → 未采集。下一轮按实际运行 CGRA 利用率排序选 **WiFi**（Viterbi 613,097 / 49.8% 与 stage1 scatter 129,676）。
 
 ## 3. 编译器/下沉能力
 
-held-out 35/48 = 72.9%；tiled emit 核 **60**（P4.75 新增 2 核；S0–S6 未增减）；覆盖矩阵 26✅/31；核归属 🔧/✋/🏗/🧪。
+held-out 35/48 = 72.9%；tiled emit 核 **61**（C4 新增 `wl_tslice_fft8_tw_b3`）；覆盖矩阵 26✅/31；核归属 🔧/✋/🏗/🧪。
 
-- **本轮（S6，验证闭环强化）**：① `cgracc/calibrate.py` + `configs/calibration.json`：rtdesc 9 点 OLS `est=groups*(2509.4+11245.8*iter)`（`a_x10=25094/b_x10=112458`，MAPE 0.97%/max 1.51%）；Viterbi `prep` 150→2（实测净节省 2.0 拍/步）；② 回灌生成物：`rtdesc_wifi_ldpc.h`（`est_base_x10/est_per_iter_x10` + `rd_job_est` 校准式）、`s3_viterbi_step.h`（serial 336/saved 2/prep [117,119]），Makefile 规则带 `--calibration`；③ `calibrate report`：合并锚点 n 21→23、MAPE 1.59%→1.47%、max 4.46%、离群 2→0（9-job makespan +0.41%、Viterbi 0%）；④ `tools/gate_template.py` + `docs/contracts/gate-plan.json`（7 门 rtl/ab/ppa；静态同二进制 A/B 5.700×/309 字 0 diff、PPA 242,048 cells/364,492.086 µm²/529.66 MHz PASS）；⑤ `cgracc/techdebt.py` + `docs/reports/TECH-DEBT.json`（生成 `docs/reports/TECH-DEBT.md`）（12 条：open 10/closed 2；red 2/orange 3/yellow 7；关闭 TD-01/02）。
-- 编译器改动/自动生成（S0–S6）：S1.2/S1.3 `xfer_gen` 生成 FFT256 全部搬运表（stage1 合并 32 项 / stage2 W 16 / spair 8 / stage3 tburst 16 → `wl_fft256_xfer_gen.inc`，手写搬运表清零）；S1.4 `memplan_gen` 生成 C 头；S3/S3.1 `socsched_gen` → `s3_viterbi_step.h`；S4 `rtdesc` → `rtdesc_wifi_ldpc.h`；S6 校准回灌两生成物。自动生成搬运数：FFT256 stage1/2/3 全部 lane 表/参数宏由规划器生成；手写剩余：CB-06（FFT4096/Viterbi 非 pair 访问）、CB-08（stage1 scatter 单拍，H-06 待批）、CB-09 部分（MemPlan 未接真实驱动）、CB-10 部分（仅 Viterbi 单拍接 `s3_run`）、CB-13（编译级在环 DSE）。
-- 账本：`docs/reports/COMPILER-BACKLOG.md`（CB-01/02/04/05/07/11/12 done；CB-09/10 部分；CB-03 draft；CB-06/08 open；CB-13 open）；`docs/reports/TECH-DEBT.md`（12 条）。
+- **本轮（C4，FFT4096 编译器规划 burst 化）**：① `cgracc/fft4096_xfer.py` 从 `LevelSpec` 推导 8B 复合访问表，复用 `xfer.plan_pairs` 生成 L0–L2 `spair` + L3 `tburst` 表（`wl_fft4096_xfer_gen.inc`，74 行，手写 lane 表 0）；② `cgracc.layout` 生成 `wl_tslice_fft8_tw_b3` 变体（+82 行），`cgracc/clic.py` 支持 `CGRA_LINK_ROUTE_CAP_<KERNEL>` 单核覆盖（仅 b3 用 8，其余 60 核不变），`gen_fft4096_tw.py` 追加 W-spair 区；③ 同树 RTL A/B：FFT4096 探针 3,296,999→227,903（14.47×，max_abs=2）、LTE 整链 15,813,135→3,536,504（−77.63%，4.47×，`crc_ok=1 tb_ok=1`）、WiFi 11be 复跑 PASS（1,217,390）；④ H-04 无需 RTL，PPA 不变。详见 `C4-FFT4096-BURST.md`。
+- 编译器改动/自动生成（S0–S6 + C4）：S1.2/S1.3/S5 `xfer.plan_pairs` 生成 FFT256 全部搬运表，C4 复用到 FFT4096（2 个算子复用证据）；S1.4 `memplan_gen` 生成 C 头；S3/S3.1 `socsched_gen` → `s3_viterbi_step.h`；S4 `rtdesc` → `rtdesc_wifi_ldpc.h`；S6 校准回灌两生成物；C4 `fft4096_xfer` → `wl_fft4096_xfer_gen.inc` + `layout` b3 变体。手写剩余：CB-06（Viterbi 非 pair 访问）、CB-08（stage1 scatter 单拍，H-06 待批）、CB-09 部分（MemPlan 未接真实驱动）、CB-10 部分（仅 Viterbi 单拍接 `s3_run`）、CB-13（编译级在环 DSE）。
+- 账本：`docs/reports/COMPILER-BACKLOG.md`（CB-01/02/04/05/07/11/12 done；CB-06 部分 done：FFT4096 done、Viterbi open；CB-09/10 部分；CB-03 draft；CB-08/13 open）；`docs/reports/TECH-DEBT.md`（12 条：open 9 / closed 3，TD-05 关闭）。
 
 > 数据搬运分工（S6 更新）：kernel 布局变体由 `layout.py` 生成；FFT256 全部搬运 lane 表/参数宏由 `xfer_gen` 生成；`rtdesc`/`socsched` 生成物经校准表回灌（`--calibration`）；`MemPlan`→C 头（`memplan_gen`）尚未接真实驱动（CB-09）。
 
 
 ## 4. 本轮状态
 
-- 本轮：**S6 验证闭环强化**（校准回灌 + 预测 vs 实测自动报告 + 门禁模板 + TECH-DEBT；S0–S6 路线图收口）。① `cgracc.calibrate` + `configs/calibration.json`：rtdesc 9 点 OLS `groups*(2509.4+11245.8*iter)` 与 Viterbi `prep=2` 回灌生成物（`rtdesc_wifi_ldpc.h`、`s3_viterbi_step.h`，Makefile 带 `--calibration`）；② 预测 vs 实测：合并锚点 n 21→23、MAPE 1.59%→1.47%、max 4.46%、离群 2→0（rtdesc 9 点 MAPE 97.2%→0.97%、9-job makespan +0.41%、Viterbi 0%）；③ 门禁模板 `tools/gate_template.py` + `gate-plan.json`（7 门 rtl/ab/ppa）：静态同二进制 A/B 5.700×/309 字 0 diff、PPA 242,048 cells/364,492.086 µm²/529.66 MHz PASS；复跑 **rtdesc PASS**（makespan_est=10,800,429、9/9 0 diff、查表 15.7 拍/次）与 **WiFi 11be PASS**（整链 1,218,248、sig_cpu_diff=0/42、magic 0x600d、stub_err=0）；NR/LTE/wifi_ldpc 未本轮重跑（命令在 plan）；④ TECH-DEBT 12 条（open 10/closed 2、red 2/orange 3/yellow 7；TD-01/02 红区关闭）；⑤ 测试 S6 新增 29 passed（calibrate 12/gate 9/techdebt 8），全量 **384 passed / 11 failed（既有）**；契约 PASS；未决 TD-03/04/05（orange）、CB-13；详见 `S6-VERIFY-LOOP.md`。
+- 本轮：**C4 FFT4096 编译器规划 burst 化**（H-04 无需 RTL，CB-06 FFT4096 分支 done，TD-05 关闭）。① `cgracc/fft4096_xfer.py` 复用 `xfer.plan_pairs` 生成 L0–L2 spair/L3 tburst 表（`wl_fft4096_xfer_gen.inc`），`cgracc.layout` 生成 `wl_tslice_fft8_tw_b3`（emit 61 核），`cgracc.clic` 支持 `CGRA_LINK_ROUTE_CAP_<KERNEL>` 单核覆盖；② 同树 RTL A/B：FFT4096 探针 3,296,999→227,903（14.47×，max_abs=2）、LTE 整链 15,813,135→3,536,504（−77.63%，4.47×，`crc_ok=1 tb_ok=1 stub_err=0`，AGU 80.7%→9.0%、AXI 在途事务 81.46%→12.31%）；③ WiFi 11be 复跑 PASS（1,217,390、sig_cpu_diff=0/42）；④ PPA 不变（242,048 cells / 364,492.086 µm² / 529.66 MHz）；⑤ 新增单测 `test_fft4096_xfer.py` 9 passed，布局/契约 PASS；未决 H-06（FFT256 stage1 scatter dstbase）、CB-06 Viterbi 分支、CB-13；详见 `C4-FFT4096-BURST.md`。

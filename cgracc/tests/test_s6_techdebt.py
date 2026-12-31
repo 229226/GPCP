@@ -43,11 +43,11 @@ def test_committed_debt_ledger_is_valid():
     assert chk["errors"] == [] and chk["warnings"] == []
     st = chk["stats"]
     assert (st["total"], st["open"], st["closed"], st["red"], st["orange"],
-            st["yellow"]) == (12, 10, 2, 2, 3, 7)
+            st["yellow"]) == (12, 9, 3, 2, 3, 7)
     ids = [e["id"] for e in debt["entries"]]
     assert len(ids) == len(set(ids))
     closed = {e["id"] for e in debt["entries"] if e["status"] == "closed"}
-    assert closed == {"TD-01", "TD-02"}     # S6 回灌关闭的两个红区
+    assert closed == {"TD-01", "TD-02", "TD-05"}   # S6 回灌 2 红区 + C4 FFT4096 burst 关闭 TD-05
 
 
 def test_committed_markdown_matches_render():

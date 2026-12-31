@@ -1,0 +1,135 @@
+[wlkb] emit 变，重新生成 ../../../cgracc/build/wb_cgra_tiled（约 200 s）
+compile-c --auto: /mnt/d/Data/GPCP/wlbench_cgra/core/wl_tiled_kern.c
+  扫描   内核 61 个，主机函数 0 个
+  内核 crc24_parity()         24 节点    37 拍  微码   592 字  Q0…Q0  输入 0 字 @0，输出 0 字 @0，标量 1
+  内核 crc24_step()          937 节点   111 拍  微码  1776 字  Q0…Q0  输入 0 字 @0，输出 0 字 @0，标量 2
+  内核 crc24_tail()          507 节点    97 拍  微码  1552 字  Q0…Q0  输入 0 字 @0，输出 0 字 @0，标量 1
+  内核 crc24b_step()         914 节点   118 拍  微码  1888 字  Q0…Q0  输入 0 字 @0，输出 0 字 @0，标量 2
+  内核 crc24b_tail()         492 节点    95 拍  微码  1520 字  Q0…Q0  输入 0 字 @0，输出 0 字 @0，标量 1
+  内核 wl_llr_clip_64_blk()  708 节点   107 拍  微码  1712 字  Q0…Q0  输入 64 字 @0，输出 0 字 @0，标量 1
+  内核 wl_scr_llr_64_blk()   991 节点   113 拍  微码  1808 字  Q0…Q30  输入 66 字 @0，输出 0 字 @0，标量 1
+  内核 wl_scr_xor_64_blk()   322 节点    70 拍  微码  1120 字  Q0…Q0  输入 66 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_scrllr16()  263 节点   264 拍  微码  4224 字  Q0…Q30  输入 18 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_ldpc6()     117 节点   160 拍  微码  2560 字（2 段 [75, 85]）  Q0…Q0  输入 12 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_ldpcst4()    65 节点    66 拍  微码  1056 字  Q0…Q0  输入 11 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_ldpcst4_b()   65 节点    66 拍  微码  1056 字  Q0…Q0  输入 51 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_ldpcst2_c()   25 节点    26 拍  微码   416 字  Q0…Q0  输入 71 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_ldpcap4()    95 节点    95 拍  微码  1520 字  Q0…Q0  输入 11 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_ldpcap4_b()   95 节点    95 拍  微码  1520 字  Q0…Q0  输入 51 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_ldpcap2_c()   51 节点    51 拍  微码   816 字  Q0…Q0  输入 71 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_ldpcmerge_ab()   25 节点    26 拍  微码   416 字  Q0…Q0  输入 51 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_ldpcmerge_abc()   28 节点    29 拍  微码   464 字  Q0…Q0  输入 71 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_signpack()  388 节点   388 拍  微码  6208 字  Q0…Q0  输入 96 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_ldpc6_i0()  103 节点   148 拍  微码  2368 字（2 段 [66, 82]）  Q0…Q0  输入 12 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_ldpc4_i0()   66 节点    95 拍  微码  1520 字（2 段 [44, 51]）  Q0…Q0  输入 10 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_ldpc3_i0()   47 节点    48 拍  微码   768 字  Q0…Q0  输入 9 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_ldpc5_i0()   84 节点   121 拍  微码  1936 字（2 段 [52, 69]）  Q0…Q0  输入 11 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_fft8()      139 节点   172 拍  微码  2752 字（2 段 [82, 90]）  Q0…Q0  输入 16 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_fft8_b1()   139 节点   154 拍  微码  2464 字（2 段 [22, 132]）  Q0…Q0  输入 72 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_fir8()      159 节点   182 拍  微码  2912 字（2 段 [84, 98]）  Q0…Q0  输入 24 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_viterbi_acs()  333 节点   334 拍  微码  5344 字  Q0…Q30  输入 16 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_cmul16()     17 节点    18 拍  微码   288 字  Q0…Q0  输入 6 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_map_qpsk()   27 节点    28 拍  微码   448 字  Q0…Q0  输入 4 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_map_qam16()   63 节点    64 拍  微码  1024 字  Q0…Q0  输入 4 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_map_qam64()  135 节点   174 拍  微码  2784 字（2 段 [94, 80]）  Q0…Q0  输入 4 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_cmul16x8()  129 节点   129 拍  微码  2064 字  Q0…Q0  输入 32 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_copy16_hi48()   32 节点    32 拍  微码   512 字  Q0…Q0  输入 64 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_cmul16x8_w64hi()  129 节点   129 拍  微码  2064 字  Q0…Q0  输入 48 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_cmul16x8_w64lo()  129 节点   129 拍  微码  2064 字  Q0…Q0  输入 64 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_cmul16x8_w64m()  129 节点   129 拍  微码  2064 字  Q0…Q0  输入 39 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_d19st0()     65 节点    66 拍  微码  1056 字  Q0…Q0  输入 11 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_d19st1()     65 节点    66 拍  微码  1056 字  Q0…Q0  输入 22 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_d19st2()     65 节点    66 拍  微码  1056 字  Q0…Q0  输入 33 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_d19st3()     65 节点    66 拍  微码  1056 字  Q0…Q0  输入 44 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_d19st4()     65 节点    66 拍  微码  1056 字  Q0…Q0  输入 55 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_d19ap0()     95 节点    95 拍  微码  1520 字  Q0…Q0  输入 11 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_d19ap1()     95 节点    95 拍  微码  1520 字  Q0…Q0  输入 19 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_d19ap2()     95 节点    95 拍  微码  1520 字  Q0…Q0  输入 30 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_d19ap3()     95 节点    95 拍  微码  1520 字  Q0…Q0  输入 41 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_d19ap4()     95 节点    95 拍  微码  1520 字  Q0…Q0  输入 52 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_d19mg01()    22 节点    23 拍  微码   368 字  Q0…Q0  输入 22 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_d19mg23()    22 节点    23 拍  微码   368 字  Q0…Q0  输入 44 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_d19mg0123()   22 节点    23 拍  微码   368 字  Q0…Q0  输入 33 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_d19mg4()     22 节点    23 拍  微码   368 字  Q0…Q0  输入 55 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_turbo_fwd()  492 节点   493 拍  微码  7888 字  Q0…Q0  输入 100 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_turbo_bwd()  488 节点   489 拍  微码  7824 字  Q0…Q0  输入 100 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_fft4x2()    113 节点   113 拍  微码  1808 字  Q0…Q0  输入 32 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_fft8_tw()   236 节点   308 拍  微码  4928 字（3 段 [76, 114, 118]）  Q0…Q0  输入 32 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_fft8_tw_b1()  236 节点   334 拍  微码  5344 字（4 段 [76, 65, 56, 137]）  Q0…Q0  输入 72 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_fft4x2_b1()  113 节点   113 拍  微码  1808 字  Q0…Q0  输入 80 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_cmul16x8_b1()  129 节点   129 拍  微码  2064 字  Q0…Q0  输入 80 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_fft8_tw_b3()  236 节点   334 拍  微码  5344 字（4 段 [76, 65, 56, 137]）  Q0…Q0  输入 80 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_demap64_g0()  235 节点   294 拍  微码  4704 字（3 段 [55, 173, 66]）  Q0…Q2  输入 6 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_demap64_g1()  235 节点   294 拍  微码  4704 字（3 段 [55, 173, 66]）  Q0…Q2  输入 8 字 @0，输出 0 字 @0，标量 0
+  内核 wl_tslice_demap64_g2()  235 节点   294 拍  微码  4704 字（3 段 [55, 173, 66]）  Q0…Q2  输入 10 字 @0，输出 0 字 @0，标量 0
+  构建   -> /mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled/partition.mk
+  主机桩 -> /mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled/host_stubs.c（61 个内核，同名同签名）
+  微码   -> /mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled/kernels.h
+[wlkb] emit 落位 OK：../../../cgracc/build/wb_cgra_tiled 下 5 个产物齐全且不比 stamp 旧
+== 内核概览 ==
+  wl_tslice_ldpcbig_spad 链桩：8 核 462 拍（首行 0）
+  crc24_parity       段=1 行=37 run=1 装载=1
+  crc24_step         段=1 行=111 run=1 装载=1
+  crc24_tail         段=1 行=97 run=1 装载=1
+  crc24b_step        段=1 行=118 run=1 装载=1
+  crc24b_tail        段=1 行=95 run=1 装载=1
+  wl_llr_clip_64_blk 段=1 行=107 run=1 装载=1
+  wl_scr_llr_64_blk  段=1 行=113 run=1 装载=1
+  wl_scr_xor_64_blk  段=1 行=70 run=1 装载=1
+  wl_tslice_scrllr16 段=1 行=264 run=1 装载=1
+  wl_tslice_ldpc6    段=2 行=160 run=1 装载=2
+  wl_tslice_ldpcst4  段=1 行=66 run=1 装载=1
+  wl_tslice_ldpcst4_b 段=1 行=66 run=1 装载=1
+  wl_tslice_ldpcst2_c 段=1 行=26 run=1 装载=1
+  wl_tslice_ldpcap4  段=1 行=95 run=1 装载=1
+  wl_tslice_ldpcap4_b 段=1 行=95 run=1 装载=1
+  wl_tslice_ldpcap2_c 段=1 行=51 run=1 装载=1
+  wl_tslice_ldpcmerge_ab 段=1 行=26 run=1 装载=1
+  wl_tslice_ldpcmerge_abc 段=1 行=29 run=1 装载=1
+  wl_tslice_signpack 段=1 行=388 run=1 装载=1
+  wl_tslice_ldpc6_i0 段=2 行=148 run=1 装载=2
+  wl_tslice_ldpc4_i0 段=2 行=95 run=1 装载=2
+  wl_tslice_ldpc3_i0 段=1 行=48 run=1 装载=1
+  wl_tslice_ldpc5_i0 段=2 行=121 run=1 装载=2
+  wl_tslice_fft8     段=2 行=172 run=1 装载=2
+  wl_tslice_fft8_b1  段=2 行=154 run=1 装载=2
+  wl_tslice_fir8     段=2 行=182 run=1 装载=2
+  wl_tslice_viterbi_acs 段=1 行=334 run=1 装载=1
+  wl_tslice_cmul16   段=1 行=18 run=1 装载=1
+  wl_tslice_map_qpsk 段=1 行=28 run=1 装载=1
+  wl_tslice_map_qam16 段=1 行=64 run=1 装载=1
+  wl_tslice_map_qam64 段=2 行=174 run=1 装载=2
+  wl_tslice_cmul16x8 段=1 行=129 run=1 装载=1
+  wl_tslice_copy16_hi48 段=1 行=32 run=1 装载=1
+  wl_tslice_cmul16x8_w64hi 段=1 行=129 run=1 装载=1
+  wl_tslice_cmul16x8_w64lo 段=1 行=129 run=1 装载=1
+  wl_tslice_cmul16x8_w64m 段=1 行=129 run=1 装载=1
+  wl_tslice_d19st0   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st1   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st2   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st3   段=1 行=66 run=1 装载=1
+  wl_tslice_d19st4   段=1 行=66 run=1 装载=1
+  wl_tslice_d19ap0   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap1   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap2   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap3   段=1 行=95 run=1 装载=1
+  wl_tslice_d19ap4   段=1 行=95 run=1 装载=1
+  wl_tslice_d19mg01  段=1 行=23 run=1 装载=1
+  wl_tslice_d19mg23  段=1 行=23 run=1 装载=1
+  wl_tslice_d19mg0123 段=1 行=23 run=1 装载=1
+  wl_tslice_d19mg4   段=1 行=23 run=1 装载=1
+  wl_tslice_turbo_fwd 段=1 行=493 run=1 装载=1
+  wl_tslice_turbo_bwd 段=1 行=489 run=1 装载=1
+  wl_tslice_fft4x2   段=1 行=113 run=1 装载=1
+  wl_tslice_fft8_tw  段=3 行=308 run=1 装载=3
+  wl_tslice_fft8_tw_b1 段=4 行=334 run=1 装载=4
+  wl_tslice_fft4x2_b1 段=1 行=113 run=1 装载=1
+  wl_tslice_cmul16x8_b1 段=1 行=129 run=1 装载=1
+  wl_tslice_fft8_tw_b3 段=4 行=334 run=1 装载=4
+  wl_tslice_demap64_g0 段=3 行=294 run=1 装载=3
+  wl_tslice_demap64_g1 段=3 行=294 run=1 装载=3
+  wl_tslice_demap64_g2 段=3 行=294 run=1 装载=3
+
+PASS: 调用序列满足硬件契约（62 个内核）
+[wlkb] tiled manifest OK: 61 kernels = crc24_parity,crc24_step,crc24_tail,crc24b_step,crc24b_tail,wl_llr_clip_64_blk,wl_scr_llr_64_blk,wl_scr_xor_64_blk,wl_tslice_scrllr16,wl_tslice_ldpc6,wl_tslice_ldpcst4,wl_tslice_ldpcst4_b,wl_tslice_ldpcst2_c,wl_tslice_ldpcap4,wl_tslice_ldpcap4_b,wl_tslice_ldpcap2_c,wl_tslice_ldpcmerge_ab,wl_tslice_ldpcmerge_abc,wl_tslice_signpack,wl_tslice_ldpc6_i0,wl_tslice_ldpc4_i0,wl_tslice_ldpc3_i0,wl_tslice_ldpc5_i0,wl_tslice_fft8,wl_tslice_fft8_b1,wl_tslice_fir8,wl_tslice_viterbi_acs,wl_tslice_cmul16,wl_tslice_map_qpsk,wl_tslice_map_qam16,wl_tslice_map_qam64,wl_tslice_cmul16x8,wl_tslice_copy16_hi48,wl_tslice_cmul16x8_w64hi,wl_tslice_cmul16x8_w64lo,wl_tslice_cmul16x8_w64m,wl_tslice_d19st0,wl_tslice_d19st1,wl_tslice_d19st2,wl_tslice_d19st3,wl_tslice_d19st4,wl_tslice_d19ap0,wl_tslice_d19ap1,wl_tslice_d19ap2,wl_tslice_d19ap3,wl_tslice_d19ap4,wl_tslice_d19mg01,wl_tslice_d19mg23,wl_tslice_d19mg0123,wl_tslice_d19mg4,wl_tslice_turbo_fwd,wl_tslice_turbo_bwd,wl_tslice_fft4x2,wl_tslice_fft8_tw,wl_tslice_fft8_tw_b1,wl_tslice_fft4x2_b1,wl_tslice_cmul16x8_b1,wl_tslice_fft8_tw_b3,wl_tslice_demap64_g0,wl_tslice_demap64_g1,wl_tslice_demap64_g2
+EXIT=0

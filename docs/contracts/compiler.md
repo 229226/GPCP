@@ -229,3 +229,10 @@ schema 1，只做描述/查询/校验，**不改变任何生成物**。详见
     `docs/reports/TECH-DEBT.md`；当前 12 条（open 10 / closed 2：TD-01 Viterbi prep、
     TD-02 rtdesc est 两条红区由 S6 回灌关闭）。
   详见 `docs/reports/S6-VERIFY-LOOP.md`。
+
+  * C4 FFT4096 规划 burst（`cgracc/fft4096_xfer.py`）：`LevelSpec`/`level_pairs` 从
+    访问描述复用 `xfer.plan_pairs` 生成 L0–L2 `spair` + L3 `tburst`
+    （`wl_fft4096_xfer_gen.inc`）；`cgracc.layout` 增 `wl_tslice_fft8_tw_b3`；
+    `cgracc.clic._with_route_cap_tries` 支持 `CGRA_LINK_ROUTE_CAP_<KERNEL>` 单核覆盖。
+    LTE 整链 15,813,135→3,536,504（−77.63%，4.47×）、AGU 80.7%→9.0%，
+    H-04 无需 RTL；详见 `docs/reports/C4-FFT4096-BURST.md`。

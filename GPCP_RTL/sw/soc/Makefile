@@ -574,7 +574,8 @@ WLKB_EMIT_ARGS := compile-c --auto \
        --outline-bound "wl_tslice_turbo_bwd:%0=-268435456:268435456" \
        --outline-bound "wl_tslice_fft4x2:%0=-1048576:1048576" \
        --outline-bound "wl_tslice_fft8_tw:%0=-8192:8192" \
-       --outline-bound "wl_tslice_fft8_tw_b1:%0=-8192:8192") \
+       --outline-bound "wl_tslice_fft8_tw_b1:%0=-8192:8192" \
+       --outline-bound "wl_tslice_fft8_tw_b3:%0=-8192:8192") \
     --max-prog-words 16384 \
     -I $(abspath $(WC_INC_DIR)) -I $(abspath $(WC_CORE_DIR)) \
     --emit-host $(abspath $(CGRACC_WB_KB)) --emit-build $(abspath $(CGRACC_WB_KB))
@@ -586,6 +587,7 @@ WLKB_EMIT_ARGS := compile-c --auto \
 # 约 200 s，且连续两次 emit 产物逐字相同（搜索完整跑完，结果确定）。
 # 不要降回默认值；改这个值等于换口径，stamp 会因签名变化自动重 emit。
 WLKB_EMIT_ENV := CGRA_CUT_BUDGET_S=600 \
+    CGRA_LINK_ROUTE_CAP_WL_TSLICE_FFT8_TW_B3_C=8 \
     $(if $(filter 1,$(WCC_TILED)),CGRACC_EMIT_ASYNC=0 CGRA_ROUTE_LINK_ONLY=1 CGRA_LINK_ROUTE_CAP=16 CGRA_CUT_FINE=1 CGRACC_TILED_BIG_CHAIN=1)
 WLKB_TARGET_DIR := ../../compiler/targets/$(WLKB_ARCH)
 
@@ -631,7 +633,7 @@ WLKB_EMIT_INCLUDED_SRCS := $(WC_CORE_DIR)/wl_crc.c \
     $(WC_CORE_DIR)/wl_tslice_scrllr.inc \
     $(WC_CORE_DIR)/wl_tslice_map.inc
 
-# 布局变体生成物：fft8_tw（C2）+ fft4x2/cmul16x8（C3 stage1 全 spair 布局）
+# 布局变体生成物：fft8_tw（C2/C4b b1 + b3）+ fft4x2/cmul16x8（C3 stage1 全 spair 布局）
 # 由 cgracc.layout 生成；改源核或生成器自动重生成。
 $(WC_CORE_DIR)/wl_tslice_gen.inc: $(WC_CORE_DIR)/wl_tslice.c ../../../cgracc/cgracc/layout.py
 	( cd ../../../cgracc && env -u LD_LIBRARY_PATH PYTHONPATH=. python3 -m cgracc.layout \
@@ -648,6 +650,11 @@ $(WC_CORE_DIR)/wl_tslice_gen.inc: $(WC_CORE_DIR)/wl_tslice.c ../../../cgracc/cgr
 	    --header-src wlbench_cgra/core/wl_tslice.c \
 	    --func wl_tslice_cmul16x8 --name wl_tslice_cmul16x8_b1 \
 	    --map "0-7:+8,8-15:+64,16-23:-16,24-31:+40" --append --out $(abspath $@) )
+	( cd ../../../cgracc && env -u LD_LIBRARY_PATH PYTHONPATH=. python3 -m cgracc.layout \
+	    --src $(abspath $(WC_CORE_DIR)/wl_tslice.c) \
+	    --header-src wlbench_cgra/core/wl_tslice.c \
+	    --func wl_tslice_fft8_tw --name wl_tslice_fft8_tw_b3 \
+	    --map "8-15:+56,16-23:-8,24-31:+48" --append --out $(abspath $@) )
 
 # S1.2 搬运表生成物：FFT256 stage2 数据 spair + stage3 tburst 的 lane 表/参数宏
 # （cgracc.xfer_gen 由 cgracc.xfer.plan_pairs 规划生成）；改规划器自动重生成。
@@ -1834,15 +1841,21 @@ WLFFT_CORE := $(BUILD)/wlfft/wl_tiled_fft4096.o
 WLFFT_ELF  := $(BUILD)/wlbench_fft4096_probe.elf
 WLFFT_BIN  := $(BUILD)/wlbench_fft4096_probe.bin
 
+# C4b：FFT4096 搬运计划由 cgracc.fft4096_xfer 生成（勿手改生成物）
+FFT4096_XFER_GEN := $(WCC_CORE_DIR)/wl_fft4096_xfer_gen.inc
+$(FFT4096_XFER_GEN): ../../../cgracc/cgracc/fft4096_xfer.py \
+                     ../../../cgracc/cgracc/xfer.py
+	( cd ../../../cgracc && env -u LD_LIBRARY_PATH PYTHONPATH=. python3 -m cgracc.fft4096_xfer --out $(abspath $@) )
+
 $(WLFFT_OBJ): $(BENCH)/wlbench_fft4096_probe_bm.c \
               $(WCC_INC_DIR)/wl_tiled_fft4096.h $(WCC_FLAGS_STAMP)
 	@mkdir -p $(dir $@)
 	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -I$(CGRACC_WB_KB) -I lib $(if $(WL_FFT4096_PROF),-DWL_FFT4096_PROF) $(if $(WL_FFT4096_LEVELS),-DWL_FFT4096_LEVELS=$(WL_FFT4096_LEVELS)) $(if $(WL_FFT4096_NO_CPU),-DWL_FFT4096_PROBE_SKIP_CPU) $(if $(WL_FFT4096_AGUTEST),-DWL_FFT4096_PROBE_AGUTEST) $(if $(WL_FFT4096_RT),-DWL_FFT4096_PROBE_RT) $(if $(WL_FFT4096_DBG),-DWL_FFT4096_DBG) $(if $(WL_FFT4096_K16),-DWL_FFT4096_PROBE_K16) $(if $(WL_FFT4096_ST),-DWL_FFT4096_PROBE_ST) -c $< -o $@
 
 $(WLFFT_CORE): $(WCC_CORE_DIR)/wl_tiled_fft4096.c \
-               $(WCC_INC_DIR)/wl_tiled_fft4096.h
+               $(WCC_INC_DIR)/wl_tiled_fft4096.h $(FFT4096_XFER_GEN)
 	@mkdir -p $(dir $@)
-	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -O3 -funroll-loops -I$(CGRACC_WB_KB) $(if $(WL_FFT4096_PROF),-DWL_FFT4096_PROF) $(if $(WL_FFT4096_LEVELS),-DWL_FFT4096_LEVELS=$(WL_FFT4096_LEVELS)) $(if $(WL_FFT4096_ONEBATCH),-DWL_FFT4096_ONEBATCH) $(if $(WL_FFT4096_LVL0),-DWL_FFT4096_LVL0=$(WL_FFT4096_LVL0)) $(if $(WL_FFT4096_DBG),-DWL_FFT4096_DBG) $(if $(WL_FFT4096_K16),-DWL_FFT4096_PROBE_K16) $(if $(WL_FFT4096_ST),-DWL_FFT4096_PROBE_ST) -c $< -o $@
+	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -O3 -funroll-loops -I$(CGRACC_WB_KB) $(if $(WL_FFT4096_PROF),-DWL_FFT4096_PROF) $(if $(filter 0,$(WL_FFT4096_XFER)),,-DWL_FFT4096_XFER) $(if $(WL_FFT4096_XFER_LVLS),-DWL_FFT4096_XFER_LVLS=$(WL_FFT4096_XFER_LVLS)) $(if $(WL_FFT4096_LEVELS),-DWL_FFT4096_LEVELS=$(WL_FFT4096_LEVELS)) $(if $(WL_FFT4096_ONEBATCH),-DWL_FFT4096_ONEBATCH) $(if $(WL_FFT4096_LVL0),-DWL_FFT4096_LVL0=$(WL_FFT4096_LVL0)) $(if $(WL_FFT4096_DBG),-DWL_FFT4096_DBG) $(if $(WL_FFT4096_K16),-DWL_FFT4096_PROBE_K16) $(if $(WL_FFT4096_ST),-DWL_FFT4096_PROBE_ST) -c $< -o $@
 
 $(WLFFT_ELF): start.S link_wlbench.ld $(WLFFT_OBJ) $(WLFFT_CORE) \
               $(WCC_RUNTIME_OBJ) $(BUILD)/wl_fast_zero.o

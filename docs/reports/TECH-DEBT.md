@@ -2,7 +2,7 @@
 
 > 勿手改本文件：编辑 `docs/reports/TECH-DEBT.json` 后运行 `python3 -m cgracc.techdebt --write` 重新生成；`--check` 校验条目与证据链接。
 
-- 条目总数：12；status：open 10 / mitigated 0 / closed 2；severity：red 2 / orange 3 / yellow 7
+- 条目总数：12；status：open 9 / mitigated 0 / closed 3；severity：red 2 / orange 3 / yellow 7
 - 严重度：`red` 阻塞验收/正确性、`orange` 限制主指标或需硬件决策、`yellow` 已知局限/覆盖空白
 
 | ID | 严重度 | 状态 | 领域 | 标题 | 影响 | 缓解 / 关闭依据 | 关联 |
@@ -11,7 +11,7 @@
 | TD-02 | red | **closed** | model | S4 rtdesc est 未校准（groups*kernel_cycles 算力下界，低估约 34×） | 9-job makespan_est 304,992 vs 实测 10,756,441（−97.2%），运行期负载均衡/排序依据失真 | 关闭：S6：calibration.json rtdesc.wifi_ldpc + rtdesc_wifi_ldpc.h 重生成；9 点 MAPE 97.2%→0.97%（max 1.51%），9-job makespan +0.41% | backlog=CB-11; ev=`docs/reports/data/S4-wifi-ldpc-rtdesc-dump.txt`,`docs/reports/data/S6-calibration-report.json`,`docs/reports/S4-RUNTIME-DESC.md` |
 | TD-03 | orange | **open** | model | 预测误差最坏锚点 4.46%（FFT256 stage3 AGU 合计，S1.3 AguRunCost）贴近 5% 阈值 | 合并 23 锚点 max 4.46% 未下降；stage3 AGU 7,987 预测 vs 8,360 实测 | AGU 模型补读/写方向、行命中、burst 边界项；DDR-M 复测重标并通过 calibrate 回灌 | backlog=CB-04; ev=`cgracc/configs/anchors.json`,`docs/reports/S1.3-XFER-GEN-STAGE1-COST.md` |
 | TD-04 | orange | **open** | hardware | FFT256 stage2/LDPC 双缓冲不可行：IMEM 512 行装不下 2 套 334/353 行内核、SPAD 单缓冲读写重叠 | AGU∥阵列跨组双缓冲受限；S3.1 整链重叠仅 −182 拍（0.015%） | RTL/内核侧：IMEM 分页或双内核常驻、SPAD 端口仲裁确认；编译器侧：循环级调度（去 s3_run 派发开销） | backlog=CB-10; ev=`docs/reports/S3.1-VITERBI-ASYNC-SCHED.md`,`docs/reports/S3-SOC-SCHED.md` |
-| TD-05 | orange | **open** | compiler | LTE FFT4096 burst 规划未做（H-04，单拍 299,520 笔）；P4.76 手写方案已放弃 | LTE ofdm_mod/demod 窗口 AGU 占用 90%+（96.79%/90.44%），FFT4096 是最低利用率链的最大点 | 通用访问模式提取 + burst 规划的 S1 泛化（CB-06）；按编译器优先规则由 cgracc 生成而非手写 lane 表 | backlog=CB-06; ev=`docs/reports/P4.69-DDR-M-FULL-PROFILE.md`,`docs/reports/SOC-LEVEL-COMPILER-ROADMAP.md` |
+| TD-05 | orange | **closed** | compiler | LTE FFT4096 burst 规划（H-04） | 原 LTE ofdm_mod/demod 窗口 AGU 占用 90%+（96.79%/90.44%）；已由编译器规划 burst 解决 | 关闭：C4-FFT4096-BURST | backlog=CB-06; ev=`docs/reports/C4-FFT4096-BURST.md`,`docs/reports/logs/C4-lte-xfer.log`,`docs/reports/P4.69-DDR-M-FULL-PROFILE.md` |
 | TD-06 | yellow | **open** | hardware | FFT256 stage1 scatter 仍单拍（129,676 拍，占 stage1 82%） | stage1 157,399 拍中 scatter 占 82%，tburst/spair scatter 需 AGU dstbase 小改 | 待 H-06 硬件决策（AGU scatter word 起始偏移）批准后由 xfer 规划器启用 burst scatter | backlog=CB-08; ev=`docs/reports/P4.75-C3-FFT256-STAGE1-FULL-SPAIR.md`,`docs/reports/PENDING-HW-DECISIONS.md` |
 | TD-07 | yellow | **open** | compiler | MemPlan→C 头（memplan_gen）未接真实链驱动，真实阶段走 AGU 直读 DDR（xfer_gen） | 全程序分块/双缓冲代码生成只经 gcc+mock HAL 验证，真实驱动仍手写分块循环 | 与 hostgen.py 分块桩生成入口合流（页步长对齐 bit10 页） | backlog=CB-09; ev=`cgracc/cgracc/memplan_gen.py`,`docs/reports/S1.4-MEMPLAN-GEN-KERNEL-MODEL.md` |
 | TD-08 | yellow | **open** | coverage | LTE 阶段快照 io_included=true 无逐阶段 I/O 拆分 → 存储/搬运/调度 DSE 在 LTE 上无杠杆 | LTE 整链 384 组存储/调度配置全部等于基线 2,115,016；配置空间无法评估搬运优化 | 把阶段 I/O 拆出独立建模（需逐阶段实测拆分数据） | ev=`cgracc/workloads/lte_pdsch_chain.json`,`docs/reports/S5-DSE.md` |
@@ -24,6 +24,7 @@
 
 - **TD-01**（red，2026-12-29）：Viterbi prep 时长粗估 150 vs 实测 2 拍/步（S3.1 调度模型偏差 75×） —— 关闭依据：S6：configs/calibration.json（prep=2）+ s3_viterbi_step.h（serial 336/saved 2，prep [117,119]）；校准报告 Viterbi 2 vs 2.0（0%）
 - **TD-02**（red，2026-12-30）：S4 rtdesc est 未校准（groups*kernel_cycles 算力下界，低估约 34×） —— 关闭依据：S6：calibration.json rtdesc.wifi_ldpc + rtdesc_wifi_ldpc.h 重生成；9 点 MAPE 97.2%→0.97%（max 1.51%），9-job makespan +0.41%
+- **TD-05**（orange，2026-12-30）：LTE FFT4096 burst 规划（H-04） —— 关闭依据：C4-FFT4096-BURST
 
 ## 关联账本
 

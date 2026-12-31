@@ -106,6 +106,12 @@ C 源码 ──► clang IR ──► 定点 DFG ──► 路由/调度/切段 
   `docs/reports/TECH-DEBT.md`（12 条：open 10 / closed 2）；统一门禁模板
   `tools/gate_template.py` + `docs/contracts/gate-plan.json`（bit-exact/A-B/PPA，`--dry-run`/
   `--only`/`--json`/`--md`）；见 `docs/reports/S6-VERIFY-LOOP.md`。
+- **C4 FFT4096 规划 burst**（`cgracc/fft4096_xfer.py`）：从 `LevelSpec` 推导 8B 复合访问表，
+  复用 `xfer.plan_pairs` 自动规划 L0–L2 `spair` + L3 `tburst` 并生成
+  `wlbench_cgra/core/wl_fft4096_xfer_gen.inc`；配合 `cgracc.layout` 的
+  `wl_tslice_fft8_tw_b3` 变体与 `CGRA_LINK_ROUTE_CAP_<KERNEL>` 单核覆盖
+  （`cli._with_route_cap_tries`）；LTE 整链 15,813,135→3,536,504（−77.63%，4.47×），
+  H-04 无需 RTL；见 `docs/reports/C4-FFT4096-BURST.md`。
 - 前端支持：整文件自动划分（`--auto`）、子内核提取（outline）、常量闭包 CSE /
   切段常量克隆、位掩码抽象域与 `or → add` 强度削减、or/add 链重平衡、
   跨 PE 中转按（值, 目标 PE）去重、寄存器压力感知调度与两遍映射。
