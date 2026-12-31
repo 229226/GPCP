@@ -1969,12 +1969,17 @@ $(WWIFI_CORE1): $(WC_CORE_DIR)/wl_wifi_ldpc.c $(WCC_FLAGS_STAMP)
 	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -O3 -funroll-loops -I$(CGRACC_WB_KB) \
 	    -I$(abspath gen) -DWL_CGRA_LEAF=1 -fno-inline -c $< -o $@
 
-$(WWIFI_CORE2): $(WC_CORE_DIR)/wl_wifi_ldpc_cgra.c $(WCC_FLAGS_STAMP)
+$(WWIFI_CORE2): $(WC_CORE_DIR)/wl_wifi_ldpc_cgra.c \
+              $(WC_CORE_DIR)/wl_wifi_lanes.h $(WC_CORE_DIR)/wl_wifi_1296_lanes.h \
+              $(WC_CORE_DIR)/wl_wifi_1944_lanes.h $(WC_CORE_DIR)/rtdesc_wifi_ldpc.h \
+              $(WCC_FLAGS_STAMP)
 	@mkdir -p $(dir $@)
 	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -O3 -funroll-loops -I$(CGRACC_WB_KB) \
 	    -I$(abspath gen) -DWL_CGRA_LEAF=1 -fno-inline -c $< -o $@
 
 $(WWIFI_RGC): $(WC_CORE_DIR)/wl_ldpc_tiled_rg.c $(WCC_INC_DIR)/wl_ldpc_tiled_rg.h \
+              $(WC_CORE_DIR)/wl_wifi_lanes.h $(WC_CORE_DIR)/wl_wifi_1296_lanes.h \
+              $(WC_CORE_DIR)/wl_wifi_1944_lanes.h $(WC_CORE_DIR)/rtdesc_wifi_ldpc.h \
               $(WCC_FLAGS_STAMP)
 	@mkdir -p $(dir $@)
 	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -O3 -funroll-loops -I$(CGRACC_WB_KB) \

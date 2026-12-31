@@ -12,7 +12,9 @@
   beat（每拍写 tile 对的同一 SPAD 字，SPAD 字取 lane 表 `dst_off`，要求
   TDST 低 7 位 0），跨 mod 回绕自动分两段（`g_bend/g_seg2`），const lane 在
   B_AR 拍 16-tile 广播写 / scatter 跳过；但**分段按固定 16 tiles**（`g_bend_init`
-  与 `g_t1c` 用常数 15/16，不看 TILES）→ 仅 `tiles == 16` 且 `z >= 16` 的组可用。
+  与 `g_t1c` 按常数 15/16 分段、不看 TILES）→ 仅 `tiles == 16` 且 `z >= 16` 的组可用。
+ *   H-07（2026-12-31，RTL 分段按 TILES）：段末 tile = min(mod 回绕边界, tiles-1)
+ *   → `tiles <= 16` 且 `z >= 16` 的组均可用（tiles=16 逐字兼容旧行为）。
 - 代价：element = `lanes_valid * tiles` 笔单拍（`AguRunCost.single_run`）；
   burst = 每 lane 1–2 笔（跨 mod 回绕拆两段）`burst_issue + beats * burst_beat`
   + run 开销；`beats = Σ ceil((段长 + 起始字奇偶) / 2)`（8B beat，AXI 8B 对齐）。
@@ -164,7 +166,7 @@ class PostPlan:
 
     tiles: int
     z: int
-    hw_burst_ok: bool       # 硬件前提：tiles==16 且 z>=16（RTL 分段按固定 16 tiles）
+    hw_burst_ok: bool       # 硬件前提：tiles<=16 且 z>=16（H-07：RTL 分段按 TILES）
     mode: str               # "burst" | "element"
     n_txn: int              # element：单拍事务笔数（有效 lane × tiles）
     n_burst: int            # burst：AXI 事务笔数（每段一笔）
@@ -200,13 +202,15 @@ def plan_post(tiles: int, z: int,
               cost: AguRunCost = DEFAULT_RUN_COST) -> PostPlan:
     """规划一个行组的 post 搬运（单方向：gather 或 scatter 同构）。
 
-    判定：硬件前提（tiles==16 && z>=16）成立且 burst 预测墙钟 < element
-    预测墙钟 → ``"burst"``；否则 ``"element"``。
+    判定：硬件前提（H-07：2<=tiles<=16 && z>=16，RTL 分段按 TILES）成立且 burst
+    预测墙钟 < element 预测墙钟 → ``"burst"``；否则 ``"element"``。1-tile 组
+    实测 burst 反亏（C12 rtdesc N1944 +6k/迭代：burst 固定 AR/R/B 握手 > 单拍
+    1 笔），硬件前提收紧为 tiles>=2。
     """
     n_valid = sum(1 for ls in lanes if ls is not None)
     n_txn = n_valid * tiles
     pred_el = cost.single_run(n_txn)
-    hw_ok = (tiles == GROUP_SIZE and z >= GROUP_SIZE)
+    hw_ok = (2 <= tiles <= GROUP_SIZE and z >= GROUP_SIZE)
     if hw_ok:
         nb, beats = _burst_counts(lanes, tiles, z)
         pred_bu = (nb * cost.burst_issue_cyc
@@ -223,7 +227,8 @@ def plan_post(tiles: int, z: int,
 def post_burst_flags(z: int, mb: int = MB, align: int = GROUP_SIZE) -> List[int]:
     """按几何（z/mb/align）推导 row-group 的 post burst 表（1=burst，0=element）。
 
-    与 `build_code()` 逐组规划同一规则（tiles==align 且 z>=align），供
+    与 `build_code()` 逐组规划同一规则（2<=tiles<=align 且 z>=align；H-07；1-tile
+    组实测 burst 亏，保持 element），供
     `cgracc.rtdesc` 生成外部描述符（无 desc 的 shape）时使用。
     C 侧描述符用 `const uint8_t *grp_post_burst`（[ngroups]，无 32/64 位上限：
     N1944 有 72 组）。
@@ -232,7 +237,7 @@ def post_burst_flags(z: int, mb: int = MB, align: int = GROUP_SIZE) -> List[int]
     row0 = 0
     while row0 < z:
         tiles = min(align, z - row0)
-        per_layer.append(1 if (tiles == align and z >= align) else 0)
+        per_layer.append(1 if (2 <= tiles <= align and z >= align) else 0)
         row0 += tiles
     return per_layer * mb
 
@@ -400,7 +405,7 @@ def generate_text(code: str, gen_dir: Path = GEN_DIR) -> str:
         lines.append(f"#define WL_WIFI_MSG_WORDS {plan.msg_words}")
     lines.append("")
     lines.append("/* post 搬运模式表（cgracc.ldpc_rg 规划）：1 → 第 g 组 post gather/scatter")
-    lines.append(" * 走 AGU CTRL[13] lane-major burst（硬件前提 tiles==16 && z>=16）；0 → element")
+    lines.append(" * 走 AGU CTRL[13] lane-major burst（硬件前提 tiles<=16 && z>=16，H-07）；0 → element")
     lines.append(" * 单拍。cost 依据见 cgracc/cgracc/ldpc_rg.py。 */")
     lines.append(f"static const uint8_t {pre}grp_post_burst[{len(plan.groups)}] = {{")
     lines.append("    " + ", ".join(str(b) for b in plan.burst_flags))

@@ -1,0 +1,34 @@
+make: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc \
+    BUILD=../../build/sw_wifi_tiled WCC_TILED=1 WL_BSS_CLEAR=0 \
+    wlbench_wifi_ldpc_1296
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+[wlkb] emit stamp 未变，跳过 emit
+[wlkb] emit 落位 OK：../../../cgracc/build/wb_cgra_tiled 下 5 个产物齐全且不比 stamp 旧
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+env -u LD_LIBRARY_PATH ../../sim/soc/build_tiled/Vgpcp_soc \
+    --load ../../build/sw_wifi_tiled/wlbench_wifi_ldpc_1296.bin@0x80000000 \
+    --results 0x81E00000 --nwords 9 \
+    --max-cycles 30000000 \
+    --dump ../../sim/soc/build_tiled/wifi_ldpc_1296_dump.txt
+[tb] loaded ../../build/sw_wifi_tiled/wlbench_wifi_ldpc_1296.bin   237272 bytes @ 0x80000000
+
+[tb] exit after 6551349 cycles
+word 0 0x0000000000000510
+word 1 0x0000000000000000
+word 2 0x0000000000000000
+word 3 0x0000000100000001
+word 4 0x0000000000000000
+word 5 0x0000000200000002
+word 6 0x0000000000000000
+word 7 0x0000000300000003
+word 8 0x000000000000600d
+python3 ../../tools/checks/check_wifi_ldpc_1296.py \
+    ../../sim/soc/build_tiled/wifi_ldpc_1296_dump.txt
+WiFi LDPC N1296_R12 (Z=54) 第二描述表实例差分门：
+  n=1296 stub_err=0 magic=0x600d
+  解码 case0 (max_iter=1): post_diffs=0 cw_diffs=0 it_hw=1 it_gold=1
+  解码 case1 (max_iter=2): post_diffs=0 cw_diffs=0 it_hw=2 it_gold=2
+  解码 case2 (max_iter=3): post_diffs=0 cw_diffs=0 it_hw=3 it_gold=3
+[PASS]
+make: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'

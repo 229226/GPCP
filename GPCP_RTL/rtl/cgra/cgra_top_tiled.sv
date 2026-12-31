@@ -1385,7 +1385,7 @@ module cgra_top_tiled (
    * tile t 源 = word 2j+16t，j 是 beat 维（8B INCR ✓），t 是 lane 维。 */
   logic        g_tburst_q; /* CTRL[20]：tile-major burst 模式 */
   logic [5:0]  g_dp_end_q; /* 新三模式的 beat 终止计数（spair=tiles-1，tburst=每tile beat 数-1） */
-  logic [5:0]  g_bend_q;   /* burst 当前段最后一个 tile 索引（跨 mod 分段时 <15） */
+  logic [5:0]  g_bend_q;   /* burst 当前段最后一个 tile 索引（跨 mod 分段时 <15；H-07 起还受 tiles-1 截断） */
   logic        g_seg2_q;   /* burst 当前 lane 还有第二段（跨 mod 回绕段） */
   logic [5:0]  g_tl_q;     /* 当前 64-bit beat 低字所属 tile（16=无效） */
   logic [5:0]  g_th_q;     /* 当前 64-bit beat 高字所属 tile（16=无效） */
@@ -1418,12 +1418,20 @@ module cgra_top_tiled (
   // 约束：tdst 低 7 位为 0（LDPC 固定 tdst=128），这样各 tile 的 SPAD
   // 局部字地址相同（g_dword[6:0]），一个读地址可并行读出 tl/th 两个 tile。
   wire [16:0] g_bshift17 = {1'b0, g_lane_q[47:32]};
+  /* H-07：burst 分段按 TILES——每 lane 的 burst 只覆盖 tiles 个 tile，段末
+   * tile = min(mod 回绕边界, tiles-1)。tiles=16 时与旧常数 15/16 逐字一致
+   * （旧行为：段末固定 15、回绕判定固定 +16）。tiles>16 时 clamp 到 15
+   * （lane-major burst 硬件前提 tiles<=16）。 */
+  wire [4:0]  g_tlast     = (g_tiles_q > 16'd16) ? 5'd15
+                            : (g_tiles_q[4:0] - 5'd1);
   wire [16:0] g_bbound_w = {1'b0, g_mod_r} - g_bshift17;
   wire        g_bwrap    = (g_mod_r >= 16'd16) &&
-                           (g_bshift17 + 17'd16 > {1'b0, g_mod_r});
+                           (g_bshift17 + {12'd0, g_tiles_q[4:0]}
+                            > {1'b0, g_mod_r});
   wire [4:0]  g_bend_init = g_bwrap ? (g_bbound_w[4:0] - 5'd1) : 5'd15;
+  wire [4:0]  g_bend0     = (g_bend_init > g_tlast) ? g_tlast : g_bend_init;
   wire        g_p0        = g_sword[0];
-  wire [4:0]  g_t1c       = (g_ti_q == 5'd0) ? g_bend_init : 5'd15;
+  wire [4:0]  g_t1c       = (g_ti_q == 5'd0) ? g_bend0 : g_tlast;
   wire [5:0]  g_lenc      = ({1'b0, g_t1c} - {1'b0, g_ti_q} + {5'd0, g_p0}) >> 1;
   wire [7:0]  g_barlen    = {4'd0, g_lenc[3:0]};
   wire        g_tl_valid  = (g_tl_q <= {1'b0, g_t1_q});
@@ -1480,10 +1488,13 @@ module cgra_top_tiled (
   wire [16:0] g_ovl_bshift = {1'b0, g_ovl_shift};
   wire [16:0] g_ovl_bbound_w = {1'b0, g_mod_r} - g_ovl_bshift;
   wire        g_ovl_bwrap = (g_mod_r >= 16'd16) &&
-                            (g_ovl_bshift + 17'd16 > {1'b0, g_mod_r});
+                            (g_ovl_bshift + {12'd0, g_tiles_q[4:0]}
+                             > {1'b0, g_mod_r});
   wire [4:0]  g_ovl_bend_init = g_ovl_bwrap ? (g_ovl_bbound_w[4:0] - 5'd1)
                                             : 5'd15;
-  wire [4:0]  g_ovl_t1c  = (g_ovl_ti == 5'd0) ? g_ovl_bend_init : 5'd15;
+  wire [4:0]  g_ovl_bend0 = (g_ovl_bend_init > g_tlast) ? g_tlast
+                          : g_ovl_bend_init;
+  wire [4:0]  g_ovl_t1c  = (g_ovl_ti == 5'd0) ? g_ovl_bend0 : g_tlast;
   wire [5:0]  g_ovl_lenc = ({1'b0, g_ovl_t1c} - {1'b0, g_ovl_ti}
                            + {5'd0, g_ovl_p0}) >> 1;
   wire [7:0]  g_ovl_barlen = {4'd0, g_ovl_lenc[3:0]};
@@ -2010,7 +2021,7 @@ module cgra_top_tiled (
                 g_bend_q <= g_bend_init;
                 g_seg2_q <= g_bwrap;
               end else begin
-                g_bend_q <= 5'd15;
+                g_bend_q <= g_tlast;
                 g_seg2_q <= 1'b0;
               end
               g_t1_q <= g_t1c;
@@ -2062,7 +2073,7 @@ module cgra_top_tiled (
                    * 留在 B_R 收新 burst 的 R；参数按预取目标装载。 */
                   if (g_ovl_seg2) begin
                     g_ti_q   <= g_ovl_ti;
-                    g_bend_q <= 5'd15;
+                    g_bend_q <= g_tlast;
                     g_seg2_q <= 1'b0;
                   end else begin
                     g_lane_q <= g_lane_n;
@@ -2125,7 +2136,7 @@ module cgra_top_tiled (
               g_bend_q <= g_bend_init;
               g_seg2_q <= g_bwrap;
             end else begin
-              g_bend_q <= 5'd15;
+              g_bend_q <= g_tlast;
               g_seg2_q <= 1'b0;
             end
             if (!g_dp_new) begin
@@ -2190,9 +2201,9 @@ module cgra_top_tiled (
                 /* B 握手同拍提前 AW 也握手：直接进下一笔的 B_W */
                 if (g_ovl_seg2) begin
                   g_ti_q   <= g_ovl_ti;
-                  g_bend_q <= 5'd15;
+                  g_bend_q <= g_tlast;
                   g_seg2_q <= 1'b0;
-                  g_t1_q   <= 5'd15;
+                  g_t1_q   <= g_tlast;
                   g_tl_q   <= g_ovl_tl_next;
                   g_th_q   <= g_ovl_th_next;
                   g_bstate <= B_W;

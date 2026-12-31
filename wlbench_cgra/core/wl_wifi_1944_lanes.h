@@ -10,7 +10,7 @@
 #define WL_WIFI1944_MSG_WORDS 8256
 
 /* post 搬运模式表（cgracc.ldpc_rg 规划）：1 → 第 g 组 post gather/scatter
- * 走 AGU CTRL[13] lane-major burst（硬件前提 tiles==16 && z>=16）；0 → element
+ * 走 AGU CTRL[13] lane-major burst（硬件前提 tiles<=16 && z>=16，H-07）；0 → element
  * 单拍。cost 依据见 cgracc/cgracc/ldpc_rg.py。 */
 static const uint8_t wl_wifi1944_grp_post_burst[72] = {
     1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0

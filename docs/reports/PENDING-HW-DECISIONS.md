@@ -126,3 +126,12 @@
 - 同树 A/B（WiFi 11be，DDR-M）：681,734→**514,054（−24.60%）**；Viterbi 284,520→230,715；FFT256+前端 269,394→156,088；bit-exact PASS。PPA：240,927 cells / 362,175.492 µm² / 545.48 MHz（WNS +0.1667 ns，面积 −0.15%、fmax ≥500 ✅）。
 - 未做：Viterbi npm tburst（32 项 lane 表容量不足：pm gather 16 + npm 16 已占满，dec/flags 无槽）；留待后续（可评估扩 lane 表或重构 gather/dec 后单独立项）。
 - 详见 `docs/reports/C8-H06-DSTBASE.md`。
+
+## H-07 状态更新（2026-12-31）：已批准并实施完成（关闭）
+
+- 用户批准 H-07 并落地：`cgra_top_tiled.sv` 的 lane-major burst（CTRL[13]）分段参数由常数 15/16 改为按 TILES 寄存器（`g_tlast=tiles-1`，`g_bwrap` 加法、`g_bend0` clamp、段切换与预取组 6 处）；`tiles=16` 逐字兼容旧行为；spair/tburst/dpair/const-broadcast 路径不受影响。
+- 编译器配合：`cgracc.ldpc_rg` `plan_post`/`post_burst_flags` 前提放宽为 `2<=tiles<=16 && z>=16`（1-tile 组实测 burst 反亏 +6k/迭代，保持 element）；重生成三码长 `grp_post_burst`/`rg_step` 与 `rd_post_burst_n648`（burst 组 24/24、48/48、60/72）。
+- 结果：WiFi 11be 同树 A/B 509,869→**431,852（−15.3%）**，tiled LDPC 127,642→**49,625（−61.1%）**，AGU 引擎忙 −27.9%；rtdesc 每迭代 648 −65%、1296 −37%、1944 持平（1-tile element）；bit-exact 全 PASS。PPA：242,145 cells / 363,769.098 µm²（+0.44%）/ 545.01 MHz（WNS +0.1652）。
+- 范围注记：NR LDPC 为 BG2/Zc=80 叶核路径（不走行组驱动），H-07 对 NR 整链无收益（C11 报告的 NR 预估 −25~30k 系误判，已修正）。
+- 过程修复：`GPCP_RTL/sw/soc/Makefile` 的 `WWIFI_CORE2`/`WWIFI_RGC` 规则补 lane 表头依赖（此前缺失导致表更新后驱动 .o 不重编）。
+- 详见 `docs/reports/C12-H07-TILES-BURST.md`。

@@ -1,0 +1,160 @@
+make: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'
+env -u LD_LIBRARY_PATH make -C ../../sw/soc \
+    BUILD=../../build/sw_wifi_tiled WCC_TILED=1 WL_BSS_CLEAR=0 \
+    wlbench_wifi_11be
+make[1]: Entering directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+[wlkb] emit stamp 未变，跳过 emit
+[wlkb] emit 落位 OK：../../../cgracc/build/wb_cgra_tiled 下 5 个产物齐全且不比 stamp 旧
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64d -mcmodel=medany -O2 -std=c11 -Wall -Wextra -Wpedantic -ffreestanding -fno-builtin -fno-pie -nostdlib -nostartfiles -ffp-contract=off -I../../../wlbench_cgra/include -I../../../wlbench_cgra/core -I../include               -I/mnt/d/Data/GPCP/cgracc/build/wb_cgra_tiled -DWL_NO_BSS_CLEAR -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1 -DWL_PHY_FX_FFT=1 -DWL_TX_SCR_DMA=1 -march=rv64gc -mabi=lp64d -mcmodel=medany -no-pie -nostdlib -nostartfiles -Wl,-T,link_wlbench.ld -Wl,--build-id=none start.S \
+    ../../build/sw_wifi_tiled/wlbench_wifi_11be.o ../../build/sw_wifi_tiled/ww11be/wl_tiled_fft256.o ../../build/sw_wifi_tiled/ww11be/wl_tiled_viterbi.o ../../build/sw_wifi_tiled/wwifi/wl_wifi_ldpc.o ../../build/sw_wifi_tiled/wwifi/wl_wifi_ldpc_cgra.o ../../build/sw_wifi_tiled/wwifi/wl_ldpc_tiled_rg.o \
+    ../../build/sw_wifi_tiled/wlbench_cgra_stubs.o ../../build/sw_wifi_tiled/cgracc_target_tiled.o ../../build/sw_wifi_tiled/wl_fast_zero.o -o ../../build/sw_wifi_tiled/wlbench_wifi_11be.elf
+env -u LD_LIBRARY_PATH riscv64-linux-gnu-objcopy -O binary ../../build/sw_wifi_tiled/wlbench_wifi_11be.elf ../../build/sw_wifi_tiled/wlbench_wifi_11be.bin
+-rwxrwxrwx 1 root root 271664 Dec 31  2026 ../../build/sw_wifi_tiled/wlbench_wifi_11be.bin
+make[1]: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sw/soc'
+cd ../../sw/soc && python3 ../../proto/compile.py --scenario wifi_11be
+== wifi_11be ==
+scenario : wifi_11be (wifi/dl)
+ir sha   : 7bbd4a163233f2be  (1663 bytes)
+[OK ] target base    4x4 = 16 pe, 32 banks x 32 words, imem 512 cycles
+       0  received          -> control-core -               
+       1  dmrs              -> control-core ref_wifi_ltf    
+       2  ofdm_demodulate   -> array      dft256_cgra       802.11be 256 点 DFT 由 CVA6 标量执行；搜索选择 dft256_cgra
+       3  estimate          -> control-core -               
+       4  equalise          -> control-core -               
+       5  demap             -> control-core -               
+       6  decode            -> control-core wifi_ldpc_z27     802.11 N648 R1/2 (Z=27) 标量 min-sum
+[OK ] target whatif  8x8 = 64 pe, 64 banks x 64 words, imem 512 cycles
+       0  received          -> control-core -               
+       1  dmrs              -> control-core ref_wifi_ltf    
+       2  ofdm_demodulate   -> array      dft256_cgra       802.11be 256 点 DFT 由 CVA6 标量执行；搜索选择 dft256_cgra
+       3  estimate          -> control-core -               
+       4  equalise          -> control-core -               
+       5  demap             -> control-core -               
+       6  decode            -> control-core wifi_ldpc_z27     802.11 N648 R1/2 (Z=27) 标量 min-sum
+[ OK ] 换厨房测试：两个目标的 IR 摘要一致（1adab443fc9b223c）
+cd ../../sw/soc && python3 ../../proto/emit.py --scenario wifi_11be
+== wifi_11be ==
+scenario   : wifi_11be
+params hash: 0x4216565f  (1663 字节 IR + 27520 字节激励)
+plan.h     : 7 个阶段，预算 100000 周期（1.000 ms @ 100000000 Hz）
+  0  received          control-core -
+  1  dmrs              control-core ref_wifi_ltf
+  2  ofdm_demodulate   array     dft256_cgra
+  3  estimate          control-core -
+  4  equalise          control-core -
+  5  demap             control-core -
+  6  decode            control-core wifi_ldpc_z27
+env -u LD_LIBRARY_PATH ../../sim/soc/build_tiled/Vgpcp_soc \
+    --load ../../build/sw_wifi_tiled/wlbench_wifi_11be.bin@0x80000000 \
+    --load ../../build/proto/wifi_11be/stimulus.bin@0x80400000 \
+    --load ../../build/fft/fft256_tw.bin@0x80800000 \
+    --results 0x80070000 --nwords 65 \
+    --max-cycles 30000000 \
+    --dump ../../sim/soc/build_tiled/wifi_11be_dump.txt
+[tb] loaded ../../build/sw_wifi_tiled/wlbench_wifi_11be.bin   271664 bytes @ 0x80000000
+[tb] loaded ../../build/proto/wifi_11be/stimulus.bin    27520 bytes @ 0x80400000
+[tb] loaded ../../build/fft/fft256_tw.bin               12288 bytes @ 0x80800000
+
+[tb] exit after 1555108 cycles
+word 0 0x0000000100000001
+word 1 0x0000000000000001
+word 2 0x0000000100000000
+word 3 0x0000000000000001
+word 4 0x00025dd400000001
+word 5 0x0009e4210003773f
+word 6 0x00000b6c0000c1d9
+word 7 0x0000600d00000000
+word 8 0x000007e0000000ea
+word 9 0x0000000000000000
+word 10 0x0000909200000000
+word 11 0x0000909200009092
+word 12 0x0002ec7f00009092
+word 13 0x0000000000003d03
+word 14 0x0000000000000000
+word 15 0x0000000000000000
+word 16 0x0000000000000000
+word 17 0x0000000000000000
+word 18 0x0000000000000000
+word 19 0x0000000000000000
+word 20 0x0000000000000000
+word 21 0x0000000000000000
+word 22 0x0000000000000000
+word 23 0x0000000000000000
+word 24 0x0000000000000000
+word 25 0x0000000000000000
+word 26 0x0000000000000000
+word 27 0x0000000000000000
+word 28 0x0000000000000000
+word 29 0x0000000000000000
+word 30 0x0000000000000000
+word 31 0x0000000000000000
+word 32 0x00008a420007983c
+word 33 0x0008a4200000007e
+word 34 0x0000000000000f60
+word 35 0x0001bf6000005100
+word 36 0x0005af000000d560
+word 37 0x0000d5600001bf60
+word 38 0x0000000000000000
+word 39 0x00005cae00000706
+word 40 0x0000000000000060
+word 41 0x0000026400000000
+word 42 0x0000000000000008
+word 43 0x0000894c0000894c
+word 44 0x0000894c0000894c
+word 45 0x0000894c0000894c
+word 46 0x0000894c0000894c
+word 47 0x0000894c0000894c
+word 48 0x0000894c0000894c
+word 49 0x0000894c0000894c
+word 50 0x0000894c0000894c
+word 51 0x0000000000000000
+word 52 0x0000000000000000
+word 53 0x0000000000000000
+word 54 0x0000000000000000
+word 55 0x0000000000000000
+word 56 0x0000000000000000
+word 57 0x0000000000000000
+word 58 0x0000000000000000
+word 59 0x000002c400000706
+word 60 0x0000042800070232
+word 61 0x00000000000000b6
+word 62 0x00001a8300000412
+word 63 0x000000000000072b
+word 64 0x00032ed100032982
+python3 ../../tools/checks/check_wifi_11be.py \
+    ../../sim/soc/build_tiled/wifi_11be_dump.txt
+WiFi 11be EHT SU 20MHz (MCS0) 整链 + tiled LDPC 解码：
+  SIG Viterbi: sig_ok=1
+  CPU 参考 LDPC: data_ok=1 iters=1 syn=0
+  tiled 解码: syndrome_ok=1 iters=1 data_diffs=0 cw_diffs=0
+  magic=0x600d stub_err=0
+  拍数（rdcycle）：
+    dmrs..demap（FFT/估计/均衡/解调）: 155092
+    Viterbi（K=7 BCC）               : 227135
+    CPU 标量 LDPC（10 迭代早停）      : 648225
+    tiled LDPC（N648 描述表实例）     : 49625
+    tiled 一次性预热 preheat          : 2924
+    整链（CPU LDPC）                  : 1030452
+    整链（tiled LDPC，不含预热）       : 431852
+    LDPC 解码加速比 CPU/tiled         : 13.06x
+    整链加速比 CPU/tiled               : 2.39x
+  链路健全性: h_nz=234/234 llr_max=2016
+  Viterbi 逐位对拍: sig_cpu_diff=0/42
+  [硬件利用率] perf_cycles=497724（整链 431852 拍，观测窗/整链 115.3%）
+    互斥账本: 阵列 7.1% (35394 拍) / DMA 0.4% (1798 拍) / CPU 92.3% (459314 拍)，合计 99.8%
+    CGRA 阵列: U_time 7.1%、U_slot 99.3%、U_pe_run 99.3%、U_pe_all 7.1%、MAC 0.0%、启动 126 次/均次 280.9 拍、SPAD bank 冲突 0.00%、word 冲突 0
+    AGU/DMA: dma_busy 0.4%，dma_starts 8、dma_words 1042、dma_beats 23726、dma_bursts 6787（均 burst 3.5 beat）；等待 ar/aw/b/data=96/0/0/612 拍（占 DMA 忙 39.4%）
+    AGU: 引擎忙 41.6%（207234 拍，g_busy；其中 SPAD shuffle 0 拍）、agu_ar 1835；与 DMA 拷贝引擎互斥、与阵列可重叠（不入互斥账本）；整链归一化 48.0%
+    总线带宽: 实测 0.38 B/拍 ÷ 峰值 8.00 B/拍（64-bit AXI 单向）= 4.77%；imem_writes 1064、mmio_spad_wr 182、mmio_spad_rd 0
+    总线事务: AXI 在途（地址相位+等待+响应）占用率 41.91%（bus_busy 208593 拍；纯数据拍仅 4.77%）；整链归一化 48.30%
+    整链归一化（分母=整链 431852 拍）: 阵列 8.2% (35394 拍) / DMA 0.4% (1798 拍) / CPU 91.4% (余量)；U_time 8.2%、U_pe_all 8.1%；dma_busy 0.4%、总线 0.44 B/拍 = 5.49% 峰值、AGU 忙 48.0%、总线事务 48.30%
+  AGU 阶段剖分（agu_busy 拍；总 AGU 207234 拍 = 窗口A 191615 + 窗口B LDPC 15619）:
+    dmrs            0 拍    0.0%
+    fft256      37010 拍   17.9%
+    estimate        0 拍    0.0%
+    equalise        0 拍    0.0%
+    demap           0 拍    0.0%
+    viterbi    154605 拍   74.6%（占该阶段 68.1%）
+    ldpc        15619 拍    7.5%（占该阶段 31.5%）
+[PASS]
+make: Leaving directory '/mnt/d/Data/GPCP/GPCP_RTL/sim/soc'

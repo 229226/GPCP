@@ -30,8 +30,9 @@ def test_group_plan_648():
     # 每层两行组：16 + 11（Z=27）
     assert [g[2] for g in p.groups] == [16, 11] * 12
     assert p.msg_words == 2816
-    assert p.burst_mask == 0x555555
-    assert p.n_burst_groups == 12
+    # H-07 后 11-tile 组也 burst：全部 24 组 burst
+    assert p.burst_mask == (1 << 24) - 1
+    assert p.n_burst_groups == 24
     assert all(g[1] in (0, 16) for g in p.groups)
 
 
@@ -39,10 +40,12 @@ def test_group_plan_1296_1944():
     p9 = build_code("1296")
     assert p9.z == 54 and len(p9.groups) == 48 and p9.msg_words == 5568
     assert [g[2] for g in p9.groups] == [16, 16, 16, 6] * 12
-    assert p9.burst_mask == 0x777777777777
+    # H-07：6-tile 组也 burst
+    assert p9.burst_mask == (1 << 48) - 1
     p4 = build_code("1944")
     assert p4.z == 81 and len(p4.groups) == 72 and p4.msg_words == 8256
     assert [g[2] for g in p4.groups] == [16, 16, 16, 16, 16, 1] * 12
+    # H-07：1-tile 组实测 burst 亏（C12：+6k/迭代），保持 element → 60/72
     assert p4.burst_mask == 0x7df7df7df7df7df7df
 
 
@@ -63,13 +66,20 @@ def test_plan_post_hw_precondition_and_choice():
     assert p16.hw_burst_ok and p16.mode == "burst"
     assert p16.n_txn == 7 * 16
     assert 0 < p16.beats <= 70 and p16.pred_burst < p16.pred_element
-    # 非 16-tile 组：硬件前提不成立 → 只能 element
-    for tiles in (11, 6, 1):
+    # H-07：非 16-tile 组（11/6/1）也满足硬件前提，且 burst 代价仍赢 element
+    for tiles in (11, 6):
         p = plan_post(tiles, 27, lanes, cost)
-        assert not p.hw_burst_ok and p.mode == "element"
-        assert p.n_burst == 0 and p.pred_burst == float("inf")
+        assert p.hw_burst_ok and p.mode == "burst"
+        assert p.n_burst >= 1 and p.pred_burst < p.pred_element
         assert p.n_txn == 7 * tiles
-        assert p.pred == p.pred_element
+        assert p.pred == p.pred_burst
+    # 1-tile 组：burst 固定握手开销实测 > 单拍 1 笔 → 保持 element（C12）
+    p1 = plan_post(1, 27, lanes, cost)
+    assert not p1.hw_burst_ok and p1.mode == "element"
+    assert p1.pred == p1.pred_element
+    # z<16（mod<16）仍不可 burst：回绕判定要求 mod>=16
+    p_bad = plan_post(16, 15, lanes, cost)
+    assert not p_bad.hw_burst_ok and p_bad.mode == "element"
 
 
 def test_predicted_post_cycles_anchor():
@@ -143,4 +153,5 @@ def test_cli_generate_and_check(tmp_path):
     cp = subprocess.run([sys.executable, "-m", "cgracc.ldpc_rg", "--check"],
                         capture_output=True, text=True, cwd=str(ROOT))
     assert cp.returncode == 0, cp.stdout + cp.stderr
-    assert "burst 12/24" in cp.stdout and "OK" in cp.stdout
+    # H-07 后全部组 burst（N648 24/24；N1296 48/48、N1944 72/72 同理）
+    assert "burst 24/24" in cp.stdout and "OK" in cp.stdout

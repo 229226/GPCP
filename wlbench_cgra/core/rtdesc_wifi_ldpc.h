@@ -35,7 +35,7 @@
 
 /* 表头未随附描述符的 shape：按 kernel 参数生成 */
 static const uint8_t rd_post_burst_n648[24] = {
-    1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
 };
 static const wl_tiled_rg_desc_t rd_desc_n648 = {
     .grp_layer = wl_wifi_grp_layer,

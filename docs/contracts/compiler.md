@@ -280,3 +280,11 @@ schema 1，只做描述/查询/校验，**不改变任何生成物**。详见
     `0x5100_1020`（第 6 指标「内部 DMA 占用率」分子；NR bench 输出 `RESULT_BASE[620]`）。同树 A/B：NR 1,338,711→
     1,294,787（−3.28%，296/296 bit-exact）；PPA 240,927 cells / 362,175.492 µm² /
     545.48 MHz 不变；详见 `docs/reports/C10-SCRATCH-DMA.md`。
+
+  * C12 H-07 burst 分段按 TILES（RTL 小改 + 编译器放宽）：`cgra_top_tiled.sv`
+    lane-major burst（CTRL[13]）分段参数由常数 15/16 改为按 TILES（段末 tile =
+    min(mod 回绕边界, tiles-1)；tiles=16 逐字兼容）。`cgracc.ldpc_rg` 规划前提
+    `tiles==16 && z>=16` → `2<=tiles<=16 && z>=16`（1-tile 组 burst 实测反亏，
+    保持 element）；三码长 `grp_post_burst`/`rg_step` bit13 重生成（24/24、48/48、
+    60/72）。同树 A/B：WiFi 509,869→431,852（−15.3%）、tiled LDPC −61.1%；PPA
+    242,145 cells / 363,769.098 µm² / 545.01 MHz；详见 `docs/reports/C12-H07-TILES-BURST.md`。
