@@ -1,20 +1,21 @@
 # GPCP 进度面板（文档维护版）
 
-> 更新：2026-12-31 17:05（C8 H-06 实现：tburst dstbase 偏移；WiFi 同树 A/B 681,734→514,054，−24.60%；PPA 240,927 cells / 362,175 µm² / 545.48 MHz；emit 64 核；下一轮选链改 **NR**）  
+> 更新：2026-12-31 17:45（C9 只读先测：NR TX FFT64 窗口 CPU 胶水 70.1%，其中输出缩放写回 87,236 拍 = 56.1%；无代码改动；下一步先细分输出缩放段）  
 > 规则：四段结构 + 5 项利用率白名单 + 双口径（含仿真/实际运行）；指标一律表格，未采集写「未采集」，禁估算。文件规范见 `AGENTS.md` §2/§5。  
 > **口径变更**：自 P4.68 起所有仿真默认 DDR4-3200 快速模型 **M 档**（rd8/wr6/single30/tail80@5%，CPU+CGRA 双侧；CPU 写 B 延迟已计入，H-05 修复）。下表 Table A/B 主口径 = DDR-M 含仿真；ideal 口径数字仅作历史存档。
 
 ## 0. 循环优化状态
 
-- 按规则选链（实际运行 CGRA 利用率，C8 后重算）：**NR 5.23% < WiFi 6.89% < LTE 10.31%** → 下一轮改选 **NR**（最大点 = TX FFT64 窗口 165,469 帧 AGU 仅 6.19%/阵列 2.12% → 疑似 CPU 胶水/等待，待先测；RX FFT64 122,872、LDPC 89,558 次之）。
-- 本轮（C8，H-06 tburst/spair dstbase）：RTL 给 tburst 的 gather 写 word 与 scatter 读 word 加 `dstbase[5:0]` 起始偏移（spair 原已有；dstbase=0 逐字不变）；编译器：`layout.py` 支持非仿射映射自动展开小循环 → 新布局 `wl_tslice_fft4x2_b2`/`wl_tslice_cmul16x8_b2`（a_q/b_q 配对 word 8+2q/9+2q，拍数不变 113/129）；`xfer_gen` 生成 stage1 scatter tburst 表；`viterbi_xfer` 生成 llr spair 表（1 lane × 16 beats，RAM 128..159 连续）；驱动 `WL_FFT256_S1SCT` / `WL_VIT_LLR_SP`（均默认开，=0 回退）。同树 A/B：WiFi 整链 681,734→**514,054（−167,680，−24.60%）**，Viterbi 284,520→230,715（−18.9%），FFT256+前端 269,394→156,088（−42.1%）；PPA 240,927 cells / 362,175.492 µm² / 545.48 MHz（面积 −0.15% / fmax ≥500 ✅）。详见 `C8-H06-DSTBASE.md`。
+- 按规则选链（实际运行 CGRA 利用率，C8 后重算）：**NR 5.23% < WiFi 6.89% < LTE 10.31%** → 下一轮选 **NR**（最大点 TX FFT64 窗口；C9 已先测：CPU 胶水 70.1%、输出缩放写回 87,236 / 56.1%，不是等待主导）。
+- 本轮（C9，只读先测）：NR TX FFT64 窗口 171,839 拍（prof 构建）中 core2 实测 155,500：**CPU 输出缩放写回 87,236（56.1%）** + 量化转置 13,220（8.5%） + maxabs+sc 6,102（3.9%） + 未归 2,440；设备侧 chain_run 46,502（29.9%：首次 init/reload 19,717 + gather 3,670 + 串链等待 9,775 + scatter+sync 7,975 + 其它 5,365）；窗口另含 perf 读数 16,339（9.5%，prof 开销）。详见 `C9-NR-TXF-GLUE.md`。
+- 前轮（C8，H-06 tburst/spair dstbase）：RTL 给 tburst 的 gather 写 word 与 scatter 读 word 加 `dstbase[5:0]` 起始偏移（spair 原已有；dstbase=0 逐字不变）；编译器：`layout.py` 支持非仿射映射自动展开小循环 → 新布局 `wl_tslice_fft4x2_b2`/`wl_tslice_cmul16x8_b2`（a_q/b_q 配对 word 8+2q/9+2q，拍数不变 113/129）；`xfer_gen` 生成 stage1 scatter tburst 表；`viterbi_xfer` 生成 llr spair 表（1 lane × 16 beats，RAM 128..159 连续）；驱动 `WL_FFT256_S1SCT` / `WL_VIT_LLR_SP`（均默认开，=0 回退）。同树 A/B：WiFi 整链 681,734→**514,054（−167,680，−24.60%）**，Viterbi 284,520→230,715（−18.9%），FFT256+前端 269,394→156,088（−42.1%）；PPA 240,927 cells / 362,175.492 µm² / 545.48 MHz（面积 −0.15% / fmax ≥500 ✅）。详见 `C8-H06-DSTBASE.md`。
 - 前轮（C7）：`cgracc/ldpc_rg.py` 的 `dispatch_steps` 生成每组 4 个派发控制字 `rg_step[ngroups][4]`（lane 表双 bank）与首迭代零源 `msg_zero[msg_words]`；驱动 `rg_iter_plan`（0x0400/0x0520 打包启动；kernel `run_row_async` 等待期预装下一组 lane 表到另一 bank）＋ `wl_tiled_rg_decision`（硬判决 8→1 64-bit store）；WiFi 同树 A/B（`WL_RG_PLAN=0/1`）779,286→685,285（−94,001，−12.06%），tiled LDPC 226,320→128,418（−43.26%），LDPC AGU 95,039→94,301（−0.78%），rtdesc 9/9 0 diff，无 RTL。详见 `C7-RG-DISPATCH.md`。
 - 瓶颈判定：LTE FFT4096 单拍 C4 消除、WiFi LDPC post 单拍 C6 消除、LDPC 派发/清零/硬判决 C7 消除、WiFi FFT256 stage1 scatter 单拍与 Viterbi llr 单拍 C8 消除（WiFi AGU 引擎忙 460,802→287,436，−37.6%）；WiFi 剩余：Viterbi 230,715（AGU 157,405；npm 单拍 4 lanes×16 受 32 项 lane 表容量约束未 burst）、FFT256+前端 156,088、tiled LDPC 127,251（AGU 92,941；小 tiles 组 post burst 需 H-07）、CPU 前端 156,088 中 est+eq 约 70k。
 - 前轮（C6）：tiled LDPC post burst 化——同树 A/B WiFi 901,220→790,279（−12.31%），LDPC 345,209→234,302（−32.13%），LDPC AGU −56.40%，TD-10 关闭。详见 `C6-LDPC-POST-BURST.md`。
 - 前轮（C5）：Viterbi 非 pair 泛化——WiFi 同树 A/B 1,220,451→901,220（−26.16%），Viterbi AGU 543,464→215,773（−60.31%），CB-06 全部 done。详见 `C5-VITERBI-LANES.md`。
 - AGU 占用率成分（P4.71）：LTE 12,750,913 = 单拍 gather 56.79% + 单拍 scatter 43.21%（299,520 笔 1 beat，42.6 拍/笔，95.3% 忙拍无握手）；WiFi 1,430,050 同构（55.65/43.31/1.04%，42.4 拍/笔，94.9%）。G_SHUF/G_BFP=0 → AGU ≈ 事务笔数×单拍 DDR 延迟，降它只能减少事务笔数。
 - 新指标（P4.72）：总线事务占用率 = perf_bus_busy/拍数（AXI 在途全程，idx65@0x0204）。C8 WiFi 56.12%（纯数据 4.85%）、LTE 81.87%（2.10%）、NR 4.94%（1.95%）。
-- 下一步：按排序选 **NR**（先测 TX/RX FFT64 窗口 CPU 胶水/等待构成，AGU 6.19%/阵列 2.12%）；备选 H-07（RTL burst 分段按 TILES，解锁 11-tile 组 post burst；WiFi LDPC −35~40k）；Viterbi npm tburst（受 32 项 lane 表容量约束，需扩表/重构）；纯编译器 0x0530（−5~8k）、S6 校准重标。
+- 下一步：NR TX FFT64 输出缩放 87k 只读细分（读 blk / 算 / 写 td；TX/RX 共用输出路径）→ 再定 CPU 微优化或下沉（估 −60~75k 或 ≥−100k）；备选 H-07（RTL burst 分段按 TILES，WiFi LDPC −35~40k）、Viterbi npm tburst（32 项 lane 表约束）、纯编译器 0x0530（−5~8k）、S6 校准重标。
 
 ## 1. 整链
 
@@ -87,7 +88,7 @@
 | WiFi 实际-tiled LDPC（C8 后）         |   未采集 |   未采集 |      未采集 |  未采集 |  未采集 |   未采集 |
 | WiFi 实际-est+eq+demap（CPU，C8 后）   |   未采集 |   未采集 |      未采集 |  未采集 |  未采集 |   未采集 |
 
-判定：C8 已消除 WiFi 最大两项单拍（FFT256 stage1 scatter、Viterbi llr）；WiFi 窗口计数为 C7 实测（`C7-wifi-win*-dump.txt`），C8 后未重采（表内标未采集）。C8 后 AGU 阶段剖分（`C8-wifi-h06.log`）：fft256 37,090 拍、viterbi 157,405 拍（AGU 占该阶段 68.2%）、ldpc 92,941 拍（73.0%）。剩余 WiFi 最大点 Viterbi npm 单拍（4 lanes×16，32 项 lane 表容量受限）；NR/LTE 窗口保持不变（C7 实测）。下一轮按排序选 **NR**（TX FFT64 165,469 帧 AGU 6.19%/阵列 2.12%，待先测 CPU 胶水/等待）。
+判定：C8 已消除 WiFi 最大两项单拍（FFT256 stage1 scatter、Viterbi llr）；WiFi 窗口计数为 C7 实测（`C7-wifi-win*-dump.txt`），C8 后未重采（表内标未采集）。C8 后 AGU 阶段剖分（`C8-wifi-h06.log`）：fft256 37,090 拍、viterbi 157,405 拍（AGU 占该阶段 68.2%）、ldpc 92,941 拍（73.0%）。剩余 WiFi 最大点 Viterbi npm 单拍（4 lanes×16，32 项 lane 表容量受限）；NR/LTE 窗口保持不变（C7 实测）。下一轮按排序选 **NR**。C9 先测（同 prof 构建，窗口 171,839）：NR TX FFT64 窗口构成 = **CPU 胶水 70.1%**（输出缩放写回 87,236 / 56.1%、量化转置 13,220 / 8.5%、maxabs+sc 6,102 / 3.9%）+ 设备侧 chain_run 29.9%（首 init/reload 19,717 一次性；稳态 gather 3,670 + 串链等待 9,775 + scatter+sync 7,975 ≈ 3.8k/对）+ perf 读数 16,339（9.5%）；低 AGU/阵列占比主因是 CPU 胶水，不是 AGU 效率（详见 `C9-NR-TXF-GLUE.md`）。
 
 ## 3. 编译器/下沉能力
 
@@ -98,9 +99,9 @@ held-out 35/48 = 72.9%；tiled emit 核 **64**（C4/C5 新增 b3、viterbi_acs_b
 - 编译器改动/自动生成（S0–S6 + C4–C8）：`xfer.plan_pairs` 复用算子 = FFT256 stage3 / FFT4096 L3 / Viterbi pm gather（3 个）；`cgracc.layout` 变体 8 个（+b2×2）；`cgracc/ldpc_rg.py` 生成三码长 LDPC 表 + post 模式 + 派发计划 + 零源；`fft256_s1sct` / `viterbi llr spair` 生成表；C4 `fft4096_xfer`、C5 `viterbi_xfer`。手写剩余：CB-08 done（C8 stage1 scatter）；CB-09 部分（MemPlan 未接真实驱动）、CB-10 部分（双缓冲受 IMEM 约束）、CB-13（编译级在环 DSE）；CB-14 done（C6+C7）。
 - 账本：`docs/reports/COMPILER-BACKLOG.md`（CB-01/02/04/05/06/07/08/11/12/14 done；CB-09/10 部分；CB-03 draft；CB-13 open）；`docs/reports/TECH-DEBT.md`（12 条：open 8 / closed 4，C6 关闭 TD-10；TD-05 C4 关闭）。
 
-> 数据搬运分工（C7 更新）：kernel 布局变体由 `layout.py` 生成（6 个）；FFT256/FFT4096/Viterbi-pm 全部 lane 表/参数宏由 `xfer.plan_pairs` 规划生成；WiFi LDPC 三码长 lane 表 + post 搬运模式 + 行组派发计划/零源由 `cgracc/ldpc_rg.py` 生成；`rtdesc`/`socsched` 生成物经校准表回灌（`--calibration`）；`MemPlan`→C 头（`memplan_gen`）尚未接真实驱动（CB-09）。
+> 数据搬运分工（C8 更新）：kernel 布局变体由 `layout.py` 生成（8 个）；FFT256/FFT4096/Viterbi-pm 全部 lane 表/参数宏由 `xfer.plan_pairs` 规划生成；WiFi LDPC 三码长 lane 表 + post 搬运模式 + 行组派发计划/零源由 `cgracc/ldpc_rg.py` 生成；`rtdesc`/`socsched` 生成物经校准表回灌（`--calibration`）；`MemPlan`→C 头（`memplan_gen`）尚未接真实驱动（CB-09）。
 
 
 ## 4. 本轮状态
 
-- 本轮：**C8 H-06 tburst/spair dstbase**（RTL 小改 + 编译器布局/生成表；用户批准 H-06）。① RTL `cgra_top_tiled.sv` 2 处地址表达式加 `dstbase[5:0]`（tburst gather 写 / scatter 读），dstbase=0 逐字不变；② `cgracc/layout.py` 非仿射映射自动展开 `for` 小循环 → 新布局变体 `wl_tslice_fft4x2_b2`、`wl_tslice_cmul16x8_b2`（拍数 113/129 不变）；③ `cgracc/xfer_gen.py` 生成 stage1 scatter tburst 表；`wl_tiled_fft256.c` `WL_FFT256_S1SCT`（默认开；4 平面 q 的 tburst scatter，dstbase=8+2q，批末复位 0）；④ `cgracc/viterbi_xfer.py` 生成 llr spair 表（1 lane × 16 beats）；`wl_tiled_viterbi.c` `WL_VIT_LLR_SP`（默认开）；⑤ 同树 A/B（同 emit）：base 681,734 → Viterbi-only 627,048 → 全开 **514,054（−24.60%）**；Viterbi 284,520→230,715（−18.9%）；FFT256+前端 269,394→156,088（−42.1%）；bit-exact：`data_diffs=0 cw_diffs=0`、`sig_cpu_diff=0/42`、`h_nz=234/234`、`magic=0x600d`、`stub_err=0`；⑥ PPA：240,927 cells / 362,175.492 µm² / 545.48 MHz（WNS +0.1667 ns；面积 −0.15% / fmax ≥500 ✅）；emit 契约 PASS（65 调用 / 64 核）；⑦ 新增/更新单测（layout_gen +2、viterbi_xfer、xfer_gen）；⑧ 未做：Viterbi npm tburst（32 项 lane 表容量限制：pm16+npm16 已满，dec/flags 无槽）、WiFi 窗口 prof 未按 C8 重采（面板窗口表未采集）。详见 `C8-H06-DSTBASE.md`。
+- 本轮：**C9 只读先测（无代码优化、无 RTL）**——NR TX FFT64 窗口 CPU 胶水/等待构成。① 方法：`wl_phy.c` 的 `ph_fft64_fx_core2`（TX 路径 `qre1==0`）与 `ph_fx_chain_run` 插临时 rdcycle 探针（12 槽 `g_nr_txf_prof`，bench 输出 `RESULT_BASE[608..619]`）；`run-wlbench-cgra-tiled-profile`（WL_PROFILE=1，DDR-M）；探针已还原。② 实测（7 次 TX core2 调用，core2 总 155,500 拍）：**输出缩放写回 87,236（56.1%）**、量化转置 13,220（8.5%）、maxabs+sc 6,102（3.9%）、chain_run 46,502（29.9%，其中首次 init/reload 19,717；gather 3,670；descriptor/array 等待 9,775；scatter+sync 7,975；其它 5,365）、未归 2,440；窗口 perf 差分 171,839 拍（另含 `WIN_TXF_PRE/ADD` perf 读数 16,339 = 9.5%）。③ 判定：TX FFT64 不是等待主导，而是 CPU 胶水主导（70.1%），最大单项是 `s_fx_fft_blk2`→double 写回 `s_fx_td_pair`（每对 256 个 double 耗时 12,462 拍 ≈ 48.7 拍/元素，疑 D$ 布局/写分配/串行读写）。④ 未决：输出缩放是否可纯 CPU 微优化压到 ~10k 级需再细分（读 blk/算/写 td）；下沉 CGRA 需新核+布局+数值链改动。详见 `C9-NR-TXF-GLUE.md`；证据 `docs/reports/data/C9-nr-txf-probe-dump.txt`、`docs/reports/logs/C9-nr-txf-probe.log`。
