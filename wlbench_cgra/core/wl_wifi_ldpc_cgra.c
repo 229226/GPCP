@@ -39,6 +39,7 @@ static const wl_tiled_rg_desc_t wl_wifi_rg_desc = {
     .kernel_deg = 8u,
     .msg_burst = 1u,            /* msg 转置布局 + AGU burst */
     .msg_words = WL_WIFI_MSG_WORDS,
+    .grp_post_burst = wl_wifi_grp_post_burst, /* cgracc.ldpc_rg 规划 */
 };
 
 /* 一次性预热：装 ldpcbig 常量/IMEM 并 patch 到 DEG8 五核链。 */

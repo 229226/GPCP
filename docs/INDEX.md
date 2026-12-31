@@ -40,6 +40,7 @@
 | **CGRA 编译器功能调研（2023–2026 领域基线 vs cgracc 缺口 G1–G8）** | `docs/reports/COMPILER-SURVEY-2026-12-31.md` |
 | **C4 FFT4096 编译器规划 burst 化（LTE 整链 15,813,135→3,536,504，−77.63%，H-04 无需 RTL）** | `docs/reports/C4-FFT4096-BURST.md` |
 | **C5 Viterbi 非 pair 访问模式泛化（WiFi 整链 1,220,451→901,220，−26.16%，CB-06 收口）** | `docs/reports/C5-VITERBI-LANES.md` |
+| **C6 tiled LDPC post burst 化（WiFi 整链 901,220→789,273，−12.42%，LDPC −32.44%；TD-10 关闭）** | `docs/reports/C6-LDPC-POST-BURST.md` |
 | **S6 校准表 / 校准前后报告（自动生成）** | `cgracc/configs/calibration.json` / `docs/reports/S6-CALIBRATION-REPORT.md` |
 | **统一门禁计划（bit-exact + 同二进制 A/B + PPA）/ 报告** | `docs/contracts/gate-plan.json` / `docs/reports/S6-GATES.md` |
 | **TECH-DEBT 账本（结构化 + 自动生成 md）** | `docs/reports/TECH-DEBT.json` / `docs/reports/TECH-DEBT.md` |

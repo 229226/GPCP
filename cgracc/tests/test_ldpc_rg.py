@@ -1,0 +1,100 @@
+"""C6：cgracc.ldpc_rg（LDPC 行组搬运规划 + WiFi lane 表生成）单测。"""
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+REPO = ROOT.parent
+CORE = REPO / "wlbench_cgra" / "core"
+
+from cgracc.ldpc_rg import (  # noqa: E402
+    CODES,
+    LaneShift,
+    build_code,
+    generate_text,
+    plan_post,
+    post_burst_flags,
+    post_burst_mask,
+)
+from cgracc.xfer import AguRunCost  # noqa: E402
+
+
+def test_group_plan_648():
+    p = build_code("648")
+    assert p.z == 27
+    assert len(p.groups) == 24
+    # 每层两行组：16 + 11（Z=27）
+    assert [g[2] for g in p.groups] == [16, 11] * 12
+    assert p.msg_words == 2816
+    assert p.burst_mask == 0x555555
+    assert p.n_burst_groups == 12
+    assert all(g[1] in (0, 16) for g in p.groups)
+
+
+def test_group_plan_1296_1944():
+    p9 = build_code("1296")
+    assert p9.z == 54 and len(p9.groups) == 48 and p9.msg_words == 5568
+    assert [g[2] for g in p9.groups] == [16, 16, 16, 6] * 12
+    assert p9.burst_mask == 0x777777777777
+    p4 = build_code("1944")
+    assert p4.z == 81 and len(p4.groups) == 72 and p4.msg_words == 8256
+    assert [g[2] for g in p4.groups] == [16, 16, 16, 16, 16, 1] * 12
+    assert p4.burst_mask == 0x7df7df7df7df7df7df
+
+
+def test_burst_flags_match_geometry_helper():
+    for code, cfg in CODES.items():
+        plan = build_code(code)
+        flags = post_burst_flags(cfg["z"], 12, 16)
+        assert plan.burst_flags == flags
+        assert plan.burst_mask == sum(1 << g for g, b in enumerate(flags) if b)
+        assert len(flags) == len(plan.groups)
+
+
+def test_plan_post_hw_precondition_and_choice():
+    cost = AguRunCost()
+    lanes = [LaneShift(src_base=27 * c, shift=(5 + c) % 27) for c in range(7)]
+    lanes.append(None)
+    p16 = plan_post(16, 27, lanes, cost)
+    assert p16.hw_burst_ok and p16.mode == "burst"
+    assert p16.n_txn == 7 * 16
+    assert 0 < p16.beats <= 70 and p16.pred_burst < p16.pred_element
+    # 非 16-tile 组：硬件前提不成立 → 只能 element
+    for tiles in (11, 6, 1):
+        p = plan_post(tiles, 27, lanes, cost)
+        assert not p.hw_burst_ok and p.mode == "element"
+        assert p.n_burst == 0 and p.pred_burst == float("inf")
+        assert p.n_txn == 7 * tiles
+        assert p.pred == p.pred_element
+
+
+def test_predicted_post_cycles_anchor():
+    """AguRunCost 模型：N648 post 搬运 element 预测 ≈ C5 实测 211,161 拍。"""
+    el, bk = build_code("648").post_wall()
+    assert abs(el - 211161) / 211161 < 0.01        # 预测 211,056
+    assert bk < 0.5 * el                            # 16 组 burst 后 < 50%
+
+
+def test_committed_headers_match_generator():
+    for code, cfg in CODES.items():
+        p = CORE / cfg["out"]
+        assert p.is_file(), f"缺少 {cfg['out']}"
+        assert p.read_text(encoding="utf-8") == generate_text(code), cfg["out"]
+        txt = p.read_text(encoding="utf-8")
+        assert "grp_post_burst[" in txt
+        flags = build_code(code).burst_flags
+        row = "    " + ", ".join(str(b) for b in flags)
+        assert row in txt
+
+
+def test_cli_generate_and_check(tmp_path):
+    out = tmp_path / "w648.h"
+    cp = subprocess.run(
+        [sys.executable, "-m", "cgracc.ldpc_rg", "--code", "648", "--out", str(out)],
+        capture_output=True, text=True, cwd=str(ROOT))
+    assert cp.returncode == 0, cp.stdout + cp.stderr
+    assert out.read_text(encoding="utf-8") == generate_text("648")
+    cp = subprocess.run([sys.executable, "-m", "cgracc.ldpc_rg", "--check"],
+                        capture_output=True, text=True, cwd=str(ROOT))
+    assert cp.returncode == 0, cp.stdout + cp.stderr
+    assert "burst 12/24" in cp.stdout and "OK" in cp.stdout

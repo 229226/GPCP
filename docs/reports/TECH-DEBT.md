@@ -2,7 +2,7 @@
 
 > 勿手改本文件：编辑 `docs/reports/TECH-DEBT.json` 后运行 `python3 -m cgracc.techdebt --write` 重新生成；`--check` 校验条目与证据链接。
 
-- 条目总数：12；status：open 9 / mitigated 0 / closed 3；severity：red 2 / orange 3 / yellow 7
+- 条目总数：12；status：open 8 / mitigated 0 / closed 4；severity：red 2 / orange 3 / yellow 7
 - 严重度：`red` 阻塞验收/正确性、`orange` 限制主指标或需硬件决策、`yellow` 已知局限/覆盖空白
 
 | ID | 严重度 | 状态 | 领域 | 标题 | 影响 | 缓解 / 关闭依据 | 关联 |
@@ -16,7 +16,7 @@
 | TD-07 | yellow | **open** | compiler | MemPlan→C 头（memplan_gen）未接真实链驱动，真实阶段走 AGU 直读 DDR（xfer_gen） | 全程序分块/双缓冲代码生成只经 gcc+mock HAL 验证，真实驱动仍手写分块循环 | 与 hostgen.py 分块桩生成入口合流（页步长对齐 bit10 页） | backlog=CB-09; ev=`cgracc/cgracc/memplan_gen.py`,`docs/reports/S1.4-MEMPLAN-GEN-KERNEL-MODEL.md` |
 | TD-08 | yellow | **open** | coverage | LTE 阶段快照 io_included=true 无逐阶段 I/O 拆分 → 存储/搬运/调度 DSE 在 LTE 上无杠杆 | LTE 整链 384 组存储/调度配置全部等于基线 2,115,016；配置空间无法评估搬运优化 | 把阶段 I/O 拆出独立建模（需逐阶段实测拆分数据） | ev=`cgracc/workloads/lte_pdsch_chain.json`,`docs/reports/S5-DSE.md` |
 | TD-09 | yellow | **open** | runtime | S4 运行期调度器单线程协同；2-worker 负载均衡仅 host mock 未上 RTL | 多 worker 均衡与依赖事件排队未在 RTL 验证；无抢占/异步运行时 | 第二真实引擎/多核 + 异步运行时接入；est 已由 S6 校准回灌（TD-02） | backlog=CB-11; ev=`docs/reports/S4-RUNTIME-DESC.md`,`wlbench_cgra/core/rtdesc_wifi_ldpc.h` |
-| TD-10 | yellow | **open** | compiler | WiFi LDPC 三份 lane 表仍由 wlbench_cgra/tools/gen_wifi_lanes.py 生成（未并入 cgracc） | 表生成与描述符注册表分属两处，shape 表变更需手工同步 expect | 表生成并入 cgracc（由基图直接出表 + 注册表），与 xfer_gen 合流 | backlog=CB-11; ev=`wlbench_cgra/tools/gen_wifi_lanes.py`,`docs/reports/S4-RUNTIME-DESC.md` |
+| TD-10 | yellow | **closed** | compiler | WiFi LDPC 三份 lane 表生成已迁入 cgracc（原 wlbench_cgra/tools/gen_wifi_lanes.py） | 表生成与描述符注册表曾分属两处（shape 表变更需手工同步）；C6 已合一 | 关闭：C6-LDPC-POST-BURST | backlog=CB-11; ev=`docs/reports/C6-LDPC-POST-BURST.md`,`cgracc/cgracc/ldpc_rg.py`,`docs/reports/logs/C6-rtdesc-gate.log` |
 | TD-11 | yellow | **open** | tests | cgracc 全量 pytest 既有 11 failed → 已标 xfail（待按现行行为重写） | 回归信号被噪声污染，需人工区分既有失败 | 2026-12-31 治理：11 项逐项归因后标 pytest.mark.xfail(strict=False, reason=TD-11: ...)（bitwise 1/hostgen 2/intmem 1/loops 1/outline 2/route 3/targets 1）；CI 去掉 deselect 跑全量（393 passed, 11 xfailed）；仍待按现行 emit/route/stub 行为逐项重写并移除 xfail | ev=`docs/reports/S5-DSE.md`,`docs/reports/OSS-2026-12-31.md` |
 | TD-12 | yellow | **open** | model | SoC 代价模型外推依赖 DDR-M 标定（burst 参数随突发长度/读写方向/行命中变化） | S5 仅两场景（WiFi FFT256 子链 / LTE 整链）锚定；跨链新算子需重标 | 跨链 RTL A/B 复测后用 calibrate fit/apply 回灌并留 revision 记录 | ev=`docs/reports/SOC-LEVEL-COMPILER-ROADMAP.md`,`cgracc/configs/calibration.json` |
 
@@ -25,6 +25,7 @@
 - **TD-01**（red，2026-12-29）：Viterbi prep 时长粗估 150 vs 实测 2 拍/步（S3.1 调度模型偏差 75×） —— 关闭依据：S6：configs/calibration.json（prep=2）+ s3_viterbi_step.h（serial 336/saved 2，prep [117,119]）；校准报告 Viterbi 2 vs 2.0（0%）
 - **TD-02**（red，2026-12-30）：S4 rtdesc est 未校准（groups*kernel_cycles 算力下界，低估约 34×） —— 关闭依据：S6：calibration.json rtdesc.wifi_ldpc + rtdesc_wifi_ldpc.h 重生成；9 点 MAPE 97.2%→0.97%（max 1.51%），9-job makespan +0.41%
 - **TD-05**（orange，2026-12-30）：LTE FFT4096 burst 规划（H-04） —— 关闭依据：C4-FFT4096-BURST
+- **TD-10**（yellow，2026-12-30）：WiFi LDPC 三份 lane 表生成已迁入 cgracc（原 wlbench_cgra/tools/gen_wifi_lanes.py） —— 关闭依据：C6-LDPC-POST-BURST
 
 ## 关联账本
 

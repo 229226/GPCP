@@ -18,7 +18,7 @@ Canonical 64-bit AGU lane entry (g_lane_q):
 
 Consumers:
   gen_ldpc_lanes.py  NR LDPC BG2 (Zc=80) small/big chunked engines
-  gen_wifi_lanes.py  IEEE 802.11 N648_R12 (Z=27) row-group engine
+  （WiFi N648/1296/1944 行组表已迁入 `cgracc/cgracc/ldpc_rg.py`，C6）
 """
 from __future__ import annotations
 

@@ -13,8 +13,14 @@
    "impact": "调度预测每拍省 150、实测净省 2 拍/步（整链仅 −182 拍）→ 重叠决策/收益判断失真",
    "mitigation": "校准表 socsched.wifi_viterbi_step 以实测净节省 2 拍/步回灌（有效 CPU 占用口径，含 s3_run 派发抵消）",
    "closed_by": "S6：configs/calibration.json（prep=2）+ s3_viterbi_step.h（serial 336/saved 2，prep [117,119]）；校准报告 Viterbi 2 vs 2.0（0%）",
-   "evidence": ["docs/reports/S3.1-VITERBI-ASYNC-SCHED.md", "docs/reports/data/S6-calibration-report.json", "wlbench_cgra/core/s3_viterbi_step.h"],
-   "linked_backlog": ["CB-10"],
+   "evidence": [
+    "docs/reports/S3.1-VITERBI-ASYNC-SCHED.md",
+    "docs/reports/data/S6-calibration-report.json",
+    "wlbench_cgra/core/s3_viterbi_step.h"
+   ],
+   "linked_backlog": [
+    "CB-10"
+   ],
    "note": "真实固有 CPU 时长仍受 C 展开与 s3_run 派发开销影响，进一步需循环级调度（TD-04/CB-10）"
   },
   {
@@ -28,8 +34,14 @@
    "impact": "9-job makespan_est 304,992 vs 实测 10,756,441（−97.2%），运行期负载均衡/排序依据失真",
    "mitigation": "校准式 est=groups*(a+b*max_iter) 由 9 个实测点 OLS 拟合（a=2509.4, b=11245.8），写回 rd_shape_t.est_*_x10 与 rd_job_est",
    "closed_by": "S6：calibration.json rtdesc.wifi_ldpc + rtdesc_wifi_ldpc.h 重生成；9 点 MAPE 97.2%→0.97%（max 1.51%），9-job makespan +0.41%",
-   "evidence": ["docs/reports/data/S4-wifi-ldpc-rtdesc-dump.txt", "docs/reports/data/S6-calibration-report.json", "docs/reports/S4-RUNTIME-DESC.md"],
-   "linked_backlog": ["CB-11"],
+   "evidence": [
+    "docs/reports/data/S4-wifi-ldpc-rtdesc-dump.txt",
+    "docs/reports/data/S6-calibration-report.json",
+    "docs/reports/S4-RUNTIME-DESC.md"
+   ],
+   "linked_backlog": [
+    "CB-11"
+   ],
    "note": "校准式未含首迭代额外 ~60k 冷启动项（§4.1），max 误差 1.51% 在 5% 门内"
   },
   {
@@ -42,8 +54,13 @@
    "detected": "2026-12-30",
    "impact": "合并 23 锚点 max 4.46% 未下降；stage3 AGU 7,987 预测 vs 8,360 实测",
    "mitigation": "AGU 模型补读/写方向、行命中、burst 边界项；DDR-M 复测重标并通过 calibrate 回灌",
-   "evidence": ["cgracc/configs/anchors.json", "docs/reports/S1.3-XFER-GEN-STAGE1-COST.md"],
-   "linked_backlog": ["CB-04"],
+   "evidence": [
+    "cgracc/configs/anchors.json",
+    "docs/reports/S1.3-XFER-GEN-STAGE1-COST.md"
+   ],
+   "linked_backlog": [
+    "CB-04"
+   ],
    "note": "S6 回灌后 MAPE 1.59%→1.47%，max 仍 4.46%"
   },
   {
@@ -56,8 +73,13 @@
    "detected": "2026-12-29",
    "impact": "AGU∥阵列跨组双缓冲受限；S3.1 整链重叠仅 −182 拍（0.015%）",
    "mitigation": "RTL/内核侧：IMEM 分页或双内核常驻、SPAD 端口仲裁确认；编译器侧：循环级调度（去 s3_run 派发开销）",
-   "evidence": ["docs/reports/S3.1-VITERBI-ASYNC-SCHED.md", "docs/reports/S3-SOC-SCHED.md"],
-   "linked_backlog": ["CB-10"],
+   "evidence": [
+    "docs/reports/S3.1-VITERBI-ASYNC-SCHED.md",
+    "docs/reports/S3-SOC-SCHED.md"
+   ],
+   "linked_backlog": [
+    "CB-10"
+   ],
    "note": "属硬件决策/架构边界，需用户拍板"
   },
   {
@@ -71,8 +93,14 @@
    "closed_by": "C4-FFT4096-BURST",
    "impact": "原 LTE ofdm_mod/demod 窗口 AGU 占用 90%+（96.79%/90.44%）；已由编译器规划 burst 解决",
    "mitigation": "cgracc/fft4096_xfer.py + xfer.plan_pairs 生成 spair/tburst + cgracc.layout b3 变体；LTE 整链 15,813,135→3,536,504（−77.63%）、AGU 80.7%→9.0%；无需 RTL 改动",
-   "evidence": ["docs/reports/C4-FFT4096-BURST.md", "docs/reports/logs/C4-lte-xfer.log", "docs/reports/P4.69-DDR-M-FULL-PROFILE.md"],
-   "linked_backlog": ["CB-06"],
+   "evidence": [
+    "docs/reports/C4-FFT4096-BURST.md",
+    "docs/reports/logs/C4-lte-xfer.log",
+    "docs/reports/P4.69-DDR-M-FULL-PROFILE.md"
+   ],
+   "linked_backlog": [
+    "CB-06"
+   ],
    "note": "p4.76-wip 分支仍仅存档不合并；本轮干净重做并经 bit-exact 门禁 A/B 验证"
   },
   {
@@ -85,8 +113,13 @@
    "detected": "2026-12-29",
    "impact": "stage1 157,399 拍中 scatter 占 82%，tburst/spair scatter 需 AGU dstbase 小改",
    "mitigation": "待 H-06 硬件决策（AGU scatter word 起始偏移）批准后由 xfer 规划器启用 burst scatter",
-   "evidence": ["docs/reports/P4.75-C3-FFT256-STAGE1-FULL-SPAIR.md", "docs/reports/PENDING-HW-DECISIONS.md"],
-   "linked_backlog": ["CB-08"]
+   "evidence": [
+    "docs/reports/P4.75-C3-FFT256-STAGE1-FULL-SPAIR.md",
+    "docs/reports/PENDING-HW-DECISIONS.md"
+   ],
+   "linked_backlog": [
+    "CB-08"
+   ]
   },
   {
    "id": "TD-07",
@@ -98,8 +131,13 @@
    "detected": "2026-12-30",
    "impact": "全程序分块/双缓冲代码生成只经 gcc+mock HAL 验证，真实驱动仍手写分块循环",
    "mitigation": "与 hostgen.py 分块桩生成入口合流（页步长对齐 bit10 页）",
-   "evidence": ["cgracc/cgracc/memplan_gen.py", "docs/reports/S1.4-MEMPLAN-GEN-KERNEL-MODEL.md"],
-   "linked_backlog": ["CB-09"]
+   "evidence": [
+    "cgracc/cgracc/memplan_gen.py",
+    "docs/reports/S1.4-MEMPLAN-GEN-KERNEL-MODEL.md"
+   ],
+   "linked_backlog": [
+    "CB-09"
+   ]
   },
   {
    "id": "TD-08",
@@ -111,7 +149,10 @@
    "detected": "2026-12-30",
    "impact": "LTE 整链 384 组存储/调度配置全部等于基线 2,115,016；配置空间无法评估搬运优化",
    "mitigation": "把阶段 I/O 拆出独立建模（需逐阶段实测拆分数据）",
-   "evidence": ["cgracc/workloads/lte_pdsch_chain.json", "docs/reports/S5-DSE.md"]
+   "evidence": [
+    "cgracc/workloads/lte_pdsch_chain.json",
+    "docs/reports/S5-DSE.md"
+   ]
   },
   {
    "id": "TD-09",
@@ -123,21 +164,34 @@
    "detected": "2026-12-30",
    "impact": "多 worker 均衡与依赖事件排队未在 RTL 验证；无抢占/异步运行时",
    "mitigation": "第二真实引擎/多核 + 异步运行时接入；est 已由 S6 校准回灌（TD-02）",
-   "evidence": ["docs/reports/S4-RUNTIME-DESC.md", "wlbench_cgra/core/rtdesc_wifi_ldpc.h"],
-   "linked_backlog": ["CB-11"]
+   "evidence": [
+    "docs/reports/S4-RUNTIME-DESC.md",
+    "wlbench_cgra/core/rtdesc_wifi_ldpc.h"
+   ],
+   "linked_backlog": [
+    "CB-11"
+   ]
   },
   {
    "id": "TD-10",
-   "title": "WiFi LDPC 三份 lane 表仍由 wlbench_cgra/tools/gen_wifi_lanes.py 生成（未并入 cgracc）",
+   "title": "WiFi LDPC 三份 lane 表生成已迁入 cgracc（原 wlbench_cgra/tools/gen_wifi_lanes.py）",
    "area": "compiler",
    "severity": "yellow",
-   "status": "open",
+   "status": "closed",
    "owner": "cgracc/rtdesc",
    "detected": "2026-12-30",
-   "impact": "表生成与描述符注册表分属两处，shape 表变更需手工同步 expect",
-   "mitigation": "表生成并入 cgracc（由基图直接出表 + 注册表），与 xfer_gen 合流",
-   "evidence": ["wlbench_cgra/tools/gen_wifi_lanes.py", "docs/reports/S4-RUNTIME-DESC.md"],
-   "linked_backlog": ["CB-11"]
+   "impact": "表生成与描述符注册表曾分属两处（shape 表变更需手工同步）；C6 已合一",
+   "mitigation": "cgracc/ldpc_rg.py 由基图生成三码长 lane 表 + 每组 post 搬运模式；wlbench_cgra/tools/gen_wifi_lanes.py 删除；Makefile 规则改调 cgracc.ldpc_rg；rtdesc 回填 grp_post_burst",
+   "evidence": [
+    "docs/reports/C6-LDPC-POST-BURST.md",
+    "cgracc/cgracc/ldpc_rg.py",
+    "docs/reports/logs/C6-rtdesc-gate.log"
+   ],
+   "linked_backlog": [
+    "CB-11"
+   ],
+   "closed_by": "C6-LDPC-POST-BURST",
+   "note": "v0.1.0 重写后 TD 编号不变；C6 关闭"
   },
   {
    "id": "TD-11",
@@ -149,7 +203,10 @@
    "detected": "2026-12-29",
    "impact": "回归信号被噪声污染，需人工区分既有失败",
    "mitigation": "2026-12-31 治理：11 项逐项归因后标 pytest.mark.xfail(strict=False, reason=TD-11: ...)（bitwise 1/hostgen 2/intmem 1/loops 1/outline 2/route 3/targets 1）；CI 去掉 deselect 跑全量（393 passed, 11 xfailed）；仍待按现行 emit/route/stub 行为逐项重写并移除 xfail",
-   "evidence": ["docs/reports/S5-DSE.md", "docs/reports/OSS-2026-12-31.md"],
+   "evidence": [
+    "docs/reports/S5-DSE.md",
+    "docs/reports/OSS-2026-12-31.md"
+   ],
    "note": "S6 全量基线见 docs/reports/S6-VERIFY-LOOP.md"
   },
   {
@@ -162,7 +219,10 @@
    "detected": "2026-12-30",
    "impact": "S5 仅两场景（WiFi FFT256 子链 / LTE 整链）锚定；跨链新算子需重标",
    "mitigation": "跨链 RTL A/B 复测后用 calibrate fit/apply 回灌并留 revision 记录",
-   "evidence": ["docs/reports/SOC-LEVEL-COMPILER-ROADMAP.md", "cgracc/configs/calibration.json"]
+   "evidence": [
+    "docs/reports/SOC-LEVEL-COMPILER-ROADMAP.md",
+    "cgracc/configs/calibration.json"
+   ]
   }
  ]
 }

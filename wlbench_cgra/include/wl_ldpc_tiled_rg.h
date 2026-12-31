@@ -29,6 +29,9 @@ typedef struct {
     uint32_t kernel_deg;          /* 内核链 DEG（8；patch 缓存用） */
     uint32_t msg_burst;           /* 1 = msg 转置布局 + AGU burst（lane_base|0x80） */
     uint32_t msg_words;           /* msg 工作区字数（解码入口清零用） */
+    const uint8_t *grp_post_burst;  /* [ngroups] 1 = 第 g 组 post gather/scatter 走
+                                     CTRL[13] lane-major burst（cgracc.ldpc_rg 规划：
+                                     tiles==16 且 zc>=16）；0 或 NULL = element 单拍 */
 } wl_tiled_rg_desc_t;
 
 /* 一次性预热：常量/IMEM 装载（同步跑一次 DEG10 全链）+ patch DEG8。 */

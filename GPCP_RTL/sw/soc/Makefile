@@ -702,6 +702,28 @@ $(WC_CORE_DIR)/rtdesc_wifi_ldpc.h: ../../../cgracc/cgracc/rtdesc.py \
 	    --spec workloads/wifi_ldpc_shapes.json \
 	    --calibration configs/calibration.json --out $(abspath $@) )
 
+# C6：WiFi LDPC 行组 lane 表 + 每组 post 搬运模式（burst / element）由
+# cgracc.ldpc_rg 从基图规划生成（原 wlbench_cgra/tools/gen_wifi_lanes.py 迁入
+# cgracc，TD-10）；勿手改。post_burst_mask bit g=1 → 第 g 组 post gather/scatter
+# 走 AGU CTRL[13] lane-major burst（tiles==16 && zc>=16；其余 element 单拍）。
+$(WC_CORE_DIR)/wl_wifi_lanes.h: ../../../cgracc/cgracc/ldpc_rg.py \
+                                ../../../cgracc/cgracc/xfer.py \
+                                $(abspath gen)/wifi_ldpc_648_r12.h
+	( cd ../../../cgracc && env -u LD_LIBRARY_PATH PYTHONPATH=. python3 -m cgracc.ldpc_rg \
+	    --code 648 --out $(abspath $@) )
+
+$(WC_CORE_DIR)/wl_wifi_1296_lanes.h: ../../../cgracc/cgracc/ldpc_rg.py \
+                                     ../../../cgracc/cgracc/xfer.py \
+                                     $(abspath gen)/wifi_ldpc_1296_r12.h
+	( cd ../../../cgracc && env -u LD_LIBRARY_PATH PYTHONPATH=. python3 -m cgracc.ldpc_rg \
+	    --code 1296 --out $(abspath $@) )
+
+$(WC_CORE_DIR)/wl_wifi_1944_lanes.h: ../../../cgracc/cgracc/ldpc_rg.py \
+                                     ../../../cgracc/cgracc/xfer.py \
+                                     $(abspath gen)/wifi_ldpc_1944_r12.h
+	( cd ../../../cgracc && env -u LD_LIBRARY_PATH PYTHONPATH=. python3 -m cgracc.ldpc_rg \
+	    --code 1944 --out $(abspath $@) )
+
 $(CGRACC_WB_KB)/.emit_stamp: $(WLKB_CORE_SRCS) $(WLKB_EMIT_INCLUDED_SRCS) $(WC_HDR) \
                              $(WLKB_TARGET_DIR)/model.yaml \
                              $(WLKB_TARGET_DIR)/emitter.py \
@@ -1940,7 +1962,7 @@ $(WWIFI_RGC): $(WC_CORE_DIR)/wl_ldpc_tiled_rg.c $(WCC_INC_DIR)/wl_ldpc_tiled_rg.
               $(WCC_FLAGS_STAMP)
 	@mkdir -p $(dir $@)
 	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) -O3 -funroll-loops -I$(CGRACC_WB_KB) \
-	    -fno-inline -c $< -o $@
+	    $(if $(filter 0,$(WL_RG_POST_BURST)),-DWL_RG_POST_BURST=0,) -fno-inline -c $< -o $@
 
 $(WWIFI_ELF): start.S link_wlbench.ld $(WWIFI_OBJ) $(WWIFI_CORE1) \
               $(WWIFI_CORE2) $(WWIFI_RGC) $(WCC_STUB_OBJ) $(WCC_RUNTIME_OBJ) \

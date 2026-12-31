@@ -7,7 +7,9 @@
  *
  * msg_burst=1 时：msg 走转置布局 [layer][chunk][k][i]（chunk=16 行），
  * 每个 lane 的 16 字连续 → CTRL[13] burst（lane_base = 8|0x80、tstep=1、
- * mod=0）；post 仍是元素模式（lane 基址 0、tstep=1、mod=Zc 行回绕）。
+ * mod=0）；post 按描述符 grp_post_burst[]（cgracc.ldpc_rg 规划）：tiles==16
+ * 且 zc>=16 的组走同一 CTRL[13] burst（lane_base = 0|0x80、tstep=1、
+ * mod=Zc 行回绕，RTL 自动分两段），其余组保持 element 单拍。
  *
  * 内核走 LTE 大层 DEG8 五核链（353 拍）。Zc、层表、行分组、burst 开关全部
  * 由描述符给出；本文件不含标准专用代码。
@@ -123,11 +125,26 @@ static inline void rg_run_msg_burst(int dir, uint32_t src_byte)
     }
 }
 
+/* C6：post 搬运模式由描述符 `grp_post_burst[g]` 给出（cgracc.ldpc_rg 规划）：
+ * 1 → 该组 post gather/scatter 走 AGU CTRL[13] lane-major burst（与 LTE 大层
+ * 驱动同一路径；tstep=1、mod=Zc 跨 mod 自动分两段；仅 tiles==16 且 zc>=16 的
+ * 组满足 RTL 前提）；0 → 保持 element 4B 单拍。
+ * WL_RG_POST_BURST=0 编译期回退全 element（同树 A/B 用）。 */
+#ifndef WL_RG_POST_BURST
+#define WL_RG_POST_BURST 1
+#endif
+
 static inline void rg_xfer(const wl_tiled_rg_desc_t *d, uint32_t g, int dir,
                            uint32_t src_byte, int is_post)
 {
     if (is_post) {
         rg_set_tstep(1u, d->zc);
+#if WL_RG_POST_BURST
+        if (d->grp_post_burst && d->grp_post_burst[g]) {
+            rg_run(RG_BURST, dir, src_byte);
+            return;
+        }
+#endif
         rg_run(0u, dir, src_byte);
     } else if (d->msg_burst) {
         rg_run_msg_burst(dir, src_byte);

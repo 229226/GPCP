@@ -241,3 +241,10 @@ schema 1，只做描述/查询/校验，**不改变任何生成物**。详见
     槽零 WAR）；`cgracc.layout` 扩展逐点映射（`idx=target`）与仿射 `A*k+B` 重映射
     → `wl_tslice_viterbi_acs_b1`（62 核）。WiFi 整链 1,220,451→901,220（−26.16%），
     Viterbi AGU −60.31%；详见 `docs/reports/C5-VITERBI-LANES.md`。
+
+  * C6 tiled LDPC post burst 化（`cgracc/ldpc_rg.py`）：基图 → 行组 → 三码长
+    lane 表 + 每组 post 搬运模式（`plan_post` 用 `AguRunCost` 比较 element 单拍
+    vs `CTRL[13]` lane-major burst，硬件前提 tiles==16 && zc>=16）；描述符增
+    `grp_post_burst[ngroups]`；`wl_ldpc_tiled_rg.c` 按表选模式（`WL_RG_POST_BURST=0`
+    回退）；N648 12/24 组 burst。WiFi 整链 901,220→789,273（−12.42%）、LDPC
+    345,209→233,208（AGU −55.65%）；详见 `docs/reports/C6-LDPC-POST-BURST.md`。

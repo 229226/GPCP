@@ -39,6 +39,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Sequence
 
+from .ldpc_rg import post_burst_flags
+
 
 @dataclass(frozen=True)
 class KernelSpec:
@@ -540,6 +542,10 @@ def emit_header(reg: ShapeRegistry, source: str = "") -> str:
         L.append("/* 表头未随附描述符的 shape：按 kernel 参数生成 */")
         for s in gen_descs:
             pre = s.spec.table_prefix
+            flags = post_burst_flags(s.z, mb=reg.mb, align=reg.row_align)
+            L.append(f"static const uint8_t rd_post_burst_{s.id}[{len(flags)}] = {{")
+            L.append("    " + ", ".join(str(b) for b in flags))
+            L.append("};")
             L.append(f"static const {reg.desc_type} rd_desc_{s.id} = {{")
             L.append(f"    .grp_layer = {pre}_grp_layer,")
             L.append(f"    .grp_row0 = {pre}_grp_row0,")
@@ -556,6 +562,7 @@ def emit_header(reg: ShapeRegistry, source: str = "") -> str:
             L.append(f"    .kernel_deg = {k.kernel_deg}u,")
             L.append(f"    .msg_burst = {k.msg_burst}u,")
             L.append(f"    .msg_words = {s.msg_words}u,")
+            L.append(f"    .grp_post_burst = rd_post_burst_{s.id},")
             L.append("};")
             L.append("")
 

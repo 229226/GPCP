@@ -116,6 +116,10 @@ C 源码 ──► clang IR ──► 定点 DFG ──► 路由/调度/切段 
   （16 lanes × 4 beats）+ llr/npm/dec 单拍组生成 `wl_viterbi_xfer_gen.inc`；
   `cgracc.layout` 支持逐点/仿射映射生成 `wl_tslice_viterbi_acs_b1`；WiFi 整链
   −26.16%、Viterbi AGU −60.31%；见 `docs/reports/C5-VITERBI-LANES.md`。
+- **C6 tiled LDPC post burst**（`cgracc/ldpc_rg.py`）：基图生成 WiFi 三码长
+  行组 lane 表 + 每组 post 搬运模式（`AguRunCost` 比较 element vs CTRL[13]
+  lane-major burst；表生成迁入 cgracc，TD-10 关闭）；WiFi 整链 −12.42%、
+  LDPC −32.44%、LDPC AGU −55.65%；见 `docs/reports/C6-LDPC-POST-BURST.md`。
 - 前端支持：整文件自动划分（`--auto`）、子内核提取（outline）、常量闭包 CSE /
   切段常量克隆、位掩码抽象域与 `or → add` 强度削减、or/add 链重平衡、
   跨 PE 中转按（值, 目标 PE）去重、寄存器压力感知调度与两遍映射。

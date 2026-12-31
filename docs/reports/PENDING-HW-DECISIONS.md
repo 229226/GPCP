@@ -104,3 +104,17 @@
 - `cgracc/fft4096_xfer.py` 复用 `xfer.plan_pairs` 从 LevelSpec 推导访问表，自动生成 L0–L2 `spair`（8 lanes×tiles beats）与 L3 `tburst`（16 lanes×8 beats）搬运表（`wl_fft4096_xfer_gen.inc`）；配合 `cgracc.layout` 生成的 `wl_tslice_fft8_tw_b3` 布局变体与 W-spair twiddle 区，直接使用现有 AGU `CTRL[13]|CTRL[19]/CTRL[20]` 模式达成 burst，**无需新增 strided-burst RTL**。
 - 同树 RTL A/B（DDR-M，`WL_FFT4096_XFER=0/1`）：FFT4096 探针 3,296,999→227,903（14.47×，max_abs=2）；LTE PDSCH 整链 15,813,135→3,536,504（−77.63%，4.47×），`crc_ok=1 tb_ok=1 stub_err=0`；AGU 忙 80.7%→9.0%、AXI 在途事务 81.46%→12.31%。详见 `docs/reports/C4-FFT4096-BURST.md`。
 - 结论：**关闭（编译器方案，无 RTL/PPA 变化）**；H-06 仍待批（FFT256 stage1 scatter 无对应软件布局变体）。
+
+## H-07 AGU CTRL[13] lane-major burst 分段按 TILES（解锁小 tiles 组 post burst；2026-12-31 C6）
+
+- 背景：C6 把 tiled LDPC 的 post gather/scatter 对 **tiles==16** 的行组切到 CTRL[13] burst（N648 12/24 组、
+  N1296 36/48、N1944 60/72），N648 LDPC AGU 211,161→92,061（−56.40%）、WiFi 整链 901,220→790,279（−12.31%）。
+  剩余小 tiles 组（N648 的 11-tile 12 组、N1296 的 6-tile、N1944 的 1-tile）只能用 element 单拍。
+- 根因：`cgra_top_tiled.sv` 的 `G_BURST` 分段逻辑写死 16 tiles（`g_bend_init`/`g_t1c`/`g_ovl_*` 用常数
+  15/16，不看 `TILES`；`g_bwrap` 用 16 而非 tiles），因此 tiles<16 的组不满足硬件前提。
+- 最小改动：把分段上界与回绕阈值从常数 16 改为 `min(16, TILES)`（tiles 寄存器已有；仅 `G_BURST` 路径）。
+  `dstbase=0`/tiles=16 时逐字不变。
+- 收益预估（模型，未实测）：N648 11-tile 组 ×2 方向 ≈ 3,864 笔单拍（~44k 拍）→ burst ~10k → LDPC 再
+  −~35–40k（234k→~195k，WiFi ~750k，−5%）；N1296/N1944 同样受益（rtdesc 门禁 9 job 再快）。
+- 风险：AGU RTL 小改，需重综合+STA（面积/频率门限同 P4.74）与三链门禁复跑。
+- 建议：可与 H-06 一并排期（都属于 AGU 小改 + 重综合）；不批准则保持现状（element 单拍，正确性无影响）。
