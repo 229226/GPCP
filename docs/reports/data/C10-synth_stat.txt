@@ -1,0 +1,101 @@
+
+23. Printing statistics.
+
+=== cgra_top_tiled ===
+
+        +----------Local Count, excluding submodules.
+        |        +-Local Area, excluding submodules.
+        |        | 
+   261025        - wires
+   261025        - wire bits
+    34949        - public wires
+    34949        - public wire bits
+      822        - ports
+      822        - port bits
+   240927 3.62E+05 cells
+    14464 1.54E+04   AND2_X1
+     1088  1447.04   AND2_X2
+       16   38.304   AND2_X4
+     8987  1.2E+04   AND3_X1
+       61   97.356   AND3_X2
+        1    2.926   AND3_X4
+     5423 8.66E+03   AND4_X1
+       26   48.412   AND4_X2
+     2810   3737.3   AOI211_X1
+       12   28.728   AOI211_X2
+    26466 2.82E+04   AOI21_X1
+       93  173.166   AOI21_X2
+       24   82.992   AOI21_X4
+        7   11.172   AOI221_X1
+        1    2.926   AOI221_X2
+     2815  9734.27   AOI221_X4
+     7941 1.06E+04   AOI22_X1
+        3    7.182   AOI22_X2
+       10     66.5   BUF_X16
+      638  678.832   BUF_X2
+     9254 1.72E+04   BUF_X4
+     1047 3.62E+03   BUF_X8
+        1    1.064   CLKBUF_X2
+       16   55.328   CLKGATE_X1
+    14503 7.72E+04   DFFR_X1
+       28   148.96   DFFS_X1
+      928  4.2E+03   DFF_X1
+    14763 7.85E+03   INV_X1
+        5    22.61   INV_X16
+     1157  923.286   INV_X2
+        1    8.778   INV_X32
+       41    54.53   INV_X4
+        3    7.182   INV_X8
+        1    0.532   LOGIC0_X1
+        1    0.532   LOGIC1_X1
+    20027 3.73E+04   MUX2_X1
+        1    2.394   MUX2_X2
+    19679 1.57E+04   NAND2_X1
+      470    625.1   NAND2_X2
+       50    119.7   NAND2_X4
+    16774 1.78E+04   NAND3_X1
+      118  219.716   NAND3_X2
+       14   48.412   NAND3_X4
+     6769  9002.77   NAND4_X1
+       39   93.366   NAND4_X2
+        5    23.94   NAND4_X4
+    10585  8446.83   NOR2_X1
+      600      798   NOR2_X2
+       16   38.304   NOR2_X4
+     3710  3947.44   NOR3_X1
+       45    83.79   NOR3_X2
+        3   11.172   NOR3_X4
+      995  1323.35   NOR4_X1
+       12   28.728   NOR4_X2
+        5    23.94   NOR4_X4
+     7837 1.04E+04   OAI211_X1
+       27   64.638   OAI211_X2
+        6   27.132   OAI211_X4
+    15566 1.66E+04   OAI21_X1
+      101  188.062   OAI21_X2
+       12   41.496   OAI21_X4
+     3252 5.19E+03   OAI221_X1
+        1    2.926   OAI221_X2
+     1989  2645.37   OAI22_X1
+        4    9.576   OAI22_X2
+     2272 2.42E+03   OR2_X1
+       40     53.2   OR2_X2
+        6   14.364   OR2_X4
+     3177  4225.41   OR3_X1
+       34   54.264   OR3_X2
+        5    14.63   OR3_X4
+      399  636.804   OR4_X1
+        5     9.31   OR4_X2
+     4520  7213.92   XNOR2_X1
+       43   114.38   XNOR2_X2
+     9008 1.44E+04   XOR2_X1
+       23   55.062   XOR2_X2
+       16        -   fakeram45_512x64
+       32        -   spad_bank_bb64
+
+   Area for cell type \fakeram45_512x64 is unknown!
+   Area for cell type \spad_bank_bb64 is unknown!
+
+   Chip area for module '\cgra_top_tiled': 362175.492000
+     of which used for sequential elements: 81501.336000 (22.50%)
+

@@ -19,7 +19,7 @@
 
 | 整链 | 实测拍数（含仿真 / 实际运行） | CPU 基线（同源码） | 加速比 | 证据 |
 |---|---|---:|---:|---|
-| NR 整链（tiled-smoke 296 字） | 1,345,111 / 837,997（剔除 507,114） | 7,667,147 / 7,159,540 | 5.70× / 8.54× | `docs/reports/NIGHT-RUN-STATE.md`、P4.75 |
+| NR 整链（tiled-smoke 296 字） | 1,294,787（C10 同树 A/B 基线 1,338,711）/ 实际运行口径未重采 | 7,667,147（同源码 CPU-only） | 5.92×（含仿真） | `docs/reports/C10-SCRATCH-DMA.md`；双口径明细沿用 `docs/reports/NIGHT-RUN-STATE.md`、P4.75 |
 | LTE 整链（PDSCH） | 3,536,504 / 3,536,500（剔除 4） | 20,290,447 | 5.74× | `docs/reports/C4-FFT4096-BURST.md` |
 | WiFi 整链（11be） | 685,285 / 685,285（剔除 0） | 2,615,388 | 3.82× | `docs/reports/C7-RG-DISPATCH.md` |
 

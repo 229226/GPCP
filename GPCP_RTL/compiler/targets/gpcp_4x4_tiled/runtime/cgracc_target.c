@@ -638,6 +638,42 @@ int cgracc_target_dcache_sync(uintptr_t base)
     return rc;
 }
 
+/* C10：CPU 快速写 scratch（base+0x0100_0000，4 KiB）-> RAM 内部突发 DMA。
+ * 避免 CVA6 WT 逐 8B store 等 DDR-M；由 gpcp_soc.sv 的 R_SCR 窗口实现。 */
+#define CGRACC_SCR_OFFSET     0x01000000u
+#define TREG_SCR_DMA_SRC      0x1000u
+#define TREG_SCR_DMA_DST      0x1008u
+#define TREG_SCR_DMA_LEN      0x1010u
+#define TREG_SCR_DMA_CTRL     0x1018u
+
+int cgracc_target_scr_dma_write(uintptr_t base, uint32_t scr_word,
+                                uint32_t ram_bytes, uint32_t words)
+{
+    uintptr_t sb = base + CGRACC_SCR_OFFSET;
+    volatile uint32_t *r_src = (volatile uint32_t *)(uintptr_t)(sb + TREG_SCR_DMA_SRC);
+    volatile uint32_t *r_dst = (volatile uint32_t *)(uintptr_t)(sb + TREG_SCR_DMA_DST);
+    volatile uint32_t *r_len = (volatile uint32_t *)(uintptr_t)(sb + TREG_SCR_DMA_LEN);
+    volatile uint32_t *r_ctl = (volatile uint32_t *)(uintptr_t)(sb + TREG_SCR_DMA_CTRL);
+    uint32_t g;
+
+    if (words == 0u)
+        return 0;
+    if (scr_word + words > 512u || (ram_bytes & 7u) != 0u)
+        return -1;
+    *r_src = scr_word;
+    *r_dst = ram_bytes >> 3;
+    *r_len = words;
+    __asm__ __volatile__("fence iorw, iorw" ::: "memory");
+    *r_ctl = 1u;
+    __asm__ __volatile__("fence iorw, iorw" ::: "memory");
+    for (g = 0; g < 200000u; g++) {
+        uint32_t st = *r_ctl;
+        if (!(st & 1u) && (st & 2u))
+            return 0;
+    }
+    return -1;
+}
+
 /* ---- 地址生成拷贝（CGRA 自己整理数据，C-AGU@1）-----------------------
  * 线性 DMA 只能搬连续段；LDPC 一层的数据在 RAM 里是按列存、每列再循环
  * 移位的散点，过去只能由 CPU 逐字装配。这里把地址计算交给 CGRA 里的

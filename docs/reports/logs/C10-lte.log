@@ -1,0 +1,8 @@
+PASS: 调用序列满足硬件契约（65 个内核）
+[OK ] target base    4x4 = 16 pe, 32 banks x 32 words, imem 512 cycles
+[OK ] target whatif  8x8 = 64 pe, 64 banks x 64 words, imem 512 cycles
+    --max-cycles 40000000 \
+[tb] exit after 3563870 cycles
+[ OK ] LTE PDSCH full chain + tiled CGRA Turbo: crc_ok=1 tb_ok=1 stub_err=0 cycles=3555110
+  [硬件利用率] perf_cycles=3562905（整链 3555110 拍，观测窗/整链 100.2%）
+    AGU: 引擎忙 9.1%（325012 拍，g_busy；其中 SPAD shuffle 0 拍）、agu_ar 7328；与 DMA 拷贝引擎互斥、与阵列可重叠（不入互斥账本）；整链归一化 9.1%

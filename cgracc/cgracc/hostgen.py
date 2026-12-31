@@ -305,6 +305,10 @@ int cgracc_target_download_2d_async(uintptr_t base, uint32_t spad_word,
                                     uint32_t *dst, uint32_t row_words,
                                     uint32_t n_rows, uint32_t stride);
 int cgracc_target_dma_wait(uintptr_t base);
+/* C10：CPU 快速写 scratch（base + 0x0100_0000，4 KiB）-> RAM 内部突发 DMA。
+ * scr_word 为 64-bit 字索引（0..511），ram_bytes 须 8B 对齐，words <= 512。 */
+int cgracc_target_scr_dma_write(uintptr_t base, uint32_t scr_word,
+                                uint32_t ram_bytes, uint32_t words);
 
 #ifdef __cplusplus
 }

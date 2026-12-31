@@ -1,0 +1,185 @@
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b5.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b28.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b59.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b74.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b80.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b83.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b90.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b101.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b111.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b119.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b132.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b144.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b155.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b167.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b180.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b192.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b203.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b214.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b227.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b240.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b253.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b266.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b279.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b293.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b305.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b318.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b331.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b345.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b358.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b371.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b385.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b398.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b412.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b425.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b439.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b453.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b466.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b479.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b493.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b507.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b520.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b589.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b781.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b849.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b899.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b924.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b936.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b941.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b948.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b950.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b952.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b954.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b956.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b958.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b960.
+Warning 166: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled missing declaration for port _gpcp_b963.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_737 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_738 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_739 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_740 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_741 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_742 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_743 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_744 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_745 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_746 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_747 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_748 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_749 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_750 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_751 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_752 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_753 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_754 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_755 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_756 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_757 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_758 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_759 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_760 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_761 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_762 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_763 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_764 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_765 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_766 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_767 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_768 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_769 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_770 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_771 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_772 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_773 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_774 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_775 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_776 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_777 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_778 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_779 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_780 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_781 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_782 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_783 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_784 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_785 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_786 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_787 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_788 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_789 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal _esc_790 is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal dma_imem_bcast is not in the port list.
+Warning 197: /mnt/d/Data/GPCP/tmp/sta_c10/net.v line 3, module cgra_top_tiled declared signal host_spad_bank is not in the port list.
+Startpoint: _esc_38520 (rising edge-triggered flip-flop clocked by core_clock)
+Endpoint: _esc_38273 (rising edge-triggered flip-flop clocked by core_clock)
+Path Group: core_clock
+Path Type: max
+
+    Delay      Time   Description
+-------------------------------------------------------------
+   0.0000    0.0000   clock core_clock (rise edge)
+   0.0000    0.0000   clock network delay (ideal)
+   0.0000    0.0000 ^ _esc_38520/CK (DFFR_X1)
+   0.1714    0.1714 ^ _esc_38520/Q (DFFR_X1)
+   0.0660    0.2374 ^ _383169_/Z (XOR2_X1)
+   0.0498    0.2872 ^ _383180_/ZN (XNOR2_X1)
+   0.0490    0.3362 ^ _383191_/ZN (XNOR2_X1)
+   0.0615    0.3977 ^ _383235_/Z (XOR2_X1)
+   0.0497    0.4474 ^ _383246_/ZN (XNOR2_X1)
+   0.0161    0.4635 v _383402_/ZN (NAND2_X1)
+   0.0211    0.4846 ^ _383424_/ZN (NAND2_X1)
+   0.0587    0.5432 ^ _383468_/Z (XOR2_X1)
+   0.0592    0.6025 ^ _383513_/Z (XOR2_X1)
+   0.0328    0.6353 v _383980_/ZN (NAND3_X1)
+   0.0234    0.6587 ^ _383991_/ZN (NAND2_X1)
+   0.0437    0.7024 ^ _384047_/ZN (XNOR2_X1)
+   0.0497    0.7522 ^ _384091_/ZN (XNOR2_X1)
+   0.0292    0.7813 v _384102_/ZN (XNOR2_X1)
+   0.0180    0.7993 ^ _384135_/ZN (NAND2_X1)
+   0.0186    0.8180 v _384169_/ZN (NAND2_X1)
+   0.0153    0.8333 ^ _384435_/ZN (NAND2_X1)
+   0.0189    0.8522 v _384468_/ZN (NAND2_X1)
+   0.0348    0.8870 v _384602_/ZN (AND3_X1)
+   0.0135    0.9005 ^ _384613_/ZN (NAND2_X1)
+   0.0331    0.9336 v _387037_/ZN (NAND4_X1)
+   0.0526    0.9862 ^ _387081_/ZN (NOR3_X1)
+   0.0287    1.0149 v _387381_/ZN (OAI211_X1)
+   0.0401    1.0550 ^ _387447_/ZN (AOI211_X1)
+   0.0228    1.0777 v _389847_/ZN (AOI21_X1)
+   0.0522    1.1299 ^ _389858_/ZN (OAI21_X2)
+   0.0451    1.1750 ^ _389880_/ZN (AND2_X4)
+   0.0133    1.1882 v _389891_/ZN (INV_X4)
+   0.0259    1.2141 ^ _391503_/ZN (NAND3_X1)
+   0.0371    1.2512 ^ _393468_/ZN (AND2_X4)
+   0.0301    1.2812 v _415402_/ZN (OAI211_X4)
+   0.0374    1.3187 ^ _415779_/ZN (NAND3_X1)
+   0.0315    1.3501 ^ _415790_/Z (BUF_X8)
+   0.0315    1.3816 ^ _415801_/ZN (AND2_X4)
+   0.0164    1.3980 v _285879_/ZN (NOR2_X2)
+   0.0361    1.4341 v _289845_/ZN (AND2_X1)
+   0.1115    1.5456 ^ _289901_/ZN (AOI221_X4)
+   0.0316    1.5773 ^ _289968_/ZN (AND2_X1)
+   0.0470    1.6243 ^ _290079_/ZN (AND4_X1)
+   0.0437    1.6680 ^ _290178_/ZN (AND2_X1)
+   0.0375    1.7054 ^ _290190_/Z (BUF_X8)
+   0.0301    1.7356 ^ _348410_/Z (BUF_X8)
+   0.0566    1.7922 v _348411_/Z (MUX2_X1)
+   0.0000    1.7922 v _esc_38273/D (DFFR_X1)
+             1.7922   data arrival time
+
+   2.0000    2.0000   clock core_clock (rise edge)
+   0.0000    2.0000   clock network delay (ideal)
+   0.0000    2.0000   clock reconvergence pessimism
+             2.0000 ^ _esc_38273/CK (DFFR_X1)
+  -0.0411    1.9589   library setup time
+             1.9589   data required time
+-------------------------------------------------------------
+             1.9589   data required time
+            -1.7922   data arrival time
+-------------------------------------------------------------
+             0.1667   slack (MET)
+
+
+worst slack max 0.1667
+WORST_SLACK 0.16673707331213622
+Freq(MHz) 545.4754936907436

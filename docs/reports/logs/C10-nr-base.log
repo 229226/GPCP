@@ -1,0 +1,28 @@
+contract: wlbench_cgra v5 MAGIC=0x574C4243 RESULT_WORDS=309 perf_work=13 字
+golden:   /mnt/d/Data/GPCP/wlbench_cgra/testbench/golden/smoke_s1_seed1.txt
+[OK] exit code 0x600D: 0x600d
+[OK] no timeout: 0
+[OK] dump 长度 >= 384 字: 384 字（tb --nwords 192）
+[OK] header 24 字与 golden 一致: 24/24 相同
+[OK] 非 perf_work 296 字与 golden 新契约（允许派生统计容差）: 296/296 相同
+[--] 派生统计容差 word[243] got=0xffffb9d9 exp=0xffffb9d4 Δ=5（不参与判定）
+[--] 派生统计容差 word[244] got=0xffffb2c7 exp=0xffffb2b3 Δ=20（不参与判定）
+[--] 派生统计容差 word[245] got=0x000051ac exp=0x000051a7 Δ=5（不参与判定）
+[--] perf_work 13 字：13 与 golden 相同，0 不同（不参与判定）
+[OK] marker 0x574C4243: 0x574c4243
+[OK] slots == header.slots: 1 / header=1
+[OK] seed == 1: 1
+[OK] 结尾字 0x600D: 0x600d
+[OK] cgracc_stub_err == 0: 0
+[OK] cgracc_stub_sat == 0: 0
+[OK] array_busy > 0（阵列真的算过）: 43805
+[OK] array_runs > 0（CRC 桩真的下发过 run）: 289
+[OK] inst_issued > 0（阵列真的取到指令）: 700880
+[OK] cycles <= 30000000: 1338711
+--- 报告（非判定项）---
+  cycles=1338711  minstret=315131  CPI=4.25
+  perf: array_busy=43805  array_runs(CRC run 次数)=289  inst_issued=700880  dma_beats=26177
+  stub: err=0  sat=0
+  总线事务: bus_busy=67300 拍，占整链 5.03%（cycles=1338711；地址相位+等待+响应）
+  slots=1 seed=1
+wlbench_cgra chain smoke (B0@1): PASS

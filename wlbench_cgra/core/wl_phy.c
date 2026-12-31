@@ -1017,6 +1017,42 @@ static void ph_fft64_fx_core2(wl_ph_c *x0, wl_ph_c *x1, int inverse,
         }
     } else {
         /* double 输出路径（TX IFFT）：写回复数（可写入独立 out 缓冲）。 */
+#if defined(WL_TX_SCR_DMA) && (WL_TX_SCR_DMA != 0)
+        /* C10 B 路线：CVA6 D$ 为 WT，逐 8B store 写 RAM 每笔等 DDR-M（~36 拍）。
+         * 改写到 SoC 4 KiB 快速 scratch（0x5100_0000，无 DDR 延迟）→ 一次内部
+         * 突发 DMA 写回 s_fx_td_pair → 一次 D$ 失效使 CPU 读到新值。数值逐位不变。 */
+        {
+            volatile uint64_t *scr = (volatile uint64_t *)(uintptr_t)
+                (CGRA_TARGET_BASE + 0x01000000u);
+            uint64_t *base64 = (uint64_t *)(uintptr_t)s_fx_td_pair[0];
+            for (s = 0; s < 2; s++) {
+                const int tb = s ? 8 : 0;
+                const double sc = s ? sc1 : sc0;
+                const double gbase = (inverse ? 1.0 : 64.0) / sc;
+                wl_ph_c *xp = s ? (out1 ? out1 : x1) : (out0 ? out0 : x0);
+                for (k0 = 0; k0 < 8; k0++) {
+                    const int sh = shv[s][k0];
+                    const double g = gbase * ph_fx_invp2[sh + 13];
+                    const double gi = inverse ? -g : g;
+                    const int32_t *src = s_fx_fft_blk2 + tb + k0;
+                    union { double d; uint64_t u; } zr, zi;
+                    for (k1 = 0; k1 < 8; k1++) {
+                        uint64_t *dp = (uint64_t *)(void *)(xp + k0 + 8 * k1);
+                        uint32_t ix = (uint32_t)(dp - base64);
+                        zr.d = (double)src[k1 * 16] * g;
+                        zi.d = (double)src[(8 + k1) * 16] * gi;
+                        scr[ix]     = zr.u;
+                        scr[ix + 1] = zi.u;
+                    }
+                }
+            }
+            if (cgracc_target_scr_dma_write(CGRA_TARGET_BASE, 0u,
+                    (uint32_t)(uintptr_t)s_fx_td_pair,
+                    (uint32_t)(sizeof(s_fx_td_pair) / 8u)))
+                cgracc_stub_err++;
+            (void)cgracc_target_dcache_sync(CGRA_TARGET_BASE);
+        }
+#else
         for (s = 0; s < 2; s++) {
             const int tb = s ? 8 : 0;
             const double sc = s ? sc1 : sc0;
@@ -1039,6 +1075,7 @@ static void ph_fft64_fx_core2(wl_ph_c *x0, wl_ph_c *x1, int inverse,
 #undef PH_TXOUT
             }
         }
+#endif
     }
 #ifdef WL_PROFILE
     g_wl_prof_fx[4] += (uint64_t)(ph_fx_now() - _ta);

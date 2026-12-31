@@ -1385,6 +1385,8 @@ WCC_CFLAGS += -DWL_CGRA_TILED=1 -DWL_TSLICE_CPU_ALIAS=1
 # 1 PRB（n_fft=64）的 TX IFFT / RX FFT 走 tiled FFT8 两级定点路径（新契约：见
 # wlbench_cgra_tiled_fx 门禁；旧 double golden 不再逐字匹配，由容差门禁核验）。
 WCC_CFLAGS += -DWL_PHY_FX_FFT=1
+# C10：TX FFT64 输出走 4 KiB scratch + 内部 DMA（WL_TX_SCR_DMA=0 回退原版 WT store）
+WCC_CFLAGS += $(if $(filter 0,$(WL_TX_SCR_DMA)),-DWL_TX_SCR_DMA=0,-DWL_TX_SCR_DMA=1)
 endif
 # 整链分段 profile（wl_phy.c PROF_MARK + bench 外层三段）：独立 BUILD 目录使用。
 ifeq ($(WL_PROFILE),1)

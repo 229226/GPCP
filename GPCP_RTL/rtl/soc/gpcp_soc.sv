@@ -9,6 +9,7 @@
 //   0x1000_0000  UART0   (16550A, TX only -> $write)
 //   0x4001_0000  SIM     (write = exit)
 //   0x5000_0000  CGRA    (GPCP CGRA register window, 64 KiB)
+//   0x5100_0000  SCR     (4 KiB CPU fast-write scratch + internal DMA)
 //   0x8000_0000  64 MiB  RAM (cacheable)
 //
 // AXI slave: single outstanding transaction; bursts supported for the cache
@@ -150,6 +151,18 @@ module gpcp_soc #(
   localparam int RAM_WORDS  = RAM_BYTES / 8;   // 8 Mi words
 
   logic [63:0] ram [0:RAM_WORDS-1];
+
+  /* C10 B-route: 4 KiB CPU 快速写暂存（512 x 64-bit，0x5100_0000）。
+   * CPU 写此区不经过 DDR-M 延迟模型（仅 R_RAM 加 mem_lat_calc），由 SoC
+   * 内部突发 DMA 一次性写回 RAM，避免 CVA6 WT 逐 8B store 等 DDR-M。
+   * 综合 gpcp_soc 时可替换为 fakeram45_512x64（512x64 正好匹配）。 */
+  localparam int SCR_WORDS = 512;
+  logic [63:0] scratch [0:SCR_WORDS-1];
+  logic        scr_dma_busy_q, scr_dma_done_q, scr_dma_start_q;
+  logic [8:0]  scr_dma_src_q;
+  logic [22:0] scr_dma_dst_q;   // RAM word address (byte[25:3])
+  logic [8:0]  scr_dma_len_q, scr_dma_cnt_q;
+  logic [15:0] scr_dma_lat_q;
 
   // Simulation-only fast DDR4 timing model (calibrated from Ramulator 2
   // DDR4-3200AA traces).  All knob inputs are 0 in normal runs, which leaves
@@ -428,7 +441,8 @@ module gpcp_soc #(
     R_UART = 3'd3,
     R_CGRA = 3'd4,
     R_SIM  = 3'd5,
-    R_ERR  = 3'd6
+    R_ERR  = 3'd6,
+    R_SCR  = 3'd7
   } region_e;
 
   state_e  state;
@@ -457,6 +471,7 @@ module gpcp_soc #(
     else if (addr[31:16] == 16'h1000)            decode_region = R_UART;
     else if (addr[31:16] == 16'h4001)            decode_region = R_SIM;
     else if (addr[31:16] == 16'h5000)            decode_region = R_CGRA;
+    else if (addr[31:16] == 16'h5100)            decode_region = R_SCR;
     else                                         decode_region = R_ERR;
   endfunction
 
@@ -803,6 +818,20 @@ module gpcp_soc #(
                    ? {cg_view[31:0], cg_view[31:0]}
                    : cg_view;
       end
+      R_SCR: begin
+        if (rd_addr_q[15:12] == 4'h1) begin
+          // DMA 编程寄存器（0x5100_1000..1018）
+          case (rd_addr_q[11:0])
+            12'h000: periph64 = {55'b0, scr_dma_src_q};
+            12'h008: periph64 = {38'b0, scr_dma_dst_q, 3'b0};
+            12'h010: periph64 = {55'b0, scr_dma_len_q};
+            12'h018: periph64 = {62'b0, scr_dma_busy_q, scr_dma_done_q};
+            default: periph64 = 64'b0;
+          endcase
+        end else begin
+          periph64 = scratch[rd_addr_q[11:3]];
+        end
+      end
       default: periph64 = 64'b0;
     endcase
 
@@ -1081,7 +1110,40 @@ module gpcp_soc #(
       uart_scr    <= 8'b0;
       uart_dll    <= 8'b0;
       uart_dlm    <= 8'b0;
+      scr_dma_busy_q   <= 1'b0;
+      scr_dma_done_q   <= 1'b0;
+      scr_dma_start_q  <= 1'b0;
+      scr_dma_src_q    <= 9'b0;
+      scr_dma_dst_q    <= 23'b0;
+      scr_dma_len_q    <= 9'b0;
+      scr_dma_cnt_q    <= 9'b0;
+      scr_dma_lat_q    <= 16'b0;
     end else begin
+      // C10 scratch -> RAM 内部突发 DMA（与 CPU/CGRA 端口并行，写同一 ram 数组）
+      scr_dma_start_q <= 1'b0;
+      if (scr_dma_start_q && scr_dma_len_q != 9'd0) begin
+        scr_dma_busy_q <= 1'b1;
+        scr_dma_done_q <= 1'b0;
+        scr_dma_cnt_q  <= 9'b0;
+        scr_dma_lat_q  <= mem_cgra_en
+            ? mem_lat_calc({scr_dma_dst_q, 3'b0},
+                           (scr_dma_len_q[7:0] - 8'd1), 3'd3,
+                           mem_wr_base, mtime[15:0])
+            : 16'd0;
+      end else if (scr_dma_busy_q) begin
+        if (scr_dma_lat_q != 16'd0) begin
+          scr_dma_lat_q <= scr_dma_lat_q - 16'd1;
+        end else begin
+          ram[scr_dma_dst_q + {14'b0, scr_dma_cnt_q}]
+              <= scratch[scr_dma_src_q + scr_dma_cnt_q];
+          if (scr_dma_cnt_q + 9'd1 == scr_dma_len_q) begin
+            scr_dma_busy_q <= 1'b0;
+            scr_dma_done_q <= 1'b1;
+          end else begin
+            scr_dma_cnt_q <= scr_dma_cnt_q + 9'd1;
+          end
+        end
+      end
 
       unique case (state)
         S_IDLE: begin
@@ -1236,6 +1298,23 @@ module gpcp_soc #(
                 exit_q      <= 1'b1;
                 exit_code_q <= {32'b0, core_req.w.data[31:0]};
               end
+              R_SCR: begin
+                if (core_req.aw.addr[15:12] == 4'h1) begin
+                  case (core_req.aw.addr[11:0])
+                    12'h000: scr_dma_src_q <= core_req.w.data[8:0];
+                    12'h008: scr_dma_dst_q <= core_req.w.data[22:0];
+                    12'h010: scr_dma_len_q <= core_req.w.data[8:0];
+                    12'h018: if (core_req.w.strb[0] && core_req.w.data[0])
+                               scr_dma_start_q <= 1'b1;
+                    default: ;
+                  endcase
+                end else begin
+                  for (int b = 0; b < 8; b++)
+                    if (core_req.w.strb[b])
+                      scratch[core_req.aw.addr[11:3]][b*8 +: 8]
+                          <= core_req.w.data[b*8 +: 8];
+                end
+              end
               default: ;
             endcase
 
@@ -1278,6 +1357,11 @@ module gpcp_soc #(
                 $write("%c", core_req.w.data[7:0]);
                 $fflush();
               end
+            end else if (wr_region_q == R_SCR && wr_addr_q[15:12] != 4'h1) begin
+              for (int b = 0; b < 8; b++)
+                if (core_req.w.strb[b])
+                  scratch[wr_addr_q[11:3]][b*8 +: 8]
+                      <= core_req.w.data[b*8 +: 8];
             end
             if (core_req.w.last) begin
               state <= S_B;

@@ -269,3 +269,13 @@ schema 1，只做描述/查询/校验，**不改变任何生成物**。详见
     `WL_FFT256_S1SCT` / `WL_VIT_LLR_SP`（默认开，=0 回退旧 b1/单拍）。同树 A/B：WiFi
     681,734→514,054（−24.60%）；PPA 240,927 cells / 362,175.492 µm² / 545.48 MHz；详见
     `docs/reports/C8-H06-DSTBASE.md`。
+
+  * C10 B-route scratch DMA（SoC RTL + HAL 能力）：`gpcp_soc.sv` 新增 4 KiB CPU 快速写
+    scratch（`0x5100_0000`，512×64-bit，仅 `R_RAM` 加 DDR-M 延迟；可映射 `fakeram45_512x64`）
+    与 4 个 DMA 编程寄存器（`0x5100_1000/1008/1010/1018` = src/dst/len/ctrl）、内部突发
+    写回状态机（不碰 AXI 仲裁/CVA6/CGRA lane 表）。`hostgen.py` HAL 模板新增
+    `cgracc_target_scr_dma_write()`（生成 `cgracc_target.h`），`cgracc_target.c` 实现；
+    `wl_phy.c` TX 输出段写 scratch → 1 次 320-word DMA 写回 `s_fx_td_pair` → 1 次
+    `cgracc_target_dcache_sync`（`WL_TX_SCR_DMA=0` 回退）。同树 A/B：NR 1,338,711→
+    1,294,787（−3.28%，296/296 bit-exact）；PPA 240,927 cells / 362,175.492 µm² /
+    545.48 MHz 不变；详见 `docs/reports/C10-SCRATCH-DMA.md`。

@@ -1,0 +1,8 @@
+[OK ] target base    4x4 = 16 pe, 32 banks x 32 words, imem 512 cycles
+[OK ] target whatif  8x8 = 64 pe, 64 banks x 64 words, imem 512 cycles
+    --max-cycles 30000000 \
+[tb] exit after 1633120 cycles
+WiFi 11be EHT SU 20MHz (MCS0) 整链 + tiled LDPC 解码：
+    整链（CPU LDPC）                  : 1030452
+    整链（tiled LDPC，不含预热）       : 510476
+    整链加速比 CPU/tiled               : 2.02x
