@@ -1,6 +1,6 @@
 # GPCP 进度面板（文档维护版）
 
-> 更新：2026-12-31 16:10（面板待测项补测：WiFi C7 后 4 窗口 / LTE 3 窗口 + 算子 prof / NR 窗口含总线事务；面板移至 `docs/PROGRESS-PANEL.md`；docs 历史资产归档 `docs/history/`；§1 整链沿用 C7/C4/P4.75 轮）  
+> 更新：2026-12-31 16:25（下一步分析：只读，无代码改动；选链仍 WiFi；首选 H-06（+H-07 合并）RTL 小改方案待批；纯编译器备选 0x0530 / S6 校准重标 / NR FFT64 胶水先测）  
 > 规则：四段结构 + 5 项利用率白名单 + 双口径（含仿真/实际运行）；指标一律表格，未采集写「未采集」，禁估算。文件规范见 `AGENTS.md` §2/§5。  
 > **口径变更**：自 P4.68 起所有仿真默认 DDR4-3200 快速模型 **M 档**（rd8/wr6/single30/tail80@5%，CPU+CGRA 双侧；CPU 写 B 延迟已计入，H-05 修复）。下表 Table A/B 主口径 = DDR-M 含仿真；ideal 口径数字仅作历史存档。
 
@@ -100,5 +100,17 @@ held-out 35/48 = 72.9%；tiled emit 核 **62**（C4/C5 新增 b3、viterbi_acs_b
 
 ## 4. 本轮状态
 
-- 本轮（补测 + 归档；无代码优化）：① 面板待测项全部补齐——WiFi C7 后 4 窗口（`WL_WIFI_STAGE_PROF=1 + WL_WIFI_WIN_PROF=0/1/2/3`，dump 落 `docs/reports/data/C7-wifi-win{0..3}-dump.txt`）、LTE 3 窗口 + 算子阶段拍数（`WL_LTE_STAGE_PROF=1 + WL_LTE_WIN_PROF=0/1/2`，dump 落 `docs/reports/data/C7-lte-win{0..2}-dump.txt`）、NR prof 窗口补 idx65 总线事务（`wlbench_cgra/core/wl_phy.c`/`wl_mac.c` 窗口 6→7 项，`GPCP_RTL/sw/soc/bench/wlbench_cgra_bm.c` 追加 `RESULT_BASE[598..606]`，prof 门禁 `--nwords 336`）；② 面板移至 `docs/PROGRESS-PANEL.md`；③ docs 历史资产归档 `docs/history/{reports,logs,data}/`（106+216+88 份 + 3 份旧调研），reports 根收敛至 32 份当前报告/账本，`tools/check_layout.py` 加收紧规则（reports 根只留账本 + S*/C*/COMPILER-*/OSS-*/E0-*；history 子目录白名单）与单测，`docs/INDEX.md` 重写；④ 无 RTL 改动、无性能数字变化（窗口数字更新为 C7 后实测）。
-- 前轮（C7）：**C7 行组派发计划生成化**（纯编译器/驱动无 RTL）。① `cgracc/ldpc_rg.py`：`dispatch_steps()` → `{pre}rg_step[ngroups][4]`（每组 pg/mg/ps/ms 控制字，lane 表双 bank 0/16）＋ `{pre}msg_zero[msg_words]` 零源；三码长 lane 头重生成；`rtdesc.py` 生成的 desc 加 `.grp_plan`/`.msg_zero`；② `wl_ldpc_tiled_rg.c`：`rg_iter_plan()`（0x0400 64-bit 打包启动 post、0x0520 打包字 msg、每组两次 0x0410 设 (tstep=1,mod=zc)、kernel 异步发射 + 等待期预装下一组 lane 表到另一 bank）、`wl_tiled_rg_iter_ex()`（iter0 msg gather 读零源，免入口 2816 字清零）、`wl_tiled_rg_decision()`（648 次字节 store → 81 次 64-bit store）；`wl_wifi_ldpc_cgra.c` 接新字段/新路径；Makefile 透传 `WL_RG_PLAN=0`（同树 A/B）；③ 先测分解（临时探针，已还原）：131k 残余里 清零 59.7k + 硬判决 19.4k + 组内派发 50k；④ 同树 A/B：WiFi 整链 779,286→685,285（−94,001，−12.06%），tiled LDPC 226,320→128,418（−97,902，−43.26%），LDPC AGU 95,039→94,301，`data_diffs=0 cw_diffs=0`、`sig_cpu_diff=0/42`、`magic=0x600d`、`stub_err=0`；⑤ rtdesc 9/9 0 diff（648≈121k/1296≈120k/1944≈118k 每迭代）、1296/1944 差分门 PASS、`wifi_ldpc` 差分门 PASS；迭代基准 max_iter=1 223,669→119,729、稳态边际 165.6k→120k；⑥ 无 RTL、PPA 不变；⑦ 新增单测 2 条（全量 417 passed, 11 xfailed）；未决 H-06（FFT256 stage1 scatter + Viterbi llr/npm/dec 单拍）、H-07（小 tiles 组 post burst）、S6 校准系数待按新实测重标；详见 `C7-RG-DISPATCH.md`。
+- 本轮（2026-12-31 16:25，**只读分析，无代码改动**）：下一步候选排序（DDR-M，C7/补测数据）：
+
+| 序号 | 候选 | 链/窗口 | 空间（实测/预估） | 性质 | 前置 |
+|---|---|---|---:|---|---|
+| 1 | **H-06** tburst/spair SPAD word 起始偏移（dstbase） | WiFi FFT256 stage1 scatter（129,676→~8k）＋ Viterbi llr/npm 单拍升级（预计 ~−120k） | 合计 **≈−240k（685k→~445k，−35%）** | RTL 小改（地址加法 + 4-bit 寄存器）+ 重综合 STA；编译器侧 `viterbi_xfer`/`fft256` 生成表配合 | **需用户批准 H-06** |
+| 2 | **H-07** CTRL[13] burst 分段按 TILES | WiFi tiled LDPC 小 tiles 组（11-tile 12 组） | N648 LDPC ≈−35~40k（128k→~90k）；WiFi ≈−5~6%；惠及 N1296/N1944 rtdesc | RTL 小改（常数 16→min(16,TILES)）+ 重综合 STA | 需用户批准（可与 H-06 合并一次综合/门禁） |
+| 3 | 0x0530 预挂队列串联相邻搬运 | WiFi LDPC | ≈−5~8k | 纯编译器/驱动（C7 尾项） | 无 |
+| 4 | S6 校准系数按新实测重标 | 验证闭环 | 无性能收益；修正 anchors/rtdesc/socsched 生成物 MAPE | 纯编译器（`cgracc.calibrate` + 重生成） | 无 |
+| 5 | NR TX/RX FFT64 窗口胶水先测 | NR TX FFT64 165,469（AGU 仅 6.19%、阵列 2.12%）；RX FFT64 122,872（7.25%/2.71%） | 待测（窗口大部分不在 AGU/阵列 → CPU 胶水/等待，尚无细分） | 只读探针（类似 C7 首测），若属实可走生成化 | 无 |
+| 6 | WiFi estimate+equalise CPU 前端 70.6k 下沉 | WiFi est 27,332 + eq 43,308 | 待评估（需新 tslice 内核 + 布局；编译器生成） | 编译器/新内核，工作量中-大 | 先做可行性/代价评估 |
+
+- 选链依据（面板 §0）：实际运行 CGRA 利用率 WiFi 5.17% < NR 5.23% < LTE 10.31% → 仍选 **WiFi**；最大点 Viterbi 286,076（41.7%）/ FFT256+前端 270,791（39.5%）/ tiled LDPC 128,418（18.7%）——前两者都取决于 H-06，三者中 LDPC 小 tiles 组取决于 H-07。
+- 推荐：**A. 批 H-06+H-07 合并一次 RTL 小改 + 重综合/STA + 三链门禁 + 生成表配合**（预计 WiFi 685k→~405–445k，−35~41%）；若暂不批 RTL → **B. 纯编译器包**：0x0530 预挂（−5~8k）+ S6 校准重标 + NR FFT64 胶水先测（可能解锁 NR 纯编译器大项）。
+- 前轮（2026-12-31 16:10，补测 + 归档）：WiFi 4 窗口 / LTE 3 窗口 + 算子 prof / NR 窗口 idx65 全部补齐（`C7-PROFILE-BACKFILL.md`）；面板移至 `docs/PROGRESS-PANEL.md`；docs 历史资产归档 `docs/history/{reports,logs,data}/`（106+216+88 份 + 3 旧调研，reports 根 139→32）。
