@@ -136,6 +136,12 @@ int main(void)
     /* 结果区 [16..31] 与 .bss(yim) 重叠：阶段计时先存 lte_prof，最后再搬出。 */
     for (int i = 0; i < 16; i++) RESULT_BASE[16 + i] = lte_prof[i];
 #endif
+#ifdef WL_TURBO_PROF
+    {   /* 临时探针（C12c）：Turbo 细分 g_tprof[0..15] → RESULT_BASE[16..31] */
+        extern uint32_t g_tprof[16];
+        for (int i = 0; i < 16; i++) RESULT_BASE[16 + i] = g_tprof[i];
+    }
+#endif
 #ifndef WL_LTE_STAGE_PROF
     /* 66 个 CGRA 性能计数器（perf.h 索引 0..64，64=agu_busy）→ 结果区 [64..129] */
     for (int i = 0; i < CGRA_PERF_N_TILED; i++)

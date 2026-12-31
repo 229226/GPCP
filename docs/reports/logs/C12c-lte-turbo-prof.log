@@ -1,0 +1,9 @@
+[ OK ] LTE PDSCH full chain + tiled CGRA Turbo: crc_ok=1 tb_ok=1 stub_err=0 cycles=3570168
+  [硬件利用率] perf_cycles=3578766（整链 3570168 拍，观测窗/整链 100.2%）
+    互斥账本: 阵列 10.2% (364544 拍) / DMA 3.3% (117740 拍) / CPU 86.5% (3096012 拍)，合计 100.0%
+    CGRA 阵列: U_time 10.2%、U_slot 99.3%、U_pe_run 99.3%、U_pe_all 10.1%、MAC 0.0%、启动 992 次/均次 367.5 拍、SPAD bank 冲突 0.00%、word 冲突 0
+    AGU/DMA: dma_busy 3.3%，dma_starts 404、dma_words 44968、dma_beats 181032、dma_bursts 14748（均 burst 12.3 beat）；等待 ar/aw/b/data=1113/660/6992/6872 拍（占 DMA 忙 13.3%）
+    AGU: 引擎忙 9.0%（322932 拍，g_busy；其中 SPAD shuffle 0 拍）、agu_ar 7328；与 DMA 拷贝引擎互斥、与阵列可重叠（不入互斥账本）；整链归一化 9.0%
+    总线带宽: 实测 0.40 B/拍 ÷ 峰值 8.00 B/拍（64-bit AXI 单向）= 5.06%；imem_writes 17664、mmio_spad_wr 7544、mmio_spad_rd 2
+    总线事务: AXI 在途（地址相位+等待+响应）占用率 12.28%（bus_busy 439396 拍；纯数据拍仅 5.06%）；整链归一化 12.31%
+    整链归一化（分母=整链 3570168 拍）: 阵列 10.2% (364544 拍) / DMA 3.3% (117740 拍) / CPU 86.5% (余量)；U_time 10.2%、U_pe_all 10.1%；dma_busy 3.3%、总线 0.41 B/拍 = 5.07% 峰值、AGU 忙 9.0%、总线事务 12.31%
