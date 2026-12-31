@@ -55,6 +55,7 @@
 - 对话回复**只留一行面板指针**，不重复粘贴大表；答疑类回复可给结论表，末尾仍附指针。
 - 状态与基准文件：整链基准 `docs/reports/CHAIN-LEVEL-BASELINE.md`；硬件决策队列 `docs/reports/PENDING-HW-DECISIONS.md`；技术债 `docs/reports/TECH-DEBT.md`；历史轮次状态 `docs/reports/NIGHT-RUN-STATE.md`。
 - 文档放置与命名遵循 §5：`docs/` 根为当前态（含 `docs/PROGRESS-PANEL.md`）/契约/索引；`docs/reports/` 根只放活跃账本 + 当前系列报告（S*/C*/COMPILER-*/OSS-*/E0-*）；`docs/reports/{logs,data,traces}/` 只放当前系列日志/数据/trace；历史阶段资产（P0–P4 报告/日志/数据、旧调研与快照）归档 `docs/history/{reports,logs,data}/`（保留原文件名不改）。
+- **提交节奏（用户 2026-12-31 定）**：git 提交以「明显进步」为单位——一轮优化/修复/能力收尾（门禁与校验通过）后提交一次；探针、只读分析、文档小修等中间态**不单独提交**（暂存或并入当轮收尾提交）；历史轮次沉淀（`NIGHT-RUN-STATE.md` 轮次表、工作日志）随当轮收尾提交一并入库；推送可在多次提交后批量补推，不以推送为提交触发条件。
 
 ---
 
