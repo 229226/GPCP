@@ -1,6 +1,6 @@
 # GPCP 进度面板（文档维护版）
 
-> 更新：2026-12-31 10:40（C4 FFT4096 编译器规划 burst 化：LTE 整链 15,813,135→3,536,504，−77.63%/4.47×，AGU 80.7%→9.0%，H-04 无需 RTL；§1/§2 其余链沿用 P4.75 轮）  
+> 更新：2026-12-31 12:25（C5 Viterbi 非 pair 泛化：WiFi 整链 1,220,451→901,220，−26.16%，Viterbi AGU −60.31%，CB-06 全部 done；§1 LTE/NR 沿用 C4/P4.75 轮）  
 > 规则：四段结构 + 5 项利用率白名单 + 双口径（含仿真/实际运行）；指标一律表格，未采集写「未采集」，禁估算。文件规范见 `AGENTS.md` §2/§5。  
 > **口径变更**：自 P4.68 起所有仿真默认 DDR4-3200 快速模型 **M 档**（rd8/wr6/single30/tail80@5%，CPU+CGRA 双侧；CPU 写 B 延迟已计入，H-05 修复）。下表 Table A/B 主口径 = DDR-M 含仿真；ideal 口径数字仅作历史存档。
 
@@ -8,12 +8,12 @@
 
 - 按规则选链（实际运行 CGRA 利用率，C5 后重算）：**WiFi 3.9% < NR 5.23% < LTE 10.31%** → 下一轮仍选 **WiFi**（最大点已转为 tiled LDPC 343,844 拍 / 38.2% 与 FFT256 stage1 scatter 129,676，H-06 待批）。
 - 本轮（C5）：`cgracc/viterbi_xfer.py` 复用 `xfer.plan_pairs` 规划 pm gather tburst（16 lanes × 4 beats）+ llr/npm/dec 单拍组（零 WAR），`cgracc.layout` 逐点/仿射映射生成 `wl_tslice_viterbi_acs_b1`（emit 62 核）；WiFi 同树 A/B 1,220,451→901,220（−26.16%），Viterbi AGU 543,464→215,773（−60.31%，模型 −57.9% ✓），CB-06 全部 done。详见 `C5-VITERBI-LANES.md`。
-- WiFi 实际运行最大可优化点（P4.75）：**Viterbi 613,097 / 49.8%** ✓ > **tiled LDPC 343,844 / 27.9%** ✓ > **FFT256 212,942 / 17.3%** ✓（stage1 157,399，其中 scatter 129,676）。LTE C4 后 CPU 阶段占 86.4%（3,060,978 拍），阵列 10.3%；NR TX FFT64 166,936 / 19.9%。
-- 瓶颈判定：LTE FFT4096 单拍事务已由 C4 生成 burst 规划消除（AGU 引擎忙 80.7%→9.0%、agu_ar 168,448→7,328、AXI 在途事务 81.46%→12.31%），瓶颈转向 CPU 阶段；WiFi FFT256 stage1 scatter 129,676 拍（stage1 82.4%）与 Viterbi 613k 仍为单拍大项。
+- WiFi 实际运行最大可优化点（C5 后）：**tiled LDPC 345,209 / 38.3%** ✓ > **Viterbi 289,041 / 32.1%** ✓（AGU 215,773 = llr/npm/dec 单拍）> **FFT256 212,942 / 23.6%** ✓（stage1 157,399，其中 scatter 129,676）；其余 CPU 阶段约 54k。LTE C4 后 CPU 阶段占 86.4%（3,060,978 拍），阵列 10.3%；NR TX FFT64 166,936 / 19.9%。
+- 瓶颈判定：LTE FFT4096 单拍事务已由 C4 生成 burst 规划消除（AGU 引擎忙 80.7%→9.0%、agu_ar 168,448→7,328、AXI 在途事务 81.46%→12.31%），瓶颈转向 CPU 阶段；WiFi 最大点 tiled LDPC 的 AGU 211,161 拍（61.2%）几乎全为 post gather/scatter 的 element 4B 单拍（8 lanes×{16,11} tiles×2 方向×24 组≈5,184 笔，约 41 拍/笔），另约 125k 拍为 96 次搬运发射/等待与迭代级 CPU 收尾；FFT256 stage1 scatter 129,676 拍（stage1 82.4%）仍为单拍。
 - 前轮（C4）：FFT4096 编译器规划 burst 化——LTE 同树 A/B 15,813,135→3,536,504（−77.63%，4.47×），AGU 80.7%→9.0%，H-04 无需 RTL。详见 `C4-FFT4096-BURST.md`。
 - AGU 占用率成分（P4.71）：LTE 12,750,913 = 单拍 gather 56.79% + 单拍 scatter 43.21%（299,520 笔 1 beat，42.6 拍/笔，95.3% 忙拍无握手）；WiFi 1,430,050 同构（55.65/43.31/1.04%，42.4 拍/笔，94.9%）。G_SHUF/G_BFP=0 → AGU ≈ 事务笔数×单拍 DDR 延迟，降它只能减少事务笔数。
 - 新指标（P4.72）：总线事务占用率 = perf_bus_busy/拍数（AXI 在途全程，idx65@0x0204）。P4.75 WiFi 74.20%（纯数据 2.75%）、LTE 81.87%（2.10%）、NR 4.94%（1.95%）。
-- 下一步：LTE ofdm_modulate/FFT4096（H-04，C4 访问矩阵/burst 规划）；WiFi stage1 scatter 需 H-06（tburst/spair dstbase，已登记待批）或全链路 tile-major 重构；Viterbi step 级 gather/scatter（549k 拍）。
+- 下一步：WiFi tiled LDPC —— post gather/scatter 改 lane-major burst（RTL CTRL[13] 已支持 tstep=1/mod=Z 跨 mod 分段，LTE 驱动已在用；burst 分段当前写死 16 tiles，11-tile 组需 RTL 小改）＋ 搬运发射/调度开销生成化；FFT256 stage1 scatter 与 Viterbi llr/npm 单拍需 H-06（tburst/spair dstbase，已登记待批）。
 
 ## 1. 整链
 
