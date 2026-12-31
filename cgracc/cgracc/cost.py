@@ -312,17 +312,20 @@ class Calibration:
         prior = statistics.median([f for _, _, f in speedups]) if speedups else None
 
         # 2) held-out 48 审计（P2.G4；退 P2.G0）
-        for name in ("P2.G4.json", "P2.G0-generality-audit.json"):
-            p = rootp / "docs" / "reports" / "data" / name
-            if p.is_file():
-                try:
-                    d = json.loads(p.read_text(encoding="utf-8"))
-                    heldout = {k: d.get(k) for k in
-                               ("suite_size", "passed", "compile_rate", "blocker_counts")}
-                    sources.append(f"docs/reports/data/{name}")
-                    break
-                except (OSError, ValueError):
-                    pass
+        for dname in ("history", "reports"):   # 2026-12-31 起归档 docs/history/data/（兼容旧位）
+            for name in ("P2.G4.json", "P2.G0-generality-audit.json"):
+                p = rootp / "docs" / dname / "data" / name
+                if p.is_file():
+                    try:
+                        d = json.loads(p.read_text(encoding="utf-8"))
+                        heldout = {k: d.get(k) for k in
+                                   ("suite_size", "passed", "compile_rate", "blocker_counts")}
+                        sources.append(f"docs/{dname}/data/{name}")
+                        break
+                    except (OSError, ValueError):
+                        pass
+            if heldout:
+                break
 
         # 3) bench ladder（E0–E4 证据级别分布；JSON 语法 YAML）
         bl = rootp / "docs" / "bench_ladder.yaml"

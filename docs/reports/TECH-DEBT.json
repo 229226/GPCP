@@ -96,7 +96,7 @@
    "evidence": [
     "docs/reports/C4-FFT4096-BURST.md",
     "docs/reports/logs/C4-lte-xfer.log",
-    "docs/reports/P4.69-DDR-M-FULL-PROFILE.md"
+    "docs/history/reports/P4.69-DDR-M-FULL-PROFILE.md"
    ],
    "linked_backlog": [
     "CB-06"
@@ -114,7 +114,7 @@
    "impact": "stage1 157,399 拍中 scatter 占 82%，tburst/spair scatter 需 AGU dstbase 小改",
    "mitigation": "待 H-06 硬件决策（AGU scatter word 起始偏移）批准后由 xfer 规划器启用 burst scatter",
    "evidence": [
-    "docs/reports/P4.75-C3-FFT256-STAGE1-FULL-SPAIR.md",
+    "docs/history/reports/P4.75-C3-FFT256-STAGE1-FULL-SPAIR.md",
     "docs/reports/PENDING-HW-DECISIONS.md"
    ],
    "linked_backlog": [

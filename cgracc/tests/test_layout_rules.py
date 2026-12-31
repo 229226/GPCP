@@ -111,21 +111,32 @@ def test_r3_reports_naming_legacy_and_subdirs(tmp_path):
     # 新报告主题必须全大写
     errs = _errs(tmp_path, {"docs/reports/S6-gates.md": "x"})
     assert any("R3 docs/reports/S6-gates.md" in e and "全大写" in e for e in errs)
-    # 版本后缀单个小写字母不触发（P4.70b / P2.G1a），下划线不允许
-    assert _errs(tmp_path / "a",
-                 {"docs/reports/P4.70b-NEW-THING.md": "x"}) == []
-    errs = _errs(tmp_path / "b", {"docs/reports/S6_BAD_NAME.md": "x"})
+    errs = _errs(tmp_path / "a", {"docs/reports/S6_BAD_NAME.md": "x"})
     assert any("下划线" in e for e in errs)
-    # 历史遗留白名单放行
-    assert _errs(tmp_path / "c",
-                 {"docs/reports/P1.0c-samebin-ab.md": "x"}) == []
+    # 当前系列在 reports 根合法；历史 P* 报告须归档 history/reports
+    assert _errs(tmp_path / "b", {"docs/reports/C7-NEW-THING.md": "x"}) == []
+    errs = _errs(tmp_path / "c", {"docs/reports/P4.70b-NEW-THING.md": "x"})
+    assert any("历史报告须归档" in e for e in errs)
+    assert _errs(tmp_path / "d",
+                 {"docs/history/reports/P4.70b-NEW-THING.md": "x"}) == []
     # reports 子目录白名单 + 平铺
-    errs = _errs(tmp_path / "d", {"docs/reports/misc/a.md": "x"})
+    errs = _errs(tmp_path / "e", {"docs/reports/misc/a.md": "x"})
     assert any("reports 子目录" in e for e in errs)
-    errs = _errs(tmp_path / "e", {"docs/reports/data/sub/a.json": "{}"})
+    errs = _errs(tmp_path / "f", {"docs/reports/data/sub/a.json": "{}"})
     assert any("R4 docs/reports/data/sub/a.json" in e for e in errs)
     # 账本 JSON 白名单
-    assert _errs(tmp_path / "f") == []
+    assert _errs(tmp_path / "g") == []
+
+
+def test_r5_history_subdirs(tmp_path):
+    assert _errs(tmp_path, {
+        "docs/history/logs/P4.72-wifi-win0-dump.txt": "x",
+        "docs/history/data/P4.72-wifi-win0-dump.txt": "x",
+    }) == []
+    errs = _errs(tmp_path / "a", {"docs/history/reports/sub/a.md": "x"})
+    assert any("docs/history" in e for e in errs)
+    errs = _errs(tmp_path / "b", {"docs/history/misc/a.md": "x"})
+    assert any("docs/history 子目录" in e for e in errs)
 
 
 def test_r4_r7_data_logs_basenames(tmp_path):
@@ -166,7 +177,7 @@ def test_refs_missing_file_warn_or_strict_error(tmp_path):
     assert any("docs/reports/MISSING.md" in e for e in rep["errors"])
     # 非当前态文档（历史阶段报告）不参与 refs 检查
     root2 = _tree(tmp_path / "h",
-                  {"docs/reports/P4.1-OLD.md": "见 `docs/reports/NOPE.md`\n"})
+                  {"docs/history/reports/P4.1-OLD.md": "见 `docs/history/NOPE.md`\n"})
     rep2 = cl.check_layout(root2, check_refs=True, strict=True)
     assert rep2["errors"] == [] and rep2["refs_broken"] == 0
 

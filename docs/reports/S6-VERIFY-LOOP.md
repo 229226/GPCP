@@ -219,4 +219,4 @@ bit-exact RTL 门）+ `ab_samebin_tiled`（同二进制 A/B）+ `ppa_cgra_top_ti
 | `cgracc/tests/test_s6_calibrate.py`、`test_s6_gate_template.py`、`test_s6_techdebt.py` | 新增单测（12 + 9 + 8） |
 | `cgracc/tests/test_s4_rtdesc.py`、`test_s3_socsched.py` | 按 S6 校准生成物更新断言 |
 | `docs/reports/data/S6-calibration-report.json`、`docs/reports/S6-CALIBRATION-REPORT.md`、`docs/reports/data/S6-gates.json`、`docs/reports/S6-GATES.md` | 自动报告数据与报告 |
-| `docs/contracts/compiler.md`、`docs/INDEX.md`、`cgracc/README.md`、`docs/reports/SOC-LEVEL-COMPILER-ROADMAP.md`、`docs/reports/COMPILER-ROADMAP.md`、`docs/reports/COMPILER-BACKLOG.md`（CB-12/CB-13）、`docs/reports/PROGRESS-PANEL.md` | 文档与账本 |
+| `docs/contracts/compiler.md`、`docs/INDEX.md`、`cgracc/README.md`、`docs/reports/SOC-LEVEL-COMPILER-ROADMAP.md`、`docs/reports/COMPILER-ROADMAP.md`、`docs/reports/COMPILER-BACKLOG.md`（CB-12/CB-13）、`docs/PROGRESS-PANEL.md` | 文档与账本 |

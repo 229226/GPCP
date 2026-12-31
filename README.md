@@ -11,7 +11,7 @@ and a benchmark / verification / PPA flow covering 5G NR, LTE and Wi-Fi 802.11be
 
 > **Status:** research prototype. Interfaces, microcode and numbers may change between minor
 > releases. Headline figures are maintained in [`docs/TRUTH.md`](docs/TRUTH.md) and
-> [`docs/reports/PROGRESS-PANEL.md`](docs/reports/PROGRESS-PANEL.md).
+> [`docs/PROGRESS-PANEL.md`](docs/PROGRESS-PANEL.md).
 
 English | [简体中文](README.zh-CN.md)
 
@@ -71,11 +71,11 @@ live in [`docs/contracts/`](docs/contracts/arch.yaml) and are enforced by
 | RTL same-binary A/B, NR 1 PRB × 1 slot smoke (309 result words bit-exact) | 1,345,111 vs 7,667,147 cycles → **5.70×** | [`docs/reports/S6-GATES.md`](docs/reports/S6-GATES.md) |
 | PPA, `cgra_top_tiled` (nangate45, 2 ns) | 242,048 cells, 364,492 µm², **529.66 MHz**, WNS +0.112 ns | [`docs/reports/S6-GATES.md`](docs/reports/S6-GATES.md) |
 | Compiler DSE on FFT256 RX sub-chain | 981,391 → **210,933** cycles predicted (−78.5 %); measured 211,080 (−0.07 %) | [`docs/reports/S5-DSE.md`](docs/reports/S5-DSE.md) |
-| Compiler generality (held-out kernels) | **35/48** compile (72.9 %) | [`docs/reports/P2.G4.md`](docs/reports/P2.G4.md) |
+| Compiler generality (held-out kernels) | **35/48** compile (72.9 %) | [`docs/history/reports/P2.G4.md`](docs/history/reports/P2.G4.md) |
 | Bit-exact RTL gates | WiFi 11be, WiFi LDPC runtime descriptors (3 code lengths × iters), NR tiled smoke, LTE PDSCH | [`docs/reports/S6-VERIFY-LOOP.md`](docs/reports/S6-VERIFY-LOOP.md) |
 
 Chain-level speedups and utilization numbers per workload (NR / LTE / WiFi) are reported with
-their exact measurement caliber in [`docs/reports/PROGRESS-PANEL.md`](docs/reports/PROGRESS-PANEL.md);
+their exact measurement caliber in [`docs/PROGRESS-PANEL.md`](docs/PROGRESS-PANEL.md);
 the single source of truth for citable numbers is [`docs/TRUTH.md`](docs/TRUTH.md).
 
 ## Quick start

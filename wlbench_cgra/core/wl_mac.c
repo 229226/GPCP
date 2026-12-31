@@ -1092,20 +1092,20 @@ static inline uint32_t wl_mac_now(void)
 #define WL_MAC_ADD(i) do { uint32_t _tn = wl_mac_now(); \
                            g_wl_prof_mac[i] += (uint64_t)(_tn - _tm); \
                            _tm = _tn; } while (0)
-/* P4.33/P4.34：lte_tick 窗口 6-counter 累计（idx 0 cycles,1 array_busy,15 dma_beats,
- * 54 state_dma,56 state_cpu,64 agu_busy）。 */
-uint64_t g_wl_win_lte[6];
-static uint32_t g_wl_win_lte_pre[6];
+/* P4.33/P4.34：lte_tick 窗口 7-counter 累计（idx 0 cycles,1 array_busy,15 dma_beats,
+ * 54 state_dma,56 state_cpu,64 agu_busy,65 bus_busy）。 */
+uint64_t g_wl_win_lte[7];
+static uint32_t g_wl_win_lte_pre[7];
 static inline uint32_t wl_winlte_rd(uint32_t idx)
 {
     return *(volatile uint32_t *)(0x50000100u + 4u * idx);
 }
 #define WIN_LTE_PRE() do { \
-    static const uint32_t _wi[6] = { 0u, 1u, 15u, 54u, 56u, 64u }; \
-    for (int _k = 0; _k < 6; _k++) g_wl_win_lte_pre[_k] = wl_winlte_rd(_wi[_k]); } while (0)
+    static const uint32_t _wi[7] = { 0u, 1u, 15u, 54u, 56u, 64u, 65u }; \
+    for (int _k = 0; _k < 7; _k++) g_wl_win_lte_pre[_k] = wl_winlte_rd(_wi[_k]); } while (0)
 #define WIN_LTE_ADD() do { \
-    static const uint32_t _wi[6] = { 0u, 1u, 15u, 54u, 56u, 64u }; \
-    for (int _k = 0; _k < 6; _k++) g_wl_win_lte[_k] += wl_winlte_rd(_wi[_k]) - g_wl_win_lte_pre[_k]; } while (0)
+    static const uint32_t _wi[7] = { 0u, 1u, 15u, 54u, 56u, 64u, 65u }; \
+    for (int _k = 0; _k < 7; _k++) g_wl_win_lte[_k] += wl_winlte_rd(_wi[_k]) - g_wl_win_lte_pre[_k]; } while (0)
 #else
 #define WL_MAC_BEG()
 #define WL_MAC_ADD(i) do { } while (0)

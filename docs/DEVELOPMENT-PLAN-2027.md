@@ -15,10 +15,10 @@
 | **v3** | **阶段目标悬空、算子级工作没有展开** | **引入算子覆盖账本；每阶段列出具体算子清单、九步验收流程、覆盖门槛、整链评估门** |
 | **v3.1** | **P0.1 实测推翻 v3 的覆盖率假设（约 6% → 70.3%）；"FFT 是覆盖率决胜点""LDPC 已下沉不再投入"两条判断都需要修正** | **新增双工作点 W1/W2 与双榜（墙钟占比/CPU 基线占比）优先级；P1 改为基线定稿 + LDPC 稳态效率，P2 改为 FFT 族，位域批降为 P3 服务性小批** |
 | **v3.4** | **P2.2a/b 纯软件 FFT 下沉实测负收益（+83.7k/+44.4k）；用户允许修改 RTL；FFT 必须走结构级路径** | **新增 P2-RTL 专项：FFT 描述符/定序器 + AGU 多槽 + BFP/SCALE 微操作（R1）、FFT64 单 tile 模式（R2）；详见 `docs/history/P2-RTL-PLAN.md`** |
-| **v3.5** | **外部 CGRA-FFT 调研推翻"单 tile 放 64 点 FFT"假设，并确认"IMEM 512 行"风险成立；专用 FFT 的 BFP 是必做项** | **R2 改为 FFT64 全流水（8 tile/符号）；BFP/SCALE 升为 R1 必做；目标 R1 ≤250k、R2 ≤160k；详见 `docs/CGRA-FFT-SURVEY.md` + `docs/history/P2-RTL-PLAN.md` v2** |
-| **v3.6** | **用户确认纯 CGRA 路线；RTL 复核发现现行 AGU 只缺 SPAD→SPAD 方向，跨 tile 必过 RAM 是实现限制** | **R1d 新增 `addr_mode=2` SPAD shuffle：8×8 复转置 66 拍（vs 经 RAM ~456）；R2 串行 165.1k、双符号乒乓 158.4k；R2-alt 降为备选；详见 `docs/reports/P2.R1d-AGU-SHUFFLE.md` / `P2.R1d-1-RTL.md`** |
-| **v3.7** | **R2 分解模型修正：64 点 FFT 只需 stage1→mid 一次转置；R2.0 软件全流水 bit-exact PASS** | **数据面 995 拍/2 符号；R2 串行预算 159.7k、双符号 156.4k；R2.1 用 0x0540 阶段表+shuffle uop 硬件串链；详见 `docs/history/P2-R2-PLAN.md` / `docs/reports/P2.R2.0-PIPELINE.md`** |
-| **v3.8** | **R2.2 实测：BFP 硬件 + 主机胶水压缩落地，`[2]+[9]` 151,126 拍 ≤160k 达成；W64 32768 sx16 符号翻转修复** | **R2 出口达标（−56.96% vs P1.0a）；整链 906,518、samebin 3.502×、PPA 346,133µm²（+4.56%）/531.84MHz；剩余主机 conv/f0/f4 各 ~35k，host/DMA 重叠收益 <5% 留 P3；详见 `docs/reports/P2.R2.2-PIPELINE.md`** |
+| **v3.5** | **外部 CGRA-FFT 调研推翻"单 tile 放 64 点 FFT"假设，并确认"IMEM 512 行"风险成立；专用 FFT 的 BFP 是必做项** | **R2 改为 FFT64 全流水（8 tile/符号）；BFP/SCALE 升为 R1 必做；目标 R1 ≤250k、R2 ≤160k；详见 `docs/history/CGRA-FFT-SURVEY.md` + `docs/history/P2-RTL-PLAN.md` v2** |
+| **v3.6** | **用户确认纯 CGRA 路线；RTL 复核发现现行 AGU 只缺 SPAD→SPAD 方向，跨 tile 必过 RAM 是实现限制** | **R1d 新增 `addr_mode=2` SPAD shuffle：8×8 复转置 66 拍（vs 经 RAM ~456）；R2 串行 165.1k、双符号乒乓 158.4k；R2-alt 降为备选；详见 `docs/history/reports/P2.R1d-AGU-SHUFFLE.md` / `P2.R1d-1-RTL.md`** |
+| **v3.7** | **R2 分解模型修正：64 点 FFT 只需 stage1→mid 一次转置；R2.0 软件全流水 bit-exact PASS** | **数据面 995 拍/2 符号；R2 串行预算 159.7k、双符号 156.4k；R2.1 用 0x0540 阶段表+shuffle uop 硬件串链；详见 `docs/history/P2-R2-PLAN.md` / `docs/history/reports/P2.R2.0-PIPELINE.md`** |
+| **v3.8** | **R2.2 实测：BFP 硬件 + 主机胶水压缩落地，`[2]+[9]` 151,126 拍 ≤160k 达成；W64 32768 sx16 符号翻转修复** | **R2 出口达标（−56.96% vs P1.0a）；整链 906,518、samebin 3.502×、PPA 346,133µm²（+4.56%）/531.84MHz；剩余主机 conv/f0/f4 各 ~35k，host/DMA 重叠收益 <5% 留 P3；详见 `docs/history/reports/P2.R2.2-PIPELINE.md`** |
 | **v3.9** | **用户决策：不做算子专用 RTL 深化，先补 CGRA 通用性；P2.R2.2 的 G_BFP 封存为专用参考（默认关闭）** | **插入 P2.G 通用性专项（G0 审计→G1 ISA v2→G2 RTL/编译器→G3 通用核迁移→G4 验收）；P2.R3/R4 暂停；专用化以后再讨论；详见 `docs/history/P2-GENERALITY-PLAN.md`** |
 | **v3.10** | **P2.G1b 通用 ISA v2 落地：op 4→5 bit（bit46）+ ABS/变量移位/CLZ/POPCNT/BSWAP/OR** | **E0 `run-isa-v2` 208/208；held-out 35/48 = 72.9%（G1a 60.4%）；tiled-ops/smoke/LDPC/WiFi/phy-ops/fft-chain/E0 7/7 全 PASS；PPA 240,043 cells / 361,966µm²（vs R2.2 +4.57%）/ 543.61MHz；详见 `docs/history/P2.G1b-ISA-V2.md`** |
 
@@ -533,7 +533,7 @@ P0.1 的 V1c 基线（`docs/history/COVERAGE-LEDGER.md`）推翻了 v3 的三条
 **目标**：LTE 整链的 FFT4096 换 tiled CGRA 引擎（8⁴ radix-8 DIF 四级，`wl_tslice_fft8` +
 `wl_tslice_cmul16x8_w64m`，Q15 twiddle 单表，不依赖 G_BFP、不改 RTL）。
 **出口**：`run-wlbench-lte-pdsch-cgra` PASS（crc_ok=1 tb_ok=1），**整链 ≤6.5M 拍（≥3× vs CPU double 21.29M）**；
-单次 FFT4096 ≤0.20M 拍；日常门禁全 PASS。详 `docs/reports/P4.5-FFT-OFFLOAD-PLAN.md`。
+单次 FFT4096 ≤0.20M 拍；日常门禁全 PASS。详 `docs/history/reports/P4.5-FFT-OFFLOAD-PLAN.md`。
 **评估载体**：E2（LTE 整链）+ E1（FFT4096 探针）。
 
 ---
@@ -547,10 +547,10 @@ P0.1 的 V1c 基线（`docs/history/COVERAGE-LEDGER.md`）推翻了 v3 的三条
 **目标**：FFT256 改 tiled CGRA 8×8×4 radix DIF 引擎（复用 fft8/cmul16x8，新增小核 fft4x2，
 Q15 twiddle 表）；Viterbi 接现有 `wl_tslice_viterbi_acs`（rev6 状态重标号 + MOD=64 AGU 复制）。
 **出口**：`run-wlbench-wifi-11be` PASS（sig_ok=1、CPU/tiled LDPC 均 PASS、diff=0）、
-**WiFi 整链 ≤420k 拍（≥3× vs CPU 1,285,287）**；日常门禁全 PASS。详 `docs/reports/P4.6-WIFI-OFFLOAD-PLAN.md`。
+**WiFi 整链 ≤420k 拍（≥3× vs CPU 1,285,287）**；日常门禁全 PASS。详 `docs/history/reports/P4.6-WIFI-OFFLOAD-PLAN.md`。
 **评估载体**：E3（WiFi 整链）+ E1（FFT256 / Viterbi 子段）。
 **结果（2026-12-28）**：P4.6 首版 349,590 拍 = 3.67×；P4.6b 284,614（Viterbi 偏移回归）；**P4.10b 修正后 272,783 拍 = 4.58×**（CPU 1,250,074）；
-Viterbi 69,668、tiled LDPC 56,673；FFT256 引擎 93,760（stage1 30.7k / stage2 42.6k / stage3 20.1k，预缩已入核）；报告 `docs/reports/P4.6-WIFI-TILED.md`。
+Viterbi 69,668、tiled LDPC 56,673；FFT256 引擎 93,760（stage1 30.7k / stage2 42.6k / stage3 20.1k，预缩已入核）；报告 `docs/history/reports/P4.6-WIFI-TILED.md`。
 
 ---
 
@@ -563,7 +563,7 @@ Viterbi 69,668、tiled LDPC 56,673；FFT256 引擎 93,760（stage1 30.7k / stage
 `descramble` 流式解扰 + acc 下标自增去 `%`；`map_to_grid` 64-bit 展开清零；
 `ofdm_modulate` 64-bit 复点读写 + CP 复用；新增 `WL_LTE_STAGE_PROF` 剖分宏（避开 .bss 重叠）。
 **结果（2026-12-28）**：**LTE 整链 2,656,646 → 2,383,632 拍（−10.3%）= 8.93×**（CPU double 21,289,521），
-crc_ok=1 tb_ok=1；`docs/reports/P4.7-LTE-CPU-STAGES.md`。
+crc_ok=1 tb_ok=1；`docs/history/reports/P4.7-LTE-CPU-STAGES.md`。
 **下一步**：FFT4096 引擎融合核/合并 gather（目标整链 ≤2.1M / ≥10×）、Turbo CPU LLR ~288k。
 
 ---
@@ -579,7 +579,7 @@ LTE：CRC24A 半字节表（28k→4.5k）、rate_match 去 `%`、descramble 无�
 ofdm_mod 成对缓存行读（k 与 k+512 共用 D 行，写两顺序流 + CP）；WiFi：estimate 精确倒数乘移位、
 equalise 64-bit 读去死写。
 **结果（2026-12-28）**：**LTE 整链 2,383,632 → 2,083,873 拍（10.22×）**；**WiFi 284,614 → 272,783（4.58×）**；
-单次 FFT4096 274,391 → **244,236（18.17×，max_abs=2）**；`docs/reports/P4.8-FUSED-FFT.md`。
+单次 FFT4096 274,391 → **244,236（18.17×，max_abs=2）**；`docs/history/reports/P4.8-FUSED-FFT.md`。
 **负结果**：fft4x2_tw 被 cgracc MUL_MAX 拒绝（原始 TD 需 ±1M bound 而乘操作数 ≤32767）；
 64×64 分块转置拷贝 868.9k（更慢）；Turbo 上传提前与下载重叠无收益（fill_meas 已盖住 DMA）。
 
@@ -593,7 +593,7 @@ equalise 64-bit 读去死写。
 （SPAD 100 字+6 常量，fwd 493 / bwd 489 行，≤512 上限；S=11 预计 >512 不可行）；
 驱动按 STEPS 泛化 `s_meas`/`fill_meas`/`upload_meas` 与 bwd 末尾 LLR 范围 `llr_range(0, k0-2)`。
 **结果（2026-12-28）**：Turbo 块级 **850,458 → 810,334 拍（3.94× vs CPU double 3,195,675，108 bit 0 diff）**；
-**LTE 整链 2,188,483 → 2,083,873 拍 = 10.22×**；`docs/reports/P4.9-TURBO-S10.md`。
+**LTE 整链 2,188,483 → 2,083,873 拍 = 10.22×**；`docs/history/reports/P4.9-TURBO-S10.md`。
 
 ---
 
@@ -605,16 +605,16 @@ equalise 64-bit 读去死写。
 demod 64-bit 读取；bench 写结果区前把 `rx_info/tb_bits` 复制到栈（修复 `RESULT_BASE=0x80070000`
 在 normal 构建与 `tb_bits` 重叠被自身诊断字覆盖的问题，check 抓出）。
 **结果（2026-12-28）**：**LTE 整链 2,148,232 → 2,083,873 拍 = 10.22×**（首次跨 10×），crc/tb ok；
-`docs/reports/P4.10-LTE-10X.md`。
+`docs/history/reports/P4.10-LTE-10X.md`。
 
 ---
 
 ### P4.12/4.13｜LTE ofdm_mod 拷贝 2× 展开 + WiFi equalise 重排（2026-12-28 完成）
 
 - P4.12：`lte_ofdm_modulate` 位反序成对缓存行拷贝循环 2× 展开（tt+=2）→ ofdm_mod 695k→669k，
-  **LTE 整链 2,118,911 → 2,083,873 = 10.22×**；`docs/reports/P4.12-LTE-10X2.md`。
+  **LTE 整链 2,118,911 → 2,083,873 = 10.22×**；`docs/history/reports/P4.12-LTE-10X2.md`。
 - P4.13：`wifi_equalise` CGRA 路径改 k 外层/s 内层复用 yoff/h → equalise 33.9k→28.3k，
-  **WiFi 整链 275,896 → 272,783 = 4.58×**（CPU 1,250,074）；`docs/reports/P4.13-WIFI-EQUALISE.md`。
+  **WiFi 整链 275,896 → 272,783 = 4.58×**（CPU 1,250,074）；`docs/history/reports/P4.13-WIFI-EQUALISE.md`。
 - P4.11 负结果：FFT4096 merged 32-lane gather 使 LTE 2,130,284（+10k 更慢）已回退。
 
 ---
@@ -629,7 +629,7 @@ SC_W_AW；`m_axi_awaddr` 早发拍取 FIFO 头地址。3 拍/元素 → 2 拍/�
 **结果（2026-12-28）**：FFT4096 **244,384 → 211,776**（20.95×，scatter 107,594→74,986）；
 **LTE 整链 2,083,873 → 1,953,441（10.90×）**；**WiFi 整链 272,783 → 254,003（4.92×）**；
 tiled-smoke 841,706；Turbo 块级 805,419；PPA 240,454 cells / 362,378 µm² / 524.91 MHz（WNS +0.0949，≥500MHz PASS）；
-全量 11 门禁 PASS；`docs/reports/P4.14-AGU-EARLY-AW.md`。
+全量 11 门禁 PASS；`docs/history/reports/P4.14-AGU-EARLY-AW.md`。
 
 ---
 
@@ -641,7 +641,7 @@ tiled-smoke 841,706；Turbo 块级 805,419；PPA 240,454 cells / 362,378 µm² /
 - FFT256/FFT4096 驱动改用 `cgracc_target_gather_run_lb_ready`（省 busy 预轮询）。
 - 负结果：stage1 W 常驻（w64lo + b 外层）t_chain +2,169 已回退。
 - 结果：**LTE 1,953,441 → 1,930,155（11.03×）**；**WiFi 254,003 → 239,877（5.18×，CPU 重测 1,243,679）**；
-  FFT4096 探针 **205,947（21.55×）**；报告 `docs/reports/P4.15-DRIVER-TIGHTEN.md`。
+  FFT4096 探针 **205,947（21.55×）**；报告 `docs/history/reports/P4.15-DRIVER-TIGHTEN.md`。
 
 ---
 
@@ -652,7 +652,7 @@ tiled-smoke 841,706；Turbo 块级 805,419；PPA 240,454 cells / 362,378 µm² /
 - WiFi bench/fft/viterbi 对象加 `-falign-functions=64` 稳定 I$ 布局（未对齐 241,658 → 238,961）。
 - 负结果：LTE 对象同对齐 +890 已回退。
 - 结果：**LTE 1,930,155 → 1,917,168（11.10×）**；**WiFi 239,877 → 238,961（5.25×，CPU 重测 1,255,729）**；
-  报告 `docs/reports/P4.16-CPU-MICRO.md`。
+  报告 `docs/history/reports/P4.16-CPU-MICRO.md`。
 
 ---
 
@@ -664,7 +664,7 @@ tiled-smoke 841,706；Turbo 块级 805,419；PPA 240,454 cells / 362,378 µm² /
   `cgracc_target_run_row(row,cycles)`（fft8_tw 113/308、fft8 0/172）。
 - 负结果：Turbo LLR 逆序扫描 +9,160 已回退。
 - 结果：**LTE 1,917,168 → 1,895,312（11.23×）**；**WiFi 238,961 → 236,292（5.34×，CPU 1,261,731）**；
-  FFT4096 探针 **202,342（21.93×）**；报告 `docs/reports/P4.17-KERNEL-FASTPATH.md`。
+  FFT4096 探针 **202,342（21.93×）**；报告 `docs/history/reports/P4.17-KERNEL-FASTPATH.md`。
 
 ---
 
@@ -674,7 +674,7 @@ tiled-smoke 841,706；Turbo 块级 805,419；PPA 240,454 cells / 362,378 µm² /
   Turbo 块级 805,419→801,374；LTE 整链 1,895,312→1,890,280（11.26×）。
 - `wl_tiled_viterbi.c` 42 步 ACS：首步 wrapper，其后直调 `run_row(0,334)`；Viterbi 58,094→57,159，
   WiFi 236,292→235,394（5.36×）。
-- 报告 `docs/reports/P4.18-TURBO-VITERBI-FAST.md`。
+- 报告 `docs/history/reports/P4.18-TURBO-VITERBI-FAST.md`。
 
 ---
 
@@ -683,7 +683,7 @@ tiled-smoke 841,706；Turbo 块级 805,419；PPA 240,454 cells / 362,378 µm² /
 - WiFi LTF（c_init=0x11BE）234×QPSK 常量表；LTE CRS（N_ID=1）2×40 常量表；均用原 C 实现哈希核对。
 - `wifi_dmrs()`/`lte_dmrs()` 变空操作：WiFi dmrs 10,389→2，整链 235,394→224,733（5.54×）；
   LTE dmrs 8,591→2，整链 1,890,280→1,886,381（11.29×）。
-- 报告 `docs/reports/P4.19-CONST-TABLES.md`。
+- 报告 `docs/history/reports/P4.19-CONST-TABLES.md`。
 
 ---
 
@@ -692,7 +692,7 @@ tiled-smoke 841,706；Turbo 块级 805,419；PPA 240,454 cells / 362,378 µm² /
 - N_RNTI=0x1234 的 800-bit 加扰序列改 `lte_scram_bits[25]` 常量表（主机逐位哈希核对），
   modulate/demap 扁平循环；移除运行时 gold_adv31/init/bit。
 - modulate 17,465→14,735、demap 30,581→27,546；LTE 整链 1,886,381→1,881,623（11.31×）。
-- 报告 `docs/reports/P4.20-SCRAM-TABLE.md`。
+- 报告 `docs/history/reports/P4.20-SCRAM-TABLE.md`。
 
 ---
 
@@ -700,7 +700,7 @@ tiled-smoke 841,706；Turbo 块级 805,419；PPA 240,454 cells / 362,378 µm² /
 
 - msg burst gather/scatter 改 0x0520 packed start（省 tstep/SRC/CTRL 写），post/msg tstep 缓存去重复写。
 - WiFi 整链 224,733→224,023（5.56×），tiled LDPC 54,632→53,954；`run-wlbench-wifi-ldpc` PASS（12层+3case 0 diff）。
-- 报告 `docs/reports/P4.21-RG-PACKED.md`。
+- 报告 `docs/history/reports/P4.21-RG-PACKED.md`。
 
 ---
 
@@ -708,14 +708,14 @@ tiled-smoke 841,706；Turbo 块级 805,419；PPA 240,454 cells / 362,378 µm² /
 
 - STF 符号0 无消费者：tiled/CPU 路径 FFT 只算符号1..6（6 符号）；equalise/demap 只算 SIG/DATA 符号3..6。
 - FFT256 69,183→60,069、equalise 28,291→18,564；WiFi 整链 224,023→205,156（−18,867，5.60×，
-  CPU 同源码基线 1,245,977→1,149,123 同步跳过）。报告 `docs/reports/P4.22-SKIP-TRAINING.md`。
+  CPU 同源码基线 1,245,977→1,149,123 同步跳过）。报告 `docs/history/reports/P4.22-SKIP-TRAINING.md`。
 
 ---
 
 ### P4.23｜LTE 解扰+解速率匹配合并（2026-12-28 完成）
 
 - 按圆缓冲 324 bin 直接解扰求和（无 llr_buf 回写、acc 无 RMW），demap 27,546→22,879；
-  LTE 整链 1,881,623→1,876,324（11.35×）。报告 `docs/reports/P4.23-DEMAP-COLLECT.md`。
+  LTE 整链 1,881,623→1,876,324（11.35×）。报告 `docs/history/reports/P4.23-DEMAP-COLLECT.md`。
 
 ---
 
@@ -724,7 +724,7 @@ tiled-smoke 841,706；Turbo 块级 805,419；PPA 240,454 cells / 362,378 µm² /
 - Makefile：wl_turbo_cgra / lte-pdsch bench(lte_stages) / wl_tiled_fft4096 / WiFi 三对象加 `-O3 -funroll-loops`。
 - 结果：Turbo 766,279；LTE 1,876,324→1,843,618（11.55×）；FFT4096 200,630（22.12×）；
   WiFi 205,156→190,360（CPU 同源码 -O3 1,010,731 → 5.31×；绝对 −14.8k）。
-- 报告 `docs/reports/P4.24-COMPILER-OPT.md`。
+- 报告 `docs/history/reports/P4.24-COMPILER-OPT.md`。
 
 ---
 
@@ -733,7 +733,7 @@ tiled-smoke 841,706；Turbo 块级 805,419；PPA 240,454 cells / 362,378 µm² /
 - Makefile：`wwifi/wl_wifi_ldpc.o`、`wwifi/wl_wifi_ldpc_cgra.o`、`wwifi/wl_ldpc_tiled_rg.o` 加 `-O3 -funroll-loops`（保留 `-fno-inline`）。
 - 结果：WiFi 190,360→181,232（5.58×；tiled LDPC 53,995→44,762，8.14×，−17.1%）；其余整链不变。
 - 负结果：运行时 `cgracc_target_tiled.o` 加 O3 破坏行为（h_nz=220 / tiled LDPC 375,518 / data_diffs=31），回退 -O2。
-- 报告 `docs/reports/P4.25-WIFI-LDPC-O3.md`。
+- 报告 `docs/history/reports/P4.25-WIFI-LDPC-O3.md`。
 
 ---
 
@@ -741,7 +741,7 @@ tiled-smoke 841,706；Turbo 块级 805,419；PPA 240,454 cells / 362,378 µm² /
 
 - `wlbench_cgra/core/wl_tiled_fft4096.c`：lvl1/2 循环改 `t0` 外层/`g` 内层，W 每 t0 gather 一次常驻 spad16..31（W gather 批 128→37）。
 - 结果：FFT4096 探针 200,630→**180,548**（−10.01%，24.58×）；LTE 整链 1,843,618→**1,762,951**（−80,667，12.08×；decode 768.1k 升至最大阶段 43.6%）。
-- 报告 `docs/reports/P4.26-FFT-W-REUSE.md`。
+- 报告 `docs/history/reports/P4.26-FFT-W-REUSE.md`。
 
 ---
 
@@ -933,11 +933,11 @@ tiled-smoke 841,706；Turbo 块级 805,419；PPA 240,454 cells / 362,378 µm² /
 
 | 出口项 | 目标 | 实际 | 证据 |
 |---|---|---|---|
-| 三轨 | H2/C1/B2 | **H2/C1/B2** | `docs/THREE-TRACK-P1.md` |
+| 三轨 | H2/C1/B2 | **H2/C1/B2** | `docs/history/THREE-TRACK-P1.md` |
 | strict same-binary A/B | 前置门 | **2.959×**（CGRA 1,102,257 vs CPU 3,261,592） | `docs/history/P1.0c-SAMEBIN-AB.md` |
 | C1 生成器 | ≥5 核 | 4 核（scrllr16/QPSK/16QAM/64QAM），≥1.00× 手写 | `docs/history/P1.2-C1-GENERATOR.md` |
 | 位域 E2 | A/B 表 | **1.85×**（563,888 vs 1,043,082） | `docs/history/P1.3-BITDOMAIN.md` |
-| 标准向量 | 至少 LDPC 编码 | **BG1/BG2 × Zc20/64，8/8 逐位一致** | `docs/reports/logs/P1.3-ldpc-stdvectors.log` |
+| 标准向量 | 至少 LDPC 编码 | **BG1/BG2 × Zc20/64，8/8 逐位一致** | `docs/history/logs/P1.3-ldpc-stdvectors.log` |
 | LDPC 稳态 | ≤60k/iter | ❌ 82,868（L1 未完成） | `docs/history/P1.1-LDPC-BACKLOG.md` |
 
 ### 10.2 P2 预研（P2.0 已执行）
@@ -945,13 +945,13 @@ tiled-smoke 841,706；Turbo 块级 805,419；PPA 240,454 cells / 362,378 µm² /
 - FFT 胶水微优化：倒数表 **−6,659 拍（−0.60%）**，逐位一致；
 - maxabs 合并、core `O3`、全局 `-finline-functions` 均为负收益；
 - 结论：P2 必须做结构改动（整数输入路径 / 4 符号批量 / 中间级下沉）；v3.5 调研后目标
-  改为 `[2]+[9] ≤250k` 基线、`≤160k` 冲刺（R2）。详见 `docs/history/P2.0-FFT-GLUE.md`、`docs/CGRA-FFT-SURVEY.md`。
+  改为 `[2]+[9] ≤250k` 基线、`≤160k` 冲刺（R2）。详见 `docs/history/P2.0-FFT-GLUE.md`、`docs/history/CGRA-FFT-SURVEY.md`。
 
 ### 10.3 下一步（按优先级，2026-12-25 05:00 更新）
 
 1. **P2-RTL 已立项**（2026-12-25 08:00 用户决策：继续 FFT，允许改 RTL）：
    P2.2a/b 纯软件下沉均负收益（+83.7k / +44.4k），转 `docs/history/P2-RTL-PLAN.md` **v2**；
-   外部调研（`docs/CGRA-FFT-SURVEY.md`）修正 R2 为"8 tile/符号全流水"、BFP 升为必做；
+   外部调研（`docs/history/CGRA-FFT-SURVEY.md`）修正 R2 为"8 tile/符号全流水"、BFP 升为必做；
    先做 P2.R0 微架构定义（含 W64 常量账本）与软件原型，再决定 R1/R2；
 2. **P1.1-L1** msg 压缩（需全 kernel base 重排，专门排期 0.5–1 天；
    已提供 `tools/check_ldpc_kernel_map.py` 防布局漂移）；

@@ -153,11 +153,11 @@ int main(void)
         extern uint64_t g_wl_prof_p2[4];
         int k;
         uint64_t *pr = (uint64_t *)(RESULT_BASE + 384u * 4u);
-        uint32_t wi0[6];
-        uint32_t win_init[6];
-        static const uint32_t widx[6] = { 0u, 1u, 15u, 54u, 56u, 64u };
+        uint32_t wi0[7];
+        uint32_t win_init[7];
+        static const uint32_t widx[7] = { 0u, 1u, 15u, 54u, 56u, 64u, 65u };
         __asm__ __volatile__("rdcycle %0" : "=r"(t0));
-        for (k = 0; k < 6; k++)
+        for (k = 0; k < 7; k++)
             wi0[k] = gpcp_cgra_read(CGRA_TARGET_BASE, 0x0100u + 4u * widx[k]);
         wl_state_init(&g_state, &cfg);
         for (k = 0; k < 6; k++)
@@ -195,16 +195,17 @@ int main(void)
          *   [558..563]=[5] 均衡+解调  [564..569]=[9] RX FFT
          *   [576..581]=TX FFT64（算子）  [582..587]=LDPC 译码（算子）
          *   （各段为 0 cycles/1 array_busy/3 issued/4 nop/15 dma_beats/64 agu_busy）
-         *   [570..573]=[2] 子项 rdcycle：TX FFT / CP 拷贝 / ph_conv_channel */
+         *   [570..573]=[2] 子项 rdcycle：TX FFT / CP 拷贝 / ph_conv_channel
+         *   [598..606]=各窗口第 7 项 idx65 bus_busy（init/lte/t3/t6/t2/t5/t9/txf/ldpc） */
         {
-            extern uint64_t g_wl_win_lte[6];
-            extern uint64_t g_wl_win_t3[6];
-            extern uint64_t g_wl_win_t6[6];
-            extern uint64_t g_wl_win_t2[6];
-            extern uint64_t g_wl_win_t5[6];
-            extern uint64_t g_wl_win_t9[6];
-            extern uint64_t g_wl_win_txf[6];
-            extern uint64_t g_wl_win_ldpc[6];
+            extern uint64_t g_wl_win_lte[7];
+            extern uint64_t g_wl_win_t3[7];
+            extern uint64_t g_wl_win_t6[7];
+            extern uint64_t g_wl_win_t2[7];
+            extern uint64_t g_wl_win_t5[7];
+            extern uint64_t g_wl_win_t9[7];
+            extern uint64_t g_wl_win_txf[7];
+            extern uint64_t g_wl_win_ldpc[7];
             extern uint64_t g_wl_prof_t2sub[4];
             extern uint64_t g_wl_prof_rxf[8];
             uint32_t *wp2 = (uint32_t *)(RESULT_BASE + 528u * 4u);
@@ -219,6 +220,17 @@ int main(void)
                 wp2[48 + k] = (uint32_t)g_wl_win_txf[k];
                 wp2[54 + k] = (uint32_t)g_wl_win_ldpc[k];
             }
+            /* 各窗口第 7 项（idx65 bus_busy）单独追加：RESULT_BASE[598..606]
+             * （指标顺序 init/lte/t3/t6/t2/t5/t9/txf/ldpc，原 6 项布局不变） */
+            wp2[70] = win_init[6];
+            wp2[71] = (uint32_t)g_wl_win_lte[6];
+            wp2[72] = (uint32_t)g_wl_win_t3[6];
+            wp2[73] = (uint32_t)g_wl_win_t6[6];
+            wp2[74] = (uint32_t)g_wl_win_t2[6];
+            wp2[75] = (uint32_t)g_wl_win_t5[6];
+            wp2[76] = (uint32_t)g_wl_win_t9[6];
+            wp2[77] = (uint32_t)g_wl_win_txf[6];
+            wp2[78] = (uint32_t)g_wl_win_ldpc[6];
             for (k = 0; k < 4; k++)
                 wp2[42 + k] = (uint32_t)g_wl_prof_t2sub[k];
             for (k = 0; k < 8; k++)

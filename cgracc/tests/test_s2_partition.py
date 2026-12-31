@@ -18,7 +18,7 @@ REPO = ROOT.parent
 CHAIN = ROOT / "workloads" / "lte_pdsch_chain.json"
 HELDOUT = ROOT / "workloads" / "heldout_48.json"
 GP_TARGETS = REPO / "GPCP_RTL" / "compiler" / "targets"
-G4 = REPO / "docs" / "reports" / "data" / "P2.G4.json"
+G4 = REPO / "docs" / "history" / "data" / "P2.G4.json"
 
 
 def _wl(ops, tensors=None, name="s2sync"):

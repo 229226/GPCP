@@ -52,8 +52,8 @@ def main() -> int:
     ap.add_argument("--b", required=True, help="CPU 模式 dump（同一 ELF）")
     ap.add_argument("--label-a", default="same ELF: CGRA")
     ap.add_argument("--label-b", default="same ELF: CPU")
-    ap.add_argument("--out", default="docs/reports/P1.0c-samebin-ab.md")
-    ap.add_argument("--json", default="docs/reports/data/P1.0c-samebin-ab.json")
+    ap.add_argument("--out", default="docs/history/reports/P1.0c-samebin-ab.md")
+    ap.add_argument("--json", default="docs/history/data/P1.0c-samebin-ab.json")
     args = ap.parse_args()
 
     def resolve(p: str) -> Path:

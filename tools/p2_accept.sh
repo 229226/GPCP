@@ -35,12 +35,12 @@ if [ "$FULL" -eq 1 ]; then
 fi
 
 run "P2.fft" "FFT gate ([2]+[9] vs baseline)" \
-    python3 tools/check_fft_gate.py docs/reports/logs/P2.0-final-profile.log --baseline 351163 --target 160000 --strict-target
+    python3 tools/check_fft_gate.py docs/history/logs/P2.0-final-profile.log --baseline 351163 --target 160000 --strict-target
 
 check_samebin() {
     python3 -c '
 import json, sys
-d = json.load(open("docs/reports/data/P1.0c-samebin-ab.json", encoding="utf-8"))
+d = json.load(open("docs/history/data/P1.0c-samebin-ab.json", encoding="utf-8"))
 ok = d.get("strict_same_binary") is True and (d.get("speedup_cgra_over_cpu") or 0) >= 2.5
 print("strict=%s speedup=%.3fx" % (d.get("strict_same_binary"), d.get("speedup_cgra_over_cpu") or 0))
 sys.exit(0 if ok else 1)

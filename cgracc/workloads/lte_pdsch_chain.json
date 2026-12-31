@@ -5,7 +5,7 @@
  "meta": {
   "protocol": "LTE PDSCH SISO（36.212 Turbo，K=104，E=800，Qm=2，2 符号，CRS 每 6 RE）",
   "source": "GPCP_RTL/sw/soc/stages/lte_stages.inc; GPCP_RTL/proto/scenarios/lte_pdsch.py",
-  "cycles_source": "docs/reports/P4.10-LTE-10X.md 阶段表（P4.10 prof 快照）：11 个已细分阶段合计 2,115,016 拍；prof 总计 2,116,096（余 1,080 为未细分项）",
+  "cycles_source": "docs/history/reports/P4.10-LTE-10X.md 阶段表（P4.10 prof 快照）：11 个已细分阶段合计 2,115,016 拍；prof 总计 2,116,096（余 1,080 为未细分项）",
   "cgra_stages": "ofdm_modulate / ofdm_demodulate（wl_tiled_fft4096）、decode（tiled Turbo 8 iter，S=10）",
   "note": "cycle 为整段快照（runs=1，io_included=true：阶段拍数已含自身 I/O）。dmrs=8,591 是 P4.10 快照中运行时 Gold 生成的拍数（P4.19 之后改常量表）；twiddle / scr_table 为常驻常量，不计入算子动态 DDR 流量。"
  },

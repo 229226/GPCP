@@ -31,40 +31,40 @@ run() {
 # ---- offline evidence checks ----
 check_socs() {
     grep -q "RESULT: PASS (5 gates + 14 cases)" \
-        docs/reports/logs/E4-soc-suite-2026-12-26.log
+        docs/history/logs/E4-soc-suite-2026-12-26.log
 }
 check_bg1_cpu() {
-    [ "$(grep -c '^\[ OK \] BG1 zc=' docs/reports/logs/P4.1-bg1-soc.log)" -ge 4 ]
+    [ "$(grep -c '^\[ OK \] BG1 zc=' docs/history/logs/P4.1-bg1-soc.log)" -ge 4 ]
 }
 check_bg1_tiled() {
-    [ "$(grep -c '^\[ OK \] BG1 tiled hybrid' docs/reports/logs/P4.1b-bg1-tiled.log)" -ge 2 ]
+    [ "$(grep -c '^\[ OK \] BG1 tiled hybrid' docs/history/logs/P4.1b-bg1-tiled.log)" -ge 2 ]
 }
 check_lte() {
-    grep -q "LTE Turbo K=104.*hard bits bit-exact" docs/reports/logs/P4.2-lte-turbo.log
+    grep -q "LTE Turbo K=104.*hard bits bit-exact" docs/history/logs/P4.2-lte-turbo.log
 }
 check_wifi() {
-    grep -q "\[PASS\]" docs/reports/logs/P4.3-wifi-11be.log &&
-    grep -q "931698" docs/reports/logs/P4.3-wifi-11be.log
+    grep -q "\[PASS\]" docs/history/logs/P4.3-wifi-11be.log &&
+    grep -q "931698" docs/history/logs/P4.3-wifi-11be.log
 }
 check_lte_fft() {
-    grep -q "crc_ok=1 tb_ok=1 stub_err=0 cycles=2659645" docs/reports/logs/P4.5-lte-fft.log &&
-    grep -q "crc_ok=1 tb_ok=1 stub_err=0 cycles=2083873" docs/reports/logs/P4.12-lte-final.log &&
-    grep -q "crc_ok=1 tb_ok=1 stub_err=0 cycles=1953441" docs/reports/logs/P4.14-lte.log &&
-    grep -q "crc_ok=1 tb_ok=1 stub_err=0 cycles=1930155" docs/reports/logs/P4.15-lte.log &&
-    grep -q "crc_ok=1 tb_ok=1 stub_err=0 cycles=1917168" docs/reports/logs/P4.16-lte.log &&
-    grep -q "crc_ok=1 tb_ok=1 stub_err=0 cycles=1895312" docs/reports/logs/P4.17-lte.log &&
-    grep -q "crc_ok=1 tb_ok=1 stub_err=0 cycles=1890280" docs/reports/logs/P4.18-lte.log &&
-    grep -q "crc_ok=1 tb_ok=1 stub_err=0 cycles=1886381" docs/reports/logs/P4.19-lte.log &&
-    grep -q "crc_ok=1 tb_ok=1 stub_err=0 cycles=1881623" docs/reports/logs/P4.20-lte.log &&
-    grep -q "crc_ok=1 tb_ok=1 stub_err=0 cycles=1876324" docs/reports/logs/P4.23-lte.log &&
-    grep -q "crc_ok=1 tb_ok=1 stub_err=0 cycles=1762951" docs/reports/logs/P4.26-lte.log &&
-    grep -q "max_abs=2" docs/reports/logs/P4.26-fft4096-probe.log
+    grep -q "crc_ok=1 tb_ok=1 stub_err=0 cycles=2659645" docs/history/logs/P4.5-lte-fft.log &&
+    grep -q "crc_ok=1 tb_ok=1 stub_err=0 cycles=2083873" docs/history/logs/P4.12-lte-final.log &&
+    grep -q "crc_ok=1 tb_ok=1 stub_err=0 cycles=1953441" docs/history/logs/P4.14-lte.log &&
+    grep -q "crc_ok=1 tb_ok=1 stub_err=0 cycles=1930155" docs/history/logs/P4.15-lte.log &&
+    grep -q "crc_ok=1 tb_ok=1 stub_err=0 cycles=1917168" docs/history/logs/P4.16-lte.log &&
+    grep -q "crc_ok=1 tb_ok=1 stub_err=0 cycles=1895312" docs/history/logs/P4.17-lte.log &&
+    grep -q "crc_ok=1 tb_ok=1 stub_err=0 cycles=1890280" docs/history/logs/P4.18-lte.log &&
+    grep -q "crc_ok=1 tb_ok=1 stub_err=0 cycles=1886381" docs/history/logs/P4.19-lte.log &&
+    grep -q "crc_ok=1 tb_ok=1 stub_err=0 cycles=1881623" docs/history/logs/P4.20-lte.log &&
+    grep -q "crc_ok=1 tb_ok=1 stub_err=0 cycles=1876324" docs/history/logs/P4.23-lte.log &&
+    grep -q "crc_ok=1 tb_ok=1 stub_err=0 cycles=1762951" docs/history/logs/P4.26-lte.log &&
+    grep -q "max_abs=2" docs/history/logs/P4.26-fft4096-probe.log
 }
 check_wifi_tiled() {
-    grep -q "\[PASS\]" docs/reports/logs/P4.25-wifi.log &&
-    grep -q "h_nz=234/234" docs/reports/logs/P4.25-wifi.log &&
-    grep -q "sig_cpu_diff=0/42" docs/reports/logs/P4.25-wifi.log &&
-    grep -q "181232" docs/reports/logs/P4.25-wifi.log && grep -q "44762" docs/reports/logs/P4.25-wifi.log
+    grep -q "\[PASS\]" docs/history/logs/P4.25-wifi.log &&
+    grep -q "h_nz=234/234" docs/history/logs/P4.25-wifi.log &&
+    grep -q "sig_cpu_diff=0/42" docs/history/logs/P4.25-wifi.log &&
+    grep -q "181232" docs/history/logs/P4.25-wifi.log && grep -q "44762" docs/history/logs/P4.25-wifi.log
 }
 check_matrix() {
     python3 tools/coverage_matrix.py --strict >/dev/null || return 1
@@ -103,5 +103,5 @@ if printf '%s\n' "${STATUS[@]}" | grep -q FAIL; then
     echo "RESULT: FAIL"
     exit 1
 fi
-echo "RESULT: PASS (${#IDS[@]} checks; 剩余 gap 见 docs/reports/P4-FINAL-REPORT.md)"
+echo "RESULT: PASS (${#IDS[@]} checks; 剩余 gap 见 docs/history/reports/P4-FINAL-REPORT.md)"
 exit 0

@@ -41,7 +41,7 @@
 | 来源 | 回灌参数 | 当前值 |
 |---|---|---|
 | `docs/coverage_ledger.json` | `speedups`（加速阶段实测 `cpu_baseline/current`）；`speedup_prior`=中位；`offload_coverage`、`amdahl_max` | 4 个实测：NR[2] 2.08×、NR[6a] 42.67×、NR[9] 2.95×、WiFi LDPC 7.14× → **prior 5.04×**；覆盖 NR 91.56%（Amdahl 11.85×）、WiFi 31.59%（1.46×） |
-| `docs/reports/data/P2.G4.json` | `heldout`（suite 48 / passed 35 / 72.9% / blocker_counts） | 与 S2 重采一致 |
+| `docs/history/data/P2.G4.json` | `heldout`（suite 48 / passed 35 / 72.9% / blocker_counts） | 与 S2 重采一致 |
 | `docs/bench_ladder.yaml` | `evidence`（E0–E4 各组目标数 / 预算） | E0 12 组目标…（证据级别分布） |
 
 `Calibration.summary()`/`to_dict()` 可打印/落盘；`SocCostModel` 在 `plan_partition` 里自动挂 `speedup_prior`。

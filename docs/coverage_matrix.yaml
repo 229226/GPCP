@@ -1,5 +1,5 @@
 {
-  "_format": "JSON syntax (valid YAML 1.2). Rendered by tools/coverage_matrix.py -> docs/COVERAGE-MATRIX-P4.md",
+  "_format": "JSON syntax (valid YAML 1.2). Rendered by tools/coverage_matrix.py -> docs/history/COVERAGE-MATRIX-P4.md",
   "schema": "gpcp.coverage-matrix/1",
   "updated": "2026-12-26",
   "rows": [

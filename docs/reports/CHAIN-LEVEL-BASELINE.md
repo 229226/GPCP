@@ -234,19 +234,19 @@
 > **P4.27 注**：本轮仅补硬件利用率采集（bench 结果区 `[64..127]` perf 计数器），阶段分解仍按
 > P4.26 口径；插桩重建后门禁实测 LTE **1,758,591 拍（12.11×）**、WiFi **181,241 拍（5.58×）**、
 > tiled-smoke **841,706 拍（3.71×）**（LTE −4,360 / WiFi +9 为对象布局抖动，算法未改）。
-> 首轮利用率与瓶颈判定见 §7 与 `docs/reports/P4.27-HW-UTILIZATION.md`。
+> 首轮利用率与瓶颈判定见 §7 与 `docs/history/reports/P4.27-HW-UTILIZATION.md`。
 
 > **最新状态（2026-12-28，P4.26 完成后）**
 > - **LTE PDSCH 整链**：**1,762,951 拍** vs CPU double 21,289,521 = **12.08×**
 >   （P4.5 FFT4096 + P4.7 CPU 阶段 + P4.8 融合核/小阶段 + P4.9 Turbo S=10 +
 >   P4.10 equalise/map/demod + P4.12 ofdm_mod 展开 + P4.14 AGU 早发 AW + P4.15 AGU ready +
 >   P4.16 ofdm rev8 化简 + P4.17 FFT 内核直启 + P4.18 Turbo fwd 直启 + P4.19 CRS 常量表 + P4.20 加扰常量表 + P4.23 demap bin 收集 + P4.24 热点对象 -O3 -funroll-loops + P4.26 FFT4096 lvl1/2 W 常驻复用，
->   `docs/reports/P4.25-WIFI-LDPC-O3.md`）。
+>   `docs/history/reports/P4.25-WIFI-LDPC-O3.md`）。
 > - **WiFi 11be 整链**：**181,232 拍** vs 同源码 CPU 基线（同 -O3 构建）1,010,731 = **5.58×**
 >   （P4.6 FFT256+Viterbi 下沉 + P4.6b 预缩/Gold + P4.8 融合核/equalise + P4.10b Viterbi 偏移修正 +
 >   P4.13 equalise 重排 + P4.14 AGU 早发 AW + P4.15 stage2 W 常驻 / Viterbi packed start / AGU ready +
 >   P4.16 estimate 符号化 / 64B 对齐 + P4.17 flags 常驻 / FFT 内核直启 + P4.18 ACS 直启 + P4.19 LTF 常表 + P4.20 LTE 加扰常表 + P4.21 rg packed msg + P4.22 跳过训练符号 + P4.24 热点对象 -O3 -funroll-loops + P4.25 WiFi LDPC 驱动/调度对象 -O3，
->   `docs/reports/P4.25-WIFI-LDPC-O3.md`）。
+>   `docs/history/reports/P4.25-WIFI-LDPC-O3.md`）。
 > - **tiled-smoke 296 字**：**841,706 拍**（P4.17 门禁）vs 3,126,268 = 3.71×。
 > - 历史：P4.5 后 LTE 2,656,646（8.00×）→ P4.7 2,383,632（8.93×）→ P4.8 2,188,483（9.73×）
 >   → 2,148,232（9.91×，P4.9）→ 2,120,078（10.04×，P4.10）→ 2,083,873（10.22×，P4.12）
@@ -260,7 +260,7 @@
 > ② 下沉之后，**整链最大可优化点**在哪里（阶段 × 拍数 × 占比 × 执行单元）。
 > 数据均为 SoC（CVA6 + tiled CGRA 16 tile）实测 `rdcycle`；阶段剖分为 prof 构建测得
 > （bench 保留 `WL_WIFI_STAGE_PROF`/`WL_FFT256_PROF`/`WL_LTE_STAGE_PROF`/`WL_FFT4096_PROF`）。
-> 证据：`docs/reports/logs/P4.19-lte.log`、`P4.19-lte-prof.txt`、`P4.19-wifi.log`、`P4.19-wifi-prof.txt`、
+> 证据：`docs/history/logs/P4.19-lte.log`、`P4.19-lte-prof.txt`、`P4.19-wifi.log`、`P4.19-wifi-prof.txt`、
 > `P4.19-wifi-cpu-baseline.log`、`P4.18-turbo-cgra.log`、`P4.17-fft4096-probe.log`、`P4.19-gates.log`。
 
 ## 1. 整链级基准（绝对拍数，CPU 基线实测）

@@ -23,5 +23,5 @@
 ## 记录规则
 
 - 每新增一处手写特例：代码加 `/* COMPILER-FIRST-TODO: ... */` 并在本表登记一行；
-- 连续 2 轮未迁移：在 `docs/reports/PROGRESS-PANEL.md` §3 列出；
+- 连续 2 轮未迁移：在 `docs/PROGRESS-PANEL.md` §3 列出；
 - 迁入编译器后改状态为 `done` 并补生成物/门禁证据链接。

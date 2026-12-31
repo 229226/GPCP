@@ -116,7 +116,7 @@
 **22/48 = 45.8%** 可直接编译；existing 4/17（24%）、new 18/31（58%）。
 主要 blocker：`MEMORY-*` 10 个（i16/u8 访存、全局表动态索引、指针索引）、
 `CONTROL-*` 4、`ANALYSIS-*` 3、`ISA-*` 7（ABS 3、变量移位/CLZ/POPCNT/BSWAP 各 1）。
-结论：先补存储/ABI 与前端，再补 ISA；详见 `docs/reports/P2.G0-GENERALITY-AUDIT.md`。
+结论：先补存储/ABI 与前端，再补 ISA；详见 `docs/history/reports/P2.G0-GENERALITY-AUDIT.md`。
 
 ## 3.2 P2.G 收口（2026-12-26，G1b ISA v2 → G3 核验证 → G4 验收）
 
@@ -128,7 +128,7 @@ existing 8/17（47%）、new 27/31（87%）。
 SHAPE-运行期循环 1、MEMORY-全局指针 1、RESOURCE-路由中转区 1、OTHER 1、
 ANALYSIS-Q格式 1（多标签：MEMORY-指针算术 11、整数访存 11、ARITH-整数除法/转换 9、
 CONTROL 8、ABI-返回值 7、ABI-函数调用 2）。
-证据：`docs/reports/P2.G4.md` / `.csv` / `.json`；通用核验证 `docs/reports/P2.G3-KERNELS.md`
+证据：`docs/history/reports/P2.G4.md` / `.csv` / `.json`；通用核验证 `docs/history/reports/P2.G3-KERNELS.md`
 （BFP16 纯 CGRA 286 拍 = 1.03× G_BFP；FIR8 运行期增益 190 拍；G_BFP 默认关闭）。
 无新增 one-off RTL（RTL 维持 G1b ISA v2 版本：240,043 cells / 361,966 µm² / 543.61 MHz）。
 
@@ -196,7 +196,7 @@ make -C GPCP_RTL/sim/soc run-wlbench-tiled-phy-ops
 
 | 项 | 旧状态 | 新状态 | 证据 |
 |---|---|---|---|
-| LDPC 编码（BG1/BG2 × Zc=20/64） | 🟠 仅 CPU | 🟡 **CGRA 编码核逐位通过**（共享阵列；tiled 编码核未做） | `run-ldpc-enc-cgra` 8/8（`docs/reports/logs/P1.3-ldpc-stdvectors.log`） |
+| LDPC 编码（BG1/BG2 × Zc=20/64） | 🟠 仅 CPU | 🟡 **CGRA 编码核逐位通过**（共享阵列；tiled 编码核未做） | `run-ldpc-enc-cgra` 8/8（`docs/history/logs/P1.3-ldpc-stdvectors.log`） |
 | 位域子系统 E2 | 无 A/B | ✅ **1.85×**（563,888 vs 1,043,082） | `docs/history/P1.3-BITDOMAIN.md` |
 | FFT 族（[2]+[9]） | 351,163 拍 | **347,069 拍**（P2.0 倒数表；−0.60% 整链） | `docs/history/P2.0-FFT-GLUE.md` |
 | 整链严格 A/B | 无 | ✅ **2.959× 同二进制**（1,102,257 vs 3,261,592） | `docs/history/P1.0c-SAMEBIN-AB.md` |

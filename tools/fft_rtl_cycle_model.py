@@ -8,8 +8,8 @@
 
 用法：
     python3 tools/fft_rtl_cycle_model.py
-    python3 tools/fft_rtl_cycle_model.py --json docs/reports/data/P2.R0-fft-cycle-model.json \
-                                        --md docs/reports/P2.R0-fft-cycle-model.md
+    python3 tools/fft_rtl_cycle_model.py --json docs/history/data/P2.R0-fft-cycle-model.json \
+                                        --md docs/history/reports/P2.R0-fft-cycle-model.md
     python3 tools/fft_rtl_cycle_model.py --symbols 29 --r1-target 250000 --r2-target 160000
 """
 

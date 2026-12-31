@@ -51,7 +51,7 @@ Workload(name, target, ops[OpNode], tensors[Tensor], schema=1, meta)
 ## 3. 真实整链：LTE PDSCH（`cgracc/workloads/lte_pdsch_chain.json`）
 
 来源：`GPCP_RTL/sw/soc/stages/lte_stages.inc`（协议常量与张量大小）、
-`GPCP_RTL/proto/scenarios/lte_pdsch.py`（阶段拓扑）、`docs/reports/P4.10-LTE-10X.md`（拍数快照）。
+`GPCP_RTL/proto/scenarios/lte_pdsch.py`（阶段拓扑）、`docs/history/reports/P4.10-LTE-10X.md`（拍数快照）。
 下沉阶段：`ofdm_modulate` / `ofdm_demodulate`（`wl_tiled_fft4096`）、`decode`（tiled Turbo 8 iter）。
 
 | 算子 | engine | domain | cycles (P4.10) | DDR in/out (words) | spad |

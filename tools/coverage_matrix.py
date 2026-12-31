@@ -13,7 +13,7 @@
 
 用法：
   python3 tools/coverage_matrix.py
-  python3 tools/coverage_matrix.py --out docs/COVERAGE-MATRIX-P4.md
+  python3 tools/coverage_matrix.py --out docs/history/COVERAGE-MATRIX-P4.md
 """
 from __future__ import annotations
 

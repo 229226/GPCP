@@ -20,7 +20,7 @@
 | CGRA 阵列 U_time | 2.2%（353,536 拍） | 10.3%（364,544 拍） | +8.1 pp |
 | PPA | 242,048 cells / 364,492.086 µm² / 529.66 MHz | **不变**（纯编译器/软件） | — |
 
-根因确认：原先 FFT4096 每批 16 tile 的 8B 复合访存走 AGU 单拍事务（168,448 AR + 131,072 写），在 DDR-M 下每笔都等单拍 DDR 延迟；生成规划把 L0–L2 数据/W 改为 `spair`（8 lanes × tiles beats，8B/beat INCR burst）、L3 改为 `tburst`（16 lanes × 8 beats），AGU 事务数降到 7,328，等待延迟被 burst 摊薄。这与 `docs/reports/P4.69-DDR-M-FULL-PROFILE.md` 的瓶颈归因一致。
+根因确认：原先 FFT4096 每批 16 tile 的 8B 复合访存走 AGU 单拍事务（168,448 AR + 131,072 写），在 DDR-M 下每笔都等单拍 DDR 延迟；生成规划把 L0–L2 数据/W 改为 `spair`（8 lanes × tiles beats，8B/beat INCR burst）、L3 改为 `tburst`（16 lanes × 8 beats），AGU 事务数降到 7,328，等待延迟被 burst 摊薄。这与 `docs/history/reports/P4.69-DDR-M-FULL-PROFILE.md` 的瓶颈归因一致。
 
 ## 2. 编译器能力项（§1 交付物）
 

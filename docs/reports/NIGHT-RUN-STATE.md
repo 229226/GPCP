@@ -25,7 +25,7 @@
    - NR：`make -C GPCP_RTL/sim/soc run-wlbench-cgra-tiled-smoke`（296/296 + stub_err/sat=0 + exit 0x600D）
    - LTE：`make -C GPCP_RTL/sim/soc run-wlbench-lte-pdsch-cgra`
    - WiFi：`make -C GPCP_RTL/sim/soc run-wlbench-wifi-11be`
-4. 更新 `docs/reports/PROGRESS-PANEL.md`、`docs/reports/CHAIN-LEVEL-BASELINE.md`、`.workbuddy/memory/MEMORY.md`、当日日志；提交 git。
+4. 更新 `docs/PROGRESS-PANEL.md`、`docs/reports/CHAIN-LEVEL-BASELINE.md`、`.workbuddy/memory/MEMORY.md`、当日日志；提交 git。
 5. 重算三链 CGRA 利用率，继续下一轮（不要停下等待）。
 
 ## 重大硬件修改决策（需用户确认，不得自行实施）

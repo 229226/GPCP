@@ -31,7 +31,7 @@ CTRL_BURST = 1 << 13
 CTRL_SPAIR = 1 << 19
 CTRL_TBURST = 1 << 20
 
-# 实测标定：见 docs/reports/P4.71-AGU-OCCUPANCY-BREAKDOWN.md、P4.70b
+# 实测标定：见 docs/history/reports/P4.71-AGU-OCCUPANCY-BREAKDOWN.md、P4.70b
 SINGLE_CYC = 43.7
 BURST_BASE_CYC = 19.0
 BURST_BEAT_CYC = 3.0

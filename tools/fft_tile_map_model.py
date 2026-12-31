@@ -11,7 +11,7 @@
 
 用法：
     python3 tools/fft_tile_map_model.py
-    python3 tools/fft_tile_map_model.py --json docs/reports/data/P2.R0-tile-map.json
+    python3 tools/fft_tile_map_model.py --json docs/history/data/P2.R0-tile-map.json
 """
 
 from __future__ import annotations

@@ -21,7 +21,7 @@
       "total_current_cycles": 376858,
       "total_cpu_baseline_cycles": 2764374,
       "coverage_status": "same_source_cpu_fx",
-      "coverage_note": "2026-12-26 P3.5 修正基线：同源码 CPU-FX（WL_PHY_FX_FFT 保留，WL_TSLICE_CPU_FFT8=1 强制 FFT8 在 CPU，WL_LDPC_CPU_ONLY=1，runtime switch bit0=1）。total=3,229,354，net baseband=2,764,374。 accelerated=[2],[6a],[9]（stage-level）；[5] 只计 demap 44,005（保守），不整段计入。报告 docs/reports/P3.5-CGRA-ATTRIBUTION.md。",
+      "coverage_note": "2026-12-26 P3.5 修正基线：同源码 CPU-FX（WL_PHY_FX_FFT 保留，WL_TSLICE_CPU_FFT8=1 强制 FFT8 在 CPU，WL_LDPC_CPU_ONLY=1，runtime switch bit0=1）。total=3,229,354，net baseband=2,764,374。 accelerated=[2],[6a],[9]（stage-level）；[5] 只计 demap 44,005（保守），不整段计入。报告 docs/history/reports/P3.5-CGRA-ATTRIBUTION.md。",
       "stages": [
         {
           "stage": "0",

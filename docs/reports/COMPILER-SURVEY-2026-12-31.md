@@ -22,7 +22,7 @@ target 插件化（`model.yaml` + emitter + HAL）、hostgen 整文件混合编�
 | 编号 | 缺口 | 领域代表 | 我们的现状（证据） |
 |---|---|---|---|
 | G1 | 全局/精确映射求解器（ILP/SAT/退火），以及映射最优性证明 | CGRA-ME（ILP/退火/聚类 mapper）、SAT-MapIt、CREPE | 只有启发式（粗映射 + list/modulo/mesh + 切段细化）；modulo 调度仅独立 `schedule` CLI，未接 `compile-c`；无 `T − L*` 证据（`docs/PERF-BOTTLENECK-METHODOLOGY.md` 的 oracle 工具未出报告） |
-| G2 | 通用控制流：非线性循环/未知边界/break/early-return → 谓词化、FSM 化或弹性数据流 | CGRA-Mapper（partial predication）、Calyx（control→FSM）、Dynamatic（Handshake/elastic） | 前端只支持常量/区间可定界的结构化循环与 if/else；held-out **35/48=72.9%**，剩余 13 失败中 CONTROL 6（`docs/reports/P2.G4.md`） |
+| G2 | 通用控制流：非线性循环/未知边界/break/early-return → 谓词化、FSM 化或弹性数据流 | CGRA-Mapper（partial predication）、Calyx（control→FSM）、Dynamatic（Handshake/elastic） | 前端只支持常量/区间可定界的结构化循环与 if/else；held-out **35/48=72.9%**，剩余 13 失败中 CONTROL 6（`docs/history/reports/P2.G4.md`） |
 | G3 | 循环级优化与流水：自动 tiling、软件流水、嵌套循环流水、后 PnR 应用流水 | CREPE（嵌套循环）、Cascade（post-PnR pipelining，8–34× 关键路径改善）、Dynamatic/MLIR 的 tiling | `compile-c` 不自动 tiling / 全局 ILP / 软件流水（`cgracc/README.md` 能力边界）；modulo 调度器独立存在未进端到端；LTE FFT4096/LTE 链的访问模式提取仍是 CB-06 open |
 | G4 | 多前端与源码级提示（MLIR/ONNX/TOSA/Linalg/Halide/DSL、pragma） | Dynamatic/Polygeist、SODA/CGRA-Flow、Calyx/CIRCT、Amber/Halide、CGRA-Mapper | 只有 clang LLVM IR 的 C 子集；无 MLIR、无 `#pragma`/注解、无 DSL、无自动并行化 |
 | G5 | 内存映射泛化：多 bank 划分与冲突联合优化、通用 affine 访问/AGU 生成、动态不可消歧访存（LSQ） | Dynamatic（memory partitioning、LSQ）、Amber/Lake（Unified Buffer/streaming）、多子图 ILP 存储分配 | SPAD 私有 128 字/tile + 双 bank 的**端口合法性检查**已有（`cgracc/cgracc/sched/spad_bank.py`），并有 AGU burst/shuffle、memplan 分块/双缓冲；但只支持有界动态下标（写回 ≤64 字）、无 LSQ 类动态访存、无通用访问模式提取（CB-03 draft / CB-06 open / CB-09 部分） |
@@ -75,7 +75,7 @@ target 插件化（`model.yaml` + emitter + HAL）、hostgen 整文件混合编�
   成 FSM（`TopDownCompileControl` 等）；Dynamatic 用 Handshake 弹性数据流天然支持控制为主/不规则访存；
   EPFL/USI 2025/26 的 MLIR 控制流框架宣称任意控制流、纯编译优化最高 2.1×。
 - 我们：能力边界明确不支持「上界未知的循环、浮点条件循环、块体含提前返回/break 的多块循环、多回边循环」；
-  held-out 13 个失败中 CONTROL 6（`docs/reports/P2.G4.md`）。
+  held-out 13 个失败中 CONTROL 6（`docs/history/reports/P2.G4.md`）。
 - 影响：这是 held-out 成功率的首要剩余缺口，也限制通用 C 算子下沉。
 
 ### G3 循环级优化与软件流水

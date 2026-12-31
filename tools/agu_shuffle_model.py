@@ -14,8 +14,8 @@
 
 用法：
     python3 tools/agu_shuffle_model.py
-    python3 tools/agu_shuffle_model.py --json docs/reports/data/P2.R1d-0-shuffle-model.json \
-                                      --md docs/reports/P2.R1d-0-shuffle-model.md
+    python3 tools/agu_shuffle_model.py --json docs/history/data/P2.R1d-0-shuffle-model.json \
+                                      --md docs/history/reports/P2.R1d-0-shuffle-model.md
 """
 
 from __future__ import annotations

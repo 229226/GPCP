@@ -1954,73 +1954,73 @@ static inline uint64_t wl_rdcycle(void)
     uint64_t _now = wl_rdcycle(); \
     g_wl_prof[i] += _now - g_wl_prof_t; \
     g_wl_prof_t = _now; } while (0)
-/* P4.33/P4.34：smoke 最大点窗口 6-counter 累计（perf.h idx: 0 cycles, 1 array_busy,
- * 15 dma_beats, 54 state_dma, 56 state_cpu, 64 agu_busy）；[3] = 每符号收端噪声+写 grid 段。 */
-uint64_t g_wl_win_t3[6];
-static uint32_t g_wl_win_t3_pre[6];
+/* P4.33/P4.34：smoke 最大点窗口 7-counter 累计（perf.h idx: 0 cycles, 1 array_busy,
+ * 15 dma_beats, 54 state_dma, 56 state_cpu, 64 agu_busy, 65 bus_busy）；[3] = 每符号收端噪声+写 grid 段。 */
+uint64_t g_wl_win_t3[7];
+static uint32_t g_wl_win_t3_pre[7];
 static inline uint32_t wl_win_rd(uint32_t idx)
 {
     return *(volatile uint32_t *)(0x50000100u + 4u * idx);
 }
 #define WIN_T3_PRE() do { \
-    static const uint32_t _wi[6] = { 0u, 1u, 15u, 54u, 56u, 64u }; \
-    for (int _k = 0; _k < 6; _k++) g_wl_win_t3_pre[_k] = wl_win_rd(_wi[_k]); } while (0)
+    static const uint32_t _wi[7] = { 0u, 1u, 15u, 54u, 56u, 64u, 65u }; \
+    for (int _k = 0; _k < 7; _k++) g_wl_win_t3_pre[_k] = wl_win_rd(_wi[_k]); } while (0)
 #define WIN_T3_ADD() do { \
-    static const uint32_t _wi[6] = { 0u, 1u, 15u, 54u, 56u, 64u }; \
-    for (int _k = 0; _k < 6; _k++) g_wl_win_t3[_k] += wl_win_rd(_wi[_k]) - g_wl_win_t3_pre[_k]; } while (0)
-/* P4.37：[6] 解扰+RM+LDPC+CRC 段窗口 6-counter
+    static const uint32_t _wi[7] = { 0u, 1u, 15u, 54u, 56u, 64u, 65u }; \
+    for (int _k = 0; _k < 7; _k++) g_wl_win_t3[_k] += wl_win_rd(_wi[_k]) - g_wl_win_t3_pre[_k]; } while (0)
+/* P4.37：[7] 解扰+RM+LDPC+CRC 段窗口 6-counter
  * （0 cycles, 1 array_busy, 3 issued, 4 nop, 15 dma_beats, 64 agu_busy） */
-uint64_t g_wl_win_t6[6];
-static uint32_t g_wl_win_t6_pre[6];
+uint64_t g_wl_win_t6[7];
+static uint32_t g_wl_win_t6_pre[7];
 #define WIN_T6_PRE() do { \
-    static const uint32_t _wi6[6] = { 0u, 1u, 3u, 4u, 15u, 64u }; \
-    for (int _k = 0; _k < 6; _k++) g_wl_win_t6_pre[_k] = wl_win_rd(_wi6[_k]); } while (0)
+    static const uint32_t _wi6[7] = { 0u, 1u, 3u, 4u, 15u, 64u, 65u }; \
+    for (int _k = 0; _k < 7; _k++) g_wl_win_t6_pre[_k] = wl_win_rd(_wi6[_k]); } while (0)
 #define WIN_T6_ADD() do { \
-    static const uint32_t _wi6[6] = { 0u, 1u, 3u, 4u, 15u, 64u }; \
-    for (int _k = 0; _k < 6; _k++) g_wl_win_t6[_k] += wl_win_rd(_wi6[_k]) - g_wl_win_t6_pre[_k]; } while (0)
+    static const uint32_t _wi6[7] = { 0u, 1u, 3u, 4u, 15u, 64u, 65u }; \
+    for (int _k = 0; _k < 7; _k++) g_wl_win_t6[_k] += wl_win_rd(_wi6[_k]) - g_wl_win_t6_pre[_k]; } while (0)
 /* P4.38：[2] TX IFFT+CP+信道卷积 段窗口 6-counter（同 T6 指数） */
-uint64_t g_wl_win_t2[6];
-static uint32_t g_wl_win_t2_pre[6];
+uint64_t g_wl_win_t2[7];
+static uint32_t g_wl_win_t2_pre[7];
 #define WIN_T2_PRE() do { \
-    static const uint32_t _wi2[6] = { 0u, 1u, 3u, 4u, 15u, 64u }; \
-    for (int _k = 0; _k < 6; _k++) g_wl_win_t2_pre[_k] = wl_win_rd(_wi2[_k]); } while (0)
+    static const uint32_t _wi2[7] = { 0u, 1u, 3u, 4u, 15u, 64u, 65u }; \
+    for (int _k = 0; _k < 7; _k++) g_wl_win_t2_pre[_k] = wl_win_rd(_wi2[_k]); } while (0)
 #define WIN_T2_ADD() do { \
-    static const uint32_t _wi2[6] = { 0u, 1u, 3u, 4u, 15u, 64u }; \
-    for (int _k = 0; _k < 6; _k++) g_wl_win_t2[_k] += wl_win_rd(_wi2[_k]) - g_wl_win_t2_pre[_k]; } while (0)
+    static const uint32_t _wi2[7] = { 0u, 1u, 3u, 4u, 15u, 64u, 65u }; \
+    for (int _k = 0; _k < 7; _k++) g_wl_win_t2[_k] += wl_win_rd(_wi2[_k]) - g_wl_win_t2_pre[_k]; } while (0)
 /* P4.39：[5] 均衡+解调 与 [9] RX FFT 段窗口 6-counter（同 T6 指数） */
-uint64_t g_wl_win_t5[6];
-static uint32_t g_wl_win_t5_pre[6];
+uint64_t g_wl_win_t5[7];
+static uint32_t g_wl_win_t5_pre[7];
 #define WIN_T5_PRE() do { \
-    static const uint32_t _wi5[6] = { 0u, 1u, 3u, 4u, 15u, 64u }; \
-    for (int _k = 0; _k < 6; _k++) g_wl_win_t5_pre[_k] = wl_win_rd(_wi5[_k]); } while (0)
+    static const uint32_t _wi5[7] = { 0u, 1u, 3u, 4u, 15u, 64u, 65u }; \
+    for (int _k = 0; _k < 7; _k++) g_wl_win_t5_pre[_k] = wl_win_rd(_wi5[_k]); } while (0)
 #define WIN_T5_ADD() do { \
-    static const uint32_t _wi5[6] = { 0u, 1u, 3u, 4u, 15u, 64u }; \
-    for (int _k = 0; _k < 6; _k++) g_wl_win_t5[_k] += wl_win_rd(_wi5[_k]) - g_wl_win_t5_pre[_k]; } while (0)
-uint64_t g_wl_win_t9[6];
-static uint32_t g_wl_win_t9_pre[6];
+    static const uint32_t _wi5[7] = { 0u, 1u, 3u, 4u, 15u, 64u, 65u }; \
+    for (int _k = 0; _k < 7; _k++) g_wl_win_t5[_k] += wl_win_rd(_wi5[_k]) - g_wl_win_t5_pre[_k]; } while (0)
+uint64_t g_wl_win_t9[7];
+static uint32_t g_wl_win_t9_pre[7];
 #define WIN_T9_PRE() do { \
-    static const uint32_t _wi9[6] = { 0u, 1u, 3u, 4u, 15u, 64u }; \
-    for (int _k = 0; _k < 6; _k++) g_wl_win_t9_pre[_k] = wl_win_rd(_wi9[_k]); } while (0)
+    static const uint32_t _wi9[7] = { 0u, 1u, 3u, 4u, 15u, 64u, 65u }; \
+    for (int _k = 0; _k < 7; _k++) g_wl_win_t9_pre[_k] = wl_win_rd(_wi9[_k]); } while (0)
 #define WIN_T9_ADD() do { \
-    static const uint32_t _wi9[6] = { 0u, 1u, 3u, 4u, 15u, 64u }; \
-    for (int _k = 0; _k < 6; _k++) g_wl_win_t9[_k] += wl_win_rd(_wi9[_k]) - g_wl_win_t9_pre[_k]; } while (0)
+    static const uint32_t _wi9[7] = { 0u, 1u, 3u, 4u, 15u, 64u, 65u }; \
+    for (int _k = 0; _k < 7; _k++) g_wl_win_t9[_k] += wl_win_rd(_wi9[_k]) - g_wl_win_t9_pre[_k]; } while (0)
 /* P4.47：算子级窗口 — TX FFT64 core2 与 LDPC 译码（为面板算子级切分提供实测窗口） */
-uint64_t g_wl_win_txf[6];
-static uint32_t g_wl_win_txf_pre[6];
+uint64_t g_wl_win_txf[7];
+static uint32_t g_wl_win_txf_pre[7];
 #define WIN_TXF_PRE() do { \
-    static const uint32_t _wif[6] = { 0u, 1u, 3u, 4u, 15u, 64u }; \
-    for (int _k = 0; _k < 6; _k++) g_wl_win_txf_pre[_k] = wl_win_rd(_wif[_k]); } while (0)
+    static const uint32_t _wif[7] = { 0u, 1u, 3u, 4u, 15u, 64u, 65u }; \
+    for (int _k = 0; _k < 7; _k++) g_wl_win_txf_pre[_k] = wl_win_rd(_wif[_k]); } while (0)
 #define WIN_TXF_ADD() do { \
-    static const uint32_t _wif[6] = { 0u, 1u, 3u, 4u, 15u, 64u }; \
-    for (int _k = 0; _k < 6; _k++) g_wl_win_txf[_k] += wl_win_rd(_wif[_k]) - g_wl_win_txf_pre[_k]; } while (0)
-uint64_t g_wl_win_ldpc[6];
-static uint32_t g_wl_win_ldpc_pre[6];
+    static const uint32_t _wif[7] = { 0u, 1u, 3u, 4u, 15u, 64u, 65u }; \
+    for (int _k = 0; _k < 7; _k++) g_wl_win_txf[_k] += wl_win_rd(_wif[_k]) - g_wl_win_txf_pre[_k]; } while (0)
+uint64_t g_wl_win_ldpc[7];
+static uint32_t g_wl_win_ldpc_pre[7];
 #define WIN_LDPC_PRE() do { \
-    static const uint32_t _wil[6] = { 0u, 1u, 3u, 4u, 15u, 64u }; \
-    for (int _k = 0; _k < 6; _k++) g_wl_win_ldpc_pre[_k] = wl_win_rd(_wil[_k]); } while (0)
+    static const uint32_t _wil[7] = { 0u, 1u, 3u, 4u, 15u, 64u, 65u }; \
+    for (int _k = 0; _k < 7; _k++) g_wl_win_ldpc_pre[_k] = wl_win_rd(_wil[_k]); } while (0)
 #define WIN_LDPC_ADD() do { \
-    static const uint32_t _wil[6] = { 0u, 1u, 3u, 4u, 15u, 64u }; \
-    for (int _k = 0; _k < 6; _k++) g_wl_win_ldpc[_k] += wl_win_rd(_wil[_k]) - g_wl_win_ldpc_pre[_k]; } while (0)
+    static const uint32_t _wil[7] = { 0u, 1u, 3u, 4u, 15u, 64u, 65u }; \
+    for (int _k = 0; _k < 7; _k++) g_wl_win_ldpc[_k] += wl_win_rd(_wil[_k]) - g_wl_win_ldpc_pre[_k]; } while (0)
 /* P4.39：[2] 段内部子项计时（rdcycle）：0=TX FFT(core2/core) 1=CP 拷贝 2=ph_conv_channel */
 uint64_t g_wl_prof_t2sub[4];
 #else

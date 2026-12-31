@@ -2,9 +2,9 @@
 """P2.G0 通用性审计：对冻结的 held-out 函数集跑 cgracc compile-c --auto。
 
 输出：
-  docs/reports/data/P2.G0-GENERALITY-AUDIT.csv
-  docs/reports/P2.G0-GENERALITY-AUDIT.md
-  docs/reports/data/P2.G0-generality-audit.json
+  docs/history/data/P2.G0-GENERALITY-AUDIT.csv
+  docs/history/reports/P2.G0-GENERALITY-AUDIT.md
+  docs/history/data/P2.G0-generality-audit.json
 """
 from __future__ import annotations
 
@@ -21,7 +21,8 @@ ROOT = Path(__file__).resolve().parents[1]
 WB = ROOT / "wlbench_cgra"
 CGRA = ROOT / "cgracc"
 TARGETS = ROOT / "GPCP_RTL" / "compiler" / "targets"
-OUT = ROOT / "docs" / "reports"
+OUT = ROOT / "docs" / "history" / "reports"   # 2026-12-31 归档
+DATA = ROOT / "docs" / "history" / "data"
 
 OUTLINE = [
     ("wl_tslice_scrllr16", "-32768:32767"),
@@ -243,7 +244,7 @@ def main() -> int:
                 if t:
                     tag_counts[t] = tag_counts.get(t, 0) + 1
 
-    with open(OUT / (args.label + ".csv"), "w", newline="", encoding="utf-8") as fh:
+    with open(DATA / (args.label + ".csv"), "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=["category", "source", "file", "function", "kind",
                                            "compilable", "blocker_class", "blocker_tags", "blockers", "reason"])
         w.writeheader()
@@ -253,7 +254,7 @@ def main() -> int:
                "compile_rate": round(passed / total, 4) if total else 0,
                "by_category": by_cat, "by_source": by_source, "blocker_counts": blocker_counts, "tag_counts": tag_counts,
                "files": file_info, "rows": all_rows}
-    (OUT / (args.label + ".json")).write_text(
+    (DATA / (args.label + ".json")).write_text(
         json.dumps(payload, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
 
     md = []

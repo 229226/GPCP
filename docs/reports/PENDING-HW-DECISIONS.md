@@ -56,7 +56,7 @@
 
 - 背景：DDR 真实化实验给 CPU 写加 ≥1 拍 B 延迟后，LTE 整链 `crc_ok=0`（1 bit 翻转）、
   `wr=2` 时 `crc_ok=0,tb_ok=0`；最小门 `run-wlbench-lte-turbo-cgra` 1 次迭代即可复现 1 bit 错。
-  详见 `docs/reports/P4.67-DDR-CPU-WRITE-LATENCY-RACE.md`。
+  详见 `docs/history/reports/P4.67-DDR-CPU-WRITE-LATENCY-RACE.md`。
 - 证据：探针显示第 2 次 `siso_cgra` 调用 fwd 段刚下载的 `s_alpha_c` 行 CPU 读到的是新值（与基准一致），
   但 bwd 段 `llr_range` 读到的 `s_alpha_c` 行与基准全部不同（旧 D$ 行）→ `rt_dcache_flush()`
   （`csrw 0x7c1` 0→1 触发异步 FLUSH）未生效。加 8000 写延迟/4096 读延迟/`fence` 均不修复。
@@ -70,7 +70,7 @@
   （trace：init 8 笔只到 6 笔且首字被覆盖，alpha 平移常数 +0xFE5CC）。
   修复 = `cv64a6_imafdc_sv39_config_pkg.sv` 把 `[0, 0x8000_0000)` 配成非幂等区域（自动 `NonIdemPotenceEn=1`），
   wbuffer 对 NI 写串行化不合并；`patch_cva6.py` 已收录。最小 Turbo 门 wr1=base PASS；M 档三链门禁 PASS。
-  详见 `docs/reports/P4.68-DDR-NI-MMIO-COALESCING-FIX.md`。
+  详见 `docs/history/reports/P4.68-DDR-NI-MMIO-COALESCING-FIX.md`。
 
 ## H-04 状态更新（2026-12-29）：写 burst 原型需要 AGU strided-burst RTL
 

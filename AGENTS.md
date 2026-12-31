@@ -51,10 +51,10 @@
 
 ## 2. 面板与文档
 
-- 面板以文档维护：`docs/reports/PROGRESS-PANEL.md`，四段结构（循环优化状态 / 整链 / 最大可优化点 / 本轮状态），数值一律表格；未采集写「未采集」，禁止估算。
+- 面板以文档维护：`docs/PROGRESS-PANEL.md`，四段结构（循环优化状态 / 整链 / 最大可优化点 / 本轮状态），数值一律表格；未采集写「未采集」，禁止估算。
 - 对话回复**只留一行面板指针**，不重复粘贴大表；答疑类回复可给结论表，末尾仍附指针。
 - 状态与基准文件：整链基准 `docs/reports/CHAIN-LEVEL-BASELINE.md`；硬件决策队列 `docs/reports/PENDING-HW-DECISIONS.md`；技术债 `docs/reports/TECH-DEBT.md`；历史轮次状态 `docs/reports/NIGHT-RUN-STATE.md`。
-- 文档放置与命名遵循 §5：`docs/` 根为当前态/契约/索引，`docs/history/` 为历史阶段计划与状态，`docs/reports/` 根为报告与活跃账本，日志/数据/trace 分别在 `docs/reports/{logs,data,traces}/`。
+- 文档放置与命名遵循 §5：`docs/` 根为当前态（含 `docs/PROGRESS-PANEL.md`）/契约/索引；`docs/reports/` 根只放活跃账本 + 当前系列报告（S*/C*/COMPILER-*/OSS-*/E0-*）；`docs/reports/{logs,data,traces}/` 只放当前系列日志/数据/trace；历史阶段资产（P0–P4 报告/日志/数据、旧调研与快照）归档 `docs/history/{reports,logs,data}/`（保留原文件名不改）。
 
 ---
 
@@ -78,7 +78,7 @@
 
 > 适用于仓库内**所有文件**：文档、报告、数据、日志、脚本、代码、生成物、临时文件。
 > 判定器：`python3 tools/check_layout.py --refs --strict`（结构规则 + 当前态文档 `docs/...` 引用断链；0 error 0 warning 才通过）。
-> 历史遗留（2026-12-30 前）按「不改历史文件名」保留（§5.5 白名单）；**新增/移动/改名一律按本节**。
+> 历史资产已归档 `docs/history/{reports,logs,data}/`（2026-12-31 彻底归档：P0–P4 历史报告/日志/数据与旧调研移入，原文件名不改）；**新增一律按本节**。
 
 ### 5.1 顶层职责（根目录不得散落文件）
 
@@ -99,14 +99,15 @@
 
 ### 5.2 docs 布局与命名
 
-- `docs/` 根 = **当前态**文档：`.md` 文件名**全大写主题**（`INDEX.md` `STATUS.md` `TRUTH.md` `BENCH-LADDER.md` `DEVELOPMENT-PLAN-2027.md` `PERF-BOTTLENECK-METHODOLOGY.md` `DEV-ITERATION-FLOW.md` 等）；配置/数据 `.yaml/.json` 用小写 `snake_case`（`bench_ladder.yaml` `coverage_ledger.json` `coverage_matrix.yaml` `three_track.json`）；子目录只允许 `contracts/`（契约：`abi.md` `bench.md` `compiler.md` `arch.yaml` `gate-plan.json` 等组件名）、`history/`（历史阶段计划/状态/账本快照，允许历史混合大小写）、`reports/`。
-- `docs/reports/` 根 = 报告 + 活跃账本：
-  - 报告 `.md`：**全大写主题**，`<系列>-<主题>.md`（系列 `P4.74` / `S6` / `E0` / `COMPILER` …；版本后缀单小写字母允许：`P4.70b`、`P2.G1a`）；禁止下划线/空格/中文、禁止连续 ≥3 小写字母（历史遗留见 §5.5）；新报告禁止 `final/final2/new/old/draft` 等模糊词。
-  - 活跃账本：`PROGRESS-PANEL.md`、`NIGHT-RUN-STATE.md`、`COMPILER-BACKLOG.md`、`COMPILER-ROADMAP.md`、`SOC-LEVEL-COMPILER-ROADMAP.md`、`PENDING-HW-DECISIONS.md`、`TECH-DEBT.md`（源数据 `TECH-DEBT.json` 成对同目录）、`CHAIN-LEVEL-BASELINE.md`、`ARTIFACT-LEDGER.md` 等（大写主题）。
-  - 子目录仅 `data/` `logs/` `traces/`，**其下平铺不再建子目录**：
-    - `data/`：机器可读结果与证据数据（`*.json` `*.csv` `*.txt` dump/统计、`*synth_stat.txt` `*sta_opensta.log` 类工具输出）；命名 `<系列>-<主题>.<ext>`（系列大写前缀、主题小写连字符，如 `S6-calibration-report.json`、`P4.69-lte-cpu-dump.txt`）；自动生成的报告型 md 放 `docs/reports/` 根大写命名（如 `S6-CALIBRATION-REPORT.md`），不放 `data/`。
-    - `logs/`：运行/门禁/测试日志（`*.log`）；命名 `<系列>-<主题>.log`（`E0-run-isa-v2.log`、`S6-pytest.log`、`S6-gate-wifi_11be.log`）。
+- `docs/` 根 = **当前态**文档：`.md` 文件名**全大写主题**（`INDEX.md` `STATUS.md` `TRUTH.md` `PROGRESS-PANEL.md` `BENCH-LADDER.md` `DEVELOPMENT-PLAN-2027.md` `PERF-BOTTLENECK-METHODOLOGY.md` `DEV-ITERATION-FLOW.md` 等）；配置/数据 `.yaml/.json` 用小写 `snake_case`（`bench_ladder.yaml` `coverage_ledger.json` `coverage_matrix.yaml` `three_track.json`）；子目录只允许 `contracts/`（契约：`abi.md` `bench.md` `compiler.md` `arch.yaml` `gate-plan.json` 等组件名）、`history/`（历史归档：根放历史计划/状态/快照，子目录 `reports/` `logs/` `data/` 平铺归档 P0–P4 报告/日志/数据，允许历史混合大小写，文件名不改）、`reports/`。
+- `docs/reports/` 根 = 活跃账本 + 当前系列报告：
+  - 报告 `.md`：**全大写主题**，`<系列>-<主题>.md`；只允许当前系列前缀 `S<数字>`（S0–S6）/ `C<数字>`（C4–）/ `COMPILER-*` / `OSS-*` / `E0-*`（版本后缀单小写字母允许：`P4.70b`、`P2.G1a` 仅历史）；禁止下划线/空格/中文、禁止 ≥3 连续小写字母、禁止 `final/final2/new/old/draft` 等模糊词。**历史 P0–P4 报告一律归档 `docs/history/reports/`**（不在 reports 根）。
+  - 活跃账本：`NIGHT-RUN-STATE.md`、`COMPILER-BACKLOG.md`、`COMPILER-ROADMAP.md`、`SOC-LEVEL-COMPILER-ROADMAP.md`、`PENDING-HW-DECISIONS.md`、`TECH-DEBT.md`（源数据 `TECH-DEBT.json` 成对同目录）、`CHAIN-LEVEL-BASELINE.md`、`ARTIFACT-LEDGER.md`（大写主题）；进度面板在 `docs/PROGRESS-PANEL.md`。
+  - 子目录仅 `data/` `logs/` `traces/`，**其下平铺不再建子目录**；只放当前系列（C*/S*/E0-*）的数据/日志与 DDR trace：
+    - `data/`：机器可读结果与证据数据（`*.json` `*.csv` `*.txt` dump/统计、`*synth_stat.txt` `*sta_opensta.log` 类工具输出）；命名 `<系列>-<主题>.<ext>`（系列大写前缀、主题小写连字符，如 `S6-calibration-report.json`、`C7-wifi-win0-dump.txt`）；自动生成的报告型 md 放 `docs/reports/` 根大写命名（如 `S6-CALIBRATION-REPORT.md`），不放 `data/`。
+    - `logs/`：运行/门禁/测试日志（`*.log`）；命名 `<系列>-<主题>.log`（`E0-run-isa-v2.log`、`S6-pytest.log`、`C7-wifi-plan.log`）。
     - `traces/`：DDR 原始事务 trace / replay dump（`.trace` 忽略、replay txt 保留），`DDR4_3200_PROFILES.txt` / `DDR4_3200_replay.txt` 风格。
+  - 历史日志/数据归档 `docs/history/logs/`、`docs/history/data/`（原文件名不改，不再新增）。
   - E0 专用旧日志子目录（E0-logs）**已删除、不再新建**：E0 日志统一 `docs/reports/logs/E0-<target>.log`，摘要 `docs/reports/data/E0-summary.json` + `docs/reports/E0-SUMMARY.md`（`tools/reproduce_level.py` 按此写，`tools/check_e0_summary.py` 校验）。
 
 ### 5.3 文件名通用规则（所有类型）
@@ -122,9 +123,9 @@
 - 仓库脚本 `tools/<topic>_<action>.py|sh`（snake_case；校验器 `check_<topic>.py`、门禁 `gate_template.py`、布局审计 `check_layout.py`）。
 - 不在代码目录散落输出（dump/log/json 走 `docs/reports/{data,logs}/` 或 `tmp/`）。
 
-### 5.5 历史遗留白名单与执行流程
+### 5.5 历史归档与执行流程
 
-- `LEGACY_LOWERCASE_REPORTS`（保留原名不改）：`P1.0-ab-baseline.md` `P1.0a-fft8-ab.md` `P1.0c-samebin-ab.md` `P1.3-bitdomain-ab.md` `P2.R0-fft-cycle-model.md` `P2.R1d-0-shuffle-model.md`；历史日志 `final-acceptance-2026-12-25*.log`、`regression-2026-12-25-*.log` 保留原名（不再新增此类）。
+- 历史资产（P0–P4 报告/日志/数据、旧调研/快照）归档 `docs/history/`（根文件与 `reports/` `logs/` `data/` 子目录），**原文件名不改**、不再新增此类到 `docs/reports/` 根；当前态文档的引用须指向归档后路径（`docs/history/...`）。
 - **落盘前**：先判类型（文档/报告/数据/日志/脚本/生成物/临时）→ 按 §5.1–§5.4 选目录与命名。
-- **移动/改名**：必须全仓更新引用（`grep` 旧名：文档/脚本/Makefile/测试/索引/生成器文案），重生成受影响生成物，并把改名后的旧路径从校验器白名单同步。
+- **移动/改名**：必须全仓更新引用（`grep` 旧名：文档/脚本/Makefile/测试/索引/生成器文案），重生成受影响生成物，并同步校验器规则。
 - **阶段收尾/提交前**：`python3 tools/check_layout.py --refs --strict` 必须 0 error 0 warning（`--refs` 检查当前态文档中 `docs/...` 引用存在；`{json,md}`/`*` 等占位跳过）。

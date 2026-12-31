@@ -8,18 +8,19 @@
      （GPCP_RTL / cgracc / docs / tools / vp / wlbench / wlbench_cgra / tmp / archive）；
   R2 docs 根：`.md` 全大写主题（`^[A-Z0-9][A-Z0-9.-]*\\.md$`）；`.yaml/.yml/.json`
      小写 snake/kebab；只允许 contracts/ history/ reports/ 三个子目录；
-  R3 docs/reports 根：`.md` 报告名不含空格/中文/下划线、主题不得含连续 ≥3 个小写字母
-     （历史遗留小写主题列 LEGACY_LOWERCASE_REPORTS 白名单；新报告主题全大写）；
-     允许成对账本数据 TECH-DEBT.json；子目录只允许 data/ logs/ traces/ 且其下不再建子目录；
+  R3 docs/reports 根：只留活跃账本（_REPORT_CURRENT_NAMES）与当前系列报告
+     （S*/C*/COMPILER-*/OSS-*/E0-*，主题全大写、不含下划线）；历史 P* 报告归档
+     docs/history/reports/；允许成对账本数据 TECH-DEBT.json；子目录只允许
+     data/ logs/ traces/ 且其下不再建子目录；
   R4 data/logs/traces：文件名仅 `[A-Za-z0-9._-]`（不以 `_` 开头），不得含 `_old/_tmp`、`copy`、`.bak`、`~`；
   R5 docs/contracts、docs/history：文件名 `[A-Za-z0-9._-]`，无空格/中文；
+     docs/history 下只允许 reports/ logs/ data/ 一层平铺子目录；
   R6 tools 顶层 .py/.sh：snake_case（子目录如 tools/ddr/ 允许）；
   R7 全局：tracked 文件名不得含空格/非 ASCII/`.bak`/`~`/`copy` 拷贝后缀。
 
 引用规则（`--refs`，默认 warning；`--strict` 视为 error）：
-  当前态文档（AGENTS/README/docs 根/docs/contracts/docs/reports 的 S*/COMPILER-*/
-  PROGRESS-PANEL/NIGHT-RUN-STATE/PENDING-HW-DECISIONS/TECH-DEBT）中出现的
-  `docs/...` 路径（跳过含 `*`/`{`/`<` 占位的 token）必须存在。
+  当前态文档（AGENTS/README/docs 根/docs/contracts/docs/reports 根报告与账本）中
+  出现的 `docs/...` 路径（跳过含 `*`/`{`/`<` 占位的 token）必须存在。
 
 用法：
     python3 tools/check_layout.py [--root .] [--refs] [--strict] [--json OUT]
@@ -44,12 +45,6 @@ ROOT_DIRS = {"GPCP_RTL", "cgracc", "docs", "tools", "vp", "wlbench",
 DOCS_DIRS = {"contracts", "history", "reports"}
 REPORT_DIRS = {"data", "logs", "traces"}
 REPORT_ROOT_DATA = {"TECH-DEBT.json"}
-# 历史遗留（2026-12-30 前）含小写主题的报告：保留原名，不强制回改
-LEGACY_LOWERCASE_REPORTS = {
-    "P1.0-ab-baseline.md", "P1.0a-fft8-ab.md", "P1.0c-samebin-ab.md",
-    "P1.3-bitdomain-ab.md", "P2.R0-fft-cycle-model.md",
-    "P2.R1d-0-shuffle-model.md",
-}
 _UPPER_MD = re.compile(r"^[A-Z0-9][A-Z0-9.-]*\.md$")
 _LOWER_DATA = re.compile(r"^[a-z0-9][a-z0-9_-]*\.(yaml|yml|json)$")
 _SAFE_BASENAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -105,11 +100,17 @@ CURRENT_DOCS = (
 _CURRENT_DOC_PREFIXES = (
     "docs/", "docs/contracts/",
 )
-_REPORT_CURRENT_PREFIXES = ("S", "COMPILER-")
+# docs/reports 根当前系列（S0–S6 / C4– / COMPILER-* / OSS-* / E0-*）；历史 P* 报告
+# 一律归档 docs/history/reports/
+_REPORT_CURRENT_RE = re.compile(r"^(?:S[0-9]|C[0-9]|COMPILER-|OSS-|E0-)")
+# docs/reports 根活跃账本（大写主题，允许 P4 等历史命名规则例外）
 _REPORT_CURRENT_NAMES = {
-    "PROGRESS-PANEL.md", "NIGHT-RUN-STATE.md", "PENDING-HW-DECISIONS.md",
-    "TECH-DEBT.md", "CHAIN-LEVEL-BASELINE.md",
+    "NIGHT-RUN-STATE.md", "PENDING-HW-DECISIONS.md", "TECH-DEBT.md",
+    "CHAIN-LEVEL-BASELINE.md", "COMPILER-BACKLOG.md", "COMPILER-ROADMAP.md",
+    "SOC-LEVEL-COMPILER-ROADMAP.md", "ARTIFACT-LEDGER.md",
 }
+# docs/history/ 子目录：历史报告/日志/数据归档（平铺，不再建子目录）
+HISTORY_DIRS = {"reports", "logs", "data"}
 
 
 def _is_current_doc(rel: str) -> bool:
@@ -119,12 +120,8 @@ def _is_current_doc(rel: str) -> bool:
         return True
     if rel.startswith("docs/") and rel.count("/") == 1 and rel.endswith(".md"):
         return True
-    if rel.startswith("docs/reports/") and rel.count("/") == 2:
-        name = rel.rsplit("/", 1)[1]
-        if name in _REPORT_CURRENT_NAMES:
-            return True
-        if name.endswith(".md") and name.startswith(_REPORT_CURRENT_PREFIXES):
-            return True
+    if rel.startswith("docs/reports/") and rel.count("/") == 2 and rel.endswith(".md"):
+        return True
     return False
 
 
@@ -201,8 +198,12 @@ def check_layout(root: str | Path = ROOT, *, check_refs: bool = False,
                     continue
                 if "_" in base:
                     errors.append(f"R3 {f}: 报告名不要用下划线（用连字符）")
-                if base not in LEGACY_LOWERCASE_REPORTS and _LOWER3.search(base[:-3]):
-                    errors.append(f"R3 {f}: 报告主题须全大写（新报告；历史遗留见白名单）")
+                if _LOWER3.search(base[:-3]):
+                    errors.append(f"R3 {f}: 报告主题须全大写")
+                if base not in _REPORT_CURRENT_NAMES and not _REPORT_CURRENT_RE.match(base):
+                    errors.append(
+                        f"R3 {f}: docs/reports 根只留活跃账本与当前系列"
+                        f"（S*/C*/COMPILER-*/OSS-*/E0-*）；历史报告须归档 docs/history/reports/")
                 continue
             if sub[0] not in REPORT_DIRS:
                 errors.append(f"R3 {f}: reports 子目录只允许 {sorted(REPORT_DIRS)}")
@@ -214,7 +215,17 @@ def check_layout(root: str | Path = ROOT, *, check_refs: bool = False,
                 errors.append(f"R4 {f}: 文件名仅允许 [A-Za-z0-9._-] 且不以 _ 开头")
             continue
 
-        if top in ("contracts", "history"):
+        if top == "contracts":
+            if not _SAFE_BASENAME.match(base):
+                errors.append(f"R5 {f}: 文件名仅允许 [A-Za-z0-9._-]")
+            continue
+        if top == "history":
+            if len(rparts) > 3:
+                errors.append(f"R5 {f}: docs/history 下只允许 reports/ logs/ data/ 一层平铺")
+                continue
+            if len(rparts) == 3 and rparts[1] not in HISTORY_DIRS:
+                errors.append(f"R5 {f}: docs/history 子目录只允许 {sorted(HISTORY_DIRS)}")
+                continue
             if not _SAFE_BASENAME.match(base):
                 errors.append(f"R5 {f}: 文件名仅允许 [A-Za-z0-9._-]")
             continue

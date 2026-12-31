@@ -9,7 +9,7 @@ SoC 与编译器栈：RISC-V 主机核（CVA6）+ 4×4 tiled CGRA、把 C 内核
 快速体系结构模型（VP），以及覆盖 5G NR / LTE / Wi-Fi 802.11be 物理层负载的基准、验证与 PPA 流程。
 
 > **状态**：研究原型。接口、微码与数字可能随版本变化；对外引用的指标以
-> [`docs/TRUTH.md`](docs/TRUTH.md) 与 [`docs/reports/PROGRESS-PANEL.md`](docs/reports/PROGRESS-PANEL.md) 为准。
+> [`docs/TRUTH.md`](docs/TRUTH.md) 与 [`docs/PROGRESS-PANEL.md`](docs/PROGRESS-PANEL.md) 为准。
 
 [English](README.md) | 简体中文
 
@@ -67,11 +67,11 @@ SoC 与编译器栈：RISC-V 主机核（CVA6）+ 4×4 tiled CGRA、把 C 内核
 | RTL 同二进制 A/B（NR 1 PRB × 1 slot smoke，309 结果字逐字一致） | 1,345,111 vs 7,667,147 拍 → **5.70×** | [`docs/reports/S6-GATES.md`](docs/reports/S6-GATES.md) |
 | PPA（`cgra_top_tiled`，nangate45，2 ns） | 242,048 cells、364,492 µm²、**529.66 MHz**、WNS +0.112 ns | [`docs/reports/S6-GATES.md`](docs/reports/S6-GATES.md) |
 | 编译器 DSE（FFT256 RX 子链） | 预测 981,391 → **210,933** 拍（−78.5%）；实测 211,080（−0.07%） | [`docs/reports/S5-DSE.md`](docs/reports/S5-DSE.md) |
-| 编译器通用性（held-out 内核） | **35/48** 可编译（72.9%） | [`docs/reports/P2.G4.md`](docs/reports/P2.G4.md) |
+| 编译器通用性（held-out 内核） | **35/48** 可编译（72.9%） | [`docs/history/reports/P2.G4.md`](docs/history/reports/P2.G4.md) |
 | RTL bit-exact 门禁 | WiFi 11be、WiFi LDPC 运行期描述符（3 码长 × 迭代）、NR tiled smoke、LTE PDSCH | [`docs/reports/S6-VERIFY-LOOP.md`](docs/reports/S6-VERIFY-LOOP.md) |
 
 各制式整链（NR / LTE / WiFi）的加速比与利用率（含两种口径）见
-[`docs/reports/PROGRESS-PANEL.md`](docs/reports/PROGRESS-PANEL.md)；可引用数字的唯一真相源为
+[`docs/PROGRESS-PANEL.md`](docs/PROGRESS-PANEL.md)；可引用数字的唯一真相源为
 [`docs/TRUTH.md`](docs/TRUTH.md)。
 
 ## 快速开始

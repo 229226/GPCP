@@ -72,8 +72,8 @@ def main() -> int:
     ap.add_argument("--b", required=True, help="CGRA-off dump（CPU 基线）")
     ap.add_argument("--label-a", default="CGRA-on (tiled)")
     ap.add_argument("--label-b", default="CGRA-off (CPU)")
-    ap.add_argument("--out", default="docs/reports/P1.0-ab-baseline.md")
-    ap.add_argument("--json", default="docs/reports/data/P1.0-ab-baseline.json")
+    ap.add_argument("--out", default="docs/history/reports/P1.0-ab-baseline.md")
+    ap.add_argument("--json", default="docs/history/data/P1.0-ab-baseline.json")
     ap.add_argument("--mode", choices=["proxy", "single_switch", "strict"], default="proxy",
                     help="对比强度：proxy=编译宏不同(默认)；single_switch=单宏切换同算法；strict=同一 ELF")
     ap.add_argument("--same-binary", action="store_true",

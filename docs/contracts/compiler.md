@@ -157,7 +157,7 @@ schema 1，只做描述/查询/校验，**不改变任何生成物**。详见
 - **S2 代价模型**（`cgracc/cost.py`）：`SocCostModel`（容量 `spad_words/tiles`、带宽
   `beat_bits/max_burst_beats`+`XferCost`+`ddr_bytes_per_cycle=8`、启动 `install/call/loop/run`
   开销；方法 `bulk_cycles/cgra_op_cost/cpu_op_cost/roofline`，`from_target(model)`）、`Roofline`、
-  `Calibration.load(root)`（回灌 `docs/coverage_ledger.json`、`docs/reports/data/P2.G4.json`、
+  `Calibration.load(root)`（回灌 `docs/coverage_ledger.json`、`docs/history/data/P2.G4.json`、
   `docs/bench_ladder.yaml`：`speedup_prior`、`offload_coverage/amdahl_max`、`heldout`、`evidence`）。
 - **S2 代价驱动划分**（`cgracc/partition.py`）：`plan_partition(wl, model, ...)` →
   `PartitionPlan`（逐算子 `OpDecision`：引擎 in/out、cpu/cgra 代价分解、savings、`breakeven_runs`、
