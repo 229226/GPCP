@@ -276,6 +276,7 @@ schema 1，只做描述/查询/校验，**不改变任何生成物**。详见
     写回状态机（不碰 AXI 仲裁/CVA6/CGRA lane 表）。`hostgen.py` HAL 模板新增
     `cgracc_target_scr_dma_write()`（生成 `cgracc_target.h`），`cgracc_target.c` 实现；
     `wl_phy.c` TX 输出段写 scratch → 1 次 320-word DMA 写回 `s_fx_td_pair` → 1 次
-    `cgracc_target_dcache_sync`（`WL_TX_SCR_DMA=0` 回退）。同树 A/B：NR 1,338,711→
+    `cgracc_target_dcache_sync`（`WL_TX_SCR_DMA=0` 回退）。busy 累计忙拍只读寄存器
+    `0x5100_1020`（第 6 指标「内部 DMA 占用率」分子；NR bench 输出 `RESULT_BASE[620]`）。同树 A/B：NR 1,338,711→
     1,294,787（−3.28%，296/296 bit-exact）；PPA 240,927 cells / 362,175.492 µm² /
     545.48 MHz 不变；详见 `docs/reports/C10-SCRATCH-DMA.md`。

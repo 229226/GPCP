@@ -235,6 +235,10 @@ int main(void)
                 wp2[42 + k] = (uint32_t)g_wl_prof_t2sub[k];
             for (k = 0; k < 8; k++)
                 wp2[60 + k] = (uint32_t)g_wl_prof_rxf[k];
+            /* C10 第 6 指标：内部 scratch DMA 累计忙拍（0x5100_1020 只读）
+             * → RESULT_BASE[620]（占用率 = 忙拍 / 整链拍数） */
+            wp2[92] = *(volatile uint32_t *)(uintptr_t)
+                      (CGRA_TARGET_BASE + 0x01000000u + 0x1020u);
         }
     }
 #else

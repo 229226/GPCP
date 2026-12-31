@@ -163,6 +163,7 @@ module gpcp_soc #(
   logic [22:0] scr_dma_dst_q;   // RAM word address (byte[25:3])
   logic [8:0]  scr_dma_len_q, scr_dma_cnt_q;
   logic [15:0] scr_dma_lat_q;
+  logic [31:0] scr_dma_cyc_q;   /* 累计 busy 拍（0x5100_1020 只读；内部 DMA 占用率分子） */
 
   // Simulation-only fast DDR4 timing model (calibrated from Ramulator 2
   // DDR4-3200AA traces).  All knob inputs are 0 in normal runs, which leaves
@@ -826,6 +827,7 @@ module gpcp_soc #(
             12'h008: periph64 = {38'b0, scr_dma_dst_q, 3'b0};
             12'h010: periph64 = {55'b0, scr_dma_len_q};
             12'h018: periph64 = {62'b0, scr_dma_busy_q, scr_dma_done_q};
+            12'h020: periph64 = {32'b0, scr_dma_cyc_q};
             default: periph64 = 64'b0;
           endcase
         end else begin
@@ -1118,8 +1120,11 @@ module gpcp_soc #(
       scr_dma_len_q    <= 9'b0;
       scr_dma_cnt_q    <= 9'b0;
       scr_dma_lat_q    <= 16'b0;
+      scr_dma_cyc_q    <= 32'b0;
     end else begin
       // C10 scratch -> RAM 内部突发 DMA（与 CPU/CGRA 端口并行，写同一 ram 数组）
+      if (scr_dma_busy_q || scr_dma_start_q)
+        scr_dma_cyc_q <= scr_dma_cyc_q + 32'd1;
       scr_dma_start_q <= 1'b0;
       if (scr_dma_start_q && scr_dma_len_q != 9'd0) begin
         scr_dma_busy_q <= 1'b1;
