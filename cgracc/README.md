@@ -152,7 +152,7 @@ python -m cgracc schedule --arch ref_4x4 --target-path tests/fixtures/targets \
 
 ```bash
 python -m cgracc compile-c --arch gpcp_4x4 \
-    --target-path d:/Data/GPCP/GPCP_RTL/compiler/targets \
+    --target-path ../GPCP_RTL/compiler/targets \
     --src examples/dot8.c --auto --route \
     --emit build/kernels.h --emit-host build/host
 ```
@@ -272,7 +272,7 @@ python3 ../tools/gate_template.py --plan ../docs/contracts/gate-plan.json --dry-
 
 ```bash
 python -m cgracc compile-c --arch gpcp_4x4 \
-    --target-path d:/Data/GPCP/GPCP_RTL/compiler/targets \
+    --target-path ../GPCP_RTL/compiler/targets \
     --src src/wlbench.c --include include --include src --auto \
     --partition build/partition.json --emit-build build/hybrid
 ```

@@ -247,7 +247,7 @@ $(BUILD)/wlbench_ldpc_bg1_bm.elf: $(BENCH)/wlbench_ldpc_bg1_bm.c $(WL_LDPC_BG1_O
 # PRACH 相关微码由编译器生成（cgra/kernels/prach_corr.yaml）
 $(BUILD)/prach_bm.elf: prach_corr_prog.h zc_corr.inc
 
-# cgracc 生成的微码（编译器在 d:/Data/GPCP/cgracc，target 在 compiler/targets/gpcp_4x4）
+# cgracc 生成的微码（编译器在 cgracc/，target 在 compiler/targets/gpcp_4x4）
 $(BUILD)/cgracc_dot_bm.elf: cgracc_dot_prog.h
 
 # CRC24A 拆步内核真实运行时自校验（load_segment + run_row 换内核序列）

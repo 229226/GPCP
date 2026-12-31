@@ -12,13 +12,13 @@ GPCP_RTL 几何、寄存器名或 DMA 细节。
 ## 使用
 
 依赖 `cgracc >= 0.2`（`Emitter` / `EmitError` 的插件接口在 0.2 定稿）。
-在编译器仓库里（`d:/Data/GPCP/cgracc`）：
+在编译器仓库里（`cgracc/`）：
 
 ```bash
-python -m cgracc info --arch gpcp_4x4 --target-path d:/Data/GPCP/GPCP_RTL/compiler/targets
-python -m cgracc conformance --arch gpcp_4x4 --target-path d:/Data/GPCP/GPCP_RTL/compiler/targets
+python -m cgracc info --arch gpcp_4x4 --target-path ../GPCP_RTL/compiler/targets
+python -m cgracc conformance --arch gpcp_4x4 --target-path ../GPCP_RTL/compiler/targets
 python -m cgracc compile-c --arch gpcp_4x4 \
-    --target-path d:/Data/GPCP/GPCP_RTL/compiler/targets \
+    --target-path ../GPCP_RTL/compiler/targets \
     --auto ../GPCP_RTL/sw/soc/bench/<kernel>.c --cases <cases.json> \
     --emit build/kernels.h --emit-host build/host
 ```

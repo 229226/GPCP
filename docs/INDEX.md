@@ -37,6 +37,7 @@
 | **S4 描述符运行时 + 动态 shape（WiFi LDPC 三码长单镜像、运行期查表 + 任务图调度器；门禁 PASS，查表 15.2 拍/次）** | `docs/reports/S4-RUNTIME-DESC.md` |
 | **S5 设计空间探索（DSE）/ auto-tuning + 配置库 + 预测误差报告（FFT256 981,391→210,933；LTE 穷举基线最优；MAPE 1.59%）** | `docs/reports/S5-DSE.md` |
 | **S6 验证闭环强化（校准回灌 rtdesc/socsched 生成物；MAPE 1.59%→1.47% 离群 2→0；门禁模板；TECH-DEBT 账本）** | `docs/reports/S6-VERIFY-LOOP.md` |
+| **CGRA 编译器功能调研（2023–2026 领域基线 vs cgracc 缺口 G1–G8）** | `docs/reports/COMPILER-SURVEY-2026-12-31.md` |
 | **S6 校准表 / 校准前后报告（自动生成）** | `cgracc/configs/calibration.json` / `docs/reports/S6-CALIBRATION-REPORT.md` |
 | **统一门禁计划（bit-exact + 同二进制 A/B + PPA）/ 报告** | `docs/contracts/gate-plan.json` / `docs/reports/S6-GATES.md` |
 | **TECH-DEBT 账本（结构化 + 自动生成 md）** | `docs/reports/TECH-DEBT.json` / `docs/reports/TECH-DEBT.md` |

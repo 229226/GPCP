@@ -4,5 +4,5 @@
 会自动回退到通用 listing 发射器，用来验证“同族架构只改模型、不改编译器”。
 
 ```bash
-python -m cgracc conformance --arch gpcp_8x8 --target-path d:/Data/GPCP/GPCP_RTL/compiler/targets
+python -m cgracc conformance --arch gpcp_8x8 --target-path ../GPCP_RTL/compiler/targets
 ```
