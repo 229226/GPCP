@@ -217,3 +217,35 @@ void wl_tslice_fft8_tw_b3(int32_t *data)
     TW8_STORE(7, or7, oi7);
 #undef TW8_STORE
 }
+/* 生成物：cgracc.layout 从 `wlbench_cgra/core/wl_tslice.c` 的 `wl_tslice_viterbi_acs` 自动生成布局变体（0 → 0, 1 → 64, 2 → 1, 3 → 65, 4 → 2, 5 → 66, 6 → 3, 7 → 67, 8 → 4, 9 → 68, 10 → 5, 11 → 6, 12 → 7, 13 → 8, 14 → 9, 15 → 69）。
+ * 勿手改；重生成：
+ *   python3 -m cgracc.layout --src wlbench_cgra/core/wl_tslice.c --func wl_tslice_viterbi_acs --name wl_tslice_viterbi_acs_b1 --map "0=0,1=64,2=1,3=65,4=2,5=66,6=3,7=67,8=4,9=68,10=5,11=6,12=7,13=8,14=9,15=69" --out <此文件>
+ */
+void wl_tslice_viterbi_acs_b1(int32_t *data)
+{
+    int32_t l0 = data[4];
+    int32_t l1 = data[68];
+    uint32_t fl = (uint32_t)data[5];
+    uint32_t dec = 0;
+    int k;
+
+    for (k = 0; k < 4; k++) {
+        int32_t pm0 = data[0 + (k)];
+        int32_t pm1 = data[64 + (k)];
+        uint32_t f = (fl >> (4 * k)) & 15u;
+        int32_t a0 = (f & 1u) ? -l0 : l0;
+        int32_t a1 = (f & 2u) ? -l1 : l1;
+        int32_t b0 = (f & 4u) ? -l0 : l0;
+        int32_t b1 = (f & 8u) ? -l1 : l1;
+        int32_t m0 = pm0 + a0 + a1;
+        int32_t m1 = pm1 + b0 + b1;
+        int32_t dd = m1 - m0;
+        uint32_t u = (uint32_t)dd;
+        int32_t neg = (int32_t)(u >> 31);
+        int32_t nz = (int32_t)((u | (0u - u)) >> 31);
+        int32_t bit = nz & (neg ^ 1);
+        data[6 + (k)] = m0 + (dd & (-bit));
+        dec |= (uint32_t)bit << k;
+    }
+    data[69] = (int32_t)dec;
+}

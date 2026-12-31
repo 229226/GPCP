@@ -570,6 +570,7 @@ WLKB_EMIT_ARGS := compile-c --auto \
        --outline-bound "wl_tslice_demap64_g1:%0=-16384:16384" \
        --outline-bound "wl_tslice_demap64_g2:%0=-16384:16384" \
        --outline-bound "wl_tslice_viterbi_acs:%0=-1000000000:1000000000" \
+       --outline-bound "wl_tslice_viterbi_acs_b1:%0=-1000000000:1000000000" \
        --outline-bound "wl_tslice_turbo_fwd:%0=-268435456:268435456" \
        --outline-bound "wl_tslice_turbo_bwd:%0=-268435456:268435456" \
        --outline-bound "wl_tslice_fft4x2:%0=-1048576:1048576" \
@@ -655,6 +656,12 @@ $(WC_CORE_DIR)/wl_tslice_gen.inc: $(WC_CORE_DIR)/wl_tslice.c ../../../cgracc/cgr
 	    --header-src wlbench_cgra/core/wl_tslice.c \
 	    --func wl_tslice_fft8_tw --name wl_tslice_fft8_tw_b3 \
 	    --map "8-15:+56,16-23:-8,24-31:+48" --append --out $(abspath $@) )
+	( cd ../../../cgracc && env -u LD_LIBRARY_PATH PYTHONPATH=. python3 -m cgracc.layout \
+	    --src $(abspath $(WC_CORE_DIR)/wl_tslice.c) \
+	    --header-src wlbench_cgra/core/wl_tslice.c \
+	    --func wl_tslice_viterbi_acs --name wl_tslice_viterbi_acs_b1 \
+	    --map "0=0,1=64,2=1,3=65,4=2,5=66,6=3,7=67,8=4,9=68,10=5,11=6,12=7,13=8,14=9,15=69" \
+	    --append --out $(abspath $@) )
 
 # S1.2 搬运表生成物：FFT256 stage2 数据 spair + stage3 tburst 的 lane 表/参数宏
 # （cgracc.xfer_gen 由 cgracc.xfer.plan_pairs 规划生成）；改规划器自动重生成。
@@ -674,6 +681,13 @@ $(WC_CORE_DIR)/s3_viterbi_step.h: ../../../cgracc/cgracc/socsched_gen.py \
 	    --spec workloads/viterbi_step.json --arch gpcp_4x4_tiled \
 	    --target-path ../GPCP_RTL/compiler/targets \
 	    --calibration configs/calibration.json --out $(abspath $@) )
+
+# C5（CB-06 非 pair 分支）：Viterbi step 级搬运由 cgracc.viterbi_xfer 生成
+# （块布局 spec → plan_pairs 断言 tburst 16×5；npm/dec/flags 单拍 lane 表）。
+$(WC_CORE_DIR)/wl_viterbi_xfer_gen.inc: ../../../cgracc/cgracc/viterbi_xfer.py \
+                                        ../../../cgracc/cgracc/xfer.py
+	( cd ../../../cgracc && env -u LD_LIBRARY_PATH PYTHONPATH=. python3 -m cgracc.viterbi_xfer \
+	    --out $(abspath $@) )
 
 # S4 描述符运行时：动态 shape 注册表 + 任务图调度器（cgracc.rtdesc）
 # 由 workloads/wifi_ldpc_shapes.json 推导/校验并生成（多码长 N648/N1296/N1944）；勿手改。
@@ -2094,10 +2108,11 @@ $(WW11BE_FFT): $(WCC_CORE_DIR)/wl_tiled_fft256.c $(WCC_INC_DIR)/wl_tiled_fft256.
     $(if $(filter 0,$(WL_FFT256_S1SPAIR)),,-DWL_FFT256_S1SPAIR) -c $< -o $@
 
 $(WW11BE_VIT): $(WCC_CORE_DIR)/wl_tiled_viterbi.c $(WCC_INC_DIR)/wl_tiled_viterbi.h \
-               $(WC_CORE_DIR)/s3_viterbi_step.h
+               $(WC_CORE_DIR)/s3_viterbi_step.h $(WC_CORE_DIR)/wl_viterbi_xfer_gen.inc
 	@mkdir -p $(dir $@)
 	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(WW11BE_OPT) $(WW11BE_ALIGN) -I$(CGRACC_WB_KB) \
-	    $(if $(filter 0,$(WL_VIT_ASYNC)),-DWL_VIT_NO_ASYNC,) -c $< -o $@
+	    $(if $(filter 0,$(WL_VIT_ASYNC)),-DWL_VIT_NO_ASYNC,) \
+	    $(if $(filter 0,$(WL_VIT_XFER)),,-DWL_VIT_XFER) -c $< -o $@
 
 $(WW11BE_ELF): start.S link_wlbench.ld $(WW11BE_OBJ) $(WW11BE_FFT) $(WW11BE_VIT) \
                $(WWIFI_CORE1) \

@@ -236,3 +236,8 @@ schema 1，只做描述/查询/校验，**不改变任何生成物**。详见
     `cgracc.clic._with_route_cap_tries` 支持 `CGRA_LINK_ROUTE_CAP_<KERNEL>` 单核覆盖。
     LTE 整链 15,813,135→3,536,504（−77.63%，4.47×）、AGU 80.7%→9.0%，
     H-04 无需 RTL；详见 `docs/reports/C4-FFT4096-BURST.md`。
+  * C5 Viterbi 非 pair 泛化（`cgracc/viterbi_xfer.py`）：块布局 spec → pm gather
+    tburst（16 lanes × 4 beats，`plan_pairs` 断言）+ llr/npm/dec 单拍组（npm 独立
+    槽零 WAR）；`cgracc.layout` 扩展逐点映射（`idx=target`）与仿射 `A*k+B` 重映射
+    → `wl_tslice_viterbi_acs_b1`（62 核）。WiFi 整链 1,220,451→901,220（−26.16%），
+    Viterbi AGU −60.31%；详见 `docs/reports/C5-VITERBI-LANES.md`。

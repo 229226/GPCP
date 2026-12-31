@@ -1,0 +1,33 @@
+{
+ "schema": 1,
+ "title": "GPCP 统一门禁计划（S6：bit-exact + 同二进制 A/B + 综合 PPA）",
+ "tag": "c5",
+ "dry_run": false,
+ "gates": [
+  {
+   "id": "wifi_11be",
+   "kind": "rtl",
+   "label": "WiFi 11be 整链门禁（bit-exact，magic 0x600d，iters=1）",
+   "cmd": [
+    "bash",
+    "-lc",
+    "cd /mnt/d/Data/GPCP/GPCP_RTL/sim/soc && make run-wlbench-wifi-11be"
+   ],
+   "dump": "GPCP_RTL/sim/soc/build_tiled/wifi_11be_dump.txt",
+   "cycles": 2005276,
+   "exit_code": "0x600d",
+   "timeout": 0,
+   "words": 130,
+   "replayed": true,
+   "status": "PASS"
+  }
+ ],
+ "summary": {
+  "total": 1,
+  "pass": 1,
+  "fail": 0,
+  "error": 0,
+  "dry_run": 0,
+  "all_pass": true
+ }
+}

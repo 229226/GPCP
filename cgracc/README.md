@@ -112,6 +112,10 @@ C 源码 ──► clang IR ──► 定点 DFG ──► 路由/调度/切段 
   `wl_tslice_fft8_tw_b3` 变体与 `CGRA_LINK_ROUTE_CAP_<KERNEL>` 单核覆盖
   （`cli._with_route_cap_tries`）；LTE 整链 15,813,135→3,536,504（−77.63%，4.47×），
   H-04 无需 RTL；见 `docs/reports/C4-FFT4096-BURST.md`。
+- **C5 Viterbi 非 pair 泛化**（`cgracc/viterbi_xfer.py`）：pm gather tburst
+  （16 lanes × 4 beats）+ llr/npm/dec 单拍组生成 `wl_viterbi_xfer_gen.inc`；
+  `cgracc.layout` 支持逐点/仿射映射生成 `wl_tslice_viterbi_acs_b1`；WiFi 整链
+  −26.16%、Viterbi AGU −60.31%；见 `docs/reports/C5-VITERBI-LANES.md`。
 - 前端支持：整文件自动划分（`--auto`）、子内核提取（outline）、常量闭包 CSE /
   切段常量克隆、位掩码抽象域与 `or → add` 强度削减、or/add 链重平衡、
   跨 PE 中转按（值, 目标 PE）去重、寄存器压力感知调度与两遍映射。

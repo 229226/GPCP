@@ -38,6 +38,7 @@ extern void wl_tslice_viterbi_acs_spad(void);
 extern int cgracc_target_run_row_async(uintptr_t base, uint32_t row, uint32_t cycles);
 extern int cgracc_target_array_wait(uintptr_t base);
 
+
 #define VIT_NEG        (-(1 << 29))
 #define VIT_MAX_STEPS  48
 #define VWORK_WORDS    (512 + VIT_MAX_STEPS * 64)
@@ -46,6 +47,60 @@ static int32_t s_vwork[VWORK_WORDS] __attribute__((aligned(8)));
 static uint64_t s_tab[32] __attribute__((aligned(8)));
 static uint32_t s_flags[16];
 static int s_flags_ready;
+
+#if defined(WL_VIT_XFER)
+/* C5（CB-06 非 pair 分支）：搬运/布局由 cgracc.viterbi_xfer + cgracc.layout 生成。
+ * gather 改 tburst（pm+llr 12 字块，16 lanes × 5 beats）、npm/dec/flags 维持单拍
+ * （npm 落独立槽 bank0 word 6..9，零 WAR；H-06 后可升级 burst）。 */
+#include "wl_viterbi_xfer_gen.inc"
+extern void wl_tslice_viterbi_acs_b1_spad(void);
+/* b1 核 IMEM 行号/拍数取自 emit 产物（cgracc/build/wb_cgra_tiled/host_stubs.c 中
+ * wl_tslice_viterbi_acs_b1_spad 的 run_row 参数）；重 emit 若行号变化需同步。 */
+#define VITX_B1_ROW   0u
+#define VITX_B1_CYC   334u
+/* lane 表布局：0..15 gather（tburst）、16..19 npm、20 dec（每拍 patch）、21 flags */
+#define VITX_LANE_NPM   16u
+#define VITX_LANE_DEC   20u
+#define VITX_LANE_FLAGS 21u
+#define VITX_LANE_LLR   22u
+
+static void vit_xfer_setup(uintptr_t base)
+{
+    uint32_t b;
+    cgracc_target_gather_tstep(base, VITX_G_TSTEP, 0u);
+    cgracc_target_gather_dst(base, 128u, 0u);
+    cgracc_target_gather_load(base, 0u, vitx_gather_tab, 16u);
+    cgracc_target_gather_load(base, VITX_LANE_NPM, vitx_npm_tab, 4u);
+    cgracc_target_gather_load(base, VITX_LANE_DEC, vitx_dec_tab, 1u);
+    cgracc_target_gather_load(base, VITX_LANE_FLAGS, vitx_flags_tab, 1u);
+    cgracc_target_gather_load(base, VITX_LANE_LLR, vitx_llr_tab, 2u);
+    for (b = 0; b < 16u; b++)
+        ((uint64_t *)s_vwork)[VITX_LLR_U64(b)] = 0ull;
+    (void)*(volatile uint32_t *)(base + 0x0408u);
+    (void)*(volatile uint32_t *)(base + 0x0410u);
+    (void)*(volatile uint32_t *)(base + 0x0418u);
+}
+
+/* 每拍 CPU prep：llr 对写 16 个 tile 槽（word 128+8t，与原布局一致）*/
+static inline void vit_xfer_llr(uintptr_t base, int32_t l0, int32_t l1)
+{
+    uint32_t t;
+    uint64_t w = ((uint64_t)(uint32_t)l1 << 32) | (uint64_t)(uint32_t)l0;
+    (void)base;
+    for (t = 0; t < 16; t++)
+        ((uint64_t *)s_vwork)[VITX_LLR_U64(t)] = w;
+}
+
+/* 每拍 dec 槽 lane patch：src_off = 判决槽基址 512+64n（写 0x0420 后读回排空）*/
+static inline void vit_xfer_dec_patch(uintptr_t base, uint32_t n)
+{
+    uint64_t de = ((uint64_t)VITX_DEC_WORD << 48)
+                | (uint64_t)(512u + 64u * n);
+    cgracc_target_gather_load(base, VITX_LANE_DEC, &de, 1u);
+    (void)*(volatile uint32_t *)(base + 0x0420u + VITX_LANE_DEC * 8u);
+    (void)*(volatile uint32_t *)(base + 0x0420u + VITX_LANE_DEC * 8u + 4u);
+}
+#endif /* WL_VIT_XFER */
 
 static int v_parity(uint32_t x)
 {
@@ -179,13 +234,21 @@ static int v3_op_cgra(uintptr_t base, unsigned op, int page, int async_)
     (void)page;
     (void)async_;
     if (v3_kfirst) {
+#if defined(WL_VIT_XFER)
+        wl_tslice_viterbi_acs_b1_spad();
+#else
         wl_tslice_viterbi_acs_spad();
+#endif
         v3_kfirst = 0;
         v3_sync_step = 1;
         return 0;
     }
     v3_sync_step = 0;
+#if defined(WL_VIT_XFER)
+    return cgracc_target_run_row_async(base, VITX_B1_ROW, VITX_B1_CYC);
+#else
     return cgracc_target_run_row_async(base, 0u, 334u);
+#endif
 }
 
 /* cpu 钩子：op 1 = 下一拍预备（scatter lane24 dec 槽 + llr(n+1) 写入 s_vwork） */
@@ -194,17 +257,30 @@ static int v3_op_cpu(uintptr_t base, unsigned op)
     uint64_t de;
     int t;
     (void)op;
+#if defined(WL_VIT_XFER)
+    de = ((uint64_t)VITX_DEC_WORD << 48)
+       | ((uint64_t)(512u + 64u * (uint32_t)v3_cur_n) << 32);
+    cgracc_target_gather_load(base, VITX_LANE_DEC, &de, 1u);
+    (void)*(volatile uint32_t *)(base + 0x0420u + VITX_LANE_DEC * 8u);
+    (void)*(volatile uint32_t *)(base + 0x0420u + VITX_LANE_DEC * 8u + 4u);
+#else
     de = ((uint64_t)15u << 48)
        | ((uint64_t)(512u + 64u * (uint32_t)v3_cur_n) << 32);
     cgracc_target_gather_load(base, 24u, &de, 1u);
     (void)*(volatile uint32_t *)(base + 0x0420u + 24u * 8u);
     (void)*(volatile uint32_t *)(base + 0x0420u + 24u * 8u + 4u);
+#endif
     if (v3_cur_n + 1 < v3_cur_steps) {
         int32_t l0 = v3_cur_llr[2 * (v3_cur_n + 1)];
         int32_t l1 = v3_cur_llr[2 * (v3_cur_n + 1) + 1];
+#if defined(WL_VIT_XFER)
+        (void)t;
+        vit_xfer_llr(base, l0, l1);
+#else
         for (t = 0; t < 16; t++)
             ((uint64_t *)s_vwork)[64 + 4 * t] =
                 ((uint64_t)(uint32_t)l1 << 32) | (uint64_t)(uint32_t)l0;
+#endif
     }
     return 0;
 }
@@ -239,26 +315,69 @@ int wl_tiled_viterbi_k7(const int32_t *llr, int nsteps, uint8_t *out)
         vit_build_flags();
 
     /* initial pm: state 0 = 0, others NEG */
+#if defined(WL_VIT_XFER)
+    for (k = 0; k < 64; k++) {
+        int32_t v = (k == 0) ? 0 : VIT_NEG;
+        s_vwork[vitx_blk_word((uint32_t)k)] = v;   /* 块布局：state→block b 字 s%8 */
+    }
+#else
     for (k = 0; k < 64; k++) {
         int32_t v = (k == 0) ? 0 : VIT_NEG;
         s_vwork[k] = v;
         s_vwork[64 + k] = v;
     }
+#endif
     for (t = 0; t < 16; t++)
         s_vwork[384 + 8 * t] = (int32_t)s_flags[t];
 
+#if defined(WL_VIT_XFER)
+    vit_xfer_setup(base);
+    /* flags 每 tile 固定（时间不变）：每帧一次 1 lane × 16 tiles 单拍 gather */
+    cgracc_target_gather_tiles(base, VITX_FLAGS_TILES, VITX_FLAGS_LANES);
+    cgracc_target_gather_tstep(base, VITX_FLAGS_TSTEP, 0u);
+    (void)cgracc_target_gather_run_lb_mode(base, 0, VITX_LANE_FLAGS,
+                                           (uint32_t)(uintptr_t)s_vwork, 0u);
+#else
     vit_setup(base);
     /* P4.17：flags 每 tile 固定（时间不变），viterbi_acs 只读 spad10 且只写
      * 11..15、常量上传 16..41 不碰 10 → 每 call 只 gather 一次到 spad10。 */
     vit_shape(base, 16u, 1u);
     (void)vit_run_packed(base, 0, 10u, (uint32_t)(uintptr_t)s_vwork, 8u);
     vit_shape(base, 16u, 10u);
+#endif
 
 #if defined(WL_VIT_NO_ASYNC)
     int kfirst_v = 1;
     for (n = 0; n < nsteps; n++) {
         int32_t l0 = llr[2 * n];
         int32_t l1 = llr[2 * n + 1];
+#if defined(WL_VIT_XFER)
+        vit_xfer_llr(base, l0, l1);
+        /* gather: tburst 16 lanes × 4 beats（pm 4 对 → bank0/bank1 word 0..3） */
+        cgracc_target_gather_tiles(base, VITX_G_TILES, VITX_G_LANES);
+        cgracc_target_gather_tstep(base, VITX_G_TSTEP, 0u);
+        (void)cgracc_target_gather_run_lb_mode(base, 0, 0u,
+                                               (uint32_t)(uintptr_t)s_vwork,
+                                               VITX_CTRL_TBURST);
+        /* llr: 2 lanes × 16 tiles 单拍（bank0/bank1 word 4） */
+        cgracc_target_gather_tiles(base, VITX_LLR_TILES, VITX_LLR_LANES);
+        cgracc_target_gather_tstep(base, VITX_LLR_TSTEP, 0u);
+        (void)cgracc_target_gather_run_lb_mode(base, 0, VITX_LANE_LLR,
+                                               (uint32_t)(uintptr_t)s_vwork, 0u);
+        vit_xfer_dec_patch(base, (uint32_t)n);
+        if (kfirst_v) { wl_tslice_viterbi_acs_b1_spad(); kfirst_v = 0; }
+        else if (cgracc_target_run_row(base, VITX_B1_ROW, VITX_B1_CYC) != 0) return 0;
+        /* scatter npm: 4 lanes × 16 tiles 单拍（bank0 word 6..9 → pm[4m..4m+3]） */
+        cgracc_target_gather_tiles(base, VITX_NPM_TILES, VITX_NPM_LANES);
+        cgracc_target_gather_tstep(base, VITX_NPM_TSTEP, 0u);
+        (void)cgracc_target_gather_run_lb_mode(base, 1, VITX_LANE_NPM,
+                                               (uint32_t)(uintptr_t)s_vwork, 0u);
+        /* scatter dec: 1 lane × 16 tiles 单拍（bank1 word 5 → 判决槽） */
+        cgracc_target_gather_tiles(base, VITX_DEC_TILES, VITX_DEC_LANES);
+        cgracc_target_gather_tstep(base, VITX_DEC_TSTEP, 0u);
+        (void)cgracc_target_gather_run_lb_mode(base, 1, VITX_LANE_DEC,
+                                               (uint32_t)(uintptr_t)s_vwork, 0u);
+#else
         uint64_t de;
         for (t = 0; t < 16; t++)
             /* 相邻 l0/l1 对位于 word 128+8t / 129+8t → uint64 索引 64+4t */
@@ -278,6 +397,7 @@ int wl_tiled_viterbi_k7(const int32_t *llr, int nsteps, uint8_t *out)
         else if (cgracc_target_run_row(base, 0u, 334u) != 0) return 0;
         /* scatter: TSTEP=4, lanes 16..24 + 25 const 跳过 (pm0..3, mirror, dec) */
         (void)vit_run_packed(base, 1, 16u, (uint32_t)(uintptr_t)s_vwork, 4u);
+#endif
     }
 #else
     /* S3.1：编译器生成调度（cgracc.socsched_gen → s3_viterbi_step.h）：
@@ -288,22 +408,49 @@ int wl_tiled_viterbi_k7(const int32_t *llr, int nsteps, uint8_t *out)
     {
         int32_t l0 = llr[0];
         int32_t l1 = llr[1];
+#if defined(WL_VIT_XFER)
+        vit_xfer_llr(base, l0, l1);
+#else
         for (t = 0; t < 16; t++)
             ((uint64_t *)s_vwork)[64 + 4 * t] =
                 ((uint64_t)(uint32_t)l1 << 32) | (uint64_t)(uint32_t)l0;
+#endif
     }
     v3_kfirst = 1;
     v3_sync_step = 1;
     v3_cur_llr = llr;
     v3_cur_steps = nsteps;
     for (n = 0; n < nsteps; n++) {
-        /* gather: TSTEP=8, 10 lanes (0..9: 8 pm + l0 + l1；flags 常驻 spad10) */
+        /* gather: tburst 16 lanes × 4 beats（XFER）/ 旧 10 lanes 单拍 */
+#if defined(WL_VIT_XFER)
+        cgracc_target_gather_tiles(base, VITX_G_TILES, VITX_G_LANES);
+        cgracc_target_gather_tstep(base, VITX_G_TSTEP, 0u);
+        (void)cgracc_target_gather_run_lb_mode(base, 0, 0u,
+                                               (uint32_t)(uintptr_t)s_vwork,
+                                               VITX_CTRL_TBURST);
+        cgracc_target_gather_tiles(base, VITX_LLR_TILES, VITX_LLR_LANES);
+        cgracc_target_gather_tstep(base, VITX_LLR_TSTEP, 0u);
+        (void)cgracc_target_gather_run_lb_mode(base, 0, VITX_LANE_LLR,
+                                               (uint32_t)(uintptr_t)s_vwork, 0u);
+#else
         (void)vit_run_packed(base, 0, 0u, (uint32_t)(uintptr_t)s_vwork, 8u);
+#endif
         v3_cur_n = n;
         if (s3_run(base, 0, &v3_ops) != 0)
             return 0;
-        /* scatter: TSTEP=4, lanes 16..24 + 25 const 跳过 (pm0..3, mirror, dec) */
+        /* scatter: npm+dec（XFER）/ 旧 lanes 16..24 单拍 */
+#if defined(WL_VIT_XFER)
+        cgracc_target_gather_tiles(base, VITX_NPM_TILES, VITX_NPM_LANES);
+        cgracc_target_gather_tstep(base, VITX_NPM_TSTEP, 0u);
+        (void)cgracc_target_gather_run_lb_mode(base, 1, VITX_LANE_NPM,
+                                               (uint32_t)(uintptr_t)s_vwork, 0u);
+        cgracc_target_gather_tiles(base, VITX_DEC_TILES, VITX_DEC_LANES);
+        cgracc_target_gather_tstep(base, VITX_DEC_TSTEP, 0u);
+        (void)cgracc_target_gather_run_lb_mode(base, 1, VITX_LANE_DEC,
+                                               (uint32_t)(uintptr_t)s_vwork, 0u);
+#else
         (void)vit_run_packed(base, 1, 16u, (uint32_t)(uintptr_t)s_vwork, 4u);
+#endif
     }
 #endif
 

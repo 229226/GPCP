@@ -36,11 +36,24 @@ Range = Tuple[int, int, int]  # (lo, hi, delta)
 
 
 def parse_map(spec: str) -> List[Range]:
-    """解析 ``"0-7:+8,8-15:+64"`` → [(0,7,8),(8,15,64)]。区间互不重叠。"""
+    """解析布局映射表 → [(lo, hi, delta), ...]。
+
+    两种条目可混用（逗号分隔）：
+    - 区间增量：``lo-hi:delta``（``data[i]`` → ``data[i+delta]``）；
+    - 逐点目标：``idx=target``（``data[idx]`` → ``data[target]``，内部表示为
+      ``(idx, idx, target-idx)``；用于偶/奇交错等非均匀映射，如 Viterbi b1）。
+
+    区间之间不得重叠；逐点条目与其它条目重叠不检查（由生成物验证）。
+    """
     ranges: List[Range] = []
     for part in spec.split(","):
         part = part.strip()
         if not part:
+            continue
+        if "=" in part:
+            idx, target = part.split("=")
+            idx, target = int(idx), int(target)
+            ranges.append((idx, idx, target - idx))
             continue
         rng, delta = part.split(":")
         lo, hi = rng.split("-")
@@ -75,13 +88,64 @@ def _remap_index(idx: int, ranges: List[Range]) -> int:
     return idx
 
 
-def _remap_body(body: str, ranges: List[Range]) -> str:
-    """把 body 里的 data[...] 下标按区间表重定位。"""
-    def repl_expr(m: re.Match) -> str:
-        base = int(m.group(1))
-        return f"data[{_remap_index(base, ranges)} + (k)]"
+def _loop_k_bound(body: str, default: int = 8) -> int:
+    """从 body 里推断循环变量 k 的上界（``for (k = 0; k < N; k++)``）。"""
+    m = re.search(r"for\s*\(\s*k\s*=\s*0\s*;\s*k\s*<\s*(\d+)\s*;\s*k\s*\+\+\s*\)", body)
+    return int(m.group(1)) if m else default
 
-    out = re.sub(r"data\[\s*(\d+)\s*\+\s*\(k\)\s*\]", repl_expr, body)
+
+def _affine_remap(A: int, B: int, K: int, ranges: List[Range]) -> Tuple[int, int] | None:
+    """把 ``data[A*k + B]``（k=0..K-1）按映射表重定位，要求结果仍为仿射。
+
+    返回 (A', B')；任一下标未被映射表覆盖 → 返回 None（保持原样，与旧版
+    「未覆盖区间不改」行为一致）；覆盖但结果非仿射 → 抛 ValueError。
+    """
+    mapped = []
+    for k in range(K):
+        idx = A * k + B
+        if not any(lo <= idx <= hi for lo, hi, _d in ranges):
+            return None
+        mapped.append(_remap_index(idx, ranges))
+    p = mapped[1] - mapped[0]
+    for k in range(2, K):
+        if mapped[k] - mapped[k - 1] != p:
+            raise ValueError(
+                f"affine data[{A}*k+{B}] (K={K}) 重映射后非仿射：{mapped}")
+    return p, mapped[0]
+
+
+def _remap_body(body: str, ranges: List[Range]) -> str:
+    """把 body 里的 data[...] 下标按映射表重定位。
+
+    支持三类下标：字面量 ``data[N]``、仿射 ``data[A*k + B]``（含 ``data[N+k]`` /
+    ``data[N+(k)]``；K 取自 ``for (k = 0; k < N; k++)`` 循环边界）、循环变量
+    ``data[i]`` / ``data[<base> + i]``。
+    """
+    K = _loop_k_bound(body)
+
+    # 三类仿射下标一次扫完（单趟替换，避免替换结果被后续模式二次重映射）：
+    #   data[A*k[+B]] / data[N+(k)] / data[N+k]
+    _affine_pat = re.compile(
+        r"data\[\s*(\d+)\s*\*\s*k\s*(?:\+\s*(\d+)\s*)?\]"
+        r"|data\[\s*(\d+)\s*\+\s*\(k\)\s*\]"
+        r"|data\[\s*(\d+)\s*\+\s*k\s*\]")
+
+    def repl_affine(m: re.Match) -> str:
+        if m.group(1) is not None:
+            A, B = int(m.group(1)), int(m.group(2) or 0)
+        elif m.group(3) is not None:
+            A, B = 1, int(m.group(3))
+        else:
+            A, B = 1, int(m.group(4))
+        r = _affine_remap(A, B, K, ranges)
+        if r is None:
+            return m.group(0)          # 未覆盖：保持原样
+        p, q = r
+        if p == 1:
+            return f"data[{q} + (k)]"
+        return f"data[{q} + ({p} * k)]"
+
+    out = _affine_pat.sub(repl_affine, body)
 
     # for 循环写法：data[i] / data[<base> + i]（wl_tslice_cmul16x8）
     def repl_i_expr(m: re.Match) -> str:
@@ -118,7 +182,11 @@ def make_bank1_variant(src: str, func: str, new_name: str,
 
 
 def _map_desc(ranges: List[Range]) -> str:
-    return ", ".join(f"{lo}..{hi} → {lo + d}..{hi + d}" for lo, hi, d in ranges)
+    def one(lo: int, hi: int, d: int) -> str:
+        if lo == hi:
+            return f"{lo} → {lo + d}"
+        return f"{lo}..{hi} → {lo + d}..{hi + d}"
+    return ", ".join(one(lo, hi, d) for lo, hi, d in ranges)
 
 
 def generate_file(src_path: str, func: str, name: str, out_path: str,
