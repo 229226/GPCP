@@ -1,0 +1,14 @@
+592:#define WL_TXOUT_MODE 0
+MODE=0 rc=0 out_cyc=84575 out_inst=8883 warmup=0 calls=7 fx4=120938 txf_win=171339 agu=10248 bus=5204 p2=[7105, 19382, 15120]
+592:#define WL_TXOUT_MODE 1
+MODE=1 rc=0 out_cyc=18965 out_inst=6951 warmup=0 calls=7 fx4=51479 txf_win=101936 agu=10248 bus=5273 p2=[7486, 19351, 15187]
+592:#define WL_TXOUT_MODE 2
+MODE=2 rc=0 out_cyc=13584 out_inst=3927 warmup=0 calls=7 fx4=45932 txf_win=95801 agu=9928 bus=4893 p2=[7314, 19288, 14788]
+592:#define WL_TXOUT_MODE 3
+MODE=3 rc=0 out_cyc=74705 out_inst=3325 warmup=0 calls=7 fx4=110619 txf_win=159915 agu=9928 bus=4954 p2=[7238, 19530, 14360]
+592:#define WL_TXOUT_MODE 4
+MODE=4 rc=0 out_cyc=80104 out_inst=8876 warmup=16500 calls=7 fx4=131892 txf_win=183832 agu=10248 bus=5292 p2=[7392, 19382, 14666]
+592:#define WL_TXOUT_MODE 5
+MODE=5 rc=0 out_cyc=77071 out_inst=8883 warmup=0 calls=7 fx4=94817 txf_win=150358 agu=9928 bus=4954 p2=[10494, 19449, 11845]
+ALLDONE
+EXIT=0

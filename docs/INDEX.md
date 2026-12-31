@@ -37,7 +37,7 @@
 |---|---|
 | SoC 级编译器 S0–S6 | `S0-WORKLOAD-GRAPH-IR.md` `S1-MEMPLAN.md` `S1.2-XFER-GEN.md` `S1.3-XFER-GEN-STAGE1-COST.md` `S1.4-MEMPLAN-GEN-KERNEL-MODEL.md` `S2-COST-PARTITION.md` `S3-SOC-SCHED.md` `S3.1-VITERBI-ASYNC-SCHED.md` `S4-RUNTIME-DESC.md` `S5-DSE.md` `S6-VERIFY-LOOP.md` |
 | S6 校准与门禁 | `S6-CALIBRATION-REPORT.md` `S6-GATES.md`（`data/S6-calibration-report.json` `data/S6-gates.json`） |
-| 编译器 C4–C9 | `C4-FFT4096-BURST.md` `C5-VITERBI-LANES.md` `C6-LDPC-POST-BURST.md` `C7-RG-DISPATCH.md` `C8-H06-DSTBASE.md` `C9-NR-TXF-GLUE.md` |
+| 编译器 C4–C9 | `C4-FFT4096-BURST.md` `C5-VITERBI-LANES.md` `C6-LDPC-POST-BURST.md` `C7-RG-DISPATCH.md` `C8-H06-DSTBASE.md` `C9-NR-TXF-GLUE.md` `C9b-NR-TXOUT-SLOWDOWN.md` |
 | 各轮门禁摘要 | `C4-GATES.md` `C5-GATES.md` `C6-GATES.md` `C7-GATES.md`（`data/C*-gates.json`、`logs/C*-*.log`） |
 | E0 验收摘要 | `E0-SUMMARY.md`（`data/E0-summary.json`、`logs/E0-*.log`） |
 
