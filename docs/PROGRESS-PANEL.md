@@ -10,7 +10,7 @@
 - 瓶颈判定（当前）：单拍/事务笔数类大项已逐轮消除（C4 FFT4096、C6/C7 LDPC post 与派发、C8 WiFi scatter/llr、C10 NR 输出写回、**C12 LDPC 小 tiles 组 post burst**）；C11 修正：NR LDPC 是 BG2/Zc=80 叶核路径（不走行组驱动），H-07 对 NR 无收益（实测 NR 不变佐证）。WiFi 剩余：Viterbi 227,135（npm 单拍，32 lane 表容量）、FFT256+前端 155,092（est+eq ~70k 纯 CPU）、tiled LDPC 49,625（post 全 burst，剩 kernel/派发）。
 - AGU 占用率成分（P4.71）：LTE 单拍 gather 56.79% + scatter 43.21%；WiFi 同构。G_SHUF/G_BFP=0 → AGU ≈ 事务笔数×单拍 DDR 延迟，降它只能减少事务笔数。总线事务占用率 = perf_bus_busy/拍数（P4.72，idx65）。
 - 历史轮次与各轮同树 A/B 明细：`docs/reports/NIGHT-RUN-STATE.md` 轮次表 + 各轮报告（C4–C12）。
-- 下一步：S6 校准重标（rtdesc makespan_est 未随 C8/C12 重标）+ 0x0530 预挂串联（−5~8k）；评估 WiFi est+eq ~70k 下沉；Viterbi npm tburst（32 lane 表容量）；NR 量化下推（double→Q12 转换核，≤−34k）暂缓。
+- 下一步：Viterbi npm tburst（32 lane 表容量，需扩表/重构）；NR 量化下推（double→Q12 转换核，≤−34k）；WiFi LDPC 剩余小项（0x0530 预挂经 C12b 实测仅 ~1.1k/迭代不立项；est+eq 下沉经 C12b 评估不立项）。
 
 ## 1. 整链
 
@@ -105,4 +105,4 @@ held-out 35/48 = 72.9%；tiled emit 核 **64**；覆盖矩阵 26✅/31；核归�
 
 ## 4. 本轮状态
 
-- 本轮：**C12 H-07 G_BURST 分段按 TILES**（RTL 小改 + 编译器放宽；用户批准 H-07）。① RTL `cgra_top_tiled.sv`：lane-major burst 分段参数由常数 15/16 改为按 TILES（`g_tlast/g_bend0/g_ovl_bend0` 等 6 处；tiles=16 逐字兼容）。② `cgracc/ldpc_rg.py`：`plan_post`/`post_burst_flags` 前提 `tiles==16` → `2<=tiles<=16`（1-tile 组实测 burst 亏 +6k/迭代，保持 element）→ 重生成三码长表与 rtdesc（burst 组 24/24、48/48、60/72）。③ 同树 A/B（新 RTL 同 emit，只差驱动表）：WiFi 整链 509,869→**431,852（−78,017，−15.3%）**，tiled LDPC 127,642→**49,625（−61.1%）**，AGU 引擎忙 287,436→207,234（−27.9%）；bit-exact 全 PASS；rtdesc 每迭代 648 42.3k（−65%）/1296 76.0k（−37%）/1944 121.3k（1-tile element）。④ PPA：242,145 cells / 363,769.098 µm²（+0.44% ≤+5% ✓）/ 545.01 MHz（≥500 ✓）。⑤ 门禁：wifi-ldpc/1296/1944 差分门 + rtdesc 9/9 + NR smoke 1,294,787（296/296、42/42）+ LTE 3,555,110 全 PASS；pytest 420 passed/11 xfailed。⑥ 过程修复：Makefile `WWIFI_CORE2`/`WWIFI_RGC` 补 lane 表头依赖（缺失导致首跑未生效）；**C11 修正**：NR LDPC 是叶核路径不走行组驱动，H-07 对 NR 无收益（实测 NR 不变佐证）。详见 `C12-H07-TILES-BURST.md`。
+- 本轮：**C12b 跟进评估 + S6 校准重标**（只读评估 ×2 + 校准实施；无 RTL）。① WiFi est+eq ~70k 下沉评估：**不立项**——数值范围超 CGRA 16-bit 存值（est 中间量 |acc|≤2^30×64000、eq ~2e5）、P4.13/16/22 已高度优化、单帧 234 点搬运占比高。② 0x0530 预挂评估：临时探针实测 LDPC 派发构成（pg 276/mg 197/kernel 429/ps 233/ms ~180 每组；dump `C12d-ldpc-dispatch-dump.txt`）——可预挂接续点仅 pg→mg/ps→ms（mod∈{0,80}、tiles 冻结约束），实测可省 **~1.1k/迭代（整链 −0.16%）**，远低于 C7 估的 −5~8k（打包字已消掉发射写），**不立项**。③ **S6 校准重标（实施）**：`cgracc.calibrate` 升级 per-shape 比例模型 `est=groups*b_s*iter`（全局混拟合截距负/组内线性 1296 截距 −66/uint32 不可存负）；9 点 C12 实测重标 b_s=17,587/16,247/17,171（MAPE **0.745%** max 2.59%）；回灌 `rtdesc_wifi_ldpc.h`（est per-shape 0/17587、0/16247、0/17171）；anchors 9-job makespan 锚点 meas 更新为 C12 实测 1,460,936（回灌后 **+0.14%**）；合并锚点 n=23 MAPE **1.46%** 离群 0；校准表 rev 3。④ 全量 pytest 422 passed/11 xfailed（+3 断言更新：per-shape fit/predict/harness）；layout 0/0/0；contracts/techdebt/calibrate PASS。详见 `C12b-FOLLOWUP-EVAL.md`、`C12b-CALIBRATION-REPORT.md`。

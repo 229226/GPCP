@@ -1,0 +1,29 @@
+...........................x.........................................x........x.........................x............. [ 27%]
+.....................................x.................................. [ 44%]
+.................x.......x.............xx..x............................ [ 60%]
+................................F....................................... [ 77%]
+..................................x..................................... [ 94%]
+.........................                                                [100%]
+=================================== FAILURES ===================================
+______________________ test_calibration_report_converges _______________________
+
+    def test_calibration_report_converges():
+        rep = calibrate.build_report(ANCHORS, CAL)
+        b, a = rep["before"], rep["after"]
+        assert b["n"] == 21 and b["excluded"] == 2
+        assert b["mape_pct"] == pytest.approx(1.59, abs=0.01)
+        assert b["max_abs_pct"] == pytest.approx(4.46, abs=0.01)
+        assert a["n"] == 23 and a["excluded"] == 0
+        assert a["mape_pct"] < b["mape_pct"]
+        assert a["mape_pct"] == pytest.approx(1.46, abs=0.01)   # C12 重标（rev 3）
+        assert a["max_abs_pct"] == pytest.approx(4.46, abs=0.01)
+    
+        # rtdesc 9 点：未校准 97% → 校准后 <1%
+        rf = rep["rtdesc_fit"]
+>       assert rf["n"] == 9 and rf["before_mape_pct"] > 90.0
+E       assert (9 == 9 and 79.13876889107978 > 90.0)
+
+tests/test_s6_calibrate.py:180: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_s6_calibrate.py::test_calibration_report_converges - assert...
+1 failed, 419 passed, 11 xfailed, 98 subtests passed in 88.44s (0:01:28)

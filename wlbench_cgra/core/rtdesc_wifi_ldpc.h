@@ -3,8 +3,10 @@
  * 动态 shape（多码长/Zc 不重编译）：运行期按 n / z 查 rd_shapes[] 取描述符；
  * 推导量：chunk_rows=ceil(z/align)*align, groups=mb*ceil(z/align),
  *         msg_words=sum(layer_deg)*chunk_rows, e=sum(layer_deg)*z。
- * 调度估算校准（S6 回灌 configs/calibration.json）：
- *   est(shape, max_iter) = groups * (25094/10 + 112458/10 * max_iter)（见 rd_job_est）
+ * 调度估算校准（S6 回灌 configs/calibration.json；C12 起按码长）：
+ *   n=648: est = groups * (0/10 + 17587/10 * max_iter)（见 rd_job_est）
+ *   n=1296: est = groups * (0/10 + 16247/10 * max_iter)（见 rd_job_est）
+ *   n=1944: est = groups * (0/10 + 17171/10 * max_iter)（见 rd_job_est）
  */
 #ifndef WL_RTDESC_WIFI_LDPC_H
 #define WL_RTDESC_WIFI_LDPC_H
@@ -82,11 +84,11 @@ typedef struct rd_shape {
 
 static const rd_shape_t rd_shapes[3] = {
     { "n648", 648u, 27u, 12u, 24u, 2376u, 24u, 32u, 2816u,
-      &wifi_ldpc_base[0][0], &rd_desc_n648, 8472u, 25094u, 112458u },
+      &wifi_ldpc_base[0][0], &rd_desc_n648, 8472u, 0u, 17587u },
     { "n1296", 1296u, 54u, 12u, 24u, 4698u, 48u, 64u, 5568u,
-      &wifi_ldpc_base_1296[0][0], &wl_wifi1296_desc, 16944u, 25094u, 112458u },
+      &wifi_ldpc_base_1296[0][0], &wl_wifi1296_desc, 16944u, 0u, 16247u },
     { "n1944", 1944u, 81u, 12u, 24u, 6966u, 72u, 96u, 8256u,
-      &wifi_ldpc_base_1944[0][0], &wl_wifi1944_desc, 25416u, 25094u, 112458u },
+      &wifi_ldpc_base_1944[0][0], &wl_wifi1944_desc, 25416u, 0u, 17171u },
 };
 
 /* 动态 shape 查表：按码长 n / 按 Zc z；未知返回 0（运行期校验用） */

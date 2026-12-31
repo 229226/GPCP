@@ -83,10 +83,21 @@ def calibration_for_spec(cal: Mapping[str, Any], section: str,
 # ---------------------------------------------------------------------------
 
 
-def predict_rtdesc_est(entry: Mapping[str, Any], groups: int, max_iter: int) -> int:
-    """与生成物 C 代码一致的整数估算：`groups*(a_x10 + b_x10*iter) / 10`。"""
-    a = int(entry["a_x10"])
-    b = int(entry["b_x10"])
+def predict_rtdesc_est(entry: Mapping[str, Any], groups: int, max_iter: int,
+                       n: int | None = None) -> int:
+    """与生成物 C 代码一致的整数估算：`groups*(a_x10 + b_x10*iter) / 10`。
+
+    entry 带 per_shape（C12 起按码长拟合）时须给 n；否则用全局 a/b（旧表）。
+    """
+    ps = entry.get("per_shape")
+    if ps is not None:
+        if n is None:
+            raise ValueError("per_shape 校准需要 n 参数")
+        row = ps[str(int(n))]
+        a, b = int(row["a_x10"]), int(row["b_x10"])
+    else:
+        a = int(entry["a_x10"])
+        b = int(entry["b_x10"])
     return int(groups) * (a + b * int(max_iter)) // 10
 
 
@@ -125,6 +136,53 @@ def fit_rtdesc_est(points: Sequence[Mapping[str, Any]]) -> dict:
     }
 
 
+def fit_rtdesc_est_per_shape(points: Sequence[Mapping[str, Any]]) -> dict:
+    """按码长（n）分组的比例模型拟合：`meas/groups = b*max_iter`（a=0）。
+
+    H-07 后三码长的每组每迭代拍数分叉（648 ≈1.76k / 1296 ≈1.58k / 1944 ≈1.69k），
+    全局单式混拟合已失效；而组内线性拟合的截距为负（1296 iter=1 每组 1,584 低于
+    增量 1,653 —— msg_zero 免清零使首轮特别便宜），且生成物 est_base_x10 是
+    uint32 无法存负值 → 采用比例模型（est_base_x10=0，est = groups*b*iter），
+    9 点 MAPE ≈0.7%。返回 per_shape（n 字符串键）+ merged 误差摘要。
+    """
+    by_n: dict[int, list[Mapping[str, Any]]] = {}
+    for p in points:
+        by_n.setdefault(int(p["n"]), []).append(p)
+    if len(by_n) < 1:
+        raise ValueError("rtdesc 校准点缺 n 字段")
+    per_shape: dict[str, Any] = {}
+    errs: list[float] = []
+    for n in sorted(by_n):
+        pts = by_n[n]
+        xs = [float(p["max_iter"]) for p in pts]
+        ys = [float(p["meas"]) / int(p["groups"]) for p in pts]
+        denom = sum(x * x for x in xs)
+        if denom == 0:
+            raise ValueError(f"n={n} 校准点 max_iter 全为 0")
+        b = sum(x * y for x, y in zip(xs, ys)) / denom
+        b_x10 = int(round(b * 10.0))
+        if b_x10 <= 0:
+            raise ValueError(f"n={n} 比例拟合非法: b_x10={b_x10}")
+        row_errs = []
+        for p in pts:
+            pred = int(p["groups"]) * b_x10 * int(p["max_iter"]) // 10
+            m = float(p["meas"])
+            row_errs.append((pred - m) / m * 100.0 if m else 0.0)
+        abs_r = [abs(e) for e in row_errs]
+        per_shape[str(n)] = {"a_x10": 0, "b_x10": b_x10,
+                             "fit": {"method": "ols_per_group_ratio",
+                                     "n": len(pts),
+                                     "mape_pct": sum(abs_r) / len(abs_r),
+                                     "max_abs_pct": max(abs_r)}}
+        errs.extend(row_errs)
+    abs_e = [abs(e) for e in errs]
+    merged = {"method": "ols_per_group_ratio_per_shape",
+              "n": len(errs),
+              "mape_pct": sum(abs_e) / len(abs_e),
+              "max_abs_pct": max(abs_e)}
+    return {"per_shape": per_shape, "fit": merged}
+
+
 def _anchor_by_key(anchors: Sequence[Mapping[str, Any]], key: str) -> dict:
     for row in anchors:
         if str(row.get("name", "")).startswith(key) or key in str(row.get("name", "")):
@@ -139,13 +197,27 @@ def fit_calibration(cal: dict, anchors: Sequence[Mapping[str, Any]] | None = Non
         pts = entry.get("points") or []
         if not pts:
             continue
-        fit = fit_rtdesc_est(pts)
-        entry["a_x10"] = fit["a_x10"]
-        entry["b_x10"] = fit["b_x10"]
-        entry["fit"] = fit["fit"]
-        summary[f"rtdesc.{key}"] = {
-            "a": fit["a"], "b": fit["b"],
-            "a_x10": fit["a_x10"], "b_x10": fit["b_x10"], **fit["fit"]}
+        n_set = {int(p["n"]) for p in pts if "n" in p}
+        if len(n_set) > 1:
+            # C12 起按码长分别拟合（H-07 后各组拍数分叉；生成物本就 per-shape）
+            fit = fit_rtdesc_est_per_shape(pts)
+            entry["model"] = "est(shape, iter) = groups * (a_s + b_s * iter)（per-shape OLS）"
+            entry["per_shape"] = fit["per_shape"]
+            entry.pop("a_x10", None)
+            entry.pop("b_x10", None)
+            entry["fit"] = fit["fit"]
+            summary[f"rtdesc.{key}"] = {
+                "per_shape": {k: v["fit"]["mape_pct"]
+                              for k, v in fit["per_shape"].items()},
+                **fit["fit"]}
+        else:
+            fit = fit_rtdesc_est(pts)
+            entry["a_x10"] = fit["a_x10"]
+            entry["b_x10"] = fit["b_x10"]
+            entry["fit"] = fit["fit"]
+            summary[f"rtdesc.{key}"] = {
+                "a": fit["a"], "b": fit["b"],
+                "a_x10": fit["a_x10"], "b_x10": fit["b_x10"], **fit["fit"]}
     for key, entry in (cal.get("socsched") or {}).items():
         ref = entry.get("anchor")
         if not ref:
@@ -241,7 +313,8 @@ def _after_pred(row: Mapping[str, Any], cal: Mapping[str, Any]) -> float:
     if "9-job" in name or "makespan" in name:
         entry = (cal.get("rtdesc") or {})["wifi_ldpc"]
         pts = entry.get("points") or []
-        return float(sum(predict_rtdesc_est(entry, p["groups"], p["max_iter"])
+        return float(sum(predict_rtdesc_est(entry, p["groups"], p["max_iter"],
+                                           n=int(p["n"]))
                          for p in pts))
     return float(row["pred"])
 
@@ -270,7 +343,7 @@ def build_report(anchors_path: str | Path | None = None,
     points = []
     for p in entry.get("points") or []:
         g, it, m = int(p["groups"]), int(p["max_iter"]), float(p["meas"])
-        pred = predict_rtdesc_est(entry, g, it)
+        pred = predict_rtdesc_est(entry, g, it, n=int(p.get("n", 0)))
         points.append({
             "n": int(p.get("n", 0)), "groups": g, "max_iter": it,
             "meas": m, "pred": pred,
@@ -307,8 +380,13 @@ def build_report(anchors_path: str | Path | None = None,
         ],
         "rtdesc_points": points,
         "rtdesc_fit": rtdesc_fit,
-        "rtdesc_est": {"a_x10": int(entry["a_x10"]), "b_x10": int(entry["b_x10"]),
-                       "a": int(entry["a_x10"]) / 10.0, "b": int(entry["b_x10"]) / 10.0},
+        "rtdesc_est": {
+            "per_shape": {k: {"a_x10": int(v["a_x10"]), "b_x10": int(v["b_x10"]),
+                              "mape_pct": v["fit"]["mape_pct"]}
+                          for k, v in (entry.get("per_shape") or {}).items()} or None,
+            "a_x10": entry.get("a_x10"), "b_x10": entry.get("b_x10"),
+            "a": (entry.get("a_x10") / 10.0) if entry.get("a_x10") is not None else None,
+            "b": (entry.get("b_x10") / 10.0) if entry.get("b_x10") is not None else None},
         "socsched_cal": {"workload": "wifi_viterbi_step",
                          "op_overrides": dict(soc.get("op_overrides") or {})},
         "rows_after": after["rows"],
@@ -333,7 +411,13 @@ def format_report_md(rep: Mapping[str, Any]) -> str:
     L.append("## 2. rtdesc est 回灌（WiFi LDPC 3 码长 × iter 1..3）")
     L.append("")
     e = rep["rtdesc_est"]
-    L.append(f"校准式 `est = groups * ({e['a']} + {e['b']} * max_iter)`"
+    if e.get("per_shape"):
+        for k in sorted(e["per_shape"], key=int):
+            row = e["per_shape"][k]
+            L.append(f"校准式（n={k}）`est = groups * ({row['a_x10']}/10 * max_iter)`（比例模型 a=0；"
+                     f"MAPE {row['mape_pct']:.2f}%）")
+    else:
+        L.append(f"校准式 `est = groups * ({e['a']} + {e['b']} * max_iter)`"
              f"（x10：{e['a_x10']}/{e['b_x10']}）；"
              f"未校准 `groups*353*iter` MAPE {rep['rtdesc_fit']['before_mape_pct']:.2f}%"
              f" → 校准后 MAPE {rep['rtdesc_fit']['mape_pct']:.2f}% / "

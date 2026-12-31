@@ -19,79 +19,118 @@
    "merged_mape_pct": 1.47,
    "merged_max_abs_pct": 4.46,
    "excluded": 0
+  },
+  {
+   "rev": 3,
+   "date": "2026-12-31",
+   "note": "C12 重标：H-07 后 9 点实测更新，模型升级 per-shape 比例式 est=groups*b_s*iter（1296 组内线性截距为负、uint32 est_base 不可存负）；合并 n=23 MAPE 1.46% 离群 0；makespan 锚点 meas 更新为 C12 实测 1,460,936（回灌后 +0.14%）",
+   "merged_n": 23,
+   "merged_mape_pct": 1.46,
+   "merged_max_abs_pct": 4.46,
+   "excluded": 0
   }
  ],
  "rtdesc": {
   "wifi_ldpc": {
    "spec": "workloads/wifi_ldpc_shapes.json",
-   "model": "est(shape, iter) = groups * (a + b * iter)",
+   "model": "est(shape, iter) = groups * (a_s + b_s * iter)（per-shape OLS）",
    "kernel_cycles": 353,
-   "a_x10": 25094,
-   "b_x10": 112458,
    "points": [
     {
      "n": 648,
      "groups": 24,
      "max_iter": 1,
-     "meas": 335178
+     "meas": 42314
     },
     {
      "n": 648,
      "groups": 24,
      "max_iter": 2,
-     "meas": 606263
+     "meas": 84700
     },
     {
      "n": 648,
      "groups": 24,
      "max_iter": 3,
-     "meas": 881894
+     "meas": 126402
     },
     {
      "n": 1296,
      "groups": 48,
      "max_iter": 1,
-     "meas": 653608
+     "meas": 76016
     },
     {
      "n": 1296,
      "groups": 48,
      "max_iter": 2,
-     "meas": 1203990
+     "meas": 155831
     },
     {
      "n": 1296,
      "groups": 48,
      "max_iter": 3,
-     "meas": 1737513
+     "meas": 234709
     },
     {
      "n": 1944,
      "groups": 72,
      "max_iter": 1,
-     "meas": 979571
+     "meas": 121334
     },
     {
      "n": 1944,
      "groups": 72,
      "max_iter": 2,
-     "meas": 1786675
+     "meas": 249416
     },
     {
      "n": 1944,
      "groups": 72,
      "max_iter": 3,
-     "meas": 2571749
+     "meas": 370214
     }
    ],
    "fit": {
-    "method": "ols_per_group_linear",
+    "method": "ols_per_group_ratio_per_shape",
     "n": 9,
-    "mape_pct": 0.9670146709159972,
-    "max_abs_pct": 1.5078555275107555
+    "mape_pct": 0.7447661234300154,
+    "max_abs_pct": 2.5902441591243948
    },
-   "source": "docs/reports/data/S4-wifi-ldpc-rtdesc-dump.txt（run-wlbench-wifi-ldpc-rtdesc：3 shape × max_iter 1/2/3）",
-   "applied": "wlbench_cgra/core/rtdesc_wifi_ldpc.h：rd_shape_t.est_base_x10/est_per_iter_x10 + rd_job_est 缺省走校准式"
+   "source": "docs/reports/logs/C12-rtdesc.log（run-wlbench-wifi-ldpc-rtdesc：3 shape × max_iter 1/2/3；C12 H-07 后实测）",
+   "applied": "wlbench_cgra/core/rtdesc_wifi_ldpc.h：rd_shape_t.est_base_x10/est_per_iter_x10 + rd_job_est 缺省走校准式",
+   "per_shape": {
+    "648": {
+     "a_x10": 0,
+     "b_x10": 17587,
+     "fit": {
+      "method": "ols_per_group_ratio",
+      "n": 3,
+      "mape_pct": 0.25394697232455765,
+      "max_abs_pct": 0.33412042502951594
+     }
+    },
+    "1296": {
+     "a_x10": 0,
+     "b_x10": 16247,
+     "fit": {
+      "method": "ols_per_group_ratio",
+      "n": 3,
+      "mape_pct": 1.0003026275472024,
+      "max_abs_pct": 2.5902441591243948
+     }
+    },
+    "1944": {
+     "a_x10": 0,
+     "b_x10": 17171,
+     "fit": {
+      "method": "ols_per_group_ratio",
+      "n": 3,
+      "mape_pct": 0.9800487704182856,
+      "max_abs_pct": 1.8931214663655695
+     }
+    }
+   }
   }
  },
  "socsched": {

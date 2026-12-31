@@ -288,3 +288,11 @@ schema 1，只做描述/查询/校验，**不改变任何生成物**。详见
     保持 element）；三码长 `grp_post_burst`/`rg_step` bit13 重生成（24/24、48/48、
     60/72）。同树 A/B：WiFi 509,869→431,852（−15.3%）、tiled LDPC −61.1%；PPA
     242,145 cells / 363,769.098 µm² / 545.01 MHz；详见 `docs/reports/C12-H07-TILES-BURST.md`。
+
+  * C12b 校准重标（per-shape 比例模型）：`cgracc.calibrate.fit_rtdesc_est_per_shape`
+    按码长拟合 `est = groups * b_s * iter`（H-07 后各码长每组拍数分叉；组内线性截距
+    为负且 est_base_x10 为 uint32 → a=0）；b_s = 17,587 / 16,247 / 17,171（×10），
+    9 点 MAPE 0.745%；`rtdesc.apply_rtdesc_calibration` 支持 `per_shape`（n 键 →
+    a_x10/b_x10，按 shape.n 注入 `est_calibration_by_n`）；`anchors.json` 9-job
+    makespan 锚点 meas 更新为 C12 实测 1,460,936（回灌后 +0.14%）；合并 n=23
+    MAPE 1.46%。详见 `docs/reports/C12b-FOLLOWUP-EVAL.md`、`C12b-CALIBRATION-REPORT.md`。

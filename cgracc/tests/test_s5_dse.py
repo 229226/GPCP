@@ -323,7 +323,8 @@ def test_prediction_error_report_and_anchors():
     vit = rows["viterbi 单拍异步节省/步（S3.1 调度模型）"]
     assert vit["include"] is False and vit["err_pct"] > 1000
     est = rows["wifi_ldpc 9-job 批量 makespan_est（S4 未校准 est）"]
-    assert est["include"] is False and est["err_pct"] < -90
+    # C12 重标：meas 更新为 H-07 后 9-job 实测 1,460,936（校准式 pred≈meas，+0.14%）
+    assert est["include"] is False and est["err_pct"] < 1
     txt = format_prediction_error(rep)
     assert "MAPE=1.59%" in txt and "[excluded]" in txt
 

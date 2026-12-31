@@ -181,9 +181,9 @@
   {
    "name": "wifi_ldpc 9-job 批量 makespan_est（S4 未校准 est）",
    "pred": 304992,
-   "meas": 10756441,
+   "meas": 1460936,
    "include": false,
-   "note": "est=groups*kernel_cycles 仅算力下界；校准式见上",
+   "note": "est=groups*kernel_cycles 仅算力下界；校准式见上；C12 重标：H-07 后 rtdesc 9-job 总周期实测 1,460,936（42,314+84,700+126,402+76,016+155,831+234,709+121,334+249,416+370,214）",
    "source": "S4 门禁"
   }
  ]

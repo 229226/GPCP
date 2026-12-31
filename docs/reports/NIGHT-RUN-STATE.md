@@ -4,6 +4,7 @@
 
 ## 当前状态（每次运行前先读本文件）
 
+- **C12b（2026-12-31 23:45）跟进评估 + 校准重标**：est+eq 下沉与 0x0530 预挂均经实测/评估不立项（LDPC 派发构成探针：预挂可省 ~1.1k/迭代）；S6 校准升级 per-shape 比例模型并按 C12 实测重标（9 点 MAPE 0.745%，回灌 rtdesc est，makespan 锚点 +0.14%，合并 n=23 MAPE 1.46%）。详见 `docs/reports/C12b-FOLLOWUP-EVAL.md`、`C12b-CALIBRATION-REPORT.md`。
 - **C12（2026-12-31 23:05）H-07 G_BURST 分段按 TILES**：RTL 6 处分段参数按 TILES（tiles=16 兼容）；`ldpc_rg` 前提放宽 `2<=tiles<=16`（1-tile burst 实测亏）；WiFi 同树 A/B 509,869→431,852（−15.3%）、tiled LDPC −61.1%、AGU −27.9%；rtdesc 648 −65%/1296 −37%；PPA 242,145 cells / 363,769.098 µm²（+0.44%）/ 545.01 MHz；全门禁 PASS。选链回 **NR**。详见 `docs/reports/C12-H07-TILES-BURST.md`。
 - **C10（2026-12-31 18:25）B 路线方案 1**：SoC 4 KiB scratch SRAM + 内部突发 DMA 落地（用户批准 RTL）；NR 同树 A/B 1,338,711→1,294,787（−3.28%，296/296 bit-exact），TX FFT64 窗口 171,339→118,005（−31.1%）；PPA 240,927 cells / 362,175.492 µm² / 545.48 MHz 不变；全门禁 PASS。选链仍 **NR**。C4–C10 各轮明细见下方轮次表与 `docs/reports/C4..C10-*.md`。
 - **P4.74（2026-12-29 23:50）编译器优先 C2**：`cgracc.layout` 自动生成 `wl_tslice_fft8_tw_b1` + stage2 spair（按 C1 规划）+ RTL spair scatter 步进修复 + CB-07 编译器级联 spill 修复；WiFi 同树 A/B 1,729,763→1,483,992（−14.21%），FFT256 stage 706,324→465,264；三链 PASS；PPA 242,048 cells / 364,492.09 µm²（+0.49%）/ 529.66 MHz。**选链已变为 LTE**（LTE 2.25% < WiFi 2.39% < NR 5.23%），下一步 LTE FFT4096/H-04（编译器 C4）。

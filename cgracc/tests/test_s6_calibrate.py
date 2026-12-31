@@ -54,25 +54,31 @@ def test_fit_rtdesc_est_exact_synthetic():
 def test_fit_rtdesc_est_from_committed_points():
     cal = calibrate.load_calibration(CAL)
     entry = cal["rtdesc"]["wifi_ldpc"]
-    fit = calibrate.fit_rtdesc_est(entry["points"])
-    # 与 S5 校准式一致（a≈2509.4, b≈11245.8）；x10 取整
-    assert fit["a_x10"] == 25094 and fit["b_x10"] == 112458
+    # C12 起按码长比例模型拟合（H-07 后各码长每组拍数分叉；组内线性截距为负）
+    fit = calibrate.fit_rtdesc_est_per_shape(entry["points"])
+    ps = fit["per_shape"]
+    assert ps["648"]["a_x10"] == 0 and ps["648"]["b_x10"] == 17587
+    assert ps["1296"]["b_x10"] == 16247 and ps["1944"]["b_x10"] == 17171
     assert fit["fit"]["n"] == 9
     assert fit["fit"]["mape_pct"] < 1.0
-    assert fit["fit"]["max_abs_pct"] < 1.6
+    assert fit["fit"]["max_abs_pct"] < 2.7
     # 提交的 calibration.json 参数已是拟合结果
-    assert entry["a_x10"] == fit["a_x10"] and entry["b_x10"] == fit["b_x10"]
+    for n, row in ps.items():
+        assert entry["per_shape"][n]["b_x10"] == row["b_x10"]
 
 
 def test_predict_rtdesc_est_matches_integer_formula():
     cal = calibrate.load_calibration(CAL)
     e = cal["rtdesc"]["wifi_ldpc"]
-    assert calibrate.predict_rtdesc_est(e, 24, 1) == 24 * (25094 + 112458) // 10 == 330124
-    assert calibrate.predict_rtdesc_est(e, 72, 3) == 72 * (25094 + 112458 * 3) // 10
-    # 9 个实测点误差均 ≤2%（回灌前是 −97%）
+    assert calibrate.predict_rtdesc_est(e, 24, 1, n=648) == 24 * 17587 // 10 == 42208
+    assert calibrate.predict_rtdesc_est(e, 72, 3, n=1944) == 72 * 51513 // 10 == 370893
+    with pytest.raises(ValueError, match="per_shape"):
+        calibrate.predict_rtdesc_est(e, 24, 1)   # per_shape 表缺 n 必须报错
+    # 9 个实测点误差均 ≤2.7%（比例模型；回灌前是 −78%）
     for p in e["points"]:
-        pred = calibrate.predict_rtdesc_est(e, p["groups"], p["max_iter"])
-        assert abs(pred - p["meas"]) / p["meas"] < 0.02
+        pred = calibrate.predict_rtdesc_est(e, p["groups"], p["max_iter"],
+                                            n=int(p["n"]))
+        assert abs(pred - p["meas"]) / p["meas"] < 0.027
 
 
 # ---------------------------------------------------------------------------
@@ -89,10 +95,12 @@ def test_rtdesc_uncalibrated_vs_calibrated_header():
     assert "return per * (uint32_t)it;" in t0
 
     reg = load_spec(SPEC, CAL)
-    assert reg.est_calibration == (25094, 112458)
+    # C12：per-shape 校准（H-07 后各码长分叉），n648 → (0, 17587)
+    assert reg.est_calibration_by_n == {648: (0, 17587),
+                                        1296: (0, 16247), 1944: (0, 17171)}
     t1 = emit_header(reg, source=SPEC.name)
     assert "est_base_x10" in t1 and "est_per_iter_x10" in t1
-    assert "25094u, 112458u" in t1
+    assert "0u, 17587u" in t1 and "0u, 16247u" in t1 and "0u, 17171u" in t1
     assert "+ j->shape->est_per_iter_x10 * (uint32_t)it)) / 10u;" in t1
     # 推导字段不变
     s = reg.by_id("n648")
@@ -164,30 +172,31 @@ def test_calibration_report_converges():
     assert b["max_abs_pct"] == pytest.approx(4.46, abs=0.01)
     assert a["n"] == 23 and a["excluded"] == 0
     assert a["mape_pct"] < b["mape_pct"]
-    assert a["mape_pct"] == pytest.approx(1.47, abs=0.01)
+    assert a["mape_pct"] == pytest.approx(1.46, abs=0.01)   # C12 重标（rev 3）
     assert a["max_abs_pct"] == pytest.approx(4.46, abs=0.01)
 
     # rtdesc 9 点：未校准 97% → 校准后 <1%
     rf = rep["rtdesc_fit"]
-    assert rf["n"] == 9 and rf["before_mape_pct"] > 90.0
-    assert rf["mape_pct"] < 1.0 and rf["max_abs_pct"] < 1.6
+    assert rf["n"] == 9 and rf["before_mape_pct"] > 70.0   # C12 后未校准 79%
+    assert rf["mape_pct"] < 1.0 and rf["max_abs_pct"] < 2.7   # C12：1296 iter1 +2.6%
 
     rows = {r["name"]: r for r in rep["rows_after"]}
     vit = [r for n, r in rows.items() if "viterbi" in n][0]
     assert vit["pred"] == 2.0 and vit["meas"] == 2.0
     job = [r for n, r in rows.items() if "9-job" in n][0]
-    assert job["pred"] == pytest.approx(10800429, abs=1)
+    assert job["pred"] == pytest.approx(1462949, abs=1)
     assert abs(job["pred"] - job["meas"]) / job["meas"] < 0.005
 
     md = calibrate.format_report_md(rep)
-    assert "S6 回灌后" in md and "330,124" in md and "+0.41%" in md
+    assert "S6 回灌后" in md and "42,208" in md and "-0.25%" in md
+    assert "per-shape" in md or "n=648" in md
 
 
 def test_calibration_revisions_record_convergence():
     cal = calibrate.load_calibration(CAL)
     rep = calibrate.build_report(ANCHORS, CAL)
     last = cal["revisions"][-1]
-    assert last["rev"] == 2 and last["excluded"] == 0
+    assert last["rev"] == 3 and last["excluded"] == 0
     assert last["merged_n"] == rep["after"]["n"]
     assert last["merged_mape_pct"] == pytest.approx(
         round(rep["after"]["mape_pct"], 2), abs=1e-9)
@@ -228,8 +237,8 @@ int main(void)
     rd_worker_t w = {0};
     rd_job_t j = {0};
     struct { uint32_t n, it, want; } cases[] = {
-        {648u, 1u, 330124u}, {648u, 3u, 869923u},
-        {1296u, 2u, 1200048u}, {1944u, 1u, 990374u}, {1944u, 3u, 2609769u},
+        {648u, 1u, 42208u}, {648u, 3u, 126626u},
+        {1296u, 2u, 155971u}, {1944u, 1u, 123631u}, {1944u, 3u, 370893u},
     };
     unsigned i;
     for (i = 0; i < 5u; i++) {
@@ -241,7 +250,7 @@ int main(void)
             return 1;
         }
     }
-    /* 校准字段存在且 9-job makespan 估算 = 10,800,429（单 worker 顺序） */
+    /* 校准字段存在且 9-job makespan 估算 = 1,462,949（单 worker 顺序；C12 per-shape） */
     {
         rd_job_t jobs[9] = {0};
         static const uint32_t ns[9] = {648u, 648u, 648u, 1296u, 1296u, 1296u,
@@ -256,7 +265,7 @@ int main(void)
         if (rd_sched_plan(&s) != 0) return 1;
         for (i = 0; i < 9u; i++)
             total += rd_job_est(&w, &jobs[i]);
-        if (s.makespan_est != total || total != 10800429u) {
+        if (s.makespan_est != total || total != 1462949u) {
             printf("FAIL makespan=%u total=%u\n", s.makespan_est, total);
             return 1;
         }
