@@ -1,16 +1,16 @@
 # GPCP 进度面板（文档维护版）
 
-> 更新：2027-01-01 00:15（C12c LTE Turbo 只读细分：阵列忙仅 1.8%，瓶颈 = bwd 阶段 llr_range CPU 788k 与 array_wait 759k 串联未重叠；潜在 −500~700k；NR LDPC 行组化经评估劣化 3 倍排除）  
+> 更新：2027-01-01 00:15（C12d：LLR 下沉可行性评估**可行**（走 cgracc，无 RTL）+ DMA 等待细分**瓶颈修正**（[3] 318k 中 DMA 真等仅 15.6k=4.9%，其余 ~303k 是 CPU 驱动开销，与 NR WT 慢通道同构）；本轮无代码改动）  
 > 规则：四段结构 + 6 项利用率白名单（原 5 项；C10 新增**内部 DMA 占用率**）+ 双口径（含仿真/实际运行）；指标一律表格，未采集写「未采集」，禁估算。文件规范见 `AGENTS.md` §2/§5。  
 > **口径变更**：自 P4.68 起所有仿真默认 DDR4-3200 快速模型 **M 档**（rd8/wr6/single30/tail80@5%，CPU+CGRA 双侧；CPU 写 B 延迟已计入，H-05 修复）。下表 Table A/B 主口径 = DDR-M 含仿真；ideal 口径数字仅作历史存档。
 
 ## 0. 循环优化状态
 
-- 按规则选链（实际运行 CGRA 利用率，C12 后重算）：**NR 5.23% < WiFi 8.20% < LTE 10.31%**；但 C12c 细分把 LTE Turbo（全项目最大单项）的瓶颈定性为 **bwd 阶段 CPU llr 与阵列/DMA 未重叠（788k+759k 串联）**，潜在 −500~700k（整链 −14~20%）→ 下一轮改选 **LTE**。NR 已探明：LDPC 行组化劣化 3 倍排除（210 组固定开销）、量化下推不可行（CGRA 无 FPU）、FFT64 CPU 胶水近下限——NR 剩余 <15k 级。
+- 按规则选链（实际运行 CGRA 利用率，C12 后重算）：**NR 5.23% < WiFi 8.20% < LTE 10.31%**；C12c 细分把 LTE Turbo（全项目最大单项）的瓶颈定性为 **bwd 阶段 CPU llr 与阵列/DMA 未重叠（788k+759k 串联）**，C12d 评估 LLR 下沉**可行**（cgracc 编译链、无 RTL、SPAD/值域/DEAD 语义全有解）→ 合并 bwd 串联修复预期 **−700~900k（整链 −20~25%）** → 下一轮选 **LTE**。NR 已探明：LDPC 行组化劣化 3 倍排除（210 组固定开销）、量化下推不可行（CGRA 无 FPU）、FFT64 CPU 胶水近下限——NR 剩余 <15k 级。
 - 瓶颈判定（当前）：单拍/事务笔数类大项已逐轮消除（C4 FFT4096、C6/C7 LDPC post 与派发、C8 WiFi scatter/llr、C10 NR 输出写回、**C12 LDPC 小 tiles 组 post burst**）；C11 修正：NR LDPC 是 BG2/Zc=80 叶核路径（不走行组驱动），H-07 对 NR 无收益（实测 NR 不变佐证）。WiFi 剩余：Viterbi 227,135（npm 单拍，32 lane 表容量）、FFT256+前端 155,092（est+eq ~70k 纯 CPU）、tiled LDPC 49,625（post 全 burst，剩 kernel/派发）。
 - AGU 占用率成分（P4.71）：LTE 单拍 gather 56.79% + scatter 43.21%；WiFi 同构。G_SHUF/G_BFP=0 → AGU ≈ 事务笔数×单拍 DDR 延迟，降它只能减少事务笔数。总线事务占用率 = perf_bus_busy/拍数（P4.72，idx65）。
 - 历史轮次与各轮同树 A/B 明细：`docs/reports/NIGHT-RUN-STATE.md` 轮次表 + 各轮报告（C4–C12）。
-- 下一步：**LTE Turbo bwd 的 llr 下沉/流水化**（潜在 −500~700k，需 LLR kernel 可行性评估：llr 读的 alpha/beta 行分布与 CGRA 访存形态）或先 DMA 等待细分（只读，快）；备选 WiFi Viterbi npm tburst（需批 RTL lane 表扩容 32→48）。
+- 下一步：**立项 C13 = Turbo LLR kernel 下沉（候选 1 实施）+ [3] 驱动压缩（批量 download，−150~300k）**，一轮合并交付（cgracc 新核 + layout lane 表 + hostgen 桩 + 链登记 + re-emit + VP 对账 + LTE 门禁 A/B；无 RTL 改动）；备选 WiFi Viterbi npm tburst（需批 RTL lane 表扩容 32→48）。
 
 ## 1. 整链
 
@@ -105,4 +105,4 @@ held-out 35/48 = 72.9%；tiled emit 核 **64**；覆盖矩阵 26✅/31；核归�
 
 ## 4. 本轮状态
 
-- 本轮：**C12c 只读先测（LTE Turbo 细分；`#ifdef` 探针默认构建零影响）+ NR LDPC 行组化评估排除**。① NR LDPC 行组化（候选 1）开工前自查**排除**：BG2 是 42 层（WiFi 仅 12 层）→ 行组化 42×5=210 组 × 固定开销 ≈273k/迭代，反超现状 89.5k 三倍；且 NR 叶核已是完整 burst 管线（`wl_ldpc_lanes.h` 生成表 + post/msg 全 CTRL[13] burst + dpair 上传），AGU 51k 是 15,760 边的必要搬运量；量化下推也排除（CGRA 无 FPU）。② LTE Turbo 细分（`WL_TURBO_PROF` + g_tprof → RESULT_BASE[16..31]）：Turbo 1,577k = fwd 333,917 + **bwd 1,072,898**（**llr_range CPU 788,515** + **array_wait 759,188** 串联未重叠 + 发射 145,694）+ 其它 ~170k；kernel 本体每半迭代仅 6.4k（**阵列忙 1.8%**）——"阵列密集不可挖"假设被推翻。③ 可挖排序：bwd llr 下沉/流水化（−500~700k，需评估 LLR kernel）> DMA 等待压缩（318k）> fwd async 化（同套改造）。详见 `C12c-LTE-TURBO-DECOMPOSE.md`；证据 `data/C12c-lte-turbo-dump.txt`、`logs/C12c-lte-turbo-prof.log`；探针（Makefile 宏透传 + bench 输出段）`#ifdef` 保护保留待复用。
+- 本轮：**C12d 只读评估（无代码改动）**。① **LLR 下沉可行性 = 可行**（`wl_tslice_turbo_llr` 走 cgracc 编译链）：数据通路 int32（turbo fwd/bwd 先例）、max/min 一等节点（lower.py）、值域 ⊂ int32（outline-bound ±2²⁸ 先例）、访存 = 每 k 64B 连续行 gather（107k×16 字，lane-major burst）、SPAD 每 tile 8~10 k 一轮跑完、DEAD 态用 cmp-select 或 3 个边界 k 留 CPU；合并 bwd 串联修复预期 −700~900k。② **DMA 等待细分修正瓶颈**：C12c dump 解码整链计数器（零成本），[3]=318,406 中 STATE_DMA_WAIT（perf 55）仅 **15,637（4.9%）**——「DMA burst/队列深度」假设排除，~302.8k 是 CPU 驱动开销（发射序列+fill+轮询 MMIO 读慢通道，与 NR C9b/C9c 同构）；修复 = 批量 download 减驱动次数（−150~300k，与候选 1 正交）。③ 教训：per-块 TP 宏探针在 LTE 链时序敏感不稳定（3 次构建 2 次异常、revert 逐拍复现 PASS；疑似指令间距暴露 RTL race），已全部 revert、门禁 bin 按 sim 口径（`WL_BSS_CLEAR=0`）重建复跑 PASS（3,555,110）。详见 `C12d-LTE-TURBO-LLR-FEAS.md`；证据 `data/C12d-dma-decompose.json`。

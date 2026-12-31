@@ -1,0 +1,39 @@
+{
+  "note": "C12d：C12c PASS dump（docs/reports/data/C12c-lte-turbo-dump.txt）中整链 perf 计数器解码结果，供 DMA 等待细分与 LLR kernel 可行性评估引用。布局：word N 低32=res[2N]、高32=res[2N+1]；res[64..129]=整链 perf 累计（非差分）。",
+  "source": "docs/reports/data/C12c-lte-turbo-dump.txt",
+  "cycles": 3578766,
+  "exit_code": "0x600d",
+  "mutex_ledger": {
+    "state_dma(54)": 117740,
+    "state_dma_wait(55)": 15637,
+    "state_cpu(56)": 3096012,
+    "state_array(1)": 364544,
+    "check": "54+55+56 = 3229389 = CYCLES - ARRAY_BUSY"
+  },
+  "dma_engine": {
+    "starts(20)": 404,
+    "words(60)": 44968,
+    "beats(15)": 181032,
+    "bursts(61)": 14748,
+    "busy(14)": 117740,
+    "ar_wait(16)": 1113,
+    "aw_wait(17)": 660,
+    "b_wait(18)": 6992,
+    "data_wait(19)": 6872,
+    "wait_total": 15637,
+    "avg_words_per_burst": 3.05,
+    "avg_beats_per_burst": 12.3
+  },
+  "dma_segment_decompose": {
+    "tprof3_dma_segment_wallclock": 318406,
+    "state_dma_wait_true_wait": 15637,
+    "cpu_overhead_estimate": 302769,
+    "note": "[3]（download_async 发射+确认圈 / fill_meas 重叠段 / dma_wait_fast 轮询）墙钟 318k 中，互斥账本证明 DMA 真实忙且等仅 15.6k（4.9%），其余 ~302.8k 为 CPU 驱动开销（MMIO 写发射序列 + fill + 轮询读的 CVA6 WT/NR_NI 慢通道）——与 C9b/C9c（NR）同构。"
+  },
+  "per_block": {
+    "blocks": 28,
+    "dma_segment_per_block": 11372,
+    "true_wait_per_block": 558,
+    "array_kernel_per_block": 489
+  }
+}

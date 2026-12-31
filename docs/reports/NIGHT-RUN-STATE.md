@@ -4,6 +4,7 @@
 
 ## 当前状态（每次运行前先读本文件）
 
+- **C12d（2027-01-01 00:15）LLR 下沉可行性评估 + DMA 等待细分（只读，无代码改动）**：① LLR kernel（wl_tslice_turbo_llr）**可行**——int32 通路/max 一等节点/值域/访存/SPAD 全有解，走 cgracc 编译链无 RTL；合并 bwd 串联修复预期 **−700~900k（整链 −20~25%）**。② [3]=318,406 互斥账本细分：STATE_DMA_WAIT 仅 **15,637（4.9%）**，~302.8k 是 CPU 驱动开销（发射+fill+轮询 MMIO 读慢通道）——「DMA burst」假设排除，修正为批量 download 压缩驱动次数（−150~300k，与 LLR 下沉正交）。③ per-块 TP 宏探针在 LTE 链时序敏感不稳定（3 构建 2 异常，revert 逐拍复现 PASS），全部 revert、门禁按 sim 口径重建复跑 PASS（3,555,110）。详见 `docs/reports/C12d-LTE-TURBO-LLR-FEAS.md`。
 - **C12c（2027-01-01 00:15）LTE Turbo 只读细分 + NR LDPC 行组化排除**：Turbo 1,577k 构成 = fwd 333.9k + bwd 1,072.9k（llr_range CPU 788.5k 与 array_wait 759.2k **串联未重叠**）+ 其它 ~170k；阵列忙仅 1.8%——bwd llr 下沉/流水化潜在 −500~700k（下一轮候选）；NR LDPC 行组化经规模分析劣化 3 倍排除（BG2 42 层×5 行组=210 组）、量化下推排除（无 FPU）。详见 `docs/reports/C12c-LTE-TURBO-DECOMPOSE.md`。
 - **C12b（2026-12-31 23:45）跟进评估 + 校准重标**：est+eq 下沉与 0x0530 预挂均经实测/评估不立项（LDPC 派发构成探针：预挂可省 ~1.1k/迭代）；S6 校准升级 per-shape 比例模型并按 C12 实测重标（9 点 MAPE 0.745%，回灌 rtdesc est，makespan 锚点 +0.14%，合并 n=23 MAPE 1.46%）。详见 `docs/reports/C12b-FOLLOWUP-EVAL.md`、`C12b-CALIBRATION-REPORT.md`。
 - **C12（2026-12-31 23:05）H-07 G_BURST 分段按 TILES**：RTL 6 处分段参数按 TILES（tiles=16 兼容）；`ldpc_rg` 前提放宽 `2<=tiles<=16`（1-tile burst 实测亏）；WiFi 同树 A/B 509,869→431,852（−15.3%）、tiled LDPC −61.1%、AGU −27.9%；rtdesc 648 −65%/1296 −37%；PPA 242,145 cells / 363,769.098 µm²（+0.44%）/ 545.01 MHz；全门禁 PASS。选链回 **NR**。详见 `docs/reports/C12-H07-TILES-BURST.md`。
