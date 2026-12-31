@@ -73,22 +73,50 @@ static void vit_xfer_setup(uintptr_t base)
     cgracc_target_gather_load(base, VITX_LANE_NPM, vitx_npm_tab, 4u);
     cgracc_target_gather_load(base, VITX_LANE_DEC, vitx_dec_tab, 1u);
     cgracc_target_gather_load(base, VITX_LANE_FLAGS, vitx_flags_tab, 1u);
-    cgracc_target_gather_load(base, VITX_LANE_LLR, vitx_llr_tab, 2u);
+#if defined(WL_VIT_LLR_SP)
+    /* H-06：llr 改 spair（1 lane × 16 beats；lane 表 1 项，读连续 128..159 字） */
+    cgracc_target_gather_load(base, VITX_LANE_LLR, vitx_llr_sp_tab, 1u);
     for (b = 0; b < 16u; b++)
         ((uint64_t *)s_vwork)[VITX_LLR_U64(b)] = 0ull;
+#else
+    cgracc_target_gather_load(base, VITX_LANE_LLR, vitx_llr_tab, 2u);
+    for (b = 0; b < 16u; b++)
+        ((uint64_t *)s_vwork)[VITX_LLR_U64_OLD(b)] = 0ull;
+#endif
     (void)*(volatile uint32_t *)(base + 0x0408u);
     (void)*(volatile uint32_t *)(base + 0x0410u);
     (void)*(volatile uint32_t *)(base + 0x0418u);
 }
 
-/* 每拍 CPU prep：llr 对写 16 个 tile 槽（word 128+8t，与原布局一致）*/
+/* 每拍 CPU prep：llr 对写 16 个 tile 槽（H-06 连续布局 128+2t；回退 128+8t）*/
 static inline void vit_xfer_llr(uintptr_t base, int32_t l0, int32_t l1)
 {
     uint32_t t;
     uint64_t w = ((uint64_t)(uint32_t)l1 << 32) | (uint64_t)(uint32_t)l0;
     (void)base;
     for (t = 0; t < 16; t++)
+#if defined(WL_VIT_LLR_SP)
         ((uint64_t *)s_vwork)[VITX_LLR_U64(t)] = w;
+#else
+        ((uint64_t *)s_vwork)[VITX_LLR_U64_OLD(t)] = w;
+#endif
+}
+
+/* 每拍 llr gather run：spair 1 lane × 16 beats（H-06）或旧 2 lanes × 16 tiles 单拍 */
+static inline void vit_xfer_llr_run(uintptr_t base)
+{
+#if defined(WL_VIT_LLR_SP)
+    cgracc_target_gather_tiles(base, VITX_LLR_SP_TILES, VITX_LLR_SP_LANES);
+    cgracc_target_gather_tstep(base, VITX_LLR_SP_TSTEP, 0u);
+    (void)cgracc_target_gather_run_lb_mode(base, 0, VITX_LANE_LLR,
+                                           (uint32_t)(uintptr_t)s_vwork,
+                                           VITX_LLR_SP_CTRL);
+#else
+    cgracc_target_gather_tiles(base, VITX_LLR_TILES, VITX_LLR_LANES);
+    cgracc_target_gather_tstep(base, VITX_LLR_TSTEP, 0u);
+    (void)cgracc_target_gather_run_lb_mode(base, 0, VITX_LANE_LLR,
+                                           (uint32_t)(uintptr_t)s_vwork, 0u);
+#endif
 }
 
 /* 每拍 dec 槽 lane patch：src_off = 判决槽基址 512+64n（写 0x0420 后读回排空）*/
@@ -360,10 +388,7 @@ int wl_tiled_viterbi_k7(const int32_t *llr, int nsteps, uint8_t *out)
                                                (uint32_t)(uintptr_t)s_vwork,
                                                VITX_CTRL_TBURST);
         /* llr: 2 lanes × 16 tiles 单拍（bank0/bank1 word 4） */
-        cgracc_target_gather_tiles(base, VITX_LLR_TILES, VITX_LLR_LANES);
-        cgracc_target_gather_tstep(base, VITX_LLR_TSTEP, 0u);
-        (void)cgracc_target_gather_run_lb_mode(base, 0, VITX_LANE_LLR,
-                                               (uint32_t)(uintptr_t)s_vwork, 0u);
+        vit_xfer_llr_run(base);
         vit_xfer_dec_patch(base, (uint32_t)n);
         if (kfirst_v) { wl_tslice_viterbi_acs_b1_spad(); kfirst_v = 0; }
         else if (cgracc_target_run_row(base, VITX_B1_ROW, VITX_B1_CYC) != 0) return 0;
@@ -428,10 +453,7 @@ int wl_tiled_viterbi_k7(const int32_t *llr, int nsteps, uint8_t *out)
         (void)cgracc_target_gather_run_lb_mode(base, 0, 0u,
                                                (uint32_t)(uintptr_t)s_vwork,
                                                VITX_CTRL_TBURST);
-        cgracc_target_gather_tiles(base, VITX_LLR_TILES, VITX_LLR_LANES);
-        cgracc_target_gather_tstep(base, VITX_LLR_TSTEP, 0u);
-        (void)cgracc_target_gather_run_lb_mode(base, 0, VITX_LANE_LLR,
-                                               (uint32_t)(uintptr_t)s_vwork, 0u);
+        vit_xfer_llr_run(base);
 #else
         (void)vit_run_packed(base, 0, 0u, (uint32_t)(uintptr_t)s_vwork, 8u);
 #endif

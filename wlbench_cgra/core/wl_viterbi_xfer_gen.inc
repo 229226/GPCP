@@ -25,7 +25,7 @@
 #define VITX_DEC_WORD    69u
 #define VITX_NPM_WORD0   6u
 
-/* 每 step 预测（xfer 代价模型）：old=13352 new=5619 拍（gather tburst 383 + llr 1516 + npm 2892 + dec 828） */
+/* 每 step 预测（xfer 代价模型）：old=13352 new=4275 拍（gather tburst 383 + llr 1516 + npm 2892 + dec 828） */
 
 /* gather lane 表：lane t 读 block (t mod 8)，5 beats（tstep 承载）；
  * tburst 下 dst_off 忽略（word=beat、tile=lane），置 0。 */
@@ -41,10 +41,16 @@ static const uint64_t vitx_npm_tab[4] = {
     0x0006000000000000ULL, 0x0007000000000001ULL, 0x0008000000000002ULL, 0x0009000000000003ULL
 };
 
-/* llr gather lane 表：2 lanes × 16 tiles 单拍（tburst 无 word 起始
- * 偏移，llr 落 bank0/bank1 word 4 需独立单拍 run；属 H-06 升级项）。 */
+/* llr gather 旧单拍 lane 表（2 lanes × 16 tiles；WL_VIT_LLR_SP=0 回退用）。 */
 static const uint64_t vitx_llr_tab[2] = {
     0x0004000000000080ULL, 0x0044000000000081ULL
+};
+
+/* llr gather spair 表（H-06）：1 lane × 16 beats 8B INCR —— RAM 128..159
+ * 连续 32 字（每 tile 一对 l0/l1 相邻）；beat t 低/高 32 位写 tile t 的
+ * bank0/bank1 word 4（l0/l1）。CPU 写 s_vwork[64+t]（uint64）连续 16 个。 */
+static const uint64_t vitx_llr_sp_tab[1] = {
+    0x0004000000000080ULL
 };
 
 /* dec scatter lane 表：1 lane，src_off 每拍 patch 到判决槽基址。 */
@@ -57,14 +63,18 @@ static const uint64_t vitx_flags_tab[1] = {
     0x0005000000000180ULL
 };
 
-/* 形状常量：gather tburst（tiles=16 lanes=16 tstep=4）、llr（2/16/8）、
- * npm（4/16/4）、dec（1/16/4）、flags（1/16/8，每帧一次）。 */
+/* 形状常量：gather tburst（tiles=16 lanes=16 tstep=4）、llr（spair 1 lane×16 beats；
+ * 旧单拍 2/16/8 仅供回退）、npm（4/16/4）、dec（1/16/4）、flags（1/16/8，每帧一次）。 */
 #define VITX_G_TILES 16u
 #define VITX_G_LANES 16u
 #define VITX_G_TSTEP 4u
 #define VITX_LLR_TILES 16u
 #define VITX_LLR_LANES 2u
 #define VITX_LLR_TSTEP 8u
+#define VITX_LLR_SP_TILES 16u
+#define VITX_LLR_SP_LANES 1u
+#define VITX_LLR_SP_TSTEP 0u
+#define VITX_LLR_SP_CTRL 0x82000u
 #define VITX_NPM_TILES 16u
 #define VITX_NPM_LANES 4u
 #define VITX_NPM_TSTEP 4u
@@ -80,7 +90,8 @@ static inline uint32_t vitx_blk_word(uint32_t state)
 {
     return state;
 }
-#define VITX_LLR_U64(t) (64u + 4u * (t))
+#define VITX_LLR_U64(t) (64u + (t))       /* H-06 连续布局：s_vwork[128+2t] = l0/l1 */
+#define VITX_LLR_U64_OLD(t) (64u + 4u * (t))
 
 #endif /* WL_VITERBI_XFER_GEN_INC */
 

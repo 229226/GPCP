@@ -51,6 +51,8 @@ FLAGS_WORD = 5          # bank0 word 5（flags 常驻 / kernel 读）
 DEC_WORD = 69           # bank1 word 5（kernel 写 dec / scatter 读）
 NPM_WORD0 = 6           # bank0 word 6..9（npm 4 字，独立槽零 WAR）
 CTRL_TBURST = 0x102000  # CTRL[13]|CTRL[20]
+LLR_SPAIR_WORD = 4      # bank0/bank1 word 4（l0/l1）
+LLR_SPAIR_CTRL = 0x82000  # CTRL[13]|CTRL[19]（spair：1 lane × 16 beats）
 MAX_STEPS = 48
 
 # RAM 区基址（word）：pm 平坦 [0,64)、llr 128+8t、flags 384+8t、判决槽 512+64n
@@ -159,12 +161,13 @@ def step_cycles(cost: AguRunCost = DEFAULT_AGU) -> dict:
     g = plan_gather()
     llr, npm, dec = llr_group(), npm_group(), dec_group()
     gather_wall = cost.burst_run(NTILES, GATHER_BEATS)
-    new = (gather_wall + llr.pred_cycles(cost) + npm.pred_cycles(cost)
+    llr_sp = cost.burst_run(1, NTILES)   # H-06：llr spair 1 lane × 16 beats
+    new = (gather_wall + llr_sp + npm.pred_cycles(cost)
            + dec.pred_cycles(cost))
     # 旧：gather 10 lanes×16 + scatter 9 lanes×16（npm4+mirror4+dec1）单拍 + 2 run
     old = cost.single_run(10 * NTILES) + cost.single_run(9 * NTILES)
     return {"old": old, "new": new, "gather_burst": gather_wall,
-            "llr_single": llr.pred_cycles(cost),
+            "llr_single": llr.pred_cycles(cost), "llr_spair": llr_sp,
             "npm_single": npm.pred_cycles(cost), "dec_single": dec.pred_cycles(cost),
             "saved_per_step": old - new}
 
@@ -227,11 +230,16 @@ def generate_text() -> str:
     parts.append(_emit_entries([(d << 48) | s
                                 for d, s in zip(npm.dst_off, npm.src_off)]))
     parts.append("};")
-    parts.append("\n/* llr gather lane 表：2 lanes × 16 tiles 单拍（tburst 无 word 起始\n"
-                 " * 偏移，llr 落 bank0/bank1 word 4 需独立单拍 run；属 H-06 升级项）。 */")
+    parts.append("\n/* llr gather 旧单拍 lane 表（2 lanes × 16 tiles；WL_VIT_LLR_SP=0 回退用）。 */")
     parts.append(f"static const uint64_t vitx_llr_tab[{llr.lanes}] = {{")
     parts.append(_emit_entries([(d << 48) | s
                                 for d, s in zip(llr.dst_off, llr.src_off)]))
+    parts.append("};")
+    parts.append("\n/* llr gather spair 表（H-06）：1 lane × 16 beats 8B INCR —— RAM 128..159\n"
+                 " * 连续 32 字（每 tile 一对 l0/l1 相邻）；beat t 低/高 32 位写 tile t 的\n"
+                 " * bank0/bank1 word 4（l0/l1）。CPU 写 s_vwork[64+t]（uint64）连续 16 个。 */")
+    parts.append(f"static const uint64_t vitx_llr_sp_tab[1] = {{")
+    parts.append(f"    0x{(LLR_SPAIR_WORD << 48) | LLR_BASE:016x}ULL")
     parts.append("};")
     parts.append("\n/* dec scatter lane 表：1 lane，src_off 每拍 patch 到判决槽基址。 */")
     parts.append(f"static const uint64_t vitx_dec_tab[{dec.lanes}] = {{")
@@ -241,15 +249,20 @@ def generate_text() -> str:
     parts.append(f"static const uint64_t vitx_flags_tab[{flags.lanes}] = {{")
     parts.append(_emit_entries([(FLAGS_WORD << 48) | FLAGS_BASE]))
     parts.append("};")
+    llr_ctrl = LLR_SPAIR_CTRL
     parts.append(f"""
-/* 形状常量：gather tburst（tiles=16 lanes=16 tstep=4）、llr（2/16/8）、
- * npm（4/16/4）、dec（1/16/4）、flags（1/16/8，每帧一次）。 */
+/* 形状常量：gather tburst（tiles=16 lanes=16 tstep=4）、llr（spair 1 lane×16 beats；
+ * 旧单拍 2/16/8 仅供回退）、npm（4/16/4）、dec（1/16/4）、flags（1/16/8，每帧一次）。 */
 #define VITX_G_TILES {NTILES}u
 #define VITX_G_LANES {NTILES}u
 #define VITX_G_TSTEP {GATHER_BEATS}u
 #define VITX_LLR_TILES {llr.tiles}u
 #define VITX_LLR_LANES {llr.lanes}u
 #define VITX_LLR_TSTEP {llr.tstep}u
+#define VITX_LLR_SP_TILES {NTILES}u
+#define VITX_LLR_SP_LANES 1u
+#define VITX_LLR_SP_TSTEP 0u
+#define VITX_LLR_SP_CTRL 0x{llr_ctrl:05x}u
 #define VITX_NPM_TILES {npm.tiles}u
 #define VITX_NPM_LANES {npm.lanes}u
 #define VITX_NPM_TSTEP {npm.tstep}u
@@ -265,7 +278,8 @@ static inline uint32_t vitx_blk_word(uint32_t state)
 {{
     return state;
 }}
-#define VITX_LLR_U64(t) (64u + 4u * (t))
+#define VITX_LLR_U64(t) (64u + (t))       /* H-06 连续布局：s_vwork[128+2t] = l0/l1 */
+#define VITX_LLR_U64_OLD(t) (64u + 4u * (t))
 
 #endif /* WL_VITERBI_XFER_GEN_INC */
 """)

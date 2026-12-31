@@ -49,6 +49,8 @@ extern void wl_tslice_cmul16x8_spad(void);
 extern void wl_tslice_cmul16x8_b1_spad(void);
 extern void wl_tslice_fft4x2_spad(void);
 extern void wl_tslice_fft4x2_b1_spad(void);
+extern void wl_tslice_fft4x2_b2_spad(void);   /* H-06：a_q/b_q 相邻配对布局 */
+extern void wl_tslice_cmul16x8_b2_spad(void);
 extern void cgracc_spad_invalidate_keep_imem(void);
 
 #define FFT256_PRESCALE 4
@@ -202,6 +204,12 @@ void wl_tiled_fft256_chain(const int32_t *td, int td_stride_words,
                                    WL_FFT256_S1_DATA_LANES,
                                    WL_FFT256_S1_DATA_TSTEP, 0u, 128u, 0u,
                                    wl_fft256_s1_tab, WL_FFT256_S1_TAB_N);
+#if defined(WL_FFT256_S1SCT)
+    /* H-06：scatter 改 tburst（16 lanes × 2 beats，dstbase=8+2q）——把生成表
+     * 装到 lane 16..31（覆盖旧单拍 scatter 的 16 项），dstbase 逐 q 设。 */
+    cgracc_target_gather_load(base, WL_FFT256_S1SCT_LANE_BASE,
+                              wl_fft256_s1sct_tab, WL_FFT256_S1SCT_N);
+#endif
     fft256_agu_sync(base);
     for (s = 0; s < (uint32_t)nsym; s++) {
         uint32_t *ws = (uint32_t *)&s_work[s][0];
@@ -221,7 +229,13 @@ void wl_tiled_fft256_chain(const int32_t *td, int td_stride_words,
                   (uint32_t)(uintptr_t)(tds + 256u * b),
                   WL_FFT256_S1_DATA_CTRL);
               FP_AGU(11, ga1); FP_ADD(24, t_w1); }
-            { FP_T0(t_k1a); wl_tslice_fft4x2_b1_spad(); FP_ADD(22, t_k1a); }
+            { FP_T0(t_k1a);
+#if defined(WL_FFT256_S1SCT)
+              wl_tslice_fft4x2_b2_spad();
+#else
+              wl_tslice_fft4x2_b1_spad();
+#endif
+              FP_ADD(22, t_k1a); }
             { FP_T0(t_c2); cgracc_spad_invalidate_keep_imem(); FP_ADD(25, t_c2); }
             { FP_T0(t_w2); FP_G0(gw1);
               cgracc_target_gather_run_lb_mode(base, 0,
@@ -229,7 +243,39 @@ void wl_tiled_fft256_chain(const int32_t *td, int td_stride_words,
                   (uint32_t)(uintptr_t)((const uint32_t *)tw + 2560u + 32u * b),
                   WL_FFT256_S1_W_CTRL);
               FP_AGU(12, gw1); FP_ADD(24, t_w2); }
-            { FP_T0(t_k1c); wl_tslice_cmul16x8_b1_spad(); FP_ADD(23, t_k1c); }
+            { FP_T0(t_k1c);
+#if defined(WL_FFT256_S1SCT)
+              wl_tslice_cmul16x8_b2_spad();
+#else
+              wl_tslice_cmul16x8_b1_spad();
+#endif
+              FP_ADD(23, t_k1c); }
+#if defined(WL_FFT256_S1SCT)
+            /* H-06 scatter：4 个平面 q × tburst（16 lanes × 2 beats）——
+             * 每 run 写 s_work[128q+64b+4t .. +3]（a_q,b_q 两对 8B）；SPAD 读
+             * 布局 b2（a_q 在 bank0/1 word 8+2q、b_q 在 8+2q+1），dstbase=8+2q。 */
+            {
+              uint32_t q;
+              for (q = 0; q < 4u; q++) {
+                fft256_set_dstb(base, WL_FFT256_S1SCT_DSTB0 +
+                                       WL_FFT256_S1SCT_DSTB_STEP * q);
+                { FP_T0(t_c3);
+                  cgracc_target_gather_tiles(base, WL_FFT256_S1SCT_TILES,
+                                             WL_FFT256_S1SCT_LANES);
+                  cgracc_target_gather_tstep(base, WL_FFT256_S1SCT_TSTEP, 0u);
+                  FP_ADD(25, t_c3); }
+                { FP_T0(t_w3); FP_G0(gs1);
+                  cgracc_target_gather_run_lb_mode(base, 1,
+                      WL_FFT256_S1SCT_LANE_BASE,
+                      (uint32_t)(uintptr_t)(ws + 128u * q + 64u * b),
+                      WL_FFT256_S1SCT_CTRL);
+                  FP_AGU(13, gs1); FP_ADD(24, t_w3); }
+              }
+              /* 复位 dstbase=0：下一批 data/W spair 写 word lane_dst(0..7) 依赖
+               * dstbase=0（否则仍带上一 q 的 14，写偏）。 */
+              fft256_set_dstb(base, 0u);
+            }
+#else
             /* scatter：16 lanes 单拍（TSTEP=4），dst 改为 re/im 双 bank */
             { FP_T0(t_c3);
               cgracc_target_gather_tiles(base, WL_FFT256_S1_SCATTER_TILES,
@@ -240,6 +286,7 @@ void wl_tiled_fft256_chain(const int32_t *td, int td_stride_words,
               cgracc_target_gather_run_lb_ready(base, 1,
                   WL_FFT256_S1_SCATTER_LANE_BASE, sw);
               FP_AGU(13, gs1); FP_ADD(24, t_w3); }
+#endif
         }
     }
 #else

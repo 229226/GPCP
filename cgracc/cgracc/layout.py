@@ -88,9 +88,12 @@ def _remap_index(idx: int, ranges: List[Range]) -> int:
     return idx
 
 
-def _loop_k_bound(body: str, default: int = 8) -> int:
-    """从 body 里推断循环变量 k 的上界（``for (k = 0; k < N; k++)``）。"""
-    m = re.search(r"for\s*\(\s*k\s*=\s*0\s*;\s*k\s*<\s*(\d+)\s*;\s*k\s*\+\+\s*\)", body)
+def _loop_k_bound(body: str, default: int = 8, var: str = "k") -> int:
+    """从 body 里推断循环变量 ``var`` 的上界（``for (var = 0; var < N; var++)``）。"""
+    m = re.search(
+        r"for\s*\(\s*" + re.escape(var) + r"\s*=\s*0\s*;\s*"
+        + re.escape(var) + r"\s*<\s*(\d+)\s*;\s*"
+        + re.escape(var) + r"\s*\+\+\s*\)", body)
     return int(m.group(1)) if m else default
 
 
@@ -114,12 +117,59 @@ def _affine_remap(A: int, B: int, K: int, ranges: List[Range]) -> Tuple[int, int
     return p, mapped[0]
 
 
+def _unroll_simple_loops(body: str, ranges: List[Range] | None = None) -> str:
+    """把非仿射映射时的 ``for (v = 0; v < K; v++) { ... }`` 小循环展开（K 小）。
+
+    H-06 布局（如 npm 落 bank0/bank1 配对 word 6/70/7/71）对 ``data[B + k]`` 不是
+    仿射映射；展开后每个 ``data[...]`` 下标成为常量，可逐点重映射（不改语义）。
+    """
+    out = body
+    pat = re.compile(
+        r"for\s*\(\s*(\w+)\s*=\s*0\s*;\s*\1\s*<\s*(\d+)\s*;\s*\1\s*\+\+\s*\)\s*\{")
+    for _ in range(8):
+        m = pat.search(out)
+        if not m:
+            return out
+        var, K = m.group(1), int(m.group(2))
+        i = out.index("{", m.start())
+        depth, j = 0, i
+        while j < len(out):
+            if out[j] == "{":
+                depth += 1
+            elif out[j] == "}":
+                depth -= 1
+                if depth == 0:
+                    break
+            j += 1
+        inner = out[i + 1:j]
+        pieces = []
+        for c in range(K):
+            def repl_data(mm: re.Match) -> str:
+                ex = mm.group(1)
+                if not re.fullmatch(r"[0-9A-Za-z_+\-*() ]+", ex):
+                    return mm.group(0)
+                try:
+                    v = eval(ex, {"__builtins__": {}}, {var: c})
+                except Exception:
+                    return mm.group(0)
+                if not isinstance(v, int):
+                    return mm.group(0)
+                return f"data[{v}]"   # 原始常量下标；调用方统一做一次逐点重映射
+            t = re.sub(r"data\[\s*([^\]]+?)\s*\]", repl_data, inner)
+            t = re.sub(r"\b" + re.escape(var) + r"\b", str(c), t)
+            # 每次展开包一层块作用域，避免局部变量重复定义（C 语义与循环内同）
+            pieces.append("{\n" + t + "\n}")
+        out = out[:m.start()] + "\n".join(pieces) + out[j + 1:]
+    return out
+
+
 def _remap_body(body: str, ranges: List[Range]) -> str:
     """把 body 里的 data[...] 下标按映射表重定位。
 
     支持三类下标：字面量 ``data[N]``、仿射 ``data[A*k + B]``（含 ``data[N+k]`` /
     ``data[N+(k)]``；K 取自 ``for (k = 0; k < N; k++)`` 循环边界）、循环变量
-    ``data[i]`` / ``data[<base> + i]``。
+    ``data[i]`` / ``data[<base> + i]``。若仿射式的重映射结果非仿射（H-06 的
+    npm 配对布局等），先把该 ``for`` 小循环展开成常量下标再逐点重映射。
     """
     K = _loop_k_bound(body)
 
@@ -145,20 +195,61 @@ def _remap_body(body: str, ranges: List[Range]) -> str:
             return f"data[{q} + (k)]"
         return f"data[{q} + ({p} * k)]"
 
-    out = _affine_pat.sub(repl_affine, body)
-
-    # for 循环写法：data[i] / data[<base> + i]（wl_tslice_cmul16x8）
-    def repl_i_expr(m: re.Match) -> str:
-        base = int(m.group(1))
-        return f"data[{_remap_index(base, ranges)} + i]"
-
-    out = re.sub(r"data\[\s*(\d+)\s*\+\s*i\s*\]", repl_i_expr, out)
-    out = re.sub(r"data\[\s*i\s*\]",
-                 lambda _m: f"data[{_remap_index(0, ranges)} + i]", out)
-
     def repl_lit(m: re.Match) -> str:
         idx = int(m.group(1))
         return f"data[{_remap_index(idx, ranges)}]"
+
+    try:
+        out = _affine_pat.sub(repl_affine, body)
+    except ValueError:
+        # 非仿射：展开 for 小循环 → 下标变常量 → 逐点重映射（H-06）
+        out = _unroll_simple_loops(body, ranges)
+        out = re.sub(r"data\[\s*(\d+)\s*\]", repl_lit, out)
+        return out
+
+    # for (i = 0; i < K; i++) 写法：data[i] / data[<base> + i]
+    # （wl_tslice_cmul16x8）：映射仍须仿射（p=1 输出 data[q+i]）；非仿射则展开。
+    Ki = _loop_k_bound(body, default=8, var="i")
+
+    def _i_affine(base: int):
+        mapped = [_remap_index(base + t, ranges) for t in range(Ki)]
+        covered = any(any(lo <= base + t <= hi for lo, hi, _d in ranges)
+                      for t in range(Ki))
+        if not covered:
+            return None
+        p_ = mapped[1] - mapped[0] if Ki > 1 else 1
+        if any(mapped[t] - mapped[t - 1] != p_ for t in range(2, Ki)):
+            return "unroll"
+        return p_, mapped[0]
+
+    i_bases = [int(m.group(1)) for m in re.finditer(
+        r"data\[\s*(\d+)\s*\+\s*i\s*\]", out)]
+    i_bases += [0] * len(re.findall(r"data\[\s*i\s*\]", out))
+    if any(_i_affine(b) == "unroll" for b in i_bases):
+        out2 = _unroll_simple_loops(body, ranges)
+        out2 = re.sub(r"data\[\s*(\d+)\s*\]", repl_lit, out2)
+        return out2
+
+    def repl_i_expr(m: re.Match) -> str:
+        base = int(m.group(1))
+        r = _i_affine(base)
+        if r is None:
+            return m.group(0)
+        p_, q_ = r
+        if p_ == 1:
+            return f"data[{q_} + i]"
+        return f"data[{q_} + ({p_} * i)]"
+
+    out = re.sub(r"data\[\s*(\d+)\s*\+\s*i\s*\]", repl_i_expr, out)
+
+    def repl_i0(_m: re.Match) -> str:
+        r = _i_affine(0)
+        if r is None:
+            return "data[i]"
+        p_, q_ = r
+        return f"data[{q_} + i]" if p_ == 1 else f"data[{q_} + ({p_} * i)]"
+
+    out = re.sub(r"data\[\s*i\s*\]", repl_i0, out)
 
     out = re.sub(r"data\[\s*(\d+)\s*\]", repl_lit, out)
     return out

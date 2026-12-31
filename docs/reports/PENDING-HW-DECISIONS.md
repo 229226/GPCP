@@ -118,3 +118,11 @@
   −~35–40k（234k→~195k，WiFi ~750k，−5%）；N1296/N1944 同样受益（rtdesc 门禁 9 job 再快）。
 - 风险：AGU RTL 小改，需重综合+STA（面积/频率门限同 P4.74）与三链门禁复跑。
 - 建议：可与 H-06 一并排期（都属于 AGU 小改 + 重综合）；不批准则保持现状（element 单拍，正确性无影响）。
+
+## H-06 状态更新（2026-12-31）：已批准并实施完成（关闭）
+
+- 用户批准 H-06 并落地：`cgra_top_tiled.sv` 的 tburst gather 写 word `beat + dstbase[5:0]`、scatter 读 word 起点 `dstbase + beat`（B_AR 预读 `dstbase+1`）；spair 本已含 dstbase；`dstbase=0` 逐字不变。
+- 编译器配合：`cgracc.layout` 非仿射映射自动展开小循环 → `wl_tslice_fft4x2_b2`/`wl_tslice_cmul16x8_b2`；`xfer_gen` stage1 scatter tburst 表；`viterbi_xfer` llr spair 表。驱动宏 `WL_FFT256_S1SCT` / `WL_VIT_LLR_SP`（默认开，=0 回退）。
+- 同树 A/B（WiFi 11be，DDR-M）：681,734→**514,054（−24.60%）**；Viterbi 284,520→230,715；FFT256+前端 269,394→156,088；bit-exact PASS。PPA：240,927 cells / 362,175.492 µm² / 545.48 MHz（WNS +0.1667 ns，面积 −0.15%、fmax ≥500 ✅）。
+- 未做：Viterbi npm tburst（32 项 lane 表容量不足：pm gather 16 + npm 16 已占满，dec/flags 无槽）；留待后续（可评估扩 lane 表或重构 gather/dec 后单独立项）。
+- 详见 `docs/reports/C8-H06-DSTBASE.md`。

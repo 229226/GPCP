@@ -52,6 +52,7 @@ class TableSpec:
     table: str
     groups: tuple[LaneGroup, ...]
     title: str = ""
+    macros: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -141,7 +142,18 @@ def fft256_specs() -> List[TableSpec]:
     s3 = plan_table("WL_FFT256_S3_TBURST", "wl_fft256_s3_tburst_tab",
                     plan_pairs(fft256_stage3_pairs(), "gather"),
                     "stage3 gather/scatter tburst（16 lane × 8 beat）")
-    return [s1_tab, s2_w, s2, s3]
+    # H-06：stage1 scatter 改 tburst（16 lanes×2 beats；dstbase=8+2q 取布局 b2 的
+    # 相邻 (a_q,b_q) 配对 word；lane t 源 = 4t，SRC=ws+(128q+64b)）。落在 lane 16..31。
+    s1sct = TableSpec(
+        table="wl_fft256_s1sct_tab",
+        groups=(LaneGroup("WL_FFT256_S1SCT",
+                          encode_lanes([(4 * t, 0) for t in range(16)]),
+                          tiles=16, lanes=16, tstep=2, ctrl=0x102000, base=16),),
+        title="stage1 scatter tburst（H-06：16 lane × 2 beat，dstbase=8+2q；布局 b2）",
+        macros=(("WL_FFT256_S1SCT_DSTB0", "8u"),
+                ("WL_FFT256_S1SCT_DSTB_STEP", "2u")),
+    )
+    return [s1_tab, s2_w, s2, s3, s1sct]
 
 
 def _guard_for(path: str | Path) -> str:
@@ -188,6 +200,8 @@ def emit_inc(specs: Sequence[Spec], *, guard: str, source: str = "") -> str:
             lines.append(f"#define {g.prefix}_LANES {g.lanes}u")
             lines.append(f"#define {g.prefix}_TSTEP {g.tstep}u")
             lines.append(f"#define {g.prefix}_N {len(g.entries)}u")
+        for mname, mval in t.macros:
+            lines.append(f"#define {mname} {mval}")
         lines.append(f"#define {_table_macro(t.table)} {total}u")
         lines.append(f"static const uint64_t {t.table}[{total}] = {{")
         for g in t.groups:

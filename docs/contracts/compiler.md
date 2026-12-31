@@ -257,3 +257,15 @@ schema 1，只做描述/查询/校验，**不改变任何生成物**。详见
     （iter0 msg gather 读零源）、`wl_tiled_rg_decision`（硬判决 8→1 64-bit store）；
     `WL_RG_PLAN=0` 回退。WiFi 同树 A/B 整链 779,286→685,285（−12.06%）、LDPC
     226,320→128,418（−43.26%）；详见 `docs/reports/C7-RG-DISPATCH.md`。
+
+  * C8 H-06 tburst dstbase（RTL 小改 + 编译器配合）：`cgra_top_tiled.sv` tburst gather 写
+    SPAD word = `beat + dstbase[5:0]`、scatter 读 word 起点 = `dstbase + beat`（B_AR 预读
+    `dstbase+1`；spair 原有 dstbase 语义不变；dstbase=0 逐字不变）。`cgracc.layout` 非仿射
+    逐点映射自动展开 `for` 小循环（`_unroll_simple_loops`，块作用域）→ 布局变体
+    `wl_tslice_fft4x2_b2` / `wl_tslice_cmul16x8_b2`（a_q 对 @ bank0/1 word 8+2q、b_q 对 @
+    8+2q+1；bank1 72+2q/73+2q；拍数不变 113/129）；`xfer_gen` 生成 stage1 scatter tburst 表
+    `wl_fft256_s1sct_tab[16]`（16 lanes×2 beats，dstbase 宏 8/步长 2）；`viterbi_xfer` 生成
+    llr spair 表 `vitx_llr_sp_tab[1]`（1 lane × 16 beats，RAM 128..159 连续）。驱动开关
+    `WL_FFT256_S1SCT` / `WL_VIT_LLR_SP`（默认开，=0 回退旧 b1/单拍）。同树 A/B：WiFi
+    681,734→514,054（−24.60%）；PPA 240,927 cells / 362,175.492 µm² / 545.48 MHz；详见
+    `docs/reports/C8-H06-DSTBASE.md`。

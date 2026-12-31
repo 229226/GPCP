@@ -138,4 +138,33 @@ static const uint64_t wl_fft256_s3_tburst_tab[16] = {
     0x00000000000000f0ull,   /* lane 15: off=240 dst=0 */
 };
 
+/* stage1 scatter tburst（H-06：16 lane × 2 beat，dstbase=8+2q；布局 b2） */
+#define WL_FFT256_S1SCT_LANE_BASE 16u
+#define WL_FFT256_S1SCT_CTRL 0x102000u
+#define WL_FFT256_S1SCT_TILES 16u
+#define WL_FFT256_S1SCT_LANES 16u
+#define WL_FFT256_S1SCT_TSTEP 2u
+#define WL_FFT256_S1SCT_N 16u
+#define WL_FFT256_S1SCT_DSTB0 8u
+#define WL_FFT256_S1SCT_DSTB_STEP 2u
+#define WL_FFT256_S1SCT_TAB_N 16u
+static const uint64_t wl_fft256_s1sct_tab[16] = {
+    0x0000000000000000ull,   /* lane 0: off=0 dst=0 */
+    0x0000000000000004ull,   /* lane 1: off=4 dst=0 */
+    0x0000000000000008ull,   /* lane 2: off=8 dst=0 */
+    0x000000000000000cull,   /* lane 3: off=12 dst=0 */
+    0x0000000000000010ull,   /* lane 4: off=16 dst=0 */
+    0x0000000000000014ull,   /* lane 5: off=20 dst=0 */
+    0x0000000000000018ull,   /* lane 6: off=24 dst=0 */
+    0x000000000000001cull,   /* lane 7: off=28 dst=0 */
+    0x0000000000000020ull,   /* lane 8: off=32 dst=0 */
+    0x0000000000000024ull,   /* lane 9: off=36 dst=0 */
+    0x0000000000000028ull,   /* lane 10: off=40 dst=0 */
+    0x000000000000002cull,   /* lane 11: off=44 dst=0 */
+    0x0000000000000030ull,   /* lane 12: off=48 dst=0 */
+    0x0000000000000034ull,   /* lane 13: off=52 dst=0 */
+    0x0000000000000038ull,   /* lane 14: off=56 dst=0 */
+    0x000000000000003cull,   /* lane 15: off=60 dst=0 */
+};
+
 #endif /* CGRA_WL_FFT256_XFER_GEN_INC */

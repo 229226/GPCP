@@ -1597,8 +1597,11 @@ module cgra_top_tiled (
    * spair 的 tile = beat 序、word = lane 表 dst_off（g_dword[5:0]，ti=0 恒定）。 */
   wire [5:0]  g_tb_tile = g_li_q - g_lbase_q;
   wire [3:0] g_dp_tile_new = g_tburst_q ? g_tb_tile[3:0] : g_dp_beat_q[3:0];
-  wire [5:0] g_dp_word_new = g_tburst_q ? {2'b0, g_dp_beat_q[3:0]}
-                                         : g_dword[5:0];
+  /* H-06：tburst 的 SPAD word 增加 dstbase[5:0] 起始偏移（beat + dstbase；
+   * spair 已由 g_dword（含 dstbase+lane_dst）提供定字基址）；dstbase=0 时逐字不变。 */
+  wire [5:0] g_dp_word_new = g_tburst_q
+                             ? ({2'b0, g_dp_beat_q[3:0]} + g_dstbase_q[5:0])
+                             : g_dword[5:0];
   assign g_dpair_we = (g_state == G_BURST) && !g_dir_q &&
                       (g_bstate == B_R) && m_axi_rvalid &&
                       (g_dpair_q || g_dp_new);
@@ -2110,11 +2113,12 @@ module cgra_top_tiled (
               g_dp_beat_q <= 6'd0;
               g_dp_end_q  <= g_dp_end_next;
               /* SPAD 读数据是同步寄存输出：B_AR 拍 bank 以 g_dword0 的 word
-               * （tburst 为 word 0）预读，首个 B_W 拍的输出即 word 0。tburst
-               * 每拍 word+1，因此读地址必须领先数据一拍：初始给 word 1
-               * （B_W 第 j 拍期间给出 word j+1，输出为 word j）。 */
+               * 预读，首个 B_W 拍的输出即 word 基址。tburst 每拍 word+1，因此
+               * 读地址必须领先数据一拍：初始给 dstbase+1（H-06 起始偏移；dstbase=0
+               * 时与旧 word 1 逐字一致），B_W 第 j 拍给出 dstbase+j+1，输出 dstbase+j。 */
               g_rd_word_q <= g_tburst_q
-                             ? {1'b0, g_tb_tile[3:0], 1'b0, 6'd1}
+                             ? {1'b0, g_tb_tile[3:0], 1'b0,
+                                (6'd1 + g_dstbase_q[5:0])}
                              : {1'b0, 4'b0000, 1'b0, g_dword0[5:0]};
             end else if (g_ti_q == 5'd0) begin
               g_rd_word_q <= g_dword0[11:0];

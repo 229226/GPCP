@@ -574,6 +574,8 @@ WLKB_EMIT_ARGS := compile-c --auto \
        --outline-bound "wl_tslice_turbo_fwd:%0=-268435456:268435456" \
        --outline-bound "wl_tslice_turbo_bwd:%0=-268435456:268435456" \
        --outline-bound "wl_tslice_fft4x2:%0=-1048576:1048576" \
+       --outline-bound "wl_tslice_fft4x2_b2:%0=-1048576:1048576" \
+       --outline-bound "wl_tslice_cmul16x8_b2:%0=-8192:8192" \
        --outline-bound "wl_tslice_fft8_tw:%0=-8192:8192" \
        --outline-bound "wl_tslice_fft8_tw_b1:%0=-8192:8192" \
        --outline-bound "wl_tslice_fft8_tw_b3:%0=-8192:8192") \
@@ -661,6 +663,18 @@ $(WC_CORE_DIR)/wl_tslice_gen.inc: $(WC_CORE_DIR)/wl_tslice.c ../../../cgracc/cgr
 	    --header-src wlbench_cgra/core/wl_tslice.c \
 	    --func wl_tslice_viterbi_acs --name wl_tslice_viterbi_acs_b1 \
 	    --map "0=0,1=64,2=1,3=65,4=2,5=66,6=3,7=67,8=4,9=68,10=5,11=6,12=7,13=8,14=9,15=69" \
+	    --append --out $(abspath $@) )
+	( cd ../../../cgracc && env -u LD_LIBRARY_PATH PYTHONPATH=. python3 -m cgracc.layout \
+	    --src $(abspath $(WC_CORE_DIR)/wl_tslice.c) \
+	    --header-src wlbench_cgra/core/wl_tslice.c \
+	    --func wl_tslice_fft4x2 --name wl_tslice_fft4x2_b2 \
+	    --map "0=8,1=10,2=12,3=14,4=9,5=11,6=13,7=15,8=72,9=74,10=76,11=78,12=73,13=75,14=77,15=79,16-23:-16,24-31:+40" \
+	    --append --out $(abspath $@) )
+	( cd ../../../cgracc && env -u LD_LIBRARY_PATH PYTHONPATH=. python3 -m cgracc.layout \
+	    --src $(abspath $(WC_CORE_DIR)/wl_tslice.c) \
+	    --header-src wlbench_cgra/core/wl_tslice.c \
+	    --func wl_tslice_cmul16x8 --name wl_tslice_cmul16x8_b2 \
+	    --map "0=8,1=10,2=12,3=14,4=9,5=11,6=13,7=15,8=72,9=74,10=76,11=78,12=73,13=75,14=77,15=79,16-23:-16,24-31:+40" \
 	    --append --out $(abspath $@) )
 
 # S1.2 搬运表生成物：FFT256 stage2 数据 spair + stage3 tburst 的 lane 表/参数宏
@@ -2128,14 +2142,16 @@ $(WW11BE_FFT): $(WCC_CORE_DIR)/wl_tiled_fft256.c $(WCC_INC_DIR)/wl_tiled_fft256.
 	    $(if $(WL_FFT256_PROF),-DWL_FFT256_PROF) \
     $(if $(filter 0,$(WL_FFT256_TBURST)),,-DWL_FFT256_TBURST) \
     $(if $(filter 0,$(WL_FFT256_S2SPAIR)),,-DWL_FFT256_S2SPAIR) \
-    $(if $(filter 0,$(WL_FFT256_S1SPAIR)),,-DWL_FFT256_S1SPAIR) -c $< -o $@
+    $(if $(filter 0,$(WL_FFT256_S1SPAIR)),,-DWL_FFT256_S1SPAIR) \
+    $(if $(filter 0,$(WL_FFT256_S1SCT)),,-DWL_FFT256_S1SCT) -c $< -o $@
 
 $(WW11BE_VIT): $(WCC_CORE_DIR)/wl_tiled_viterbi.c $(WCC_INC_DIR)/wl_tiled_viterbi.h \
                $(WC_CORE_DIR)/s3_viterbi_step.h $(WC_CORE_DIR)/wl_viterbi_xfer_gen.inc
 	@mkdir -p $(dir $@)
 	env -u LD_LIBRARY_PATH $(CC) $(WCC_CFLAGS) $(WW11BE_OPT) $(WW11BE_ALIGN) -I$(CGRACC_WB_KB) \
 	    $(if $(filter 0,$(WL_VIT_ASYNC)),-DWL_VIT_NO_ASYNC,) \
-	    $(if $(filter 0,$(WL_VIT_XFER)),,-DWL_VIT_XFER) -c $< -o $@
+	    $(if $(filter 0,$(WL_VIT_XFER)),,-DWL_VIT_XFER) \
+	    $(if $(filter 0,$(WL_VIT_LLR_SP)),,-DWL_VIT_LLR_SP) -c $< -o $@
 
 $(WW11BE_ELF): start.S link_wlbench.ld $(WW11BE_OBJ) $(WW11BE_FFT) $(WW11BE_VIT) \
                $(WWIFI_CORE1) \

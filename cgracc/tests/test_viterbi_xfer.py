@@ -76,7 +76,13 @@ def test_step_cycles_model_predicts_saving():
 
 def test_generated_header_matches_generator():
     assert GEN_INC.is_file(), "缺少提交的生成物 wl_viterbi_xfer_gen.inc"
-    assert GEN_INC.read_text(encoding="utf-8") == generate_text()
+    txt = GEN_INC.read_text(encoding="utf-8")
+    assert txt == generate_text()
+    # H-06：llr spair 表（1 lane × 16 beats）与宏，旧单拍表保留供 WL_VIT_LLR_SP=0 回退
+    assert "vitx_llr_sp_tab[1]" in txt
+    assert "#define VITX_LLR_SP_LANES 1u" in txt
+    assert "#define VITX_LLR_SP_CTRL 0x82000u" in txt
+    assert "vitx_llr_tab[2]" in txt
 
 
 def test_cli_check_and_generate(tmp_path):
@@ -84,7 +90,8 @@ def test_cli_check_and_generate(tmp_path):
                         capture_output=True, text=True, cwd=str(ROOT))
     assert cp.returncode == 0, cp.stdout + cp.stderr
     assert "tburst 16 lanes × 4 beats" in cp.stdout
-    assert "−57" in cp.stdout or "−58" in cp.stdout or "−59" in cp.stdout
+    # H-06：llr 升级 spair（1 lane × 16 beats）后模型节省升到 ~−68%
+    assert any(t in cp.stdout for t in ("−57", "−58", "−59", "−67", "−68"))
 
     out = tmp_path / "gen.inc"
     cp = subprocess.run([sys.executable, "-m", "cgracc.viterbi_xfer", "--out", str(out)],
