@@ -1,0 +1,12 @@
+[nr_plain] cycles 1305791
+[nr_prof] cycles 1305791
+OK   NR dump identical (195 lines)
+[lte_plain] cycles 3287457
+[lte_prof] cycles 3287457
+OK   LTE dump identical (68 lines)
+[wifi_plain] cycles 1524146
+[wifi_prof] cycles 1524146
+OK   WiFi dump identical (68 lines)
+[nr_base] cycles 1305791
+OK   NR(old-bin vs new-bin) dump identical (195 lines)
+fn_prof_validate: PASS

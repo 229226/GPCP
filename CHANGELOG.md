@@ -9,6 +9,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Automated progress-panel pipeline (`C15`)**: `tools/panel_collect.py` derives the chain
+  speed-up and utilisation tables from archived gate dumps plus a per-round inputs manifest,
+  rewrites the marked `PANEL-AUTO` blocks in `docs/PROGRESS-PANEL.md` and is verified in CI
+  (`--check`); gate targets archive logs to `docs/reports/logs/` and dumps to
+  `docs/reports/data/` and accept `FN_PROF=1` for zero-perturbation function profiles.
 - **Zero-perturbation testbench function profiler (`C-FNPROF@1`)**: the SoC testbench samples
   the committed PC and read-only CGRA performance-counter taps (`dbg_perf_o`, simulation-only
   `ifndef SYNTHESIS` port) every cycle and attributes cycles plus ten counters to ELF
@@ -50,6 +55,10 @@ compiler, VP model, benchmarks and verification/PPA flows.
 
 ### Changed
 
+- Build flag stamps in the bare-metal Makefile now include the profiling/window macros
+  (`WL_LTE_*PROF`, `WL_WIFI_*PROF`, `WL_TURBO_PROF`, `WL_FFT256_*`, ...), so switching a
+  profiling window rebuilds affected objects automatically instead of requiring manual `.o`
+  deletion.
 - Consolidated the former sub-repositories into a single git repository (`GPCP_RTL/`,
   `cgracc/`, `vp/`, `wlbench/`, `wlbench_cgra/`, `docs/`, `tools/`).
 - Reorganised documentation: current-state docs in `docs/`, contracts in `docs/contracts/`,

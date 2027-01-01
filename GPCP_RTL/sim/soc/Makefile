@@ -243,13 +243,15 @@ run-wlbench-lte-pdsch-cgra:
 	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
 	    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 WL_BSS_CLEAR=0 \
 	    wlbench_lte_pdsch_cgra_bm
+	$(if $(filter 1,$(FN_PROF)),python3 $(ROOT)/../tools/fn_prof_syms.py $(ROOT)/build/sw_cgra_tiled_smoke/wlbench_lte_pdsch_cgra.elf -o $(ROOT)/$(WCC_TILED_OBJ)/fnprof_lte.syms)
+	@mkdir -p $(GATE_LOG_DIR) $(GATE_DATA_DIR)
 	cd $(ROOT)/sw/soc && python3 ../../proto/compile.py --scenario lte_pdsch
 	cd $(ROOT)/sw/soc && python3 ../../proto/emit.py --scenario lte_pdsch
 	@test -f $(ROOT)/build/fft/twiddle.bin || \
 	    python3 $(ROOT)/tools/fft_plan.py lut $(ROOT)/build/fft/twiddle.bin
 	@test -f $(ROOT)/build/fft/fft4096_tw.bin || \
 	    python3 $(ROOT)/../wlbench_cgra/tools/gen_fft4096_tw.py $(ROOT)/build/fft/fft4096_tw.bin
-	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	set -o pipefail; env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(ROOT)/build/sw_cgra_tiled_smoke/wlbench_lte_pdsch_cgra.bin@0x80000000 \
 	    --load $(ROOT)/build/proto/lte_pdsch/stimulus.bin@0x80400000 \
 	    --load $(ROOT)/build/proto/lte_pdsch/stimulus.bin@0x80600000 \
@@ -257,9 +259,12 @@ run-wlbench-lte-pdsch-cgra:
 	    --load $(ROOT)/build/fft/fft4096_tw.bin@0x80700000 \
 	    --results 0x80070000 --nwords 65 \
 	    --max-cycles 40000000 \
-	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_lte_pdsch_cgra_dump.txt
-	python3 $(ROOT)/tools/checks/check_wlbench_lte_pdsch_cgra.py \
-	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_lte_pdsch_cgra_dump.txt
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_lte_pdsch_cgra_dump.txt \
+	    $(FNPROF_LTE_FLAGS) 2>&1 | tee $(GATE_LOG_DIR)/$(GATE_TAG)-gate-lte.log
+	@cp $(ROOT)/$(WCC_TILED_OBJ)/wlbench_lte_pdsch_cgra_dump.txt $(GATE_DATA_DIR)/$(GATE_TAG)-lte-dump.txt
+	set -o pipefail; python3 $(ROOT)/tools/checks/check_wlbench_lte_pdsch_cgra.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_lte_pdsch_cgra_dump.txt 2>&1 | tee -a $(GATE_LOG_DIR)/$(GATE_TAG)-gate-lte.log
+	$(if $(filter 1,$(FN_PROF)),python3 $(ROOT)/../tools/fn_prof_report.py $(ROOT)/$(WCC_TILED_OBJ)/lte.fnprof.csv --json $(ROOT)/$(WCC_TILED_OBJ)/lte.fnprof.json --md $(ROOT)/$(WCC_TILED_OBJ)/lte.fnprof.md 2>&1 | tee -a $(GATE_LOG_DIR)/$(GATE_TAG)-gate-lte.log)
 
 # ---- P4.5：tiled FFT4096 探针（8^4 radix-8 DIF vs fft4096_cpu）----
 FFT4096_TW := $(ROOT)/build/fft/fft4096_tw.bin
@@ -1370,6 +1375,19 @@ WCC_TILED_OBJ := sim/soc/build_tiled
 WCC_TILED_BIN := $(ROOT)/$(WCC_TILED_OBJ)/Vgpcp_soc
 WCC_TILED_BUILD := $(ROOT)/build/sw_cgra_tiled_smoke
 
+# ---- C15：门禁产物自动归档 + C-FNPROF@1 可选钩子 ----------------------------
+# 门禁日志自动 tee 到 docs/reports/logs/<TAG>-gate-{nr,lte,wifi}.log，
+# dump 自动归档到 docs/reports/data/<TAG>-{nr,lte,wifi}-dump.txt；
+# FN_PROF=1 时自动生成 ELF 函数区间表并启用 --fn-prof（零扰动函数归因），
+# 产物 fnprof_*.syms / {nr,lte,wifi}.fnprof.{csv,json,md} 落在 $(WCC_TILED_OBJ)。
+GATE_TAG ?= C15
+GATE_LOG_DIR := $(abspath $(ROOT)/../docs/reports/logs)
+GATE_DATA_DIR := $(abspath $(ROOT)/../docs/reports/data)
+FN_PROF ?= 0
+FNPROF_NR_FLAGS := $(if $(filter 1,$(FN_PROF)),--fn-prof --fn-syms $(ROOT)/$(WCC_TILED_OBJ)/fnprof_nr.syms --fn-prof-out $(ROOT)/$(WCC_TILED_OBJ)/nr.fnprof.csv)
+FNPROF_LTE_FLAGS := $(if $(filter 1,$(FN_PROF)),--fn-prof --fn-syms $(ROOT)/$(WCC_TILED_OBJ)/fnprof_lte.syms --fn-prof-out $(ROOT)/$(WCC_TILED_OBJ)/lte.fnprof.csv)
+FNPROF_WIFI_FLAGS := $(if $(filter 1,$(FN_PROF)),--fn-prof --fn-syms $(ROOT)/$(WCC_TILED_OBJ)/fnprof_wifi.syms --fn-prof-out $(ROOT)/$(WCC_TILED_OBJ)/wifi.fnprof.csv)
+
 .PHONY: run-wlbench-cgra-chain-smoke
 
 run-wlbench-cgra-chain-smoke: all
@@ -1405,20 +1423,25 @@ run-wlbench-cgra-tiled-smoke: run-wlbench-ldpc-layers
 	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
 	    BUILD=../../build/sw_cgra_tiled_smoke WCC_TILED=1 WL_BSS_CLEAR=0 \
 	    WL_BM_SLOTS=1 WL_BM_SEED=1 wlbench_cgra_bm
-	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	$(if $(filter 1,$(FN_PROF)),python3 $(ROOT)/../tools/fn_prof_syms.py $(WCC_TILED_BUILD)/wlbench_cgra_bm.elf -o $(ROOT)/$(WCC_TILED_OBJ)/fnprof_nr.syms)
+	@mkdir -p $(GATE_LOG_DIR) $(GATE_DATA_DIR)
+	set -o pipefail; env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(WCC_TILED_BUILD)/wlbench_cgra_bm.bin@0x80000000 \
 	    --results 0x81E00000 --nwords 192 \
 	    --max-cycles $(WCC_CHAIN_MAX_CYCLES) \
-	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_tiled_dump.txt
-	python3 $(ROOT)/tools/checks/check_wlbench_cgra_chain.py \
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_tiled_dump.txt \
+	    $(FNPROF_NR_FLAGS) 2>&1 | tee $(GATE_LOG_DIR)/$(GATE_TAG)-gate-nr.log
+	@cp $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_tiled_dump.txt $(GATE_DATA_DIR)/$(GATE_TAG)-nr-dump.txt
+	set -o pipefail; python3 $(ROOT)/tools/checks/check_wlbench_cgra_chain.py \
 	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_tiled_dump.txt \
 	    --golden $(WCC_CHAIN_GOLDEN) \
 	    --fx-phy \
 	    --max-cycles $(WCC_CHAIN_MAX_CYCLES) \
-	    --json $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_tiled_check.json
+	    --json $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_tiled_check.json 2>&1 | tee -a $(GATE_LOG_DIR)/$(GATE_TAG)-gate-nr.log
 	@echo "--- CGRA 利用率（tiled 阵列）---"
-	python3 $(ROOT)/tools/checks/cgra_util_chain.py \
-	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_tiled_dump.txt
+	set -o pipefail; python3 $(ROOT)/tools/checks/cgra_util_chain.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wlbench_cgra_tiled_dump.txt 2>&1 | tee -a $(GATE_LOG_DIR)/$(GATE_TAG)-gate-nr.log
+	$(if $(filter 1,$(FN_PROF)),python3 $(ROOT)/../tools/fn_prof_report.py $(ROOT)/$(WCC_TILED_OBJ)/nr.fnprof.csv --json $(ROOT)/$(WCC_TILED_OBJ)/nr.fnprof.json --md $(ROOT)/$(WCC_TILED_OBJ)/nr.fnprof.md 2>&1 | tee -a $(GATE_LOG_DIR)/$(GATE_TAG)-gate-nr.log)
 
 # ---- P1.0c 严格同二进制 A/B：同一 ELF，运行期开关字 @0x81F00000 ----
 # bit0=1 FFT8 走 CPU；bit1=1 LDPC 走 CPU；未加载开关字 = 全 CGRA。
@@ -1556,19 +1579,24 @@ run-wlbench-wifi-11be:
 	env -u LD_LIBRARY_PATH $(MAKE) -C $(ROOT)/sw/soc \
 	    BUILD=../../build/sw_wifi_tiled WCC_TILED=1 WL_BSS_CLEAR=0 \
 	    wlbench_wifi_11be
+	$(if $(filter 1,$(FN_PROF)),python3 $(ROOT)/../tools/fn_prof_syms.py $(ROOT)/build/sw_wifi_tiled/wlbench_wifi_11be.elf -o $(ROOT)/$(WCC_TILED_OBJ)/fnprof_wifi.syms)
+	@mkdir -p $(GATE_LOG_DIR) $(GATE_DATA_DIR)
 	cd $(ROOT)/sw/soc && python3 ../../proto/compile.py --scenario wifi_11be
 	cd $(ROOT)/sw/soc && python3 ../../proto/emit.py --scenario wifi_11be
 	@test -f $(ROOT)/build/fft/fft256_tw.bin || \
 	    python3 $(ROOT)/../wlbench_cgra/tools/gen_fft256_tw.py $(ROOT)/build/fft/fft256_tw.bin
-	env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
+	set -o pipefail; env -u LD_LIBRARY_PATH $(WCC_TILED_BIN) \
 	    --load $(ROOT)/build/sw_wifi_tiled/wlbench_wifi_11be.bin@0x80000000 \
 	    --load $(ROOT)/build/proto/wifi_11be/stimulus.bin@0x80400000 \
 	    --load $(ROOT)/build/fft/fft256_tw.bin@0x80800000 \
 	    --results 0x80070000 --nwords 65 \
 	    --max-cycles 30000000 \
-	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wifi_11be_dump.txt
-	python3 $(ROOT)/tools/checks/check_wifi_11be.py \
-	    $(ROOT)/$(WCC_TILED_OBJ)/wifi_11be_dump.txt
+	    --dump $(ROOT)/$(WCC_TILED_OBJ)/wifi_11be_dump.txt \
+	    $(FNPROF_WIFI_FLAGS) 2>&1 | tee $(GATE_LOG_DIR)/$(GATE_TAG)-gate-wifi.log
+	@cp $(ROOT)/$(WCC_TILED_OBJ)/wifi_11be_dump.txt $(GATE_DATA_DIR)/$(GATE_TAG)-wifi-dump.txt
+	set -o pipefail; python3 $(ROOT)/tools/checks/check_wifi_11be.py \
+	    $(ROOT)/$(WCC_TILED_OBJ)/wifi_11be_dump.txt 2>&1 | tee -a $(GATE_LOG_DIR)/$(GATE_TAG)-gate-wifi.log
+	$(if $(filter 1,$(FN_PROF)),python3 $(ROOT)/../tools/fn_prof_report.py $(ROOT)/$(WCC_TILED_OBJ)/wifi.fnprof.csv --json $(ROOT)/$(WCC_TILED_OBJ)/wifi.fnprof.json --md $(ROOT)/$(WCC_TILED_OBJ)/wifi.fnprof.md 2>&1 | tee -a $(GATE_LOG_DIR)/$(GATE_TAG)-gate-wifi.log)
 
 # ---- 非 LDPC 算子块核 smoke（tiled CGRA）：wl_tslice_fft8 + wl_tslice_fir8 ----
 .PHONY: run-wlbench-tiled-ops

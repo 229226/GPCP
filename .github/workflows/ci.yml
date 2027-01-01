@@ -29,6 +29,9 @@ jobs:
       - name: Audit repository layout
         run: python3 tools/check_layout.py --refs --strict
 
+      - name: Check progress panel auto tables
+        run: python3 tools/panel_collect.py --check docs/PROGRESS-PANEL.md
+
   cgracc-tests:
     name: cgracc test suite
     # Pinned to Ubuntu 22.04: the C frontend emits/parses Clang 14 IR text and the

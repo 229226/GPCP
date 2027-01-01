@@ -1436,6 +1436,18 @@ WCC_FLAGS_SIG    = WCC_DIR=$(WCC_DIR) WCC_TILED=$(WCC_TILED) \
                    CGRACC_WB_KB=$(CGRACC_WB_KB) \
                    CGRACC_WEAK_KB=$(CGRACC_WEAK_KB) \
                    WL_BM_SLOTS=$(WL_BM_SLOTS) WL_BM_SEED=$(WL_BM_SEED) \
+                   WL_LTE_STAGE_PROF=$(WL_LTE_STAGE_PROF) \
+                   WL_LTE_WIN_PROF=$(WL_LTE_WIN_PROF) \
+                   WL_TURBO_PROF=$(WL_TURBO_PROF) \
+                   WL_WIFI_STAGE_PROF=$(WL_WIFI_STAGE_PROF) \
+                   WL_WIFI_WIN_PROF=$(WL_WIFI_WIN_PROF) \
+                   WL_FFT256_PROF=$(WL_FFT256_PROF) \
+                   WL_FFT256_HALSTAT=$(WL_FFT256_HALSTAT) \
+                   WL_WIFI_NO_TILED_FFT=$(WL_WIFI_NO_TILED_FFT) \
+                   WL_WIFI_NO_TILED_VIT=$(WL_WIFI_NO_TILED_VIT) \
+                   WL_FFT256_TBURST=$(WL_FFT256_TBURST) \
+                   WL_FFT256_S2SPAIR=$(WL_FFT256_S2SPAIR) \
+                   WL_FFT256_S1SPAIR=$(WL_FFT256_S1SPAIR) \
                    CC=$(CC) WCC_CFLAGS=$(WCC_CFLAGS)
 
 $(WCC_FLAGS_STAMP): FORCE | $(BUILD)

@@ -1,0 +1,158 @@
+{
+  "schema": "C-PANEL@1",
+  "round": "C15",
+  "manifest": "/mnt/d/Data/GPCP/docs/reports/data/C15-panel-inputs.json",
+  "note": "面板 §1 自动表格输入清单（tools/panel_collect.py）。dump 为归档门禁产物；CPU 基线/剔除段为既有实测记录常量（provenance 注明来源）。",
+  "chains": {
+    "nr": {
+      "id": "nr",
+      "label": "NR 整链",
+      "sub": "tiled-smoke 296 字",
+      "format": "nr",
+      "dump": "docs/reports/data/C15-nr-dump.txt",
+      "valid": true,
+      "checks": [
+        "OK"
+      ],
+      "cycles": 1302815,
+      "deduct_sim": 507114,
+      "net_cycles": 795701,
+      "cpu_sim": 7667147,
+      "cpu_actual": 7159540,
+      "deduct_cpu": 507607,
+      "cpu_sim_note": "samebin",
+      "cpu_actual_note": "CPU 模式剔除 507,607",
+      "counters": {
+        "array_busy": 43805,
+        "inst_issued": 700880,
+        "inst_nop": 1984,
+        "dma_beats": 28529,
+        "agu_busy": 72900,
+        "bus_busy": 68860,
+        "perf_cycles": 1298027
+      },
+      "util": {
+        "sim": {
+          "cgra_pct": 3.3623346369208216,
+          "cgra_run_pct": 99.71692729140509,
+          "agu_pct": 5.5955757340835035,
+          "bw_pct": 2.1897967094330353,
+          "bus_pct": 5.285477984211112
+        },
+        "actual": {
+          "cgra_pct": 5.505208614793748,
+          "cgra_run_pct": 99.71692729140509,
+          "agu_pct": 9.161732861966994,
+          "bw_pct": 3.5853920002614044,
+          "bus_pct": 8.654004456447836
+        }
+      },
+      "dma_internal_busy": 2289,
+      "dma_internal_pct": {
+        "sim": 0.1756964726380952,
+        "actual": 0.2876708713448896
+      },
+      "provenance": "dump C15 15:18 门禁重建（make run-wlbench-cgra-tiled-smoke FN_PROF=1，wlbench_cgra_bm 全新编译，近 tree 布局抖动 cycles=1,302,815）；CPU 基线 P4.69 samebin；剔除段 P4.69 prof 实测（含仿真 507,114 / CPU 模式 507,607）；内部 DMA 忙拍 C10 prof 实测（7 次 TX 输出 × ~327 拍）"
+    },
+    "lte": {
+      "id": "lte",
+      "label": "LTE 整链",
+      "sub": "PDSCH",
+      "format": "lte",
+      "dump": "docs/reports/data/C15-lte-dump.txt",
+      "valid": true,
+      "checks": [
+        "OK"
+      ],
+      "cycles": 3278035,
+      "deduct_sim": 4,
+      "net_cycles": 3278031,
+      "cpu_sim": 20290447,
+      "cpu_actual": 20290447,
+      "deduct_cpu": 0,
+      "cpu_sim_note": "同源码 CPU-only，DDR-M",
+      "cpu_actual_note": "",
+      "counters": {
+        "array_busy": 373952,
+        "inst_issued": 5983232,
+        "inst_nop": 40448,
+        "dma_beats": 202504,
+        "agu_busy": 428228,
+        "bus_busy": 561280,
+        "perf_cycles": 3286412
+      },
+      "util": {
+        "sim": {
+          "cgra_pct": 11.407809861700684,
+          "cgra_run_pct": 99.3239774088653,
+          "agu_pct": 13.063557893677158,
+          "bw_pct": 6.177603350787895,
+          "bus_pct": 17.122452932930855
+        },
+        "actual": {
+          "cgra_pct": 11.407823782020365,
+          "cgra_run_pct": 99.3239774088653,
+          "agu_pct": 13.063573834414624,
+          "bw_pct": 6.17761088897573,
+          "bus_pct": 17.122473826513538
+        }
+      },
+      "dma_internal_busy": 0,
+      "dma_internal_pct": {
+        "sim": 0.0,
+        "actual": 0.0
+      },
+      "provenance": "dump C15 干净重建（committed wl_turbo_cgra.c、独立 BUILD sw_c15_lte，crc_ok=1 tb_ok=1 stub_err=0）；CPU 基线 20,290,447 同源码 CPU-only DDR-M（沿用）；剔除 4 拍 = lte_received + lte_channel"
+    },
+    "wifi": {
+      "id": "wifi",
+      "label": "WiFi 整链",
+      "sub": "11be",
+      "format": "wifi",
+      "dump": "docs/reports/data/C15-wifi-dump.txt",
+      "valid": true,
+      "checks": [
+        "OK"
+      ],
+      "cycles": 432816,
+      "deduct_sim": 0,
+      "net_cycles": 432816,
+      "cpu_sim": 2615388,
+      "cpu_actual": 2615388,
+      "deduct_cpu": 0,
+      "cpu_sim_note": "同源码 CPU-only，DDR-M",
+      "cpu_actual_note": "",
+      "counters": {
+        "array_busy": 35394,
+        "inst_issued": 566304,
+        "inst_nop": 3936,
+        "dma_beats": 23726,
+        "agu_busy": 208745,
+        "bus_busy": 210106,
+        "perf_cycles": 499161
+      },
+      "util": {
+        "sim": {
+          "cgra_pct": 8.177608960851725,
+          "cgra_run_pct": 99.30496694354976,
+          "agu_pct": 48.229501682008056,
+          "bw_pct": 5.481775165428266,
+          "bus_pct": 48.54395401279065
+        },
+        "actual": {
+          "cgra_pct": 8.177608960851725,
+          "cgra_run_pct": 99.30496694354976,
+          "agu_pct": 48.229501682008056,
+          "bw_pct": 5.481775165428266,
+          "bus_pct": 48.54395401279065
+        }
+      },
+      "dma_internal_busy": 0,
+      "dma_internal_pct": {
+        "sim": 0.0,
+        "actual": 0.0
+      },
+      "provenance": "dump C15 干净重建（独立 BUILD sw_c15_wifi，PASS）；CPU 基线 2,615,388 同源码 CPU-only DDR-M（沿用）；剔除 0"
+    }
+  }
+}
