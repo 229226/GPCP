@@ -298,6 +298,10 @@ int cgracc_target_upload_async(uintptr_t base, uint32_t spad_word,
                                const uint32_t *src, uint32_t words);
 int cgracc_target_download_async(uintptr_t base, uint32_t spad_word,
                                  uint32_t *dst, uint32_t words);
+/* C13b：发射-only 下行（不读 STAT；收敛用 dma_wait2，见 runtime 实现）。 */
+int cgracc_target_download_launch(uintptr_t base, uint32_t spad_word,
+                                  uint32_t *dst, uint32_t words);
+int cgracc_target_dma_wait2(uintptr_t base);
 int cgracc_target_upload_2d_async(uintptr_t base, uint32_t spad_word,
                                   const uint32_t *src, uint32_t row_words,
                                   uint32_t n_rows, uint32_t stride);

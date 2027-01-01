@@ -310,3 +310,12 @@ schema 1，只做描述/查询/校验，**不改变任何生成物**。详见
     LTE 3,555,110→3,289,973（−7.46%，crc_ok=1 tb_ok=1 stub_err=0，BER=0）；NR/WiFi 门禁
     无回归；新增技术债 TD-13（cgracc 位技巧 max 被识别成 min）。详见
     `docs/reports/C13a-TURBO-LLR-SINK.md`。
+  * C13b Turbo 驱动压缩（FASTDRV，无 RTL）：runtime `cgracc_target.c` 新增
+    `cgracc_target_download_launch`（校验+3 写+fence，0 次 STAT 读；原
+    `download_async` 有 idle 读+确认圈）与 `cgracc_target_dma_wait2`（2-phase，
+    done&&!busy 快路径即返，配 launch 的"不确认 start"契约）；hostgen 模板补声明。
+    驱动 `wl_turbo_cgra.c` fwd 段 sync `run_row` → `array_wait` + `run_row_async`
+    （块序 array_wait→launch→fill→wait2→upload→run_async；upload 须在 wait2 后——
+    DMA drain 与 MMIO 写共 SPAD 写口，RTL mux DMA 优先会丢写）；bwd 段 launch/wait2。
+    `WL_TURBO_FASTDRV` 默认 1、=0 回退；两版逐拍一致 → [3] 段 DMA 下界绑定。
+    同树 A/B：3,289,973→3,276,939（−0.40%）。

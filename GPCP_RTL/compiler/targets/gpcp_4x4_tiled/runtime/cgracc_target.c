@@ -496,6 +496,59 @@ int cgracc_target_download_async(uintptr_t base, uint32_t spad_word,
     return 0;
 }
 
+/* C13b：发射-only 下行（Turbo 递推驱动热循环专用）。
+ * 与 download_async 的差异：不读 STAT（省 idle 检查与 start 确认圈，
+ * 每次省 3~5 次 MMIO 慢通道读）。调用方契约：
+ *   1) 引擎必空闲（上一笔已 wait_fast 收敛）——Turbo 每块 download 前都
+ *      wait_fast 过，满足；
+ *   2) 收敛必须用 dma_wait2（2-phase：先见 BUSY 再等 done）——因为本函数
+ *      不确认 start，旧 done=1 残留会骗过单读 done 判据。 */
+int cgracc_target_download_launch(uintptr_t base, uint32_t spad_word,
+                                  uint32_t *dst, uint32_t words)
+{
+    if (words && dst == 0)
+        return -1;
+    if (words == 0)
+        return 0;
+    if (((uintptr_t)dst & 7u) != 0u)
+        return -1;
+    if (spad_word >= T_SPAD_WORDS || words > T_SPAD_WORDS - spad_word)
+        return -1;
+    gpcp_cgra_write(base, TREG_DMA_RAM, (uint32_t)(uintptr_t)dst);
+    gpcp_cgra_write(base, TREG_DMA_LEN, words);
+    gpcp_cgra_write(base, TREG_DMA_CTRL,
+                    ((spad_word & 0xFFFu) << 2) | (1u << 1) | 1u);
+    t_fence();
+    return 0;
+}
+
+/* C13b：2-phase 快速等待（配 download_launch）。phase1 等本次 start 生效
+ * （BUSY 置位；若 CPU 先做了一段工作、DMA 已完成——Turbo fill 覆盖 DMA 的
+ * 快路径——读到 done&&!busy 即本次已完成，直接返回）；phase2 等 done。 */
+int cgracc_target_dma_wait2(uintptr_t base)
+{
+    uint32_t g = 0;
+    for (;;) {
+        uint32_t s = gpcp_cgra_read(base, TREG_DMA_STAT);
+        if ((s & T_DMA_DONE) && !(s & T_DMA_BUSY))
+            return 0;               /* 已完成（含快路径：本次 done 已覆盖旧值） */
+        if (s & T_DMA_BUSY)
+            break;                  /* start 生效，转 phase2 */
+        if (++g > 16u)
+            break;                  /* start 迟迟未达：按已完成处理（同 t_dma_wait_done 尾） */
+        s = gpcp_cgra_read(base, TREG_DMA_STAT);
+        /* 继续等 start 生效（写已过 fence，几百拍内必达） */
+    }
+    g = 0;
+    for (;;) {
+        uint32_t s = gpcp_cgra_read(base, TREG_DMA_STAT);
+        if ((s & T_DMA_DONE) && !(s & T_DMA_BUSY))
+            return 0;
+        if (++g > 200000u)
+            return -1;
+    }
+}
+
 /* 等上面那笔 DMA 完成。download_async 返回前已确认 start 生效，所以这里
  * 只做 done&&!busy 轮询（省掉 t_dma_wait_done 的 16 读确认圈）。 */
 int cgracc_target_dma_wait_fast(uintptr_t base)

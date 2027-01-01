@@ -40,6 +40,11 @@ static inline void rt_dcache_flush(void) {}
 #define WL_TURBO_TSLICE_INIT_BASE 72
 #define WL_TURBO_TSLICE_MEAS_BASE 80
 #define WL_TURBO_TSLICE_SPAN      100
+/* C13b：发射-only DMA 驱动（launch/wait2 + fwd async 化）。默认开；
+ * WL_TURBO_FASTDRV=0 回退 download_async/wait_fast + 同步 run_row。 */
+#ifndef WL_TURBO_FASTDRV
+#define WL_TURBO_FASTDRV 1
+#endif
 /* 与 host_stubs.c 里 *_spad() 的 run_row(row, cycles) 一致（IMEM 基址 0） */
 #define WL_TURBO_FWD_CYCLES       493
 #define WL_TURBO_BWD_CYCLES       489
@@ -58,6 +63,10 @@ extern int cgracc_target_dma_wait_fast(uintptr_t base);
 extern int cgracc_target_run_row_async(uintptr_t base, uint32_t row,
                                        uint32_t cycles);
 extern int cgracc_target_array_wait(uintptr_t base);
+/* C13b：发射-only 下行 + 2-phase 等待（runtime HAL；FASTDRV 热循环专用） */
+extern int cgracc_target_download_launch(uintptr_t base, uint32_t spad_word,
+                                         uint32_t *dst, uint32_t words);
+extern int cgracc_target_dma_wait2(uintptr_t base);
 extern void cgracc_target_gather_tiles(uintptr_t base, uint32_t tiles,
                                        uint32_t lanes);
 extern void cgracc_target_gather_tstep(uintptr_t base, uint32_t tstep,
@@ -341,7 +350,31 @@ void siso_cgra(const int32_t *sys, const int32_t *par,
     for (k0 = 0; k0 < n; k0 += S) {
         int nlen;
         len = (n - k0) < S ? (n - k0) : S;
-        TP_T0(t0v);
+        /* C13b FASTDRV 时序（每块，WAR 安全）：
+         *   array_wait(上一块阵列 493 拍) → launch(本块 alpha 下行，无 STAT 读)
+         *   → fill(下一块度量，与 DMA drain 重叠) → wait2(DMA)
+         *   → upload(下一块度量入 SPAD meas) → run_async(本块阵列 493 拍)。
+         * 阵列 493 拍 < CPU 段 launch+fill+wait2（~800 拍）→ 阵列窗口被
+         * 完全覆盖、零裸等；upload 在 array_wait 之后 → 无 meas WAR。 */
+#if WL_TURBO_FASTDRV
+        cgracc_target_array_wait(CGRA_TARGET_BASE);   /* 收上一块（首块已由 wrapper 同步跑完，立即返回） */
+        cgracc_target_download_launch(CGRA_TARGET_BASE, 0,
+                                      (uint32_t *)&s_alpha_c[k0 + 1][0],
+                                      (uint32_t)(len * 8));
+        if (k0 + S < n) {
+            int nk0 = k0 + S;
+            nlen = (n - nk0) < S ? (n - nk0) : S;
+            fill_meas_fwd(sys, par, apr, nk0, nlen);   /* 与 DMA 重叠 */
+        }
+        cgracc_target_dma_wait2(CGRA_TARGET_BASE);
+        if (k0 + S < n) {
+            upload_meas();
+            /* P4.18：本 SISO 首次 fwd 已由循环前 wl_tslice_turbo_fwd_spad()
+             * 装好 owner/常量/IMEM；后续块同核直启省 wrapper 检查。 */
+            cgracc_target_run_row_async(CGRA_TARGET_BASE, 0u,
+                                        WL_TURBO_FWD_CYCLES);
+        }
+#else
         cgracc_target_download_async(CGRA_TARGET_BASE, 0,
                                      (uint32_t *)&s_alpha_c[k0 + 1][0],
                                      (uint32_t)(len * 8));
@@ -351,17 +384,18 @@ void siso_cgra(const int32_t *sys, const int32_t *par,
             fill_meas_fwd(sys, par, apr, nk0, nlen);   /* 与 DMA 重叠 */
         }
         cgracc_target_dma_wait_fast(CGRA_TARGET_BASE); /* start 已确认，轻量等 done */
-        TP_ADD(3, t0v);
         if (k0 + S < n) {
-            TP_T0(t1v);
             upload_meas();
             /* P4.18：本 SISO 首次 fwd 已由循环前 wl_tslice_turbo_fwd_spad()
              * 装好 owner/常量/IMEM；后续块同核直启省 wrapper 检查。 */
             (void)cgracc_target_run_row(CGRA_TARGET_BASE, 0u,
                                         WL_TURBO_FWD_CYCLES);
-            TP_ADD(1, t1v);
         }
+#endif
     }
+#if WL_TURBO_FASTDRV
+    (void)cgracc_target_array_wait(CGRA_TARGET_BASE);   /* 收最后一块阵列 */
+#endif
     cgra_flush_dcache();   /* 整片失效一次：alpha/beta 行对后续 LLR 可见 */
     TP_ADD(6, t_fw);
 
@@ -385,7 +419,22 @@ void siso_cgra(const int32_t *sys, const int32_t *par,
         int t0;
         len = k0 < S ? k0 : S;
         t0 = k0 - len;
-        TP_T0(t0v);
+        /* C13b FASTDRV：与 fwd 同构（array_wait → launch → fill → wait2）。
+         * LLR 已在 C13a 下沉为批处理（循环外），块间无 CPU 工作可藏——
+         * array_wait（阵列 489 拍）就是主要等待，launch 省掉的 STAT 读
+         * 是本段净收益。 */
+#if WL_TURBO_FASTDRV
+        cgracc_target_array_wait(CGRA_TARGET_BASE);   /* 收上一块（首块由 wrapper 同步跑完） */
+        cgracc_target_download_launch(CGRA_TARGET_BASE, 0,
+                                      (uint32_t *)&s_brev[N - k0 + 1][0],
+                                      (uint32_t)(len * 8));
+        if (k0 - S > 0) {
+            int nk0 = k0 - S;
+            int nlen = nk0 < S ? nk0 : S;
+            fill_meas_bwd(sys, par, apr, nk0 - nlen, nlen);   /* 与 DMA 重叠 */
+        }
+        cgracc_target_dma_wait2(CGRA_TARGET_BASE);
+#else
         cgracc_target_download_async(CGRA_TARGET_BASE, 0,
                                      (uint32_t *)&s_brev[N - k0 + 1][0],
                                      (uint32_t)(len * 8));
@@ -395,20 +444,19 @@ void siso_cgra(const int32_t *sys, const int32_t *par,
             fill_meas_bwd(sys, par, apr, nk0 - nlen, nlen);   /* 与 DMA 重叠 */
         }
         cgracc_target_dma_wait_fast(CGRA_TARGET_BASE);
-        TP_ADD(3, t0v);
+#endif
         if (k0 - S > 0) {
             int lo = (t0 == 0) ? 0 : (t0 - 1);
             int hi = k0 - 2;
-            TP_T0(t1v);
             upload_meas();
-            TP_ADD(1, t1v);
-            TP_T0(t2v);
             cgracc_target_run_row_async(CGRA_TARGET_BASE, 0,
                                         WL_TURBO_BWD_CYCLES);
-            cgracc_target_array_wait(CGRA_TARGET_BASE);
-            TP_ADD(2, t2v);
+            (void)lo; (void)hi;
         }
     }
+#if WL_TURBO_FASTDRV
+    cgracc_target_array_wait(CGRA_TARGET_BASE);   /* 收 bwd 最后一块 */
+#endif
     /* C13：LLR 批处理（k∈[3,107] 两批 kernel + k<3 CPU）*/
     TP_T0(tllr);
     llr_batch_all(sys, par, apr, ext, hard);
