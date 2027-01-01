@@ -1,7 +1,8 @@
 {
   "schema": "C-PANEL-IN@1",
   "round": "C15",
-  "note": "面板 §1 自动表格输入清单（tools/panel_collect.py）。dump 为归档门禁产物；CPU 基线/剔除段为既有实测记录常量（provenance 注明来源）。",
+  "note": "由 tools/panel_prof.py 从 C-PANEL-SRC@1 原始 dump 自动解析（无手工常量）",
+  "sources": "/mnt/d/Data/GPCP/docs/reports/data/C15-panel-sources.json",
   "chains": {
     "nr": {
       "label": "NR 整链",
@@ -12,24 +13,24 @@
       "cpu_actual": 7159540,
       "deduct_sim": 507114,
       "deduct_cpu": 507607,
+      "dma_internal_busy": 2289,
       "cpu_sim_note": "samebin",
       "cpu_actual_note": "CPU 模式剔除 507,607",
-      "dma_internal_busy": 2289,
-      "provenance": "dump C15 15:18 门禁重建（make run-wlbench-cgra-tiled-smoke FN_PROF=1，wlbench_cgra_bm 全新编译，近 tree 布局抖动 cycles=1,302,815）；CPU 基线 P4.69 samebin；剔除段 P4.69 prof 实测（含仿真 507,114 / CPU 模式 507,607）；内部 DMA 忙拍 C10 prof 实测（7 次 TX 输出 × ~327 拍）"
+      "provenance": "CPU 基线 docs/reports/data/C15-nr-samebin-cpu-dump.txt；剔除段 docs/reports/data/C15-nr-prof-win-dump.txt / docs/reports/data/C15-nr-prof-cpumode-dump.txt（9 项 prof 实测和）；内部 DMA 忙拍 docs/reports/data/C15-nr-prof-dma-dump.txt RESULT_BASE[620]"
     },
     "lte": {
       "label": "LTE 整链",
       "sub": "PDSCH",
       "dump": "docs/reports/data/C15-lte-dump.txt",
       "format": "lte",
-      "cpu_sim": 20290447,
-      "cpu_actual": 20290447,
+      "cpu_sim": 20299537,
+      "cpu_actual": 20299537,
       "deduct_sim": 4,
       "deduct_cpu": 0,
+      "dma_internal_busy": 0,
       "cpu_sim_note": "同源码 CPU-only，DDR-M",
       "cpu_actual_note": "",
-      "dma_internal_busy": 0,
-      "provenance": "dump C15 干净重建（committed wl_turbo_cgra.c、独立 BUILD sw_c15_lte，crc_ok=1 tb_ok=1 stub_err=0）；CPU 基线 20,290,447 同源码 CPU-only DDR-M（沿用）；剔除 4 拍 = lte_received + lte_channel"
+      "provenance": "CPU 基线 docs/reports/data/C15-lte-cpu-dump.txt；剔除段 docs/reports/data/C15-lte-stage-dump.txt lte_received+w[17] + lte_channel=w[24] = 4"
     },
     "wifi": {
       "label": "WiFi 整链",
@@ -40,10 +41,10 @@
       "cpu_actual": 2615388,
       "deduct_sim": 0,
       "deduct_cpu": 0,
+      "dma_internal_busy": 0,
       "cpu_sim_note": "同源码 CPU-only，DDR-M",
       "cpu_actual_note": "",
-      "dma_internal_busy": 0,
-      "provenance": "dump C15 干净重建（独立 BUILD sw_c15_wifi，PASS）；CPU 基线 2,615,388 同源码 CPU-only DDR-M（沿用）；剔除 0"
+      "provenance": "CPU 基线 docs/reports/data/C15-wifi-cpu-dump.txt；剔除 0；未接内部 DMA"
     }
   }
 }

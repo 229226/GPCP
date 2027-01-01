@@ -34,7 +34,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "GPCP_RTL" / "tools" / "checks"))
 from cgra_util_report import compute  # noqa: E402
+import panel_prof  # noqa: E402
 
+DEFAULT_SOURCES = ROOT / "docs" / "reports" / "data" / "C15-panel-sources.json"
 DEFAULT_MANIFEST = ROOT / "docs" / "reports" / "data" / "C15-panel-inputs.json"
 CHAIN_ORDER = ("nr", "lte", "wifi")
 
@@ -260,9 +262,14 @@ def render_table_b2(chains: dict) -> str:
 
 
 BLOCKS = (
-    ("TABLE-A", render_table_a),
-    ("TABLE-B", render_table_b),
-    ("TABLE-B2", render_table_b2),
+    ("TABLE-A", lambda c, x: render_table_a(c)),
+    ("TABLE-B", lambda c, x: render_table_b(c)),
+    ("TABLE-B2", lambda c, x: render_table_b2(c)),
+    ("SEC0-STATE", lambda c, x: panel_prof.render_sec0_state(c, x["sources"], x["prof"])),
+    ("SEC2-TOP-SIM", lambda c, x: panel_prof.render_top_sim(c, x["sources"], x["prof"])),
+    ("SEC2-TOP-ACTUAL", lambda c, x: panel_prof.render_top_actual(c, x["sources"], x["prof"])),
+    ("SEC2-WIN-UTIL", lambda c, x: panel_prof.render_win_util(c, x["sources"], x["prof"])),
+    ("SEC3-COMPILER", lambda c, x: panel_prof.render_compiler_line(c, x["sources"], x["prof"])),
 )
 
 
@@ -274,23 +281,39 @@ def end_marker(bid: str) -> str:
     return f"<!-- PANEL-AUTO:{bid}:END -->"
 
 
-def block_text(bid: str, renderer, chains: dict) -> str:
-    return f"{begin_marker(bid)}\n{renderer(chains)}\n{end_marker(bid)}"
+def block_text(bid: str, renderer, chains: dict, ctx: dict) -> str:
+    return f"{begin_marker(bid)}\n{renderer(chains, ctx)}\n{end_marker(bid)}"
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--manifest", default=str(DEFAULT_MANIFEST))
+    ap.add_argument("--sources", default=str(DEFAULT_SOURCES),
+                    help="C-PANEL-SRC@1 原始证据源清单（自动解析 CPU 基线/剔除段/prof/账本）")
+    ap.add_argument("--manifest", default=str(DEFAULT_MANIFEST),
+                    help="保留兼容：直接读已解析 C-PANEL-IN@1 清单（默认仍从 --sources 自动解析）")
+    ap.add_argument("--resolve", default="", help="把自动解析出的 C-PANEL-IN@1 清单写到该文件")
     ap.add_argument("--json", default="", help="写结构化 JSON 到该文件")
     ap.add_argument("--md", default="", help="写表格片段到该文件")
     ap.add_argument("--update", default="", help="重写面板文件中的 PANEL-AUTO 块")
     ap.add_argument("--check", default="", help="校验面板文件的 PANEL-AUTO 块与重算结果一致")
     args = ap.parse_args()
 
-    manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
+    # 默认从原始证据源自动解析输入清单，消除手工常量
+    if Path(args.sources).is_file():
+        sources = panel_prof.load_sources(args.sources)
+        manifest = panel_prof.resolve_sources(args.sources)
+        ctx = {"sources": sources, "prof": panel_prof.collect_ctx(sources)}
+    else:
+        sources = {}
+        manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
+        ctx = {"sources": {}, "prof": {}}
     if manifest.get("schema") != "C-PANEL-IN@1":
         print(f"panel_collect: unsupported manifest schema {manifest.get('schema')}", file=sys.stderr)
         return 1
+    if args.resolve:
+        Path(args.resolve).write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
+        print(f"panel_collect: resolved inputs -> {args.resolve}", file=sys.stderr)
+
     chains = {}
     bad = False
     for cid in CHAIN_ORDER:
@@ -307,8 +330,10 @@ def main() -> int:
         payload = {
             "schema": "C-PANEL@1",
             "round": manifest.get("round", ""),
-            "manifest": args.manifest,
+            "sources": args.sources,
+            "manifest": args.resolve or args.manifest,
             "note": manifest.get("note", ""),
+            "compiler_metrics": ctx["prof"].get("compiler", {}),
             "chains": chains,
         }
         Path(args.json).write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
@@ -317,7 +342,7 @@ def main() -> int:
     if args.md:
         parts = []
         for bid, renderer in BLOCKS:
-            parts.append(block_text(bid, renderer, chains))
+            parts.append(block_text(bid, renderer, chains, ctx))
         Path(args.md).write_text("\n\n".join(parts) + "\n")
         print(f"panel_collect: md -> {args.md}", file=sys.stderr)
 
@@ -325,7 +350,7 @@ def main() -> int:
         p = Path(args.update)
         text = p.read_text(encoding="utf-8")
         for bid, renderer in BLOCKS:
-            new_block = block_text(bid, renderer, chains)
+            new_block = block_text(bid, renderer, chains, ctx)
             b, e = begin_marker(bid), end_marker(bid)
             i = text.find(b)
             j = text.find(e)
@@ -341,7 +366,7 @@ def main() -> int:
         text = p.read_text(encoding="utf-8")
         errors = 0
         for bid, renderer in BLOCKS:
-            new_block = block_text(bid, renderer, chains)
+            new_block = block_text(bid, renderer, chains, ctx)
             b, e = begin_marker(bid), end_marker(bid)
             i = text.find(b)
             j = text.find(e)

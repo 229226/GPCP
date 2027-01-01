@@ -1,8 +1,21 @@
 {
   "schema": "C-PANEL@1",
   "round": "C15",
-  "manifest": "/mnt/d/Data/GPCP/docs/reports/data/C15-panel-inputs.json",
-  "note": "面板 §1 自动表格输入清单（tools/panel_collect.py）。dump 为归档门禁产物；CPU 基线/剔除段为既有实测记录常量（provenance 注明来源）。",
+  "sources": "/mnt/d/Data/GPCP/docs/reports/data/C15-panel-sources.json",
+  "manifest": "docs/reports/data/C15-panel-inputs.json",
+  "note": "由 tools/panel_prof.py 从 C-PANEL-SRC@1 原始 dump 自动解析（无手工常量）",
+  "compiler_metrics": {
+    "heldout_passed": 35,
+    "heldout_size": 48,
+    "heldout_rate": "72.9%",
+    "emit_cores": 65,
+    "cov_ok": 26,
+    "cov_total": 31,
+    "td_open": 9,
+    "td_closed": 4,
+    "cb_done": 10,
+    "cb_other": 4
+  },
   "chains": {
     "nr": {
       "id": "nr",
@@ -52,7 +65,7 @@
         "sim": 0.1756964726380952,
         "actual": 0.2876708713448896
       },
-      "provenance": "dump C15 15:18 门禁重建（make run-wlbench-cgra-tiled-smoke FN_PROF=1，wlbench_cgra_bm 全新编译，近 tree 布局抖动 cycles=1,302,815）；CPU 基线 P4.69 samebin；剔除段 P4.69 prof 实测（含仿真 507,114 / CPU 模式 507,607）；内部 DMA 忙拍 C10 prof 实测（7 次 TX 输出 × ~327 拍）"
+      "provenance": "CPU 基线 docs/reports/data/C15-nr-samebin-cpu-dump.txt；剔除段 docs/reports/data/C15-nr-prof-win-dump.txt / docs/reports/data/C15-nr-prof-cpumode-dump.txt（9 项 prof 实测和）；内部 DMA 忙拍 docs/reports/data/C15-nr-prof-dma-dump.txt RESULT_BASE[620]"
     },
     "lte": {
       "id": "lte",
@@ -67,8 +80,8 @@
       "cycles": 3278035,
       "deduct_sim": 4,
       "net_cycles": 3278031,
-      "cpu_sim": 20290447,
-      "cpu_actual": 20290447,
+      "cpu_sim": 20299537,
+      "cpu_actual": 20299537,
       "deduct_cpu": 0,
       "cpu_sim_note": "同源码 CPU-only，DDR-M",
       "cpu_actual_note": "",
@@ -102,7 +115,7 @@
         "sim": 0.0,
         "actual": 0.0
       },
-      "provenance": "dump C15 干净重建（committed wl_turbo_cgra.c、独立 BUILD sw_c15_lte，crc_ok=1 tb_ok=1 stub_err=0）；CPU 基线 20,290,447 同源码 CPU-only DDR-M（沿用）；剔除 4 拍 = lte_received + lte_channel"
+      "provenance": "CPU 基线 docs/reports/data/C15-lte-cpu-dump.txt；剔除段 docs/reports/data/C15-lte-stage-dump.txt lte_received+w[17] + lte_channel=w[24] = 4"
     },
     "wifi": {
       "id": "wifi",
@@ -152,7 +165,7 @@
         "sim": 0.0,
         "actual": 0.0
       },
-      "provenance": "dump C15 干净重建（独立 BUILD sw_c15_wifi，PASS）；CPU 基线 2,615,388 同源码 CPU-only DDR-M（沿用）；剔除 0"
+      "provenance": "CPU 基线 docs/reports/data/C15-wifi-cpu-dump.txt；剔除 0；未接内部 DMA"
     }
   }
 }

@@ -9,6 +9,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Full panel evidence auto-collection (`C16`)**: `tools/panel_prof.py` resolves CPU baselines,
+  dual-caliber deductions, internal DMA busy cycles, operator-level profiling tables and
+  compiler-capability metrics from archived dumps/ledgers listed in `C15-panel-sources.json`;
+  all panel §0/§1/§2/§3 numeric tables are generated as `PANEL-AUTO` blocks and checked in CI.
 - **Automated progress-panel pipeline (`C15`)**: `tools/panel_collect.py` derives the chain
   speed-up and utilisation tables from archived gate dumps plus a per-round inputs manifest,
   rewrites the marked `PANEL-AUTO` blocks in `docs/PROGRESS-PANEL.md` and is verified in CI
