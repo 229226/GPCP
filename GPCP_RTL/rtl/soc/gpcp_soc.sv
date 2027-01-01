@@ -43,6 +43,14 @@ module gpcp_soc #(
     output logic [63:0] dbg_pc_o,
     // tiled copy-engine state (simulation observability)
     output logic [31:0] dbg_cgra_o,
+`ifndef SYNTHESIS
+    // C-PERFOBS@1: simulation-only read-only taps into the tiled CGRA perf
+    // counters for the testbench-side function profiler (10 x 32-bit lanes:
+    // cycles, array_busy, inst_issued, inst_nop, dma_beats, shuf_cycles,
+    // state_dma, state_cpu, agu_busy, bus_busy).  Zero functional effect:
+    // no write path, no extra state, no bus transaction.
+    output logic [319:0] dbg_perf_o,
+`endif
     // simulation-only fast DDR4 timing model (all 0 = ideal 1 beat/cycle).
     // CPU reads use mem_rd_base; CPU writes are posted (B immediate, to keep
     // CVA6 WT store/flush timing intact); CGRA reads/writes use rd/wr base.
@@ -243,9 +251,18 @@ module gpcp_soc #(
   logic [31:0] cg_araddr;
   logic        cg_rvalid, cg_rready, cg_rlast;
   logic [63:0] cg_rdata;
+`ifndef SYNTHESIS
+  // C-PERFOBS@1: tap vector assembled inside the generate branch that owns
+  // the CGRA instance (zeros for the non-tiled variant).
+  logic [319:0] perf_obs_w;
+  assign dbg_perf_o = perf_obs_w;
+`endif
 
   generate
   if (!CGRA_TILED) begin : g_cgra_orig
+`ifndef SYNTHESIS
+    assign perf_obs_w = 320'b0;
+`endif
     cgra_top #(.DBG(GPCP_DBG)) u_cgra (
         .clk    (clk_i),
         .rst_n  (rst_ni),
@@ -336,6 +353,22 @@ module gpcp_soc #(
         .dma_busy       (t_dma_busy),
         .dma_done       (t_dma_done)
     );
+`ifndef SYNTHESIS
+    // C-PERFOBS@1: read-only counter taps (lane 0 in LSB).  The testbench
+    // samples these each cycle; no write path and no extra DUT state.
+    assign perf_obs_w = {
+      u_cgra.perf_bus_busy,     // lane 9
+      u_cgra.perf_agu_busy,     // lane 8
+      u_cgra.perf_state_cpu,    // lane 7
+      u_cgra.perf_state_dma,    // lane 6
+      u_cgra.perf_shuf_cycles,  // lane 5
+      u_cgra.perf_dma_beats,    // lane 4
+      u_cgra.perf_inst_nop,     // lane 3
+      u_cgra.perf_inst_issued,  // lane 2
+      u_cgra.perf_array_busy,   // lane 1
+      u_cgra.perf_cycles        // lane 0
+    };
+`endif
   end
   endgenerate
 

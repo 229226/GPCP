@@ -572,6 +572,45 @@ static std::vector<uint8_t> load_bin(const std::string& path) {
                                 std::istreambuf_iterator<char>());
 }
 
+// -----------------------------------------------------------------------------
+// C-FNPROF@1: zero-perturbation function profiler (testbench side)
+//
+// 只在 testbench 内存里累加：每拍读 dbg_pc_o（最近提交指令 PC）与 dbg_perf_o
+// （CGRA 计数器只读 taps）；PC 变化时把「距上次变化的拍数」和「10 个计数器
+// 增量」记到上一个 PC 所属函数的桶。不改固件、不进总线、不开波形、不写逐拍
+// 日志，运行结束一次性落 CSV。函数区间来自 ELF 符号表（tools/fn_prof_syms.py）：
+//   <hex_start> <hex_size> <name>
+// -----------------------------------------------------------------------------
+struct FnRange { uint64_t start, end; std::string name; };
+
+static const char* kFnProfName[10] = {
+    "cgra_cycles", "array_busy", "inst_issued", "inst_nop", "dma_beats",
+    "shuf", "state_dma", "state_cpu", "agu_busy", "bus_busy"
+};
+
+static bool load_fn_ranges(const std::string& path, std::vector<FnRange>& out) {
+    std::ifstream f(path);
+    if (!f) {
+        std::fprintf(stderr, "[tb] fn-prof: cannot open syms %s\n", path.c_str());
+        return false;
+    }
+    std::string line;
+    while (std::getline(f, line)) {
+        if (line.empty() || line[0] == '#') continue;
+        std::istringstream is(line);
+        std::string a, sz, nm;
+        if (!(is >> a >> sz >> nm)) continue;
+        uint64_t st = std::strtoull(a.c_str(), nullptr, 16);
+        uint64_t len = std::strtoull(sz.c_str(), nullptr, 16);
+        if (len == 0) continue;
+        out.push_back(FnRange{st, st + len, nm});
+    }
+    std::sort(out.begin(), out.end(), [](const FnRange& x, const FnRange& y) {
+        return x.start < y.start;
+    });
+    return true;
+}
+
 struct Image { std::string path; uint64_t addr; };
 
 int main(int argc, char** argv) {
@@ -582,6 +621,9 @@ int main(int argc, char** argv) {
     uint64_t max_cycles = 200000000ull;
     uint64_t trace_every = 0;
     uint64_t pc_hist_every = 0;   // --pc-hist N：每 N 拍采样一次 PC
+    bool fn_prof = false;         // --fn-prof：C-FNPROF@1 逐拍函数归因
+    std::string fn_syms_path;     // --fn-syms <file>：ELF 函数区间表
+    std::string fn_prof_out;      // --fn-prof-out <csv>（默认 <dump>.fnprof.csv）
     uint32_t results_addr = 0x80002000u;
     uint32_t nwords = 0;
     // DDR4-3200 fast-model defaults = M profile (rank: DDR4-3200AA, 8B/64B):
@@ -621,6 +663,9 @@ int main(int argc, char** argv) {
         else if (a == "--mem-cgra-en") mem_cgra_en = (int)std::strtol(next().c_str(), nullptr, 0);
         else if (a == "--trace-pc") trace_every = std::strtoull(next().c_str(), nullptr, 0);
         else if (a == "--pc-hist") pc_hist_every = std::strtoull(next().c_str(), nullptr, 0);
+        else if (a == "--fn-prof") fn_prof = true;
+        else if (a == "--fn-syms") fn_syms_path = next();
+        else if (a == "--fn-prof-out") fn_prof_out = next();
         else if (a == "--trace") trace_spec = next();
         else if (a == "--trace-file") trace_path = next();
         else if (a == "--trace-from") trace_from = std::strtoull(next().c_str(), nullptr, 0);
@@ -636,6 +681,10 @@ int main(int argc, char** argv) {
     }
 
     if (cosim_context < 0) cosim_context = 0;
+    if (fn_prof && fn_syms_path.empty()) {
+        std::fprintf(stderr, "[tb] --fn-prof requires --fn-syms <syms-file>\n");
+        return 1;
+    }
     if (!co_sim_selftest.empty()) return cs_selftest(co_sim_selftest);
     if (!co_sim_spec.empty()) {
         cosim_mask = cs_parse_mask(co_sim_spec);
@@ -708,6 +757,25 @@ int main(int argc, char** argv) {
     dut->rst_ni = 1;
     for (int i = 0; i < 4; i++) tick();
 
+    // ---- C-FNPROF@1 状态（reset 后、主循环前取初值）
+    std::vector<FnRange> fn_ranges;
+    std::vector<uint64_t> fn_cyc, fn_entries;
+    std::vector<std::array<uint64_t, 10>> fn_cnt;
+    size_t fn_unk = 0, fn_cur = 0;
+    uint64_t fn_last_pc = 0, fn_last_cyc = 0;
+    std::array<uint32_t, 10> fn_prev_cnt{};
+    if (fn_prof) {
+        if (!load_fn_ranges(fn_syms_path, fn_ranges)) return 1;
+        fn_unk = fn_ranges.size();
+        fn_cyc.assign(fn_unk + 1, 0);
+        fn_cnt.assign(fn_unk + 1, std::array<uint64_t, 10>{});
+        fn_entries.assign(fn_unk + 1, 0);
+        fn_cur = fn_unk;
+        for (int k = 0; k < 10; k++) fn_prev_cnt[k] = (uint32_t)dut->dbg_perf_o[k];
+        std::fprintf(stderr, "[tb] fn-prof: %zu symbols <- %s\n",
+                     fn_ranges.size(), fn_syms_path.c_str());
+    }
+
     uint64_t cycles = 0;
     // ---- PC 采样直方图（--pc-hist N）：每 N 拍取一次 PC 累加计数
     // 目的：给“周期都花在哪个函数”一个可量化的答案，而不必开全量指令 trace
@@ -725,6 +793,30 @@ int main(int argc, char** argv) {
                          (unsigned long long)cycles, (unsigned long long)dut->dbg_pc_o);
         if (pc_hist_every && (cycles % pc_hist_every) == 0)
             pc_hist[(uint64_t)dut->dbg_pc_o]++;
+        if (fn_prof) {
+            uint64_t pc = (uint64_t)dut->dbg_pc_o;
+            if (pc != fn_last_pc) {
+                fn_cyc[fn_cur] += cycles - fn_last_cyc;
+                for (int k = 0; k < 10; k++) {
+                    uint32_t now = (uint32_t)dut->dbg_perf_o[k];
+                    uint32_t dd = (now >= fn_prev_cnt[k]) ? (now - fn_prev_cnt[k]) : now;
+                    fn_cnt[fn_cur][k] += dd;
+                    fn_prev_cnt[k] = now;
+                }
+                fn_last_pc = pc;
+                fn_last_cyc = cycles;
+                size_t lo = 0, hi = fn_ranges.size();
+                while (lo < hi) {
+                    size_t mid = (lo + hi) / 2;
+                    if (fn_ranges[mid].start <= pc) lo = mid + 1;
+                    else hi = mid;
+                }
+                size_t nb = fn_unk;
+                if (lo > 0 && pc < fn_ranges[lo - 1].end) nb = lo - 1;
+                if (nb != fn_cur) fn_entries[nb]++;
+                fn_cur = nb;
+            }
+        }
         {
             static uint32_t last_snap = 0xFFFFFFFFu;
             uint32_t snap = dut->dbg_cgra_o;
@@ -735,6 +827,50 @@ int main(int argc, char** argv) {
             }
         }
 
+    }
+
+    // C-FNPROF@1 收尾：结算最后一段并一次性落 CSV
+    if (fn_prof) {
+        fn_cyc[fn_cur] += cycles - fn_last_cyc;
+        for (int k = 0; k < 10; k++) {
+            uint32_t now = (uint32_t)dut->dbg_perf_o[k];
+            uint32_t dd = (now >= fn_prev_cnt[k]) ? (now - fn_prev_cnt[k]) : now;
+            fn_cnt[fn_cur][k] += dd;
+        }
+        std::vector<size_t> ord;
+        for (size_t b = 0; b < fn_unk + 1; b++)
+            if (fn_cyc[b] > 0 || fn_entries[b] > 0) ord.push_back(b);
+        std::sort(ord.begin(), ord.end(), [&](size_t x, size_t y) {
+            return fn_cyc[x] > fn_cyc[y];
+        });
+        std::string out_path = fn_prof_out;
+        if (out_path.empty()) {
+            out_path = dump_path.empty() ? std::string("fnprof.csv")
+                                         : dump_path + ".fnprof.csv";
+        }
+        std::ofstream fo(out_path);
+        fo << "# C-FNPROF@1 cycles=" << cycles << " funcs=" << ord.size()
+           << " syms=" << fn_syms_path << "\n";
+        fo << "name,start,cycles";
+        for (int k = 0; k < 10; k++) fo << "," << kFnProfName[k];
+        fo << ",entries\n";
+        for (size_t b : ord) {
+            if (b == fn_unk) fo << "??,0";
+            else fo << fn_ranges[b].name << ",0x" << std::hex
+                    << fn_ranges[b].start << std::dec;
+            fo << "," << fn_cyc[b];
+            for (int k = 0; k < 10; k++) fo << "," << fn_cnt[b][k];
+            fo << "," << fn_entries[b] << "\n";
+        }
+        std::fprintf(stderr, "\n[tb] fn-prof: %zu funcs, %llu cycles -> %s\n",
+                     ord.size(), (unsigned long long)cycles, out_path.c_str());
+        for (size_t i = 0; i < ord.size() && i < 10; i++) {
+            size_t b = ord[i];
+            std::fprintf(stderr, "[fnprof] %6.2f%% %9llu  %s\n",
+                         100.0 * (double)fn_cyc[b] / (double)(cycles ? cycles : 1),
+                         (unsigned long long)fn_cyc[b],
+                         b == fn_unk ? "??" : fn_ranges[b].name.c_str());
+        }
     }
 
     // 采样直方图落盘：每行 "count pc"，按次数降序（与 dump 同目录，.pchist 后缀）

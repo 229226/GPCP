@@ -7,6 +7,15 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Zero-perturbation testbench function profiler (`C-FNPROF@1`)**: the SoC testbench samples
+  the committed PC and read-only CGRA performance-counter taps (`dbg_perf_o`, simulation-only
+  `ifndef SYNTHESIS` port) every cycle and attributes cycles plus ten counters to ELF
+  function ranges (`tools/fn_prof_syms.py`, `tools/fn_prof_report.py`). No firmware
+  instrumentation, no bus traffic and no waveform dump; gate dumps and cycle counts are
+  byte-identical with the profiler enabled.
+
 ## [0.1.0] - 2026-12-31
 
 First public release of the GPCP research platform: CGRA-accelerated baseband SoC RTL,

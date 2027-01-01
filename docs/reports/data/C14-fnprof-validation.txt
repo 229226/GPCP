@@ -1,0 +1,27 @@
+C14 零扰动函数归因（C-FNPROF@1）验证记录
+日期：2027-01-01   环境：WSL Ubuntu / Verilator 5.055 devel / DDR-M 默认（M 档）
+改前二进制：tmp/c14/Vgpcp_soc_old（2026-12-31 19:05 构建，含旧 tb_soc/RTL）
+改后二进制：GPCP_RTL/sim/soc/build_tiled/Vgpcp_soc（规范仿真器，C-PERFOBS@1 + C-FNPROF@1）
+仿真命令：与各链门禁 make 规则同参数，仅追加 --fn-prof --fn-syms <file> [--fn-prof-out <csv>]
+
+[1] 改前 vs 改后（无 fn-prof）：NR
+  old: cycles=1305791  exit=0x600d  dump 195 行
+  new: cycles=1305791  exit=0x600d  dump 195 行  -> cmp 逐字节一致
+  规范仿真器(build_tiled) 追加 fn-prof 重跑：dump 逐字节一致、fnprof CSV 逐字节一致
+
+[2] 同二进制：无 fn-prof vs 有 fn-prof（三链）
+  NR    cycles 1305791 = 1305791   dump 195 行逐字节一致   墙钟 15s vs 13s
+  LTE   cycles 3294771 = 3294771   dump  68 行逐字节一致   墙钟 37s vs 38s
+  WiFi  cycles 1532314 = 1532314   dump  68 行逐字节一致   墙钟 18s vs 17s
+
+[3] 守恒校验（CSV 合计 = header cycles；未知桶 ?? = 启动/区间外）
+  NR   sum=1305791 rows=176  ??=352  sum(array_busy)=43805  sum(agu_busy)=73941  sum(bus_busy)=70380
+  LTE  sum=3294771 rows= 27  ??=350  sum(array_busy)=373952 sum(agu_busy)=431508 sum(bus_busy)=552855
+  WiFi sum=1532314 rows= 47  ??=350  sum(array_busy)=35857  sum(agu_busy)=209145 sum(bus_busy)=211005
+
+[4] 说明与限制
+- NR 固件 = 13:49 门禁构建（build/sw_cgra_tiled_smoke/wlbench_cgra_bm.bin，ELF 同步 13:49）。
+- LTE/WiFi 固件为当日 14:19 / 14:07 重建产物（构建目录可能含在途 C13c 实验改动），
+  本记录只证明零扰动（同二进制前后逐字节一致）与采集功能，不对其门禁拍数作声明。
+- 归因口径 = self（PC 落在函数地址区间内的拍数/计数器）；调用者 inclusive 口径需另外聚合。
+- 计数器按 32-bit 无符号增量累加，跨越固件 0x0068 清零按 now 计；整链拍数分母 = tb 时钟计数。

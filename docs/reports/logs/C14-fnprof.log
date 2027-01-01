@@ -1,0 +1,39 @@
+==== NR
+[tb] fn-prof: 584 symbols <- tmp/c14/nr.syms
+[tb] fn-prof: 176 funcs, 1305791 cycles -> tmp/c14/nr.fnprof.csv
+[fnprof]  14.10%    184102  phy_run
+[fnprof]  11.88%    155086  ph_fft64_fx_core2
+[fnprof]   9.90%    129260  ph_conv_channel
+[fnprof]   8.03%    104877  ph_gauss
+[fnprof]   5.28%     69007  ph_zero_i32_fast
+[fnprof]   4.03%     52674  wl_ldpc_decode_cgra_body
+[fnprof]   2.76%     36039  ph_fill_tx_buffer.constprop.0
+[fnprof]   2.41%     31450  ph_u32
+[fnprof]   1.86%     24225  ph_fx_chain_run.constprop.0
+[fnprof]   1.85%     24114  ph_fft64_fx_core
+==== LTE
+[tb] fn-prof: 591 symbols <- tmp/c14/lte.syms
+[tb] fn-prof: 27 funcs, 3294771 cycles -> tmp/c14/lte.fnprof.csv
+[fnprof]  37.49%   1235318  main
+[fnprof]  16.09%    530201  cgracc_target_gather_run_lb_mode
+[fnprof]  14.73%    485449  cgracc_target_run_row
+[fnprof]   6.93%    228198  siso_cgra
+[fnprof]   6.61%    217915  llr_batch_all
+[fnprof]   2.91%     95808  cgracc_target_download_async
+[fnprof]   2.43%     80029  cgracc_target_array_wait
+[fnprof]   2.41%     79355  cgracc_target_gather_load
+[fnprof]   2.40%     79134  cgracc_target_upload_inc
+[fnprof]   1.81%     59630  wl_tiled_fft4096
+==== WIFI
+[tb] fn-prof: 288 symbols <- tmp/c14/wifi.syms
+[tb] fn-prof: 47 funcs, 1532314 cycles -> tmp/c14/wifi.fnprof.csv
+[fnprof]  55.01%    842898  main
+[fnprof]  20.90%    320282  wifi_viterbi_cpu.constprop.0
+[fnprof]  13.81%    211657  cgracc_target_gather_run_lb_mode
+[fnprof]   2.17%     33281  wl_tiled_viterbi_k7
+[fnprof]   1.17%     17942  v3_op_cpu
+[fnprof]   1.06%     16229  cgracc_target_run_row
+[fnprof]   1.04%     15877  rg_wait_done
+[fnprof]   0.68%     10487  wl_tiled_rg_decision
+[fnprof]   0.43%      6514  rg_load_bank.isra.0
+[fnprof]   0.42%      6430  wl_wifi_syndrome_ok
