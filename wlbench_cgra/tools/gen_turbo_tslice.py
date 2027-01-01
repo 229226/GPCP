@@ -113,11 +113,91 @@ def main():
         lines += emit_body(pred, succ, bwd)
         lines.append("}")
         lines.append("")
+    lines += emit_llr()
     lines.append("#endif")
     out = Path(os.environ.get("TURBO_OUT", str(Path(__file__).resolve().parents[1] / "core" / "wl_tslice_turbo.inc")))
     out.write_text("\n".join(lines) + "\n")
-    print("wrote %s (%d lines, STEPS=%d, span=%d words)" % (
+    print("wrote %s (%d lines, STEPS=%d, span=%d words, +llr)" % (
         out, len(lines) + 1, STEPS, 10 * STEPS))
+
+
+# ---- C13：LLR 批处理核 ----
+# tburst 8B beat 的物理布局：每 beat 低字 → bank0 word(dstb+b)、高字 → bank1 同
+# word；逻辑字：bank0 word w → w，bank1 word w → 64+w（每 tile 128 字 = 2×64）。
+#   alpha (dstb=0)  : 行 j 的 4 beat 占 word 4j+m：状态 2m @ 4j+m，2m+1 @ 64+4j+m
+#   beta  (dstb=16) : 行 i 的 4 beat 占 16+4i+m（i=3-j 镜像），同 pair 映射
+#   sys/apr/par     : dstb=32/36/40，窗口单元 c=KODD+j（偶 c→bank0，奇 c→bank1）
+#   post  (dstb=44) : 槽 j → j 偶 @ 44+j//2，奇 @ 64+44+j//2
+# 搬运表由 `python3 -m cgracc.turbo_llr_xfer --emit-inc` 生成
+# （wlbench_cgra/core/wl_turbo_llr_xfer_gen.inc）。
+LLR_K = 2
+LLR_ALPHA_W = 0
+LLR_BETA_W = 8
+LLR_SYS_W = 16
+LLR_APR_W = 18
+LLR_PAR_W = 20
+LLR_POST_W = 22
+LLR_KODD = 1
+LLR_SPAN = 87
+
+
+def _c_idx(dstb: int, c: int) -> int:
+    """tburst 32-bit 单元 c 的逻辑地址：偶 c → bank0 word(dstb+c//2)，奇 → bank1。"""
+    return dstb + (c >> 1) + (64 if (c & 1) else 0)
+
+
+def emit_llr() -> list:
+    lines = [
+        "",
+        "/* ---- C13：wl_tslice_turbo_llr —— LLR 批处理核（bwd 全部完成后一次跑）。",
+        " * 每 tile 处理 %d 个独立 k：post = b1-b0（max-log-MAP 主路径，k>=3；" % LLR_K,
+        " * k<3 的 DEAD 特判路径留 CPU）。布局（tburst 8B beat = bank0/bank1 同 word）：",
+        " *   alpha word 0..7  ：行 j @ 4j+m，状态 2m→bank0、2m+1→bank1（+64）",
+        " *   beta  word 8..15 ：行 i=1-j 镜像，同 pair 映射",
+        " *   sys/apr/par word 16/18/20：窗口单元 c=KODD+j（偶→bank0，奇→bank1）",
+        " *   post  word 22：槽 j → 偶 @ 22+j//2，奇 @ 64+22+j//2",
+        " * ext = clamp(post - sap)、hard = post > 0 由 CPU 完成（post 缓冲按",
+        " * (tile,j) 槽位 scatter 回 RAM，映射表见 wl_turbo_llr_xfer_gen.inc）。",
+        " */",
+        "#define WL_TURBO_LLR_SPAN %d" % LLR_SPAN,
+        "",
+        "void wl_tslice_turbo_llr(int32_t *data)",
+        "{",
+    ]
+    for j in range(LLR_K):
+        i = LLR_K - 1 - j            # beta 区行序（镜像）
+        lines.append("    { /* j=%d：alpha@%d beta@%d（镜像 i=%d）*/"
+                     % (j, LLR_ALPHA_W + 4 * j, LLR_BETA_W + 4 * i, i))
+        for s in range(8):
+            idx = LLR_ALPHA_W + 4 * j + (s >> 1) + (64 if (s & 1) else 0)
+            lines.append("        int32_t a%d = data[%d];" % (s, idx))
+        for s in range(8):
+            idx = LLR_BETA_W + 4 * i + (s >> 1) + (64 if (s & 1) else 0)
+            lines.append("        int32_t b%d = data[%d];" % (s, idx))
+        cs = LLR_KODD + j
+        lines.append("        int32_t sap = data[%d] + data[%d];"
+                     % (_c_idx(LLR_SYS_W, cs), _c_idx(LLR_APR_W, cs)))
+        lines.append("        int32_t pk = data[%d];" % _c_idx(LLR_PAR_W, cs))
+        # max-of-sums 逐层临时变量（三目 max → cgracc OP_MAX = 真值 max）
+        groups = (
+            ("m00", ((0, 0), (1, 4), (6, 7), (7, 3))),
+            ("m11", ((0, 4), (1, 0), (6, 3), (7, 7))),
+            ("m01", ((2, 5), (3, 1), (4, 2), (5, 6))),
+            ("m10", ((2, 1), (3, 5), (4, 6), (5, 2))),
+        )
+        for g, edges in groups:
+            for ei, (ai, bi) in enumerate(edges):
+                lines.append("        int32_t %s_%d = a%d + b%d;" % (g, ei, ai, bi))
+            lines.append("        int32_t %s_x = %s_0 > %s_1 ? %s_0 : %s_1;" % (g, g, g, g, g))
+            lines.append("        int32_t %s_y = %s_2 > %s_3 ? %s_2 : %s_3;" % (g, g, g, g, g))
+            lines.append("        int32_t %s = %s_x > %s_y ? %s_x : %s_y;" % (g, g, g, g, g))
+        lines.append("        int32_t b0v = (m00 - pk > m01 + pk ? m00 - pk : m01 + pk) - sap;")
+        lines.append("        int32_t b1v = (m10 - pk > m11 + pk ? m10 - pk : m11 + pk) + sap;")
+        lines.append("        data[%d] = b1v - b0v;" % _c_idx(LLR_POST_W, j))
+        lines.append("    }")
+    lines.append("}")
+    lines.append("")
+    return lines
 
 
 if __name__ == "__main__":

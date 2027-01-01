@@ -49,6 +49,7 @@ static inline void rt_dcache_flush(void) {}
 
 extern void wl_tslice_turbo_fwd_spad(void);
 extern void wl_tslice_turbo_bwd_spad(void);
+extern void wl_tslice_turbo_llr_spad(void);   /* C13：LLR 批处理核（emit 生成） */
 extern int cgracc_target_upload_inc(uintptr_t base, uint32_t spad_word,
                                     const uint32_t *src, uint32_t words);
 extern int cgracc_target_download_async(uintptr_t base, uint32_t spad_word,
@@ -57,25 +58,18 @@ extern int cgracc_target_dma_wait_fast(uintptr_t base);
 extern int cgracc_target_run_row_async(uintptr_t base, uint32_t row,
                                        uint32_t cycles);
 extern int cgracc_target_array_wait(uintptr_t base);
-
-/* 临时性能剖析（-DWL_TURBO_PROF 打开；只用于定位瓶颈，不进正式构建） */
-#ifdef WL_TURBO_PROF
-uint32_t g_tprof[16];
-static inline uint32_t tp_cyc(void)
-{
-    uint32_t x;
-    __asm__ __volatile__("rdcycle %0" : "=r"(x));
-    return x;
-}
-#define TP_T0(v) uint32_t v = tp_cyc()
-#define TP_ADD(i, v) (g_tprof[(i)] += tp_cyc() - (v))
-#define TP_CNT() (g_tprof[7] += 1u)
-#else
-static inline uint32_t tp_cyc(void) { return 0u; }
-#define TP_T0(v) uint32_t v __attribute__((unused)) = 0u
-#define TP_ADD(i, v) ((void)0)
-#define TP_CNT() ((void)0)
-#endif
+extern void cgracc_target_gather_tiles(uintptr_t base, uint32_t tiles,
+                                       uint32_t lanes);
+extern void cgracc_target_gather_tstep(uintptr_t base, uint32_t tstep,
+                                       uint32_t mod);
+extern void cgracc_target_gather_dst(uintptr_t base, uint32_t tdst,
+                                     uint32_t dstb);
+extern void cgracc_target_gather_load(uintptr_t base, uint32_t lane_base,
+                                      const uint64_t *lane_e01, uint32_t n);
+extern int cgracc_target_gather_run_lb_mode(uintptr_t base, int dir,
+                                            uint32_t lane_base,
+                                            uint32_t src_byte,
+                                            uint32_t ctrl_extra);
 
 /* 64B 对齐：D$ 行宽 16B（cv64a6_imafdc_sv39 DcacheLineWidth=128bit），32B 一行
  * 的 alpha/beta 表因此每行独占缓存行、行间不共享；bwd 段 LLR 逐块读 DMA 新写的
@@ -238,6 +232,93 @@ static void llr_range(int lo, int hi, const int32_t *sys, const int32_t *par,
     }
 }
 
+/* 临时性能剖析（-DWL_TURBO_PROF 打开；只用于定位瓶颈，不进正式构建） */
+#ifdef WL_TURBO_PROF
+uint32_t g_tprof[16];
+static inline uint32_t tp_cyc(void)
+{
+    uint32_t x;
+    __asm__ __volatile__("rdcycle %0" : "=r"(x));
+    return x;
+}
+#define TP_T0(v) uint32_t v = tp_cyc()
+#define TP_ADD(i, v) (g_tprof[(i)] += tp_cyc() - (v))
+#define TP_CNT() (g_tprof[7] += 1u)
+#else
+static inline uint32_t tp_cyc(void) { return 0u; }
+#define TP_T0(v) uint32_t v __attribute__((unused)) = 0u
+#define TP_ADD(i, v) ((void)0)
+#define TP_CNT() ((void)0)
+#endif
+
+/* ---- C13：LLR 批处理（编译器生成搬运表 + kernel）----
+ * 布局/表：cgracc/cgracc/turbo_llr_xfer.py 生成 wl_turbo_llr_xfer_gen.inc；
+ * kernel：gen_turbo_tslice.py 生成 wl_tslice_turbo_llr（cgracc emit 编译）。
+ * bwd 全部完成后按 wl_llr_batches[] 分批算 k∈[3,N)（tburst 8B beat：低字
+ * →bank0 / 高字→bank1，与 kernel pair 索引一致；每批 ≤16 tile × 2 k）；
+ * k<3（DEAD 特判路径）留 CPU。post 缓冲线性：s_llr_post[k - WL_LLR_K_BASE]。 */
+#include "wl_turbo_llr_xfer_gen.inc"
+
+static int32_t s_llr_post[WL_LLR_POST_SLOTS] __attribute__((aligned(64)));
+
+/* 一笔 tburst 搬运：装 lane 表（lane_base=0 分时复用）→ 设 tstep/dst →
+ * 启动并等完成（run_lb_mode 内部轮询）。 */
+static void llr_tb(uintptr_t base, int dir, const uint64_t *tab, uint32_t n,
+                   uint32_t tiles, uint32_t tstep, uint32_t dstb,
+                   uint32_t src_byte)
+{
+    cgracc_target_gather_tiles(base, tiles, n);
+    cgracc_target_gather_tstep(base, tstep, 0u);
+    cgracc_target_gather_dst(base, 128u, dstb);
+    cgracc_target_gather_load(base, 0u, tab, n);
+    (void)cgracc_target_gather_run_lb_mode(base, dir, 0u, src_byte,
+                                           WL_LLR_CTRL_TBURST);
+}
+
+/* 一批：alpha/beta gather → 标量 3 数组 gather（共用表）→ kernel →
+ * post scatter（RAM=SRC+2t，64-bit beat 低=bank0槽j0、高=bank1槽j1）。 */
+static void llr_batch_one(const wl_llr_batch_t *bp, const int32_t *sys,
+                          const int32_t *par, const int32_t *apr)
+{
+    llr_tb(CGRA_TARGET_BASE, 0, bp->alpha, bp->alpha_n, bp->tiles,
+           bp->alpha_tstep, WL_LLR_ALPHA_W,
+           (uint32_t)(uintptr_t)s_alpha_c);
+    llr_tb(CGRA_TARGET_BASE, 0, bp->beta, bp->beta_n, bp->tiles,
+           bp->beta_tstep, WL_LLR_BETA_W,
+           (uint32_t)(uintptr_t)s_brev);
+    llr_tb(CGRA_TARGET_BASE, 0, bp->scal, bp->scal_n, bp->tiles,
+           bp->scal_tstep, WL_LLR_SYS_W, (uint32_t)(uintptr_t)sys);
+    llr_tb(CGRA_TARGET_BASE, 0, bp->scal, bp->scal_n, bp->tiles,
+           bp->scal_tstep, WL_LLR_APR_W, (uint32_t)(uintptr_t)apr);
+    llr_tb(CGRA_TARGET_BASE, 0, bp->scal, bp->scal_n, bp->tiles,
+           bp->scal_tstep, WL_LLR_PAR_W, (uint32_t)(uintptr_t)par);
+    wl_tslice_turbo_llr_spad();
+    llr_tb(CGRA_TARGET_BASE, 1, bp->post, bp->post_n, bp->tiles,
+           bp->post_tstep, WL_LLR_POST_W,
+           (uint32_t)(uintptr_t)(s_llr_post + bp->post_base));
+}
+
+static void llr_batch_all(const int32_t *sys, const int32_t *par,
+                          const int32_t *apr, int32_t *ext, uint8_t *hard)
+{
+    int bi, i;
+    for (bi = 0; bi < (int)WL_LLR_NBATCH; bi++)
+        llr_batch_one(&wl_llr_batches[bi], sys, par, apr);
+    cgra_flush_dcache();            /* scatter 写的 post 对 CPU D$ 可见 */
+    for (i = 0; i < (int)WL_LLR_POST_SLOTS; i++) {
+        const int k = i + (int)WL_LLR_K_BASE;
+        const int32_t post = s_llr_post[i];
+        const int32_t e = post - (sys[k] + apr[k]);
+        hard[k] = (post > 0) ? 1u : 0u;
+        ext[k] = tmax32(-WL_TURBO_CLAMP, tmin32(WL_TURBO_CLAMP, e));
+    }
+    /* k<3（DEAD 特判路径）留 CPU */
+    for (i = 0; i < (int)WL_LLR_CPU_N; i++) {
+        const int k = (int)wl_llr_cpu_ks[i];
+        llr_range(k, k, sys, par, apr, ext, hard);
+    }
+}
+
 void siso_cgra(const int32_t *sys, const int32_t *par,
                       const int32_t *apr, int n, int end_zero,
                       int32_t *ext, uint8_t *hard)
@@ -300,9 +381,6 @@ void siso_cgra(const int32_t *sys, const int32_t *par,
     fill_meas_bwd(sys, par, apr, n - len, len);
     upload_meas();
     wl_tslice_turbo_bwd_spad();       /* 首次：装 bwd 常量+IMEM（驱逐 fwd）并同步跑 chunk 0 */
-    TP_T0(tllr);
-    llr_range(n - 1, n - 1, sys, par, apr, ext, hard);
-    TP_ADD(5, tllr);
     for (k0 = n; k0 > 0; k0 -= S) {
         int t0;
         len = k0 < S ? k0 : S;
@@ -327,17 +405,14 @@ void siso_cgra(const int32_t *sys, const int32_t *par,
             TP_T0(t2v);
             cgracc_target_run_row_async(CGRA_TARGET_BASE, 0,
                                         WL_TURBO_BWD_CYCLES);
-            TP_T0(tllr);
-            llr_range(lo, hi, sys, par, apr, ext, hard);
-            TP_ADD(5, tllr);
             cgracc_target_array_wait(CGRA_TARGET_BASE);
             TP_ADD(2, t2v);
-        } else {
-            TP_T0(tllr);
-            llr_range(0, k0 - 2, sys, par, apr, ext, hard);
-            TP_ADD(5, tllr);
         }
     }
+    /* C13：LLR 批处理（k∈[3,107] 两批 kernel + k<3 CPU）*/
+    TP_T0(tllr);
+    llr_batch_all(sys, par, apr, ext, hard);
+    TP_ADD(5, tllr);
     TP_ADD(14, t_bw);
     (void)s;
 }

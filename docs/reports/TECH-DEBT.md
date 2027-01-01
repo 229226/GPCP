@@ -2,7 +2,7 @@
 
 > 勿手改本文件：编辑 `docs/reports/TECH-DEBT.json` 后运行 `python3 -m cgracc.techdebt --write` 重新生成；`--check` 校验条目与证据链接。
 
-- 条目总数：12；status：open 8 / mitigated 0 / closed 4；severity：red 2 / orange 3 / yellow 7
+- 条目总数：13；status：open 9 / mitigated 0 / closed 4；severity：red 2 / orange 4 / yellow 7
 - 严重度：`red` 阻塞验收/正确性、`orange` 限制主指标或需硬件决策、`yellow` 已知局限/覆盖空白
 
 | ID | 严重度 | 状态 | 领域 | 标题 | 影响 | 缓解 / 关闭依据 | 关联 |
@@ -12,6 +12,7 @@
 | TD-03 | orange | **open** | model | 预测误差最坏锚点 4.46%（FFT256 stage3 AGU 合计，S1.3 AguRunCost）贴近 5% 阈值 | 合并 23 锚点 max 4.46% 未下降；stage3 AGU 7,987 预测 vs 8,360 实测 | AGU 模型补读/写方向、行命中、burst 边界项；DDR-M 复测重标并通过 calibrate 回灌 | backlog=CB-04; ev=`cgracc/configs/anchors.json`,`docs/reports/S1.3-XFER-GEN-STAGE1-COST.md` |
 | TD-04 | orange | **open** | hardware | FFT256 stage2/LDPC 双缓冲不可行：IMEM 512 行装不下 2 套 334/353 行内核、SPAD 单缓冲读写重叠 | AGU∥阵列跨组双缓冲受限；S3.1 整链重叠仅 −182 拍（0.015%） | RTL/内核侧：IMEM 分页或双内核常驻、SPAD 端口仲裁确认；编译器侧：循环级调度（去 s3_run 派发开销） | backlog=CB-10; ev=`docs/reports/S3.1-VITERBI-ASYNC-SCHED.md`,`docs/reports/S3-SOC-SCHED.md` |
 | TD-05 | orange | **closed** | compiler | LTE FFT4096 burst 规划（H-04） | 原 LTE ofdm_mod/demod 窗口 AGU 占用 90%+（96.79%/90.44%）；已由编译器规划 burst 解决 | 关闭：C4-FFT4096-BURST | backlog=CB-06; ev=`docs/reports/C4-FFT4096-BURST.md`,`docs/reports/logs/C4-lte-xfer.log`,`docs/history/reports/P4.69-DDR-M-FULL-PROFILE.md` |
+| TD-13 | orange | **open** | compiler | cgracc 前端把位技巧 max（x - (d & (d>>31))）误识别为 min（符号差 select 模式方向反） | C13a 探针实测：bitmask tmax32 形式编译成 min（probe_w DFG min=1），三目 max 路径正确；当前 Turbo LLR 核只用三目故 bit-exact 通过 | 修 llvm.py 符号差 max/min 识别方向判定（icmp slt/sub 与 select 分支语义），补位技巧 max/min 单测 | ev=`docs/reports/C13a-TURBO-LLR-SINK.md`,`cgracc/cgracc/turbo_llr_xfer.py` |
 | TD-06 | yellow | **open** | hardware | FFT256 stage1 scatter 仍单拍（129,676 拍，占 stage1 82%） | stage1 157,399 拍中 scatter 占 82%，tburst/spair scatter 需 AGU dstbase 小改 | 待 H-06 硬件决策（AGU scatter word 起始偏移）批准后由 xfer 规划器启用 burst scatter | backlog=CB-08; ev=`docs/history/reports/P4.75-C3-FFT256-STAGE1-FULL-SPAIR.md`,`docs/reports/PENDING-HW-DECISIONS.md` |
 | TD-07 | yellow | **open** | compiler | MemPlan→C 头（memplan_gen）未接真实链驱动，真实阶段走 AGU 直读 DDR（xfer_gen） | 全程序分块/双缓冲代码生成只经 gcc+mock HAL 验证，真实驱动仍手写分块循环 | 与 hostgen.py 分块桩生成入口合流（页步长对齐 bit10 页） | backlog=CB-09; ev=`cgracc/cgracc/memplan_gen.py`,`docs/reports/S1.4-MEMPLAN-GEN-KERNEL-MODEL.md` |
 | TD-08 | yellow | **open** | coverage | LTE 阶段快照 io_included=true 无逐阶段 I/O 拆分 → 存储/搬运/调度 DSE 在 LTE 上无杠杆 | LTE 整链 384 组存储/调度配置全部等于基线 2,115,016；配置空间无法评估搬运优化 | 把阶段 I/O 拆出独立建模（需逐阶段实测拆分数据） | ev=`cgracc/workloads/lte_pdsch_chain.json`,`docs/reports/S5-DSE.md` |

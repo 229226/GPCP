@@ -573,6 +573,7 @@ WLKB_EMIT_ARGS := compile-c --auto \
        --outline-bound "wl_tslice_viterbi_acs_b1:%0=-1000000000:1000000000" \
        --outline-bound "wl_tslice_turbo_fwd:%0=-268435456:268435456" \
        --outline-bound "wl_tslice_turbo_bwd:%0=-268435456:268435456" \
+       --outline-bound "wl_tslice_turbo_llr:%0=-2147483647:2147483647" \
        --outline-bound "wl_tslice_fft4x2:%0=-1048576:1048576" \
        --outline-bound "wl_tslice_fft4x2_b2:%0=-1048576:1048576" \
        --outline-bound "wl_tslice_cmul16x8_b2:%0=-8192:8192" \

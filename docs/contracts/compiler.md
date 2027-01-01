@@ -296,3 +296,17 @@ schema 1，只做描述/查询/校验，**不改变任何生成物**。详见
     a_x10/b_x10，按 shape.n 注入 `est_calibration_by_n`）；`anchors.json` 9-job
     makespan 锚点 meas 更新为 C12 实测 1,460,936（回灌后 +0.14%）；合并 n=23
     MAPE 1.46%。详见 `docs/reports/C12b-FOLLOWUP-EVAL.md`、`C12b-CALIBRATION-REPORT.md`。
+
+  * C13a Turbo LLR 批处理核下沉（编译器新能力，无 RTL）：`cgracc/cgracc/turbo_llr_xfer.py`
+    （新模块：`plan_batches()` 把 k∈[3,106] 切 4 批 16/16/16/4 tile + `cpu_ks=[0,1,2]`；
+    `batch_plans()` 强制 tburst 规划 + 断言 beat≤16/DSTB≤63；`emit_inc_text()` →
+    `wlbench_cgra/core/wl_turbo_llr_xfer_gen.inc`：lane 表 + `wl_llr_batch_t` 批结构表
+    + cpu_ks）；核 `wl_tslice_turbo_llr`（gen_turbo_tslice.py 生成 → cgracc emit 第 65 核，
+    116 节点 146 拍 3 段，输入 87 字/tile，K=2/tile）。布局语义：**tburst 8B beat 是
+    bank 配对写入**（低字→bank0 word w 逻辑 w、高字→bank1 同 word 逻辑 64+w），kernel
+    按 pair 索引；beta 用镜像行序（RAM r=N-1-k 升序）。驱动 `wl_turbo_cgra.c` bwd 段删
+    CPU llr_range → `llr_batch_all` 按表循环（alpha/beta/scalar×3 gather → kernel →
+    post scatter → 线性 `s_llr_post[k-3]` 收集），CPU 只算 k<3（DEAD 路径）。同树 A/B：
+    LTE 3,555,110→3,289,973（−7.46%，crc_ok=1 tb_ok=1 stub_err=0，BER=0）；NR/WiFi 门禁
+    无回归；新增技术债 TD-13（cgracc 位技巧 max 被识别成 min）。详见
+    `docs/reports/C13a-TURBO-LLR-SINK.md`。

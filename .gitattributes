@@ -17,6 +17,7 @@ wlbench_cgra/core/wl_tslice_turbo.inc linguist-generated=true
 wlbench_cgra/core/wl_fft256_xfer_gen.inc linguist-generated=true
 wlbench_cgra/core/wl_fft4096_xfer_gen.inc linguist-generated=true
 wlbench_cgra/core/wl_viterbi_xfer_gen.inc linguist-generated=true
+wlbench_cgra/core/wl_turbo_llr_xfer_gen.inc linguist-generated=true
 wlbench_cgra/core/s3_viterbi_step.h linguist-generated=true
 wlbench_cgra/core/rtdesc_wifi_ldpc.h linguist-generated=true
 wlbench_cgra/core/wl_bitops_gold8.h linguist-generated=true

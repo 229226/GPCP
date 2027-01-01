@@ -43,7 +43,7 @@ def test_committed_debt_ledger_is_valid():
     assert chk["errors"] == [] and chk["warnings"] == []
     st = chk["stats"]
     assert (st["total"], st["open"], st["closed"], st["red"], st["orange"],
-            st["yellow"]) == (12, 8, 4, 2, 3, 7)
+            st["yellow"]) == (13, 9, 4, 2, 4, 7)
     ids = [e["id"] for e in debt["entries"]]
     assert len(ids) == len(set(ids))
     closed = {e["id"] for e in debt["entries"] if e["status"] == "closed"}

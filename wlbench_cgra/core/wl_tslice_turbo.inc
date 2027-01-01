@@ -939,4 +939,123 @@ void wl_tslice_turbo_bwd(int32_t *data)
     }
 }
 
+
+/* ---- C13：wl_tslice_turbo_llr —— LLR 批处理核（bwd 全部完成后一次跑）。
+ * 每 tile 处理 2 个独立 k：post = b1-b0（max-log-MAP 主路径，k>=3；
+ * k<3 的 DEAD 特判路径留 CPU）。布局（tburst 8B beat = bank0/bank1 同 word）：
+ *   alpha word 0..7  ：行 j @ 4j+m，状态 2m→bank0、2m+1→bank1（+64）
+ *   beta  word 8..15 ：行 i=1-j 镜像，同 pair 映射
+ *   sys/apr/par word 16/18/20：窗口单元 c=KODD+j（偶→bank0，奇→bank1）
+ *   post  word 22：槽 j → 偶 @ 22+j//2，奇 @ 64+22+j//2
+ * ext = clamp(post - sap)、hard = post > 0 由 CPU 完成（post 缓冲按
+ * (tile,j) 槽位 scatter 回 RAM，映射表见 wl_turbo_llr_xfer_gen.inc）。
+ */
+#define WL_TURBO_LLR_SPAN 87
+
+void wl_tslice_turbo_llr(int32_t *data)
+{
+    { /* j=0：alpha@0 beta@12（镜像 i=1）*/
+        int32_t a0 = data[0];
+        int32_t a1 = data[64];
+        int32_t a2 = data[1];
+        int32_t a3 = data[65];
+        int32_t a4 = data[2];
+        int32_t a5 = data[66];
+        int32_t a6 = data[3];
+        int32_t a7 = data[67];
+        int32_t b0 = data[12];
+        int32_t b1 = data[76];
+        int32_t b2 = data[13];
+        int32_t b3 = data[77];
+        int32_t b4 = data[14];
+        int32_t b5 = data[78];
+        int32_t b6 = data[15];
+        int32_t b7 = data[79];
+        int32_t sap = data[80] + data[82];
+        int32_t pk = data[84];
+        int32_t m00_0 = a0 + b0;
+        int32_t m00_1 = a1 + b4;
+        int32_t m00_2 = a6 + b7;
+        int32_t m00_3 = a7 + b3;
+        int32_t m00_x = m00_0 > m00_1 ? m00_0 : m00_1;
+        int32_t m00_y = m00_2 > m00_3 ? m00_2 : m00_3;
+        int32_t m00 = m00_x > m00_y ? m00_x : m00_y;
+        int32_t m11_0 = a0 + b4;
+        int32_t m11_1 = a1 + b0;
+        int32_t m11_2 = a6 + b3;
+        int32_t m11_3 = a7 + b7;
+        int32_t m11_x = m11_0 > m11_1 ? m11_0 : m11_1;
+        int32_t m11_y = m11_2 > m11_3 ? m11_2 : m11_3;
+        int32_t m11 = m11_x > m11_y ? m11_x : m11_y;
+        int32_t m01_0 = a2 + b5;
+        int32_t m01_1 = a3 + b1;
+        int32_t m01_2 = a4 + b2;
+        int32_t m01_3 = a5 + b6;
+        int32_t m01_x = m01_0 > m01_1 ? m01_0 : m01_1;
+        int32_t m01_y = m01_2 > m01_3 ? m01_2 : m01_3;
+        int32_t m01 = m01_x > m01_y ? m01_x : m01_y;
+        int32_t m10_0 = a2 + b1;
+        int32_t m10_1 = a3 + b5;
+        int32_t m10_2 = a4 + b6;
+        int32_t m10_3 = a5 + b2;
+        int32_t m10_x = m10_0 > m10_1 ? m10_0 : m10_1;
+        int32_t m10_y = m10_2 > m10_3 ? m10_2 : m10_3;
+        int32_t m10 = m10_x > m10_y ? m10_x : m10_y;
+        int32_t b0v = (m00 - pk > m01 + pk ? m00 - pk : m01 + pk) - sap;
+        int32_t b1v = (m10 - pk > m11 + pk ? m10 - pk : m11 + pk) + sap;
+        data[22] = b1v - b0v;
+    }
+    { /* j=1：alpha@4 beta@8（镜像 i=0）*/
+        int32_t a0 = data[4];
+        int32_t a1 = data[68];
+        int32_t a2 = data[5];
+        int32_t a3 = data[69];
+        int32_t a4 = data[6];
+        int32_t a5 = data[70];
+        int32_t a6 = data[7];
+        int32_t a7 = data[71];
+        int32_t b0 = data[8];
+        int32_t b1 = data[72];
+        int32_t b2 = data[9];
+        int32_t b3 = data[73];
+        int32_t b4 = data[10];
+        int32_t b5 = data[74];
+        int32_t b6 = data[11];
+        int32_t b7 = data[75];
+        int32_t sap = data[17] + data[19];
+        int32_t pk = data[21];
+        int32_t m00_0 = a0 + b0;
+        int32_t m00_1 = a1 + b4;
+        int32_t m00_2 = a6 + b7;
+        int32_t m00_3 = a7 + b3;
+        int32_t m00_x = m00_0 > m00_1 ? m00_0 : m00_1;
+        int32_t m00_y = m00_2 > m00_3 ? m00_2 : m00_3;
+        int32_t m00 = m00_x > m00_y ? m00_x : m00_y;
+        int32_t m11_0 = a0 + b4;
+        int32_t m11_1 = a1 + b0;
+        int32_t m11_2 = a6 + b3;
+        int32_t m11_3 = a7 + b7;
+        int32_t m11_x = m11_0 > m11_1 ? m11_0 : m11_1;
+        int32_t m11_y = m11_2 > m11_3 ? m11_2 : m11_3;
+        int32_t m11 = m11_x > m11_y ? m11_x : m11_y;
+        int32_t m01_0 = a2 + b5;
+        int32_t m01_1 = a3 + b1;
+        int32_t m01_2 = a4 + b2;
+        int32_t m01_3 = a5 + b6;
+        int32_t m01_x = m01_0 > m01_1 ? m01_0 : m01_1;
+        int32_t m01_y = m01_2 > m01_3 ? m01_2 : m01_3;
+        int32_t m01 = m01_x > m01_y ? m01_x : m01_y;
+        int32_t m10_0 = a2 + b1;
+        int32_t m10_1 = a3 + b5;
+        int32_t m10_2 = a4 + b6;
+        int32_t m10_3 = a5 + b2;
+        int32_t m10_x = m10_0 > m10_1 ? m10_0 : m10_1;
+        int32_t m10_y = m10_2 > m10_3 ? m10_2 : m10_3;
+        int32_t m10 = m10_x > m10_y ? m10_x : m10_y;
+        int32_t b0v = (m00 - pk > m01 + pk ? m00 - pk : m01 + pk) - sap;
+        int32_t b1v = (m10 - pk > m11 + pk ? m10 - pk : m11 + pk) + sap;
+        data[86] = b1v - b0v;
+    }
+}
+
 #endif
