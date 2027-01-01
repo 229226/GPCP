@@ -1,6 +1,6 @@
 # GPCP 进度面板（文档维护版）
 
-> 更新：2027-01-01 15:50（C16：**剩余手工项自动采集**——CPU 基线/双口径剔除段/内部 DMA 忙拍从归档 dump 自动解析（NR 剔除 507,114/507,607、DMA 2,289；LTE CPU 20,299,537/剔除 4；WiFi CPU 2,615,388/剔除 0）；§0 选链行、§2 Top3 与窗口表、§3 能力指标全部改为 `PANEL-AUTO` 自动块，CI `--check` 覆盖；`tools/panel_prof.py` 新增）  （C15：**门禁/面板自动化闭环**——`tools/panel_collect.py` 从归档 dump 生成面板 §1 表 A/B/B-2（`--check` 挂 CI）；三门禁 `FN_PROF=1` 钩子 + `WCC_FLAGS_SIG` 补 prof 宏（免手删 .o）；门禁日志/dump 自动归档；清理 36 个 tmp 一次性脚本；C15 干净门禁 NR 1,302,815 / LTE 3,278,035 / WiFi 432,816，基线刷新）  （C14：**零扰动函数归因 profiler（C-FNPROF@1）**落地——tb 侧逐拍 PC + 10 个 CGRA 计数器只读 tap（`dbg_perf_o`，`ifndef SYNTHESIS`）；三链同二进制开/关 `--fn-prof` dump 逐字节一致、拍数相等；一次运行产出全部函数（NR 176 / LTE 27 / WiFi 47）；无链性能改动）  （C13b：Turbo 驱动压缩（FASTDRV）——`download_launch`（0 STAT 读）+ fwd async 化；**LTE 3,276,939（C13a 3,289,973 → −13,034，−0.40%）**；**[3] 段 DMA 下界确认**（FASTDRV=0/1 逐拍一致，C12d −150~300k 估算证伪：MMIO 读实测 ~30-70 拍非 250，302.8k 大部分为必要串行）；三链门禁 PASS）  （C13a：Turbo LLR kernel 下沉（pair-bank 布局修复）**门禁 PASS**——新核 `wl_tslice_turbo_llr` 116 节点 146 拍 + `turbo_llr_xfer` 4 批搬运表生成 + 驱动批处理；**LTE 3,289,973 拍（同树 3,555,110 → −265,137，−7.46%；vs C4 3,536,504 → −246,531）**；crc_ok=1 tb_ok=1 stub_err=0、BER=0；NR/WiFi 门禁无回归；pytest 429 passed）  
+> 更新：2027-01-01 15:42（C17：**WiFi 4 档 WIN_PROF 重采、面板手工数值清零**——`tools/wifi_win_collect.py` 入库一键采集 0..3 档，4/4 bit-exact PASS；删 `manual_top3`，WiFi Top3 与 4 行窗口利用率全部由 `panel_prof.py` 从窗口 dump 自动算；面板 8 块 `PANEL-AUTO` 已无任何手工数值）  （C16：**剩余手工项自动采集**——CPU 基线/双口径剔除段/内部 DMA 忙拍从归档 dump 自动解析（NR 剔除 507,114/507,607、DMA 2,289；LTE CPU 20,299,537/剔除 4；WiFi CPU 2,615,388/剔除 0）；§0 选链行、§2 Top3 与窗口表、§3 能力指标全部改为 `PANEL-AUTO` 自动块，CI `--check` 覆盖；`tools/panel_prof.py` 新增）  （C15：**门禁/面板自动化闭环**——`tools/panel_collect.py` 从归档 dump 生成面板 §1 表 A/B/B-2（`--check` 挂 CI）；三门禁 `FN_PROF=1` 钩子 + `WCC_FLAGS_SIG` 补 prof 宏（免手删 .o）；门禁日志/dump 自动归档；清理 36 个 tmp 一次性脚本；C15 干净门禁 NR 1,302,815 / LTE 3,278,035 / WiFi 432,816，基线刷新）  （C14：**零扰动函数归因 profiler（C-FNPROF@1）**落地——tb 侧逐拍 PC + 10 个 CGRA 计数器只读 tap（`dbg_perf_o`，`ifndef SYNTHESIS`）；三链同二进制开/关 `--fn-prof` dump 逐字节一致、拍数相等；一次运行产出全部函数（NR 176 / LTE 27 / WiFi 47）；无链性能改动）  （C13b：Turbo 驱动压缩（FASTDRV）——`download_launch`（0 STAT 读）+ fwd async 化；**LTE 3,276,939（C13a 3,289,973 → −13,034，−0.40%）**；**[3] 段 DMA 下界确认**（FASTDRV=0/1 逐拍一致，C12d −150~300k 估算证伪：MMIO 读实测 ~30-70 拍非 250，302.8k 大部分为必要串行）；三链门禁 PASS）  （C13a：Turbo LLR kernel 下沉（pair-bank 布局修复）**门禁 PASS**——新核 `wl_tslice_turbo_llr` 116 节点 146 拍 + `turbo_llr_xfer` 4 批搬运表生成 + 驱动批处理；**LTE 3,289,973 拍（同树 3,555,110 → −265,137，−7.46%；vs C4 3,536,504 → −246,531）**；crc_ok=1 tb_ok=1 stub_err=0、BER=0；NR/WiFi 门禁无回归；pytest 429 passed）  
 > 规则：四段结构 + 6 项利用率白名单（原 5 项；C10 新增**内部 DMA 占用率**）+ 双口径（含仿真/实际运行）；指标一律表格，未采集写「未采集」，禁估算。文件规范见 `AGENTS.md` §5/§6。  
 > **口径变更**：自 P4.68 起所有仿真默认 DDR4-3200 快速模型 **M 档**（rd8/wr6/single30/tail80@5%，CPU+CGRA 双侧；CPU 写 B 延迟已计入，H-05 修复）。下表 Table A/B 主口径 = DDR-M 含仿真；ideal 口径数字仅作历史存档。
 
@@ -76,7 +76,7 @@
 | NR（1,302,815） | `[2] TX IFFT+CP+信道卷积` 323,617 / 24.84%（含 ph_conv_channel 127,481 ✗仿真） | `[6] 解扰+RM+LDPC+CRC` 207,537 / 15.93%（拆：LDPC 译码 91,170 / RM 合并 89,169 / 解扰 15,302 / CRC24B 5,918） | `[3] RX 噪声+写 grid` 189,133 / 14.52%（✗仿真） |
 | LTE（3,278,035） | `Turbo 译码` 1,577,189 / 48.11%（✓） | `ofdm_modulate（FFT4096×2）` 959,719 / 29.28%（✓） | `ofdm_demodulate（FFT4096×2）` 501,598 / 15.30%（✓） |
 | LTE 第4 | `map_to_grid` 370,501 / 11.30%（✓） | | |
-| WiFi（432,816） | `Viterbi` 227,135 / 52.48%（✓ C8 后实测，待重采） | `FFT256+前端` 155,092 / 35.83%（✓ C8 后实测，待重采） | `tiled LDPC` 49,625 / 11.47%（✓ C12 后，post 全 burst） |
+| WiFi（432,816） | `Viterbi` 230,271 / 53.20%（✓ C16 重采） | `FFT256+前端` 86,194 / 19.91%（✓ C16 重采） | `est+eq+demap` 74,051 / 17.11%（✗CPU C16 重采） |
 <!-- PANEL-AUTO:SEC2-TOP-SIM:END -->
 
 ### 各链周期占用前三 — 实际运行口径（算子级，剔除后重排）
@@ -88,7 +88,7 @@
 | NR 第4 | `RM 合并` 89,169 / 11.21%（✓） | | |
 | LTE（3,278,031） | `Turbo 译码` 1,577,189 / 48.11%（✓） | `ofdm_modulate（FFT4096×2）` 959,719 / 29.28%（✓） | `ofdm_demodulate（FFT4096×2）` 501,598 / 15.30%（✓） |
 | LTE 第4 | `map_to_grid` 370,501 / 11.30%（✓） | | |
-| WiFi（432,816） | `Viterbi` 227,135 / 52.48%（✓ C8 后实测，待重采） | `FFT256+前端` 155,092 / 35.83%（✓ C8 后实测，待重采） | `tiled LDPC` 49,625 / 11.47%（✓ C12 后，post 全 burst） |
+| WiFi（432,816） | `Viterbi` 230,271 / 53.20%（✓ C16 重采） | `FFT256+前端` 86,194 / 19.91%（✓ C16 重采） | `est+eq+demap` 74,051 / 17.11%（✗CPU C16 重采） |
 <!-- PANEL-AUTO:SEC2-TOP-ACTUAL:END -->
 
 ### 窗口硬件利用率（DDR-M 实测，最大可优化点）
@@ -102,13 +102,13 @@
 | LTE 实际-ofdm_modulate（FFT4096×2） | 958,863 | 9.98% | 98.9% | 16.41% | 7.91% | 16.56% |
 | LTE 实际-ofdm_demodulate（FFT4096×2） | 500,387 | 19.12% | 98.9% | 32.28% | 15.15% | 32.57% |
 | LTE 实际-Turbo 译码（decode 窗口，C13a 后未重采） | 未采集 | 未采集 | 未采集 | 未采集 | 未采集 | 未采集 |
-| WiFi 实际-FFT256（C8 后） | 未采集 | 未采集 | 未采集 | 未采集 | 未采集 | 未采集 |
-| WiFi 实际-Viterbi（C8 后） | 未采集 | 未采集 | 未采集 | 未采集 | 未采集 | 未采集 |
-| WiFi 实际-tiled LDPC（C8 后） | 未采集 | 未采集 | 未采集 | 未采集 | 未采集 | 未采集 |
-| WiFi 实际-est+eq+demap（CPU，C8 后） | 未采集 | 未采集 | 未采集 | 未采集 | 未采集 | 未采集 |
+| WiFi 实际-FFT256+前端（C16 重采） | 86,194 | 14.88% | 99.2% | 43.12% | 13.44% | 44.64% |
+| WiFi 实际-Viterbi（C16 重采） | 230,271 | 6.11% | 99.7% | 67.48% | 3.07% | 67.54% |
+| WiFi 实际-tiled LDPC（C16 重采） | 54,128 | 15.70% | 98.9% | 28.86% | 9.36% | 28.74% |
+| WiFi 实际-est+eq+demap（C16 重采） | 74,051 | 0.00% | 未采集 | 0.00% | 0.00% | 0.00% |
 <!-- PANEL-AUTO:SEC2-WIN-UTIL:END -->
 
-> 判定：三表均由 `tools/panel_collect.py` 从 `C15-panel-sources.json` 指向的归档 prof dump 自动计算（NR=C10 后重采窗口、LTE=C7 WIN_PROF、WiFi C8 后未重采标未采集且 Top3 为清单中带 provenance 的实测常量，迁移触发=重采 WiFi WIN_PROF 0..3）。C11 细分：NR TX core2 107,844 = chain_run 45,434（42.1%，含一次性 init 18,850）+ scratch 写 33,948（31.5%，1,792 次 × 18.9 拍）+ 量化 18,800 + maxabs 5,875 + DMA 1,172 + flush 783；RX 整调用 105,053 = 量化 38,528 + chain 29,309 + 输出 Q12 28,668 + maxabs 8,548——CPU 胶水已近架构下限，剩余大项为 LDPC AGU（H-07）。细分见 `C11-NR-FFT64-DECOMPOSE.md`、`C9-NR-TXF-GLUE.md`、`C9b-NR-TXOUT-SLOWDOWN.md`、`C9c-NR-STORE-COALESCE.md`、`C9d-B-MMIO-SPAD.md`、`C10-SCRATCH-DMA.md`。下一轮按排序选 **NR**。
+> 判定：三表均由 `tools/panel_collect.py` 从 `C15-panel-sources.json` 指向的归档 prof dump 自动计算（NR=C10 后重采窗口、LTE=C7 WIN_PROF、WiFi=C16 重采 4 档 WIN_PROF，Top3 与窗口利用率全部自动计算、无手工常量）。C11 细分：NR TX core2 107,844 = chain_run 45,434（42.1%，含一次性 init 18,850）+ scratch 写 33,948（31.5%，1,792 次 × 18.9 拍）+ 量化 18,800 + maxabs 5,875 + DMA 1,172 + flush 783；RX 整调用 105,053 = 量化 38,528 + chain 29,309 + 输出 Q12 28,668 + maxabs 8,548——CPU 胶水已近架构下限，剩余大项为 LDPC AGU（H-07）。细分见 `C11-NR-FFT64-DECOMPOSE.md`、`C9-NR-TXF-GLUE.md`、`C9b-NR-TXOUT-SLOWDOWN.md`、`C9c-NR-STORE-COALESCE.md`、`C9d-B-MMIO-SPAD.md`、`C10-SCRATCH-DMA.md`。下一轮按排序选 **NR**。
 
 ## 3. 编译器/下沉能力
 
@@ -130,4 +130,4 @@ held-out 35/48 = 72.9%；tiled emit 核 **65**；覆盖矩阵 26✅/31；技术�
 
 ## 4. 本轮状态
 
-- 本轮：**C16 剩余手工项自动采集**（自动化工具轮；面板 §0/§1/§2/§3 数值全部由脚本从归档证据生成 + CI 校验）。① `tools/panel_prof.py` 新增：从 `data/C15-panel-sources.json` 指向的 CPU-only/samebin/prof/window dump 与账本自动解析 CPU 基线、双口径剔除段、内部 DMA 忙拍、§2 算子级 Top3/窗口利用率、§3 编译器能力指标，生成 `C15-panel-inputs.json` 与 `C15-panel.json`。② 面板新增 5 块 `PANEL-AUTO`（`SEC0-STATE`、`SEC2-TOP-SIM`、`SEC2-TOP-ACTUAL`、`SEC2-WIN-UTIL`、`SEC3-COMPILER`），总自动块 8 块，`--check` 全部纳入 CI。③ 零手工常量：NR 剔除 507,114/507,607、内部 DMA 2,289；LTE CPU 20,299,537（P4.69 CPU-only 归档）、剔除 4；WiFi CPU 2,615,388、剔除 0。④ 仍保留的手工项：WiFi §2 Top3 三条拍数（C8/C12 实测常量，标「待重采」，触发=重采 WiFi WIN_PROF 0..3）、§0/§2/§3 判定叙述。详见 `docs/reports/C16-PROF-AUTO.md`；证据 `data/C15-*`、`logs/C15-*`。
+- 本轮：**C17 WiFi 4 档窗口重采、面板手工数值清零**（自动化收尾轮；链性能数据沿用 C15 干净门禁）。① 新增 `tools/wifi_win_collect.py`：一键按 `WL_WIFI_STAGE_PROF=1 WL_WIFI_WIN_PROF=0..3` 重建干净 WiFi 固件、跑仿真、执行 `check_wifi_11be.py`（WCC_FLAGS_SIG 已含 prof 宏，自动重编），输出 `data/C16-wifi-win-collect.json`。② 4/4 PASS：win0 FFT256+前端 86,194（CGRA 14.88% / AGU 43.12%）、win1 Viterbi 230,271（CGRA 6.11% / AGU 67.48% / 总线事务 67.54%）、win2 tiled LDPC 54,128（CGRA 15.70% / AGU 28.86%）、win3 est+eq+demap 74,051（CPU，CGRA 0%）。③ `C15-panel-sources.json` 删除 `manual_top3`，`tools/panel_prof.py` 改为按 4 档窗口拍数降序自动算 WiFi Top3 与窗口硬件利用率；面板 8 块 `PANEL-AUTO` 已零手工数值，`--check` 全通过。④ WiFi 最大可优化点为 `Viterbi` 230,271 / 53.20%（✓）；选链结论不变。详见 `docs/reports/C17-WIFI-WIN-AUTO.md`；证据 `data/C16-wifi-win{0..3}-dump.txt`、`logs/C16-wifi-win*.log`。

@@ -9,6 +9,10 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **WiFi window auto-collection (`C17`)**: `tools/wifi_win_collect.py` rebuilds and simulates all
+  four `WL_WIFI_WIN_PROF=0..3` levels, checks bit-exactness, and archives dumps; the panel
+  derive step now computes WiFi operator Top-3 and window utilisation from those dumps, leaving
+  zero hand-maintained numeric constants in `PANEL-AUTO` blocks.
 - **Full panel evidence auto-collection (`C16`)**: `tools/panel_prof.py` resolves CPU baselines,
   dual-caliber deductions, internal DMA busy cycles, operator-level profiling tables and
   compiler-capability metrics from archived dumps/ledgers listed in `C15-panel-sources.json`;

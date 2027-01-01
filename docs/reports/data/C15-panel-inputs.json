@@ -1,6 +1,6 @@
 {
   "schema": "C-PANEL-IN@1",
-  "round": "C15",
+  "round": "C17",
   "note": "由 tools/panel_prof.py 从 C-PANEL-SRC@1 原始 dump 自动解析（无手工常量）",
   "sources": "/mnt/d/Data/GPCP/docs/reports/data/C15-panel-sources.json",
   "chains": {
@@ -44,7 +44,7 @@
       "dma_internal_busy": 0,
       "cpu_sim_note": "同源码 CPU-only，DDR-M",
       "cpu_actual_note": "",
-      "provenance": "CPU 基线 docs/reports/data/C15-wifi-cpu-dump.txt；剔除 0；未接内部 DMA"
+      "provenance": "CPU 基线 docs/reports/data/C15-wifi-cpu-dump.txt；剔除 0；未接内部 DMA；WIN_PROF=0:docs/reports/data/C16-wifi-win0-dump.txt; WIN_PROF=1:docs/reports/data/C16-wifi-win1-dump.txt; WIN_PROF=2:docs/reports/data/C16-wifi-win2-dump.txt; WIN_PROF=3:docs/reports/data/C16-wifi-win3-dump.txt"
     }
   }
 }

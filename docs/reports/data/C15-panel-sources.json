@@ -1,7 +1,7 @@
 {
   "schema": "C-PANEL-SRC@1",
-  "round": "C15",
-  "note": "面板 §0/§1/§2/§3 自动采集的原始证据源（均为已归档文件，CI 可复现）。CPU 基线、双口径剔除段、内部 DMA 忙拍、算子级 prof 与编译器能力指标均由脚本从这些 dump/账本计算得到。",
+  "round": "C17",
+  "note": "面板 §0/§1/§2/§3 自动采集的原始证据源（均为已归档文件，CI 可复现）。CPU 基线、双口径剔除段、内部 DMA 忙拍、算子级 prof（NR/LTE/WiFi 4 档 WIN_PROF）与编译器能力指标均由脚本从这些 dump/账本计算得到，无手工数值常量。",
   "chains": {
     "nr": {
       "gate": "docs/reports/data/C15-nr-dump.txt",
@@ -29,15 +29,16 @@
     "wifi": {
       "gate": "docs/reports/data/C15-wifi-dump.txt",
       "cpu_only": "docs/reports/data/C15-wifi-cpu-dump.txt",
-      "win_prof": {},
+      "win_prof": {
+        "0": "docs/reports/data/C16-wifi-win0-dump.txt",
+        "1": "docs/reports/data/C16-wifi-win1-dump.txt",
+        "2": "docs/reports/data/C16-wifi-win2-dump.txt",
+        "3": "docs/reports/data/C16-wifi-win3-dump.txt"
+      },
+      "win_collect": "docs/reports/data/C16-wifi-win-collect.json",
       "format": "wifi",
       "label": "WiFi 整链",
-      "sub": "11be",
-      "manual_top3": [
-        {"name": "Viterbi", "cycles": 227135, "tag": "✓", "note": "C8 后实测，待重采"},
-        {"name": "FFT256+前端", "cycles": 155092, "tag": "✓", "note": "C8 后实测，待重采"},
-        {"name": "tiled LDPC", "cycles": 49625, "tag": "✓", "note": "C12 后，post 全 burst"}
-      ]
+      "sub": "11be"
     }
   },
   "compiler": {

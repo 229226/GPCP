@@ -6,9 +6,10 @@
   - 双口径剔除段：NR prof win / cpumode dump 的 9 项实测和；LTE stage prof
     `lte_received + lte_channel`；WiFi 0
   - 内部 DMA 忙拍：NR prof dump 32-bit RESULT_BASE[620]
-  - §2 算子级 Top3 与窗口硬件利用率：NR prof dump 分段/窗口计数器，LTE stage/win prof
+  - §2 算子级 Top3 与窗口硬件利用率：NR prof dump 分段/窗口计数器，LTE stage/win prof，
+    WiFi 4 档 WIN_PROF（0=FFT256+前端 / 1=Viterbi / 2=tiled LDPC / 3=est+eq+demap）
   - §3 编译器能力：held-out JSON、emit manifest.json、覆盖矩阵、技术债、编译器账本
-WiFi §2 Top3 因 C8 后未重采 WIN_PROF，保留清单中带 provenance 的实测常量并标「待重采」。
+所有数值均由归档 dump 计算，无手工常量。
 """
 from __future__ import annotations
 
@@ -104,10 +105,11 @@ def resolve_sources(sources_path: str | Path) -> dict:
                                  f"lte_received+w[17] + lte_channel=w[24] = {d_sim}"))
         else:
             cpu = parse_cycles(s["cpu_only"])
+            wins = "; ".join(f"WIN_PROF={k}:{v}" for k, v in sorted(s["win_prof"].items()))
             c.update(cpu_sim=cpu, cpu_actual=cpu,
                      deduct_sim=0, deduct_cpu=0, dma_internal_busy=0,
                      cpu_sim_note="同源码 CPU-only，DDR-M", cpu_actual_note="",
-                     provenance=f"CPU 基线 {s['cpu_only']}；剔除 0；未接内部 DMA")
+                     provenance=f"CPU 基线 {s['cpu_only']}；剔除 0；未接内部 DMA；{wins}")
         out["chains"][cid] = c
     return out
 
@@ -170,18 +172,24 @@ def _lte_top(chains: dict, u: dict, actual: bool) -> list[str]:
     ]
 
 
-def _wifi_top(chains: dict, src: dict, actual: bool) -> list[str]:
+WIFI_WIN_NAME = {0: "FFT256+前端", 1: "Viterbi",
+                 2: "tiled LDPC", 3: "est+eq+demap"}
+
+
+def _wifi_top(chains: dict, src: dict, ctx: dict, actual: bool) -> list[str]:
+    """按 C16 重采的 4 档 WIN_PROF 窗口拍数降序取 Top3。"""
     den = chains["wifi"]["net_cycles"] if actual else chains["wifi"]["cycles"]
-    rows = []
-    for r in src["chains"]["wifi"].get("manual_top3", []):
-        rows.append(_cell(r["name"], r["cycles"], den, r.get("tag", ""), r.get("note", "")))
-    return rows[:3]
+    wins = ctx["wifi_wins"]
+    ranked = sorted(wins.items(), key=lambda kv: w32(kv[1], 64), reverse=True)
+    return [_cell(WIFI_WIN_NAME[k], w32(w, 64), den,
+                  "✓" if k != 3 else "✗CPU", "C16 重采")
+            for k, w in ranked[:3]]
 
 
 def _render_top(chains: dict, src: dict, ctx: dict, actual: bool) -> str:
     nr = _nr_top(chains, ctx["nr_prof_win"], actual)
     lte = _lte_top(chains, ctx["lte_stage"], actual)
-    wifi = _wifi_top(chains, src, actual)
+    wifi = _wifi_top(chains, src, ctx, actual)
     den = {"NR": chains["nr"]["net_cycles"] if actual else chains["nr"]["cycles"],
            "LTE": chains["lte"]["net_cycles"] if actual else chains["lte"]["cycles"],
            "WiFi": chains["wifi"]["net_cycles"] if actual else chains["wifi"]["cycles"]}
@@ -232,9 +240,15 @@ def render_win_util(chains: dict, src: dict, ctx: dict) -> str:
         wc = lambda i: w32(w, i)
         lines.append(_win_row(name, wc(64), wc(65), wc(67), wc(68), wc(79), wc(128), wc(129)))
     lines.append("| LTE 实际-Turbo 译码（decode 窗口，C13a 后未重采） | 未采集 | 未采集 | 未采集 | 未采集 | 未采集 | 未采集 |")
-    for name in ("WiFi 实际-FFT256（C8 后）", "WiFi 实际-Viterbi（C8 后）",
-                 "WiFi 实际-tiled LDPC（C8 后）", "WiFi 实际-est+eq+demap（CPU，C8 后）"):
-        lines.append(f"| {name} | 未采集 | 未采集 | 未采集 | 未采集 | 未采集 | 未采集 |")
+    for k in (0, 1, 2, 3):
+        path = src["chains"]["wifi"]["win_prof"].get(str(k))
+        if not path:
+            lines.append(f"| WiFi 实际-{WIFI_WIN_NAME[k]}（C16 重采） | 未采集 | 未采集 | 未采集 | 未采集 | 未采集 | 未采集 |")
+            continue
+        w = ctx["wifi_wins"][k]
+        wc = lambda i: w32(w, i)
+        lines.append(_win_row(f"WiFi 实际-{WIFI_WIN_NAME[k]}（C16 重采）",
+                              wc(64), wc(65), wc(67), wc(68), wc(79), wc(128), wc(129)))
     return "\n".join(lines)
 
 
@@ -252,6 +266,9 @@ def collect_ctx(sources: dict) -> dict:
     s = sources["compiler"]
     lte_sp = parse_u64(c["lte"]["stage_prof"])
     lte_wins = {k: parse_u64(v) for k, v in c["lte"]["win_prof"].items()}
+    wifi_wins = {int(k): parse_u64(v) for k, v in c["wifi"]["win_prof"].items()}
+    if set(wifi_wins) != {0, 1, 2, 3}:
+        raise ValueError("WiFi WIN_PROF 必须齐全 0..3（运行 tools/wifi_win_collect.py 重采）")
     held = json.loads((ROOT / s["heldout"]).read_text(encoding="utf-8"))
     emit = json.loads((ROOT / s["emit_manifest"]).read_text(encoding="utf-8"))
     cov = (ROOT / s["coverage_matrix"]).read_text(encoding="utf-8")
@@ -264,6 +281,7 @@ def collect_ctx(sources: dict) -> dict:
         "nr_prof_actual": parse_u64(c["nr"]["prof_actual"]),
         "lte_stage": lte_sp,
         "lte_wins": lte_wins,
+        "wifi_wins": wifi_wins,
         "compiler": {
             "heldout_passed": held["passed"],
             "heldout_size": held["suite_size"],

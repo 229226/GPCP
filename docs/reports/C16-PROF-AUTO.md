@@ -2,6 +2,8 @@
 
 > 日期：2027-01-01；类型：工具/流程自动化（AGENTS §3 落地；C15 的收尾）。
 > 无 RTL / 固件 / 编译器生成物改动。`C15-panel-inputs.json` 由脚本生成，不再手工维护常量。
+> **后续（C17）**：下文 §4 的「WiFi §2 Top3 手工保留项」已通过重采 4 档 `WL_WIFI_WIN_PROF` 消除，
+> 见 `docs/reports/C17-WIFI-WIN-AUTO.md`；面板数值现无手工常量。
 
 ## 0. 结论摘要
 

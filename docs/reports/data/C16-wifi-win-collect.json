@@ -1,0 +1,60 @@
+{
+  "schema": "C-WIFI-WIN@1",
+  "tag": "C16",
+  "build": "GPCP_RTL/build/sw_c16_wifi",
+  "sim": "GPCP_RTL/sim/soc/build_tiled/Vgpcp_soc",
+  "windows": {
+    "0": {
+      "name": "fft256",
+      "dump": "docs/reports/data/C16-wifi-win0-dump.txt",
+      "counters": {
+        "cycles": 86194,
+        "array_busy": 12828,
+        "inst_issued": 205248,
+        "inst_nop": 1728,
+        "dma_beats": 11588,
+        "agu_busy": 37170,
+        "bus_busy": 38478
+      }
+    },
+    "1": {
+      "name": "viterbi",
+      "dump": "docs/reports/data/C16-wifi-win1-dump.txt",
+      "counters": {
+        "cycles": 230271,
+        "array_busy": 14070,
+        "inst_issued": 225120,
+        "inst_nop": 672,
+        "dma_beats": 7070,
+        "agu_busy": 155396,
+        "bus_busy": 155522
+      }
+    },
+    "2": {
+      "name": "tiled_ldpc",
+      "dump": "docs/reports/data/C16-wifi-win2-dump.txt",
+      "counters": {
+        "cycles": 54128,
+        "array_busy": 8496,
+        "inst_issued": 135936,
+        "inst_nop": 1536,
+        "dma_beats": 5068,
+        "agu_busy": 15619,
+        "bus_busy": 15555
+      }
+    },
+    "3": {
+      "name": "est_eq_demap",
+      "dump": "docs/reports/data/C16-wifi-win3-dump.txt",
+      "counters": {
+        "cycles": 74051,
+        "array_busy": 0,
+        "inst_issued": 0,
+        "inst_nop": 0,
+        "dma_beats": 0,
+        "agu_busy": 0,
+        "bus_busy": 0
+      }
+    }
+  }
+}
