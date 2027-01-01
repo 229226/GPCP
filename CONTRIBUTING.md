@@ -56,7 +56,7 @@ python3 tools/check_layout.py --refs --strict
 - **Generated artifacts** (e.g. `wlbench_cgra/core/*_gen.inc`, `s3_viterbi_step.h`,
   `rtdesc_wifi_ldpc.h`) are produced by generators. Change the generator and regenerate; never
   hand-edit generated files.
-- **Files and directories**: follow the layout rules documented in [`AGENTS.md`](AGENTS.md) §5
+- **Files and directories**: follow the layout rules documented in [`AGENTS.md`](AGENTS.md) §6
   (ASCII names, `snake_case` for code, report naming, `docs/` vs `docs/reports/` vs `tmp/`).
   New report/data/log files must pass `tools/check_layout.py --refs --strict`.
 - **Reports and evidence**: stage reports go to `docs/reports/`, machine-readable data to

@@ -2,7 +2,7 @@
 
 > 要查某类信息，先看这一页。当前态文档在 `docs/` 根与 `docs/reports/` 根；
 > 历史资产（P0–P4 报告/日志/数据、旧调研/快照）已归档 `docs/history/{reports,logs,data}/`（原文件名不改）。
-> 文件规则见 `AGENTS.md` §5，审计器 `tools/check_layout.py --refs --strict`。
+> 文件规则见 `AGENTS.md` §6，审计器 `tools/check_layout.py --refs --strict`。
 
 ## 0. 入口（最常看）
 

@@ -22,7 +22,7 @@
 
 ## Checklist
 
-- [ ] Changes follow `CONTRIBUTING.md` and the layout rules in `AGENTS.md` §5
+- [ ] Changes follow `CONTRIBUTING.md` and the layout rules in `AGENTS.md` §6
 - [ ] Tests added or updated where applicable; no new pytest failures
 - [ ] Generated artifacts regenerated from their generators (not hand-edited)
 - [ ] Docs / reports updated when behaviour, interfaces or numbers change

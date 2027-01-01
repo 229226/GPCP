@@ -47,4 +47,4 @@
 | 进度面板（四段完整版） | `docs/PROGRESS-PANEL.md` |
 | 文档导航 | `docs/INDEX.md` |
 | 基准条目库（P0–P3 基线详表） | `docs/TRUTH.md` |
-| 文件规则与审计 | `AGENTS.md` §5 / `tools/check_layout.py` |
+| 文件规则与审计 | `AGENTS.md` §6 / `tools/check_layout.py` |
